@@ -251,11 +251,10 @@ for (const K of MEETS) {
     }
   }, { events, corrections: fixes, t: K.t });
   const nose = CRAFT_SHAPES[K.type].hz + (CRAFT_SHAPES[K.type].fwd ?? 0);
-  // (judged till the crashed plane is put back elsewhere)
+  // (judged till the crashed plane's pilot is put out of it: the page pilots none from then on)
   let runIn = -Infinity, back = 0, reached = -1;
-  for (let i = 1; i < drawn.length; i++) {
+  for (let i = 1; i < drawn.length && drawn[i]; i++) {
     const z = pos(drawn[i]).z + nose - side, step = pos(drawn[i - 1]).z - pos(drawn[i]).z;
-    if (K.crash && step > 4) break;
     runIn = Math.max(runIn, z);
     if (reached < 0 && z > -0.05) reached = i;
     back = Math.max(back, step);

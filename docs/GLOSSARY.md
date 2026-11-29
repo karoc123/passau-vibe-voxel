@@ -82,7 +82,8 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Down**: a player at 0: steers, walks and fires nothing until **back** (full health, on foot where they last
   stood on the ground).
 - **Wreck**: a vehicle at 0: its driver's or pilot's controls dead, that seat refused; those in it are not harmed by
-  that. A car wreck is charred. Not "destroyed".
+  that. A wreck is charred. Not "destroyed". **Crashed**: a craft whose crash made it a wreck: it lies where it came
+  down, those in it put on foot beside it.
 - **Tank**: a vehicle's fuel, full at the start, burnt by load; **empty**: no power (not a wreck: not charred,
   its seat free). The paraglider and the drone have none. **Power**: what drives a vehicle; a wreck or an empty tank
   cuts it. **Gauge**: the HUD's fuel bar.

@@ -543,8 +543,8 @@ stepless 0–100 %), T back to the last safe point, Esc opens the menu (Back to 
 stick, the throttle a slider on the right. Gamepad (standard): left stick, RT/LT or the right stick's Y
 for the throttle. Speed is energy: up to ~245 km/h level at full throttle, climbing costs speed, below ~86 km/h it
 stalls and sinks. Touch the water slowly (≤ 130 km/h, sinking ≤ 3 m/s, wings near level) to float and taxi; past
-~97 km/h with the stick pulled it takes off. Land, roofs and fast or steep water are a crash: back at a safe pose ~3 s
-earlier. The flight is `web/src/sim/craft/plane-flight.ts` (no DOM, fixed step, all numbers in `PLANE`), checked by
+~97 km/h with the stick pulled it takes off. Land, roofs and fast or steep water are a crash: the wreck lies where it
+came down and you are on foot beside it (T puts only a flying plane back, at a safe pose ~3 s earlier). The flight is `web/src/sim/craft/plane-flight.ts` (no DOM, fixed step, all numbers in `PLANE`), checked by
 `tools/plane.mjs`; the mode is `nav/plane.ts`.
 
 **Jet** in the same panel: a small aerobatic trainer, started in the air only (it needs no runway and cannot land).

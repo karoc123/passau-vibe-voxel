@@ -89,7 +89,7 @@ export interface DroneCoreState extends PowerState {
 
 /** the plane's flight (sim/craft/plane-flight.ts PlaneFlight): its pose and attitude (fw, lu: the aerobatic law's path
  * and lift directions), rates, airspeed, engine, state, what its panel shows, its clock, how often it jumped; crashed:
- * the time left till it is put back and its clock at the crash (a page running it ahead counts the same down) */
+ * the speed its wreck drops at and whether it lies on what was under it (a page running it ahead drops it alike) */
 export interface PlaneFlightState {
   p: Vec3;
   heading: number; gamma: number; bank: number;
@@ -99,7 +99,7 @@ export interface PlaneFlightState {
   load: number; stalled: boolean; atEdge: boolean; waiting: boolean;
   t: number; jumps: number;
   fw: Vec3; lu: Vec3;
-  crashLeft: number; crashAt: number;
+  drop: number; lying: boolean;
 }
 /** the floatplane's, the jet's and the combat plane's core (sim/craft/plane-core.ts): the flight, as drawn at the world tick's start */
 export interface PlaneCoreState extends PowerState {

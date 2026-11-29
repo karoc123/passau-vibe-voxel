@@ -248,8 +248,8 @@ export function runPlaneChecks(c: PlaneConfig = PLANE): Check[] {
       { stoppedKmh: kmh(stopped ? 0 : f.v), atBankZ: r1(f.p.z), bumps: r.events.filter((e) => e.type === 'bump').length });
   }
 
-  // crash_water: onto the water at 200 km/h, 10° down: a crash ('water'), then back in the air at a safe pose >= 3 s
-  // old, >= RESPAWN_AGL over the top, level
+  // crash_water: onto the water at 200 km/h, 10° down: a crash ('water'); the wreck lies afloat where it came down,
+  // never put back, and T does not fly it again
   {
     const w = riverWorld(), f = new PlaneFlight(c);
     f.reset({ x: 500, y: 120, z: 1500, heading: Math.PI / 2, speed: 55 });
@@ -258,12 +258,11 @@ export function runPlaneChecks(c: PlaneConfig = PLANE): Check[] {
     const r = fly(f, w, 30, (g, t) => { trail.push([t, g.p.x, g.p.y, g.p.z]); return { turn: 0, pitch: t < 4 ? 0 : holdPath(g, -10 * Math.PI / 180), throttle: 0.8 }; },
       (_g, e) => e.some((x) => x.type === 'crash'));
     const crash = r.events.find((e) => e.type === 'crash') as { what: string; kmh: number } | undefined;
-    const tCrash = trail[trail.length - 1]?.[0] ?? 0;
-    fly(f, w, c.CRASH_S + 0.05, () => HANDS_OFF(0.8));
-    const back = trail.findLast(([, x]) => x <= f.p.x + 1e-6);
-    const age = back ? tCrash - back[0] : -1;
-    add('crash_water', crash?.what === 'water' && f.state === 'air' && f.p.y >= w.surface(f.p.x, f.p.z).top + c.RESPAWN_AGL - 1e-6 && age >= c.SAFE_AGE && f.gamma === 0 && f.bank === 0,
-      { what: crash?.what, kmh: crash?.kmh, respawnY: Math.round(f.p.y), poseAge: r1(age), respawnKmh: kmh(f.v) });
+    const at = trail[trail.length - 1], xCrash = f.p.x, zCrash = f.p.z;
+    const after = fly(f, w, 5, () => HANDS_OFF(0.8)), moved = Math.hypot(f.p.x - xCrash, f.p.z - zCrash), t = f.respawn(w);
+    add('crash_water', crash?.what === 'water' && f.state === 'crashed' && f.lying && moved < 0.01 && Math.abs(f.p.y - 5 - c.FLOAT_H) < 0.01 && xCrash > at[1] - 2 &&
+      !t && !after.events.some((e) => e.type === 'respawn') && !f.events.length,
+      { what: crash?.what, kmh: crash?.kmh, state: f.state, lying: f.lying, movedM: r1(moved), overWater: r1(f.p.y - 5), resetTaken: t });
   }
 
   // crash_water_steep: slow but steep (sinking 6 m/s) onto the water: a crash too
@@ -276,7 +275,8 @@ export function runPlaneChecks(c: PlaneConfig = PLANE): Check[] {
     add('crash_water_steep', e?.type === 'crash' && e.what === 'water', { event: e?.type, what: e?.what });
   }
 
-  // crash_land: into a 60 m wall at cruise: a crash ('structure'); respawned >= 3 s back, >= RESPAWN_AGL over the top
+  // crash_land: into a 60 m wall at cruise, 40 m up: a crash ('structure'); the wreck drops to the ground at the
+  // wall's foot and lies there, never put back, and T does not fly it again
   {
     const w = open(c), f = new PlaneFlight(c);
     w.add({ x0: 1500, z0: 1000, x1: 1520, z1: 2000, top: 70, kind: 'structure' });
@@ -284,11 +284,22 @@ export function runPlaneChecks(c: PlaneConfig = PLANE): Check[] {
     f.engine = 0.6;
     const r = fly(f, w, 40, () => HANDS_OFF(0.6), (_g, e) => e.some((x) => x.type === 'crash'));
     const crash = r.events.find((x) => x.type === 'crash') as { what: string } | undefined;
-    const xCrash = f.p.x;
-    const resp = fly(f, w, c.CRASH_S + 0.05, () => HANDS_OFF(0.6));
-    const top = w.surface(f.p.x, f.p.z).top;
-    add('crash_land', crash?.what === 'structure' && f.state === 'air' && f.p.y - top >= c.RESPAWN_AGL - 1e-6 && xCrash - f.p.x >= c.SAFE_AGE * 45 &&
-      resp.events.some((e) => e.type === 'respawn'), { what: crash?.what, atX: Math.round(xCrash), respawnX: Math.round(f.p.x), respawnAgl: Math.round(f.p.y - top) });
+    const xCrash = f.p.x, yCrash = f.p.y, aloft = f.aloft;
+    const after = fly(f, w, 6, () => HANDS_OFF(0.6)), over = f.p.y - w.surface(f.p.x, f.p.z).top, t = f.respawn(w);
+    add('crash_land', crash?.what === 'structure' && xCrash > 1490 && yCrash > 40 && aloft && f.state === 'crashed' && f.lying && !f.aloft && Math.abs(f.p.x - xCrash) < 0.01 &&
+      over >= c.RADIUS - 0.01 && over < c.RADIUS + 0.1 && !t && !after.events.some((e) => e.type === 'respawn'),
+      { what: crash?.what, atX: Math.round(xCrash), atY: Math.round(yCrash), state: f.state, lying: f.lying, lyingX: Math.round(f.p.x), overGround: r1(over), resetTaken: t });
+  }
+
+  // reset: T on a plane flying: back at a safe pose >= SAFE_AGE old, >= RESPAWN_AGL over the top, level
+  {
+    const w = open(c), f = new PlaneFlight(c);
+    f.reset({ x: 300, y: 80, z: 1500, heading: Math.PI / 2, speed: 50 });
+    f.engine = 0.6;
+    fly(f, w, 10, () => ({ turn: 0.3, pitch: 0, throttle: 0.6 }));
+    const x = f.p.x, v = f.v, t = f.respawn(w), top = w.surface(f.p.x, f.p.z).top;
+    add('reset', t && f.state === 'air' && x - f.p.x >= c.SAFE_AGE * v * 0.7 && f.p.y - top >= c.RESPAWN_AGL - 1e-6 && f.gamma === 0 && f.bank === 0 &&
+      f.events.some((e) => e.type === 'respawn'), { taken: t, backM: Math.round(x - f.p.x), agl: Math.round(f.p.y - top), state: f.state });
   }
 
   // crash_ground: hands off, nose held down into flat ground: a crash ('terrain')
@@ -326,7 +337,8 @@ export function runPlaneChecks(c: PlaneConfig = PLANE): Check[] {
   }
 
   // fuzz: 10 min of seeded random input over hills, walls and a river: no NaN, always inside the map and under the
-  // ceiling, every crash followed by a respawn. Crashes per minute are printed (no gate)
+  // ceiling, every crash's wreck come to lie where it crashed (then a new flight from the start). Crashes per minute
+  // are printed (no gate)
   {
     const w = riverWorld(), f = new PlaneFlight(c);
     let seed = 12345;
@@ -337,18 +349,20 @@ export function runPlaneChecks(c: PlaneConfig = PLANE): Check[] {
       w.add({ x0: x, z0: z, x1: x + 20 + rnd() * 200, z1: z + 20 + rnd() * 200, top: 20 + rnd() * 150, kind: rnd() < 0.5 ? 'terrain' : 'structure' });
     }
     f.reset({ x: 500, y: 200, z: 1500, heading: Math.PI / 2, speed: 45 });
-    let inp: PlaneInput = HANDS_OFF(0.6), bad = '', crashes = 0, respawns = 0;
+    let inp: PlaneInput = HANDS_OFF(0.6), bad = '', crashes = 0, lying = 0, at = { x: 0, z: 0 };
     for (let t = 0; t < 600 && !bad; t += c.STEP) {
       if (rnd() < 0.02) inp = { turn: Math.round(rnd() * 2 - 1), pitch: Math.round(rnd() * 2 - 1) * (rnd() < 0.5 ? 1 : 0), throttle: rnd() };
       f.step(inp, c.STEP, w);
-      for (const e of f.events.splice(0)) { if (e.type === 'crash') crashes++; if (e.type === 'respawn') respawns++; }
+      for (const e of f.events.splice(0)) if (e.type === 'crash') { crashes++; at = { x: f.p.x, z: f.p.z }; }
       const p = f.p;
+      if (f.state === 'crashed' && (p.x !== at.x || p.z !== at.z)) bad = `a wreck moved at ${r1(t)}`;
+      if (f.state === 'crashed' && f.lying) { lying++; f.reset({ x: 500, y: 200, z: 1500, heading: Math.PI / 2, speed: 45 }); continue; }
       if (![p.x, p.y, p.z, f.v, f.heading, f.gamma, f.bank].every(Number.isFinite)) bad = `NaN at ${r1(t)}`;
       else if (p.x < c.EDGE - 1e-6 || p.x > w.W - c.EDGE + 1e-6 || p.z < c.EDGE - 1e-6 || p.z > w.D - c.EDGE + 1e-6) bad = `outside at ${r1(t)}`;
       else if (p.y > w.H + c.CEILING + 1e-6) bad = `over the ceiling at ${r1(t)}`;
     }
     const pending = f.state === 'crashed' ? 1 : 0;
-    add('fuzz', !bad && crashes === respawns + pending, { minutes: 10, crashes, respawns, perMinute: r1(crashes / 10), ...(bad ? { bad } : {}) });
+    add('fuzz', !bad && crashes > 0 && crashes === lying + pending, { minutes: 10, crashes, lying, perMinute: r1(crashes / 10), ...(bad ? { bad } : {}) });
   }
   return out;
 }

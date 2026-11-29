@@ -17,7 +17,9 @@ import { waterTop, type WaterColumns } from '../river';
 // nothing else steers for the player: no ground guard, no turning back at the map's edge (a plain wall there).
 // On water (the voxels' water runs, VoxelCollision.waterColumn): touched slowly, shallowly and nearly wings-level it floats
 // and taxis; past V_TAKEOFF with the stick pulled it flies again. Too fast or steep onto water, or into anything else
-// but a shallow skim off a top face, is a crash: CRASH_S later it is back at a safe pose at least SAFE_AGE old.
+// but a shallow skim off a top face, is a crash: the flight is over, the wreck drops to what is under it and lies
+// there (the owner's, 2026-11-29: put back in the air at a safe pose, the pilot was somewhere they had not flown to).
+// T alone puts a flying plane back, at a safe pose at least SAFE_AGE old.
 //
 // Conventions: heading 0 flies +z, forward (sin h, 0, cos h); turn +1 is right (bank > 0 right wing down; the heading
 // decreases); pitch +1 is nose up (plane.ts maps the flight convention and "Invert pitch" onto it).
@@ -92,8 +94,7 @@ export const PLANE = frozen({
   V_TAKEOFF: 27, // m/s (97 km/h): with the stick pulled (pitch > 0.2) it lifts off
   BUMP_SPEED: 8, // m/s: afloat, into a bank slower than this stops it; faster, a crash
   WATER_LIFT: 1.2, // m: afloat, the sweep is made this much higher (a 1 m step in the river's voxels is no wall)
-  // crash and respawn
-  CRASH_S: 1.2,
+  // T: back at a safe pose
   SAFE_EVERY: 0.5, // s: a safe pose recorded this often while SAFE_AGL over the column's top (or afloat, slow)
   SAFE_AGL: 30,
   SAFE_AGE: 3, // s: the pose respawned at is at least this old
@@ -224,12 +225,9 @@ export class PlaneFlight {
   /** how often it was put somewhere at once (reset, respawn): not drawn moving there (plane-core.ts drawn) */
   jumps = 0;
   readonly events: PlaneEvent[] = [];
-  /** run ahead on a page: crashed, it waits for the host's respawn (CraftCore ahead) */
-  ahead = false;
-  private crashLeft = 0;
-  private crashAt = 0;
-  // crashed, the voxels under it edited since: its speed down (m/s) to what is under it now; null: lying where it is
-  private drop: number | null = null;
+  /** crashed: the speed (m/s) the wreck drops at, and whether it has come to lie on what was under it */
+  drop = 0;
+  lying = false;
   private readonly clock: FixedStep;
   private readonly safe: SafeTrail<Safe>;
   private start: Safe = { x: 0, y: 0, z: 0, heading: 0, speed: 0, water: false };
@@ -244,12 +242,12 @@ export class PlaneFlight {
     this.safe = new SafeTrail(cfg.SAFE_EVERY, cfg.SAFE_KEEP);
   }
 
-  /** its state on the wire (contract/crafts.ts); not: the crash's countdown, the safe trail and the start (respawn),
-   * the clock (the steps), the steps' scratch */
+  /** its state on the wire (contract/crafts.ts); not: the safe trail and the start (T), the clock (the steps), the
+   * steps' scratch */
   save(): PlaneFlightState {
-    const { heading, gamma, bank, pitchRate, roll, aoa, v, engine, state, load, stalled, atEdge, waiting, t, jumps, crashLeft, crashAt } = this;
+    const { heading, gamma, bank, pitchRate, roll, aoa, v, engine, state, load, stalled, atEdge, waiting, t, jumps, drop, lying } = this;
     return { p: { ...this.p }, heading, gamma, bank, pitchRate, roll, aoa, v, engine, state, load, stalled, atEdge, waiting, t, jumps,
-      fw: { ...this.fw }, lu: { ...this.lu }, crashLeft, crashAt };
+      fw: { ...this.fw }, lu: { ...this.lu }, drop, lying };
   }
 
   restore(s: PlaneFlightState) {
@@ -258,7 +256,7 @@ export class PlaneFlight {
     this.aoa = s.aoa; this.v = s.v; this.engine = s.engine; this.state = s.state; this.load = s.load; this.stalled = s.stalled;
     this.atEdge = s.atEdge; this.waiting = s.waiting; this.t = s.t; this.jumps = s.jumps;
     copy(this.fw, s.fw); copy(this.lu, s.lu);
-    this.crashLeft = s.crashLeft; this.crashAt = s.crashAt;
+    this.drop = s.drop; this.lying = s.lying;
   }
 
   reset(pose: PlanePose) {
@@ -275,8 +273,8 @@ export class PlaneFlight {
     this.gamma = this.bank = this.pitchRate = this.roll = 0;
     this.v = s.speed;
     this.state = s.water ? 'water' : 'air';
-    this.crashLeft = 0;
-    this.drop = null;
+    this.drop = 0;
+    this.lying = false;
     this.stalled = this.atEdge = false;
     this.load = 1;
     this.aoa = this.alphaWant();
@@ -313,7 +311,7 @@ export class PlaneFlight {
 
   /** where it moves (m/s), for the collision's prefetch */
   velocity<T extends Vec3 = Vec3>(out: T = vec3() as T): T {
-    if (this.state === 'crashed') return set(out, 0, 0, 0);
+    if (this.state === 'crashed') return set(out, 0, -this.drop, 0);
     if (this.cfg.AEROBATIC && this.state === 'air') return scale(copy(out, this.fw), this.v);
     const c = Math.cos(this.gamma);
     return scale(set(out, Math.sin(this.heading) * c, Math.sin(this.gamma), Math.cos(this.heading) * c), this.v);
@@ -335,11 +333,9 @@ export class PlaneFlight {
   step(input: PlaneInput, dt: number, w: PlaneWorld) {
     const c = this.cfg;
     if (this.state === 'crashed') {
-      if (!this.fall(dt, w)) return false;
-      this.crashLeft -= dt;
-      if (this.crashLeft <= 0 && !this.ahead) this.respawn(w);
-      this.t += dt;
-      return true;
+      this.waiting = !this.sink(dt, w);
+      if (!this.waiting) this.t += dt;
+      return !this.waiting;
     }
     const snapshot = [this.p.x, this.p.y, this.p.z, this.heading, this.gamma, this.bank, this.v, this.engine, this.pitchRate, this.roll];
     this.engine += (clamp(input.throttle, 0, 1) - this.engine) * (1 - Math.exp(-c.SPOOL * dt));
@@ -414,14 +410,14 @@ export class PlaneFlight {
   }
 
   /** met a solid thing (sim/solids.ts: a car, a craft, a vessel, a coach) depth m deep, n (a unit x, z) the way out:
-   * pushed out as far as its sweep lets it, and met as a wall: in the air a crash, afloat a bump */
+   * pushed out as far as its sweep lets it, and met as a wall: in the air a crash, afloat a bump; a wreck (dropping
+   * past it, or lying where it drives) only pushed out */
   meet(n: { x: number; z: number }, depth: number, w: PlaneWorld) {
-    if (this.state === 'crashed') return;
     const p = this.p, d = set(this.d, n.x * (depth + 1e-3), 0, n.z * (depth + 1e-3));
     const s = w.sweep(p, d);
     if (s === 'loading') return;
     addScaled(p, d, s.hit ? Math.max(0, s.fraction - 0.002 / length(d)) : 1);
-    if (this.state === 'air') this.crash('vehicle'); else this.bump('vehicle');
+    if (this.state === 'air') this.crash('vehicle'); else if (this.state === 'water') this.bump('vehicle');
   }
 
   // the stick asks a bank and the path's climb or dive (the load factor holding it in a turn); returns the load factor
@@ -547,31 +543,42 @@ export class PlaneFlight {
     this.atEdge = at;
   }
 
-  /** the voxels under it were edited: crashed, it falls to what is under it now */
-  unrest() { if (this.state === 'crashed') this.drop ??= 0; }
-
-  /** a step of a crashed plane's fall (unrest) straight down until it meets something; false if it waited for a
-   * collision tile */
-  fall(dt: number, w: PlaneWorld) {
-    if (this.drop === null) return true;
-    const v = this.drop + this.cfg.G * dt, d = set(this.q, 0, -v * dt, 0), s = w.sweep(this.p, d);
-    if (s === 'loading') return false;
-    this.p.y += d.y * (s.hit ? Math.max(0, s.fraction - 0.002) : 1);
-    this.drop = s.hit ? null : v;
-    return true;
-  }
+  /** the voxels under it were edited: crashed, the wreck drops again to what is under it now */
+  unrest() { if (this.state === 'crashed') this.lying = false; }
 
   private crash(what: string) {
     this.events.push({ type: 'crash', what, kmh: Math.round(this.v * 3.6) });
     this.state = 'crashed';
-    this.crashLeft = this.cfg.CRASH_S;
-    this.crashAt = this.t;
+    this.drop = 0;
+    this.lying = false;
     this.stalled = false;
   }
 
-  // the newest safe pose at least SAFE_AGE old (else the start), SAFE: level, at least RESPAWN_AGL over the top there
+  // the wreck's step: straight down, faster and faster, to the ground, a roof or the water under it (it floats, its
+  // floats' bottom or its belly on the surface), and there it lies; false: it waited for a tile
+  private sink(dt: number, w: PlaneWorld) {
+    if (this.lying) return true;
+    const c = this.cfg, p = this.p, wl = w.water(p.x, p.z);
+    if (wl === null) return false;
+    const drop = this.drop + c.G * dt, d = set(this.d, 0, -drop * dt, 0);
+    let down = false;
+    if (wl >= 0 && p.y + d.y - c.FLOAT_H <= wl) { d.y = Math.min(0, wl + c.FLOAT_H - p.y); down = true; }
+    const len = -d.y, s = len > 1e-6 ? w.sweep(p, d) : null;
+    if (s === 'loading') return false;
+    if (s?.hit) { p.y += d.y * Math.max(0, s.fraction - 0.002 / len); down = true; } else p.y += d.y;
+    this.drop = down ? 0 : drop;
+    this.lying = down;
+    return true;
+  }
+
+  /** in the air: flying, or a wreck still dropping (out of it a canopy opens, as out of any aircraft aloft) */
+  get aloft() { return this.state === 'air' || (this.state === 'crashed' && !this.lying); }
+
+  /** T: back at the newest safe pose at least SAFE_AGE old (else the start), SAFE: level, at least RESPAWN_AGL over
+   * the top there; false: crashed (a wreck is not flown again) */
   respawn(w: PlaneWorld) {
-    const c = this.cfg, now = this.state === 'crashed' ? this.crashAt : this.t;
+    if (this.state === 'crashed') return false;
+    const c = this.cfg, now = this.t;
     const k = this.safe.find((_, t) => t <= now - c.SAFE_AGE);
     const s = { ...(this.safe.get(k) ?? this.start) };
     this.safe.cut(k + 1);
@@ -584,6 +591,7 @@ export class PlaneFlight {
     this.engine = s.water ? 0 : c.RESPAWN_THROTTLE;
     this.safe.wait(this.t);
     this.events.push({ type: 'respawn', throttle: this.engine });
+    return true;
   }
 
   private record(w: PlaneWorld) {

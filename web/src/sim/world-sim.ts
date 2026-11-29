@@ -66,8 +66,9 @@ import { Built } from '../core/built';
 import { newPilot, think as fly, type Pilot } from './pilot-mind';
 import type { Vec3 } from '../core/vec';
 import { Tank } from './tank';
+import { FLOAT } from './swim';
 import { lifeKey, Lives, type DamageKind, type Life, type Toughness } from './health';
-import { bodyClear, carried, carShape, COACH_SHAPE, craftSolids, headroom, lightSolids, meetShapes, meetSolids, onRoof, overlap, pushOut, roofSpot, roofUnder, solidAt, vesselShape, WALKER_STEP, type Shape, type Solid, type Walls } from './solids';
+import { besideSolids, bodyClear, carried, carShape, COACH_SHAPE, craftSolids, headroom, lightSolids, meetShapes, meetSolids, onRoof, overlap, pushOut, roofSpot, roofUnder, solidAt, vesselShape, WALKER_R, WALKER_STEP, type Shape, type Solid, type Walls } from './solids';
 import { WRECK_COL, type BoatPose } from './contract/agents';
 import { aimDir, REACH, Trigger, type Body, type MapBox, type Projectile, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
 
@@ -96,7 +97,8 @@ const GUESS_S = 0.1;
 // (a player craft, Craft: sim/craft/craft-core.ts)
 // (asleep: a stand's, untouched: not stepped, its collision let go, until a seat is taken or it is harmed; on: the solid
 // thing it stands on as it was at the last step, carried with it)
-type CraftState = { -readonly [K in keyof Craft]: Craft[K] } & { input: unknown; asleep?: boolean; on?: Solid | null };
+// (down: crashed, 'settling' till it lies still, then 'left': those in it were put out beside it)
+type CraftState = { -readonly [K in keyof Craft]: Craft[K] } & { input: unknown; asleep?: boolean; on?: Solid | null; down?: 'settling' | 'left' };
 
 // (what crosses to a client: PlayerId, CraftId, Seat, PilotInput, View, TimeOfDay, FrameTime, MAX_DT, SimEvent,
 // EVENT_TICKS: sim/contract/; CraftWorld: sim/craft/craft-core.ts)
@@ -1085,9 +1087,12 @@ export class WorldSim {
     if (!t || !(d > 0)) return;
     const { was, hp } = this.lives.take(life, t.max, d);
     if (life.kind !== 'player' && t.through > 0) {
+      // (a crash passes on a share of at most the vehicle's whole health: the jet's at 450 km/h would otherwise kill
+      // whoever sits in it outright, where a helicopter's at its top speed never did)
+      const share = (kind === 'crash' ? Math.min(d, t.max) : d) * t.through;
       for (const [p, P] of this.players) {
         const e = P.seat?.entity;
-        if (e?.kind === life.kind && e.id === life.id) this.hurt({ kind: 'player', id: p }, kind, d * t.through);
+        if (e?.kind === life.kind && e.id === life.id) this.hurt({ kind: 'player', id: p }, kind, share);
       }
     }
     if (was > 0 && hp === 0) {
@@ -1131,6 +1136,41 @@ export class WorldSim {
     if (c.detachedPose || this.phys?.wreckCar(c, T)) return;
     const at = T.carPose(c, c.s, c.off, { x: 0, y: 0, z: 0, h: 0, pitch: 0 });
     if (T.detachCar(c, { x: at.x, y: at.y, z: at.z, h: at.h, pitch: at.pitch, roll: 0 })) { c.v = 0; c.brake = 1; }
+  }
+
+  // A craft has crashed (its crash took its last health, or its own law ended its flight: a plane's): a wreck where
+  // it is whatever health it had left, and once it lies still those in it are put on foot beside it, in the water
+  // swimming (the owner's, 2026-11-29: a plane put back in the air at a safe pose took its pilot somewhere they had
+  // not flown to). One down stays in it: they come back as anyone down does
+  private crashed(c: CraftState, still: boolean) {
+    const life = { kind: 'craft' as const, id: c.id }, t = this.toughness(life);
+    if (!c.down) {
+      c.down = 'settling';
+      if (t && this.lives.take(life, t.max, Infinity).was > 0) this.wreck(life);
+    }
+    if (c.down !== 'settling' || !still) return;
+    c.down = 'left';
+    const taken: { x: number; z: number }[] = [], boxes = craftSolids(c.type, c.core.pose), b = craftBox(c.type, c.core.pose);
+    // (a type with no shape among the solid things: the box a shot meets it by)
+    if (!boxes.length) boxes.push({ x: b.x, y: b.y, z: b.z, h: b.h, hx: b.r, hz: b.l, top: b.ht });
+    for (const [p, P] of [...this.players]) {
+      const e = P.seat?.entity;
+      if (e?.kind !== 'craft' || e.id !== c.id || this.lives.down.has(p)) continue;
+      const at = this.beside(boxes, c.core.pose.h, taken);
+      this.leaveSeat(p);
+      if (this.walk(p, at)) this.due.push({ kind: 'back', player: p, to: { ...this.players.get(p)!.walk!.pose } });
+    }
+  }
+
+  // a spot on foot beside a thing lying still (its boxes, the first its body), clear of it, of the voxels and of the
+  // spots taken (each one found is added): on the ground there, or afloat where that is water
+  private beside(boxes: readonly Solid[], h: number, taken: { x: number; z: number }[]): WalkPose {
+    const W = this.walls, b = boxes[0], free = (x: number, z: number) => taken.every((q) => Math.hypot(q.x - x, q.z - z) > 2 * WALKER_R);
+    // (no voxels to ask: out from its side, a step further for each one out already)
+    const at = (W && besideSolids(W, boxes, free)) ?? { x: b.x + Math.cos(b.h) * (b.hx + 1 + taken.length), y: b.y, z: b.z - Math.sin(b.h) * (b.hx + 1 + taken.length) };
+    taken.push(at);
+    const water = this.traffic.water?.waterColumn(at.x, at.z, 0, 0)?.water ?? -1;
+    return water >= at.y - 0.5 ? { x: at.x, y: water - FLOAT, z: at.z, h, moving: false, swim: true } : { ...at, h, moving: false };
   }
 
   // a player down: their controls let go (as a connection lost), back after the mode's time
@@ -1287,7 +1327,6 @@ export class WorldSim {
       if (e === 'lost') continue;
       const core = c.core as PlaneCore, seat: Seat = { entity: { kind: 'craft', id }, role: 'pilot', index: 0 }, key = lifeKey(seat.entity as Life);
       if (this.wrecks.has(key) || core.flight.state === 'crashed') {
-        if (!this.wrecks.has(key)) this.hurt({ kind: 'craft', id }, 'crash', Infinity);
         this.occupants.delete(seatKey(seat));
         c.pilot = null;
         c.input = core.neutral;
@@ -1367,6 +1406,7 @@ export class WorldSim {
     c.core.reset(spot);
     c.core.clock.acc = 0;
     c.placed = true;
+    delete c.down;
   }
 
   /** craft id taken out of the world (its pilot leaves it first; its passengers are put on foot beside where it was,
@@ -1490,23 +1530,33 @@ export class WorldSim {
       // (on a deck: carried where it has gone since and turned with it, as a walker on a roof)
       const was = c.on, now = was && near?.find((s) => s.id === was.id);
       if (was && now && core.carry) { const p = core.pose, to = carried(was, now, p); core.carry({ x: to.x - p.x, y: to.dy, z: to.z - p.z }, to.dh); }
-      const v0 = core.velocity, vx = v0.x, vy = v0.y, vz = v0.z;
-      let on = -1;
+      const v0 = core.velocity, vx = v0.x, vy = v0.y, vz = v0.z, p0 = core.pose, x0 = p0.x, y0 = p0.y, z0 = p0.z;
+      let on = -1, stepped = false;
       core.clock.run(STEP, (step) => {
         if (!core.step(c.input, step, c.collision)) return false;
+        stepped = true;
         if (near?.length) on = meetSolids(c.type, core, near, c.collision);
         return true;
       });
       c.on = on >= 0 ? near![on] : null;
-      // A crash is the velocity a tick lost or turned, the same rule for every craft; a plane's crash freezes its
-      // velocity (its own speed counts) and its putting back moves it at once (no crash)
-      const v1 = core.velocity;
-      let hit = Math.hypot(v1.x - vx, v1.y - vy, v1.z - vz);
-      for (const e of core.events as { type?: string; kmh?: number }[]) {
-        if (e?.type === 'crash') hit = Math.max(hit, (e.kmh ?? 0) / 3.6);
-        else if (e?.type === 'respawn') hit = 0;
+      // A crash is the velocity a tick lost or turned, the same rule for every craft; a plane's crash ends its
+      // velocity (its own speed counts) and T's putting it back moves it at once (no crash). One crashed takes no
+      // more: its wreck coming down on the ground is no second crash for those still in it
+      if (!c.down) {
+        const v1 = core.velocity, key = lifeKey({ kind: 'craft', id: c.id }), was = this.wrecks.has(key);
+        let hit = Math.hypot(v1.x - vx, v1.y - vy, v1.z - vz);
+        for (const e of core.events as { type?: string; kmh?: number }[]) {
+          if (e?.type === 'crash') hit = Math.max(hit, (e.kmh ?? 0) / 3.6);
+          else if (e?.type === 'respawn') hit = 0;
+        }
+        this.crash({ kind: 'craft', id: c.id }, 'crash', hit);
+        if (core.crashed || (!was && this.wrecks.has(key))) this.crashed(c, false);
+      } else if (c.down === 'settling') {
+        // (still: a tick's steps taken that moved it nowhere; one waiting for a tile has not come down. A wreck's
+        // first tick of dropping moves it 8 mm, a helicopter's of being let down 10)
+        const p1 = core.pose;
+        this.crashed(c, stepped && Math.hypot(p1.x - x0, p1.y - y0, p1.z - z0) < 1e-3);
       }
-      this.crash({ kind: 'craft', id: c.id }, 'crash', hit);
       // (a core of its type's events: sim/craft/cores.ts asserts the contract's are the cores'; only its pilot reads
       // them, so those of a craft no player pilots are not sent)
       if (core.events.length) for (const e of core.events.splice(0)) if (c.pilot !== null && this.players.has(c.pilot)) this.due.push({ kind: 'craft', entity: { kind: 'craft', id: c.id }, ...{ craft: c.type, e } as CraftEventOf });

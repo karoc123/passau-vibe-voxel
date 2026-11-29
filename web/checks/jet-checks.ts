@@ -188,8 +188,9 @@ export function runJetChecks(c: PlaneConfig = JET): Check[] {
       { maxX: r1(lim.maxX), maxZ: r1(lim.maxZ), minX: r1(lim.minX), minZ: r1(lim.minZ), crashes });
   }
 
-  // jet_crash: nose down into flat ground: a crash ('terrain'); back CRASH_S later >= SAFE_AGE back along the path,
-  // >= RESPAWN_AGL over the top, level, at >= RESPAWN_SPEED. A gentle touch of water: a splash too (no floats)
+  // jet_crash: nose down into flat ground: a crash ('terrain'); the wreck lies where it came down, never put back.
+  // A gentle touch of water: a splash too (no floats). T on one flying: back >= SAFE_AGE along the path, >=
+  // RESPAWN_AGL over the top, level, at >= RESPAWN_SPEED; on the wreck: not taken
   {
     const w = open(c), f = new PlaneFlight(c);
     f.reset({ x: 300, y: 300, z: 1500, heading: Math.PI / 2, speed: 110 });
@@ -197,8 +198,13 @@ export function runJetChecks(c: PlaneConfig = JET): Check[] {
     const r = fly(f, w, 30, (g) => jetHold(g, 0, -20 * D1, 0.8), (_g, e) => e.some((x) => x.type === 'crash'));
     const crash = r.events.find((x) => x.type === 'crash') as { what: string; kmh: number } | undefined;
     const xCrash = f.p.x;
-    const resp = fly(f, w, c.CRASH_S + 0.05, () => HANDS_OFF(0.8));
-    const top = w.surface(f.p.x, f.p.z).top;
+    const resp = fly(f, w, 3, () => HANDS_OFF(0.8)), over = f.p.y - w.surface(f.p.x, f.p.z).top, onWreck = f.respawn(w);
+    const lies = f.state === 'crashed' && f.lying && Math.abs(f.p.x - xCrash) < 0.01 && over < c.RADIUS + 0.1 && !onWreck && !resp.events.some((e) => e.type === 'respawn');
+    const k = new PlaneFlight(c);
+    k.reset({ x: 300, y: 300, z: 1500, heading: Math.PI / 2, speed: 110 });
+    k.engine = 0.8;
+    fly(k, w, 10, () => HANDS_OFF(0.8));
+    const xT = k.p.x, taken = k.respawn(w), top = w.surface(k.p.x, k.p.z).top;
     const ww = new BoxWorld(6000, 3000, 173, 5, c.RADIUS);
     ww.add({ x0: 0, z0: 1300, x1: 6000, z1: 1700, top: 5, kind: 'terrain', water: true });
     const g = new PlaneFlight(c);
@@ -206,13 +212,14 @@ export function runJetChecks(c: PlaneConfig = JET): Check[] {
     g.engine = 0.3;
     const rw = fly(g, ww, 30, (h) => jetHold(h, 0, Math.asin(-1 / h.v), 0.3), (_h, e) => e.some((x) => x.type === 'crash' || x.type === 'touchdown'));
     const splash = rw.events.find((x) => x.type === 'crash' || x.type === 'touchdown') as { type: string; what?: string } | undefined;
-    add('jet_crash', crash?.what === 'terrain' && f.state === 'air' && f.p.y - top >= c.RESPAWN_AGL - 1e-6 && xCrash - f.p.x >= c.SAFE_AGE * c.RESPAWN_SPEED * 0.8 &&
-      f.bank === 0 && f.gamma === 0 && f.v >= c.RESPAWN_SPEED && resp.events.some((e) => e.type === 'respawn') && splash?.what === 'water',
-      { what: crash?.what, kmh: crash?.kmh, respawnBack: Math.round(xCrash - f.p.x), respawnAgl: Math.round(f.p.y - top), respawnKmh: kmh(f.v), gentleWater: splash?.what ?? splash?.type });
+    add('jet_crash', crash?.what === 'terrain' && lies && taken && k.state === 'air' && k.p.y - top >= c.RESPAWN_AGL - 1e-6 && xT - k.p.x >= c.SAFE_AGE * c.RESPAWN_SPEED * 0.8 &&
+      k.bank === 0 && k.gamma === 0 && k.v >= c.RESPAWN_SPEED && k.events.some((e) => e.type === 'respawn') && splash?.what === 'water',
+      { what: crash?.what, kmh: crash?.kmh, wreck: f.state, lying: f.lying, movedM: r1(f.p.x - xCrash), overGround: r1(over), resetOnWreck: onWreck,
+        resetBack: Math.round(xT - k.p.x), resetAgl: Math.round(k.p.y - top), resetKmh: kmh(k.v), gentleWater: splash?.what ?? splash?.type });
   }
 
   // jet_fuzz: 10 min of seeded random input (rolls, loops, throttle) over boxes: no NaN, inside the map, under the
-  // ceiling, every crash respawned, the frame stays orthonormal
+  // ceiling, every crash's wreck come to lie (then a new flight from the start), the frame stays orthonormal
   {
     const w = open(c), f = new PlaneFlight(c);
     let seed = 777;
@@ -222,13 +229,14 @@ export function runJetChecks(c: PlaneConfig = JET): Check[] {
       w.add({ x0: x, z0: z, x1: x + 20 + rnd() * 200, z1: z + 20 + rnd() * 200, top: 20 + rnd() * 150, kind: rnd() < 0.5 ? 'terrain' : 'structure' });
     }
     f.reset({ x: 500, y: 400, z: 1500, heading: Math.PI / 2, speed: 110 });
-    let inp: PlaneInput = HANDS_OFF(0.8), bad = '', crashes = 0, respawns = 0;
+    let inp: PlaneInput = HANDS_OFF(0.8), bad = '', crashes = 0, lying = 0;
     const fw = vec3(), up = vec3();
     for (let t = 0; t < 600 && !bad; t += c.STEP) {
       if (rnd() < 0.02) inp = { turn: Math.round(rnd() * 2 - 1) * (rnd() < 0.6 ? 1 : 0), pitch: Math.round(rnd() * 2 - 1) * (rnd() < 0.5 ? 1 : 0), throttle: rnd() };
       f.step(inp, c.STEP, w);
-      for (const e of f.events.splice(0)) { if (e.type === 'crash') crashes++; if (e.type === 'respawn') respawns++; }
+      for (const e of f.events.splice(0)) if (e.type === 'crash') crashes++;
       const p = f.p;
+      if (f.state === 'crashed' && f.lying) { lying++; f.reset({ x: 500, y: 400, z: 1500, heading: Math.PI / 2, speed: 110 }); continue; }
       f.attitude(fw, up);
       if (![p.x, p.y, p.z, f.v, f.heading, f.gamma, f.bank, fw.x, up.y].every(Number.isFinite)) bad = `NaN at ${r1(t)}`;
       else if (Math.abs(length(fw) - 1) > 1e-6 || Math.abs(length(up) - 1) > 1e-6 || Math.abs(dot(fw, up)) > 1e-6) bad = `frame at ${r1(t)}`;
@@ -236,7 +244,7 @@ export function runJetChecks(c: PlaneConfig = JET): Check[] {
       else if (p.y > w.H + c.CEILING + 1e-6) bad = `over the ceiling at ${r1(t)}`;
     }
     const pending = f.state === 'crashed' ? 1 : 0;
-    add('jet_fuzz', !bad && crashes === respawns + pending, { minutes: 10, crashes, respawns, perMinute: r1(crashes / 10), ...(bad ? { bad } : {}) });
+    add('jet_fuzz', !bad && crashes > 0 && crashes === lying + pending, { minutes: 10, crashes, lying, perMinute: r1(crashes / 10), ...(bad ? { bad } : {}) });
   }
   return out;
 }

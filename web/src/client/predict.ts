@@ -347,7 +347,6 @@ export class Prediction {
     this.p = page;
     this.acc = acc;
     const core = this.core = CORES[type](this.tuning()) as CraftCore;
-    core.ahead = true;
     this.id = id;
     this.type = type;
     this.col = new VoxelCollision(this.world.meta, this.world.cache, this.world.now, core.reach);

@@ -354,8 +354,7 @@ export class StreetLife {
         e.set(-(d.pitch ?? 0), d.h ?? 0, (d.roll ?? 0) + (d.lean ?? 0));
       } else {
         const mine = own?.id === id, c = mine ? own : C.crafts().find((o) => o.id === id);
-        // (a crashed plane's look is hidden until it is put back)
-        if (!c || (c.core as { flight?: { state: string } }).flight?.state === 'crashed') return;
+        if (!c) return;
         p = place(c.type);
         // (a plane's is its nose and its up; the others' a heading, a pitch and a bank, a boat's roll)
         type Drawn = { x: number; y: number; z: number; h: number; pitch?: number; bank?: number; roll?: number; p?: THREE.Vector3; fwd?: THREE.Vector3; up?: THREE.Vector3 };

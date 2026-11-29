@@ -25,9 +25,8 @@ export const NOT_ON_THE_WIRE: Record<CraftType, readonly string[]> = (() => {
   const special = [...COMMON, 'kind', 'motion.kind', // its type (the client makes its copy by type)
     'motion.delta', 'motion.raised']; // the steps' scratch
   const plane = [...COMMON, 'v', 'up', 'now', 'out', 'qa', 'qb', // drawn(), velocity's and nose's scratch
-    'flight.crashLeft', 'flight.crashAt', 'flight.safe', 'flight.start', 'flight.clock', // the respawn's (the server's)
-    'flight.d', 'flight.q', // the steps' scratch
-    'flight.ahead']; // whether this copy runs ahead on a page (the copy's own, not the craft's)
+    'flight.safe', 'flight.start', 'flight.clock', // T's trail and the steps' (the server's)
+    'flight.d', 'flight.q']; // the steps' scratch
   return {
     boat, hovercraft: special, helicopter: special, gunship: special, paraglider: [...special, TANKLESS], floatplane: plane, jet: plane, fighter: plane,
     drone: [...COMMON, TANKLESS, 'next', 'glide', 'out', // the steps', drawn()'s scratch
