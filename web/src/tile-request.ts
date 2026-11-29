@@ -3,6 +3,7 @@
 // counts are those of the meshes the viewer draws.
 import type { MeshRequest } from './mesher.worker';
 import { PAL_ROOF, PAL_WALL, PAL_WATER } from './chamfer';
+import { interiorPalette } from './core/materials';
 import { RULES, semanticTable } from './core/semantics';
 
 export interface TileContext {
@@ -16,6 +17,8 @@ export interface TileContext {
   leafPal: Uint8Array;
   // per palette entry: 1 leaves, 2 wood (a tree's trunk and branches: meshed where it meets leaves too, mesher.worker.ts)
   seePal: Uint8Array;
+  // per palette entry: its interior entry, 0 none (core/materials.ts interiorPalette)
+  innerPal: Uint16Array;
 }
 
 export function paletteFlags(palette: [number, number, number, number][]) {
@@ -24,6 +27,7 @@ export function paletteFlags(palette: [number, number, number, number][]) {
     roofPal: Uint8Array.from(t, (f) => (RULES.roof(f) ? PAL_ROOF : RULES.wall(f) ? PAL_WALL : 0) | (RULES.water(f) ? PAL_WATER : 0)),
     leafPal: Uint8Array.from(t, (f) => (RULES.leaf(f) ? 1 : 0)),
     seePal: Uint8Array.from(t, (f) => (RULES.leaf(f) ? 1 : RULES.wood(f) ? 2 : 0)),
+    innerPal: interiorPalette(palette).of,
   };
 }
 

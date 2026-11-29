@@ -6,7 +6,7 @@ import { SLANT, SLANT_STEPS } from './chamfer';
 import { WALL_TOP } from './roofs';
 import { FIELDS_GLSL, fieldUniforms } from './fields';
 import { FLOODLIT, floodCapsules, LIT_N } from './lamplight';
-import { MAT, GROUND, groundClass } from './core/materials';
+import { MAT, GROUND, groundClass, interiorPalette } from './core/materials';
 import { BLOCK } from './core/built';
 
 // what mirrors marks itself in the scene's alpha at up to this (post.ts Reflections)
@@ -131,7 +131,7 @@ function woodHidden(U: VoxelUniforms) {
 
 function makePaletteTexture(palette: Meta['palette']) {
   const size = 64, data = new Uint8Array(size * size * 4);
-  palette.forEach((p, i) => data.set([p[0], p[1], p[2], p[3] | (groundClass(p) << 5)], i * 4));
+  [...palette, ...interiorPalette(palette).entries].forEach((p, i) => data.set([p[0], p[1], p[2], p[3] | (groundClass(p) << 5)], i * 4));
   const tex = dataTexture(data, size, size, THREE.RGBAFormat);
   tex.magFilter = tex.minFilter = THREE.NearestFilter;
   return tex;
