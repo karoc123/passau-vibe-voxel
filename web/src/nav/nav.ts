@@ -18,8 +18,7 @@ import { Rider } from './ride';
 import { EYE } from '../sim/figure';
 import { findStreet, openSpot, walkNet } from './spots';
 import { HEAD } from '../sim/walk';
-import { canopyOpens } from '../sim/walker';
-import { besideSolids, craftMeets, craftSolids, meetShapes, type Solid } from '../sim/solids';
+import { BAIL_DROP, bailSpots, besideSolids, craftMeets, type Solid } from '../sim/solids';
 import { letGo } from '../sim/walk-bounds';
 import { FootTouch } from '../touch/foot';
 import { HookLine } from './hook-line';
@@ -52,9 +51,6 @@ export interface WalkOpts { at?: THREE.Vector3; exact?: boolean; facing?: THREE.
 // corners ~0.33 m out at the walk's field of view, inside the 0.4 m -- and goes back on leaving. (The FPV drone takes 0.15 m alike, fpv.ts: the depth buffer's precision far off, ~d^2 /
 // (near x 2^24), is then 2.5 x coarser than the map camera's, as the drone's has always been.)
 const WALK_NEAR = 0.2;
-// m between a craft left in the air and the top of the paraglider opened under it; m/s the paraglider flies at as
-// it opens there (not the aircraft's: a jet's would be no glide)
-const CANOPY_CLEAR = 0.5, BAIL_SPEED = 16;
 // m a vehicle may stand over the ground beside it and still be stepped out of onto it; higher, it is in the air
 const STEP_DOWN = 1.7;
 
@@ -103,9 +99,9 @@ export class Nav {
   stepOut: WalkPose | null = null;
   /** the weapons on foot */
   readonly arms = new Arms();
-  /** the paraglider's shell (main.ts): opened over the player's feet out of an aircraft (from) or a fall on foot,
+  /** the paraglider's shell (main.ts): opened over the player's feet out of an aircraft (from, beside where it is) or a fall on foot,
    * folded away in the air (each false: not now); its grappling hook fired or let go */
-  wing: (PlayerCraft & { open(at: Required<CraftSpot> & { speed: number }, from?: PlayerCraft): boolean; fold(): boolean; hookShot(): void }) | null = null;
+  wing: (PlayerCraft & { open(at: Required<CraftSpot> & { speed: number }, from?: PlayerCraft, beside?: { x: number; z: number }): boolean; fold(): boolean; hookShot(): void }) | null = null;
   private hoverT = 0;
   private cursor: { x: number; y: number } | null = null; // the mouse over the map, for Ctrl+C (copySpot)
   private quietT = 0;
@@ -648,15 +644,15 @@ export class Nav {
     return own?.id === e.id ? own : sim.crafts().find((q) => q.id === e.id) ?? null;
   }
 
-  // Out of an aircraft in the air (any seat in it: ALOFT) where a canopy would open on a fall: under a paraglider
-  // opened just under it (its canopy clear of the craft's lowest box), as it flies on (owner 2026-11-27). Lower,
-  // or with a wall in the canopy's way, a fall from beside it (fallBeside)
+  // Out of an aircraft in the air (any seat in it: ALOFT) high enough: under a paraglider opened beside it, to the
+  // side it is not going to, clear of it and flying off from it (bailSpots), as it flies on (owner 2026-11-27).
+  // Lower, or with a wall in the canopy's way on both sides, a fall from beside it (fallBeside)
   private underCanopy(w: World, c: PlayerCraft) {
     const v = this.seatCraft();
     if (!v || !aloft(v)) return false;
-    const p = v.core.pose, under = Math.min(...craftSolids(v.type, p).map((b) => b.y)), top = Math.max(...meetShapes('paraglider').map((b) => b.top));
-    const feet = under - CANOPY_CLEAR - top;
-    return canopyOpens(w, p.x, p.z, feet) && !!this.wing?.open({ x: p.x, y: feet, z: p.z, h: p.h, speed: BAIL_SPEED }, c);
+    const p = v.core.pose, turn = (v.core as { motion?: { yaw?: number } }).motion?.yaw ?? 0;
+    return bailSpots(v.type, p, v.core.velocity, turn).some((at) =>
+      w.inside(at.x, at.z) && at.y - w.support(at.x, at.z, at.y) >= BAIL_DROP && !!this.wing?.open(at, c, p));
   }
 
   // Out of a vehicle in the air where no canopy opens (too low, a wall, no aircraft): beside it at its height and
@@ -670,7 +666,7 @@ export class Nav {
     this.stepOut = { ...at, h: pose.h, moving: false };
     // (the mouse taken within the key press or click that got out, as onto the ground)
     this.takeMouse();
-    const out = this.fall(new THREE.Vector3(at.x, at.y, at.z), letGo(v?.core.velocity ?? { x: 0, y: 0, z: 0 }), pose.h);
+    const out = this.fall(new THREE.Vector3(at.x, at.y, at.z), letGo(v?.core.velocity ?? { x: 0, y: 0, z: 0 }, pose, at), pose.h);
     this.stepOut = null;
     return out;
   }

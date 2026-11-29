@@ -37,7 +37,7 @@ const { STEP } = await imp('src/sim/road-net.ts');
 const { readHostData } = await imp('src/host/node.ts');
 const { vehicleOf } = await imp('src/sim/vehicles.ts');
 const { AIRCRAFT } = await imp('src/nav/craft.ts');
-const { craftMeets, reach } = await imp('src/sim/solids.ts');
+const { craftMeets, reach, craftReach } = await imp('src/sim/solids.ts');
 const { CRAFT, GLIDER_HEIGHT } = await imp('src/sim/craft/craft-motion.ts'), GLIDE = CRAFT.paraglider;
 const host = serve({ dir: dataDir, host: '127.0.0.1', port: 0, query: 'seed=3', log: (l) => log(`host: ${l}`) });
 const hostPort = await host.port, sim = host.server.sim;
@@ -335,9 +335,12 @@ for (const type of AIRCRAFT) {
   const id = await P.evaluate(() => window.__sim.craftOf()?.id), p = id != null && sim.crafts.get(id)?.core.pose;
   await P.keyboard.press('KeyX');
   const glides = inIt && await underCanopy(), left = id != null && sim.crafts.get(id);
+  // (beside it, not under it: the two as the host has them once the page is under the wing, neither's reach in the
+  // other's)
+  const w0 = wing(), l0 = left ? left.core.pose : null, apart = w0 && l0 ? Math.hypot(w0.x - l0.x, w0.z - l0.z) : 0, need = craftReach(type) + craftReach('paraglider');
   const flight = glides ? await flies() : { ok: false, why: 'not under one' };
   check(flight.ok, `the paraglider out of the ${type} flies: ${flight.why}`);
-  check(glides && !!left && left.pilot === null, `X high in the ${type} (${p ? `${p.y.toFixed(0)} m` : 'not in it'}): P under an open paraglider, the ${type} flying on empty (${JSON.stringify(await P.evaluate(() => [window.__three.nav.craft?.id, window.__sim.seat()?.role]))})`);
+  check(glides && !!left && left.pilot === null && apart > need, `X high in the ${type} (${p ? `${p.y.toFixed(0)} m` : 'not in it'}): P under an open paraglider beside it (${apart.toFixed(1)} m apart, their reach ${need.toFixed(1)}), the ${type} flying on empty (${JSON.stringify(await P.evaluate(() => [window.__three.nav.craft?.id, window.__sim.seat()?.role]))})`);
 }
 
 // the grappling hook's touch button: shown under the paraglider (P is under one now); on foot a tap on it fires a

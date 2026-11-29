@@ -1,7 +1,7 @@
 // The helicopters, the hovercraft and the paraglider as WorldSim steps them (craft-core.ts): their motion
 // (craft-motion.ts CraftMotion) at 1/60 s (two a world tick), through their probes (craft-collision.ts
 // craftWorld). A landing on foot or on the water (the paraglider's) ends it: it steps no more, and its pilot hears of it
-// (events: 'landed', 'splash'). An empty seat: hands off (the helicopter let down onto its skids). Drawn between the
+// (events: 'landed', 'splash'). An empty seat: hands off (the helicopter let down onto its skids, flying on meanwhile). Drawn between the
 // world's last two ticks (heading, pitch and bank the shorter way: they never roll over). No three.js, no DOM
 // (tools/core-deps.mjs).
 import { FixedStep } from '../../core/fixed-step';
@@ -71,7 +71,7 @@ export class SpecialCore implements CraftCore<CraftInput, SpecialEvent, SpecialD
     if (!this.tank.power) input = this.neutral;
     // (an empty seat is the engine off; a helicopter off its skids works to hold itself up)
     else if (input !== this.neutral) this.tank.burn(Math.max(Math.abs(input.drive), Math.abs(input.side), Math.abs(input.lift), rotorcraft(this.kind) && !this.motion.grounded ? HOVER : 0), dt);
-    this.result = this.motion.step(input, dt, this.world(col));
+    this.result = this.motion.step(input, dt, this.world(col), input !== this.neutral);
     if (this.result === 'landed' || this.result === 'splash') { this.events.push(this.result); return false; }
     return this.result !== 'loading';
   }

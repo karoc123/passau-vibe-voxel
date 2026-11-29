@@ -8,7 +8,8 @@ import type { CraftType, VehicleId } from './contract/ids';
 import type { Pose, RoofSpot } from './contract/pose';
 import { COACH_LENGTH, COACH_WIDTH } from './coaches';
 import { BODY_HEAD, BODY_R } from './figure';
-import { CRAFT_SCALE, GLIDER_HEIGHT, HOVER_HEIGHT } from './craft/craft-motion';
+import { CRAFT_SCALE, GLIDER_HEIGHT, HOVER_HEIGHT, type CraftKind } from './craft/craft-motion';
+import { PROBE_REACH } from './craft/craft-collision';
 import { BOAT } from './craft/boat-motion';
 import { FIGHTER, JET, PLANE } from './craft/plane-flight';
 import { VEHICLE_IDS, VEHICLES, vehicleOf } from './vehicles';
@@ -119,6 +120,38 @@ export function craftMeets(type: CraftType, p: CraftPose, out: Solid[] = []) {
   for (const s of l) out.push(solidAt(s, p));
   return out;
 }
+/** how far a craft of type reaches from its origin across the ground, whichever way it is turned: its boxes' far
+ * corners (a plane's wing tips), and what only its probes have (a helicopter's rotor) */
+export function craftReach(type: CraftType) {
+  let r = PROBE_REACH[type as CraftKind] ?? 0;
+  for (const s of meetShapes(type)) r = Math.max(r, Math.hypot(s.hx, s.hz + Math.abs(s.fwd ?? 0)));
+  return r;
+}
+
+// Out of an aircraft in the air under a paraglider: m between the two's reach as it opens; rad it flies off from the
+// aircraft's nose; m/s it flies at there, at least (the push off) and at most (not the aircraft's: a jet's would be
+// no glide); s of a turn held that count as much as its speed across (which of the two takes it further aside)
+const BAIL_GAP = 1, BAIL_AWAY = 0.5, BAIL_PUSH = 4, BAIL_SPEED = 16, BAIL_TURN = 0.3;
+/** m an aircraft's foot is over what is beside it for a paraglider to open out of it: lower it is a jump down beside
+ * it (besideSolids), the wing would not be open before the ground */
+export const BAIL_DROP = 12;
+/** how far from an aircraft of type (between their origins) the paraglider out of it opens: neither's reach in the
+ * other's, however each is turned */
+export const bailClear = (type: CraftType) => craftReach(type) + craftReach('paraglider') + BAIL_GAP;
+/** Where a paraglider opens out of an aircraft of type left in the air at pose p, going at v and turning at `turn`
+ * rad/s to the right: its pilot's feet level with the aircraft's foot, bailClear to a side of it, flying off from
+ * its nose with what it had of its speed that way. Under it the aircraft left sinking came down on the wing (owner
+ * 2026-11-29). Both sides, first the one the aircraft is not sliding or turning to */
+export function bailSpots(type: CraftType, p: CraftPose, v: { x: number; z: number }, turn = 0) {
+  const s = Math.sin(p.h), c = Math.cos(p.h), vf = v.x * s + v.z * c, vr = -v.x * c + v.z * s;
+  const feet = Math.min(...craftSolids(type, p).map((b) => b.y)), d = bailClear(type);
+  // (to the right of the nose: -cos, +sin; turned right, the heading falls)
+  return (vr + BAIL_TURN * turn * vf > 0 ? [-1, 1] : [1, -1]).map((side) => {
+    const h = p.h - side * BAIL_AWAY;
+    return { x: p.x - side * d * c, y: feet, z: p.z + side * d * s, h, speed: Math.max(BAIL_PUSH, Math.min(BAIL_SPEED, v.x * Math.sin(h) + v.z * Math.cos(h))) };
+  });
+}
+
 /** a light craft of type at pose p as another light craft (own) meets it, onto out: a paraglider is solid to a drone
  * and to another paraglider, a drone only to another drone (it would stop a paraglider dead in the air; it is the one
  * shoved aside) */

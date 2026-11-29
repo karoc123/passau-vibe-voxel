@@ -34,7 +34,7 @@ export const CRAFT = frozen({
     yaw: 1.2, yawResponse: 3, // rad/s at full pedal, /s the yaw rate follows it
     accel: 8, backAccel: 4, sideAccel: 6, // m/s² from the stick (forward, back, sideways)
     drag: 0.18, // /s: top speed accel / drag = 44 m/s (160 km/h)
-    hoverBrake: 0.9, // /s more with the stick let go: it settles into a hover
+    hoverBrake: 0.9, // /s more with the stick let go: its pilot settles it into a hover (with no one in the seat it flies on)
     sideDamp: 0.6, // /s: speed across the nose decays (the tail fin), so turns at speed follow the nose
     climb: 8, sink: 6, liftResponse: 1.6, // m/s, /s
     tilt: 0.5, maxTilt: 0.45, // drawn: the disc tilts with the stick's thrust (share of atan(a/g)), at most rad
@@ -109,8 +109,9 @@ export class CraftMotion {
     set(this.velocity, Math.sin(heading) * speed, 0, Math.cos(heading) * speed);
   }
 
-  step(input: CraftInput, dt: number, world: CraftMotionWorld): CraftStep {
-    if (rotorcraft(this.kind)) return this.helicopter(input, dt, world);
+  // flown: someone is at the controls (false: an empty seat's hands off, or no power)
+  step(input: CraftInput, dt: number, world: CraftMotionWorld, flown = true): CraftStep {
+    if (rotorcraft(this.kind)) return this.helicopter(input, dt, world, flown);
     if (this.kind === 'hovercraft') return this.hovercraft(input, dt, world);
     return this.paraglider(input, dt, world);
   }
@@ -146,14 +147,16 @@ export class CraftMotion {
     return met;
   }
 
-  private helicopter(input: CraftInput, dt: number, world: CraftMotionWorld): CraftStep {
+  private helicopter(input: CraftInput, dt: number, world: CraftMotionWorld, flown: boolean): CraftStep {
     const H = this.cfg[this.kind as 'helicopter' | 'gunship'], v = this.velocity;
     const onSkids = this.grounded && input.lift <= 0;
     if (this.turn(onSkids ? 0 : input.turn * H.yaw, H.yawResponse, dt, world) === 'loading') return 'loading';
     const s = Math.sin(this.heading), c = Math.cos(this.heading);
     // the speed along the nose and across it (to the right: -cos, +sin)
     let vf = v.x * s + v.z * c, vr = -v.x * c + v.z * s;
-    const idle = Math.abs(input.drive) < 0.05 && Math.abs(input.side) < 0.05;
+    // (the hover is its pilot's: left in the air it keeps the speed it had and loses it to the drag alone as it
+    // sinks, owner 2026-11-29, where a brake stood it still over the one who had just got out)
+    const idle = flown && Math.abs(input.drive) < 0.05 && Math.abs(input.side) < 0.05;
     let tf = 0, tr = 0;
     if (onSkids) vf = vr = 0;
     else {
