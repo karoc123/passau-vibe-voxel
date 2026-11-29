@@ -137,9 +137,10 @@ const MEASURE = ({ CONTROLS, DISPLAYS, TOUCH_BUTTONS, scope, thumb }) => {
       const r = box(sel);
       if (r && (r.bottom > cy - R || r.right < cx - R || r.left > cx + R)) issues.push(`${sel} is not over the ${side} thumb's rest (${Math.round(r.left)},${Math.round(r.top)} .. ${Math.round(r.right)},${Math.round(r.bottom)}, the rest ${Math.round(R)} px round ${Math.round(cx)},${Math.round(cy)})`);
     }
-    const perf = document.querySelector('#perf');
-    if (!perf || !shown(perf) || !/^\d+ fps/.test(perf.innerText.trim()) || !shown(perf.querySelector('.ping'))) issues.push(`the frame rate and the ping are not on the screen (${JSON.stringify(perf?.innerText ?? null)})`);
   }
+  // (touch and desktop alike: owner 2026-11-29)
+  const perf = document.querySelector('#perf');
+  if (!scope && (!perf || !shown(perf) || !/^\d+ fps/.test(perf.innerText.trim()) || !shown(perf.querySelector('.ping')))) issues.push(`the frame rate and the ping are not on the screen (${JSON.stringify(perf?.innerText ?? null)})`);
   // the health's rows on (ui/health.ts): what shows of each bar
   const health = [...document.querySelectorAll('#health .row:not([hidden])')].map((row) => {
     const b = row.querySelector('.bar'), r = b.getBoundingClientRect();

@@ -1,9 +1,9 @@
 import type { Rect } from './ui/help';
-import { $, coarsePointer, el } from './util';
+import { $, el } from './util';
 
 // frames per second, triangles drawn, and the round trip to a host on the network: a line in the menu's Debug (line),
-// and on the screen if switched on there (kept: SHOWN_KEY): on a desktop at the top right, off at first; on a touch
-// screen the rate and the ping alone under ☰ (style.css), on at first (a phone is where the rate is in doubt)
+// and on the screen unless switched off there (kept: SHOWN_KEY; the owner wants them in play: 2026-11-29): on a
+// desktop at the top right; on a touch screen the rate and the ping alone under ☰ (style.css)
 const SHOWN_KEY = 'passau.perf';
 // (what the touch screen's narrow read-out leaves out)
 const more = (s: string) => `<span class="more">${s}</span>`;
@@ -21,7 +21,7 @@ export class Perf {
 
   constructor(private readonly line: HTMLElement, toggle: HTMLInputElement) {
     this.box.id = 'perf';
-    let on = coarsePointer();
+    let on = true;
     try { const kept = localStorage.getItem(SHOWN_KEY); if (kept !== null) on = kept === '1'; } catch { /* storage blocked: as at first */ }
     const show = () => { toggle.checked = on; this.box.hidden = !on; };
     show();
