@@ -76,6 +76,8 @@ export class SpecialCore implements CraftCore<CraftInput, SpecialEvent, SpecialD
     return this.result !== 'loading';
   }
 
+  unrest() { if (this.result === 'landed') this.result = 'moving'; }
+
   // pushed out of a solid thing as far as its probes let it; the speed into it lost, as into a wall (CraftMotion slide)
   meet(n: { x: number; z: number }, depth: number, col: VoxelCollision) {
     if (this.ended) return;

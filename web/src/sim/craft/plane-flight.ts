@@ -228,6 +228,8 @@ export class PlaneFlight {
   ahead = false;
   private crashLeft = 0;
   private crashAt = 0;
+  // crashed, the voxels under it edited since: its speed down (m/s) to what is under it now; null: lying where it is
+  private drop: number | null = null;
   private readonly clock: FixedStep;
   private readonly safe: SafeTrail<Safe>;
   private start: Safe = { x: 0, y: 0, z: 0, heading: 0, speed: 0, water: false };
@@ -274,6 +276,7 @@ export class PlaneFlight {
     this.v = s.speed;
     this.state = s.water ? 'water' : 'air';
     this.crashLeft = 0;
+    this.drop = null;
     this.stalled = this.atEdge = false;
     this.load = 1;
     this.aoa = this.alphaWant();
@@ -332,6 +335,7 @@ export class PlaneFlight {
   step(input: PlaneInput, dt: number, w: PlaneWorld) {
     const c = this.cfg;
     if (this.state === 'crashed') {
+      if (!this.fall(dt, w)) return false;
       this.crashLeft -= dt;
       if (this.crashLeft <= 0 && !this.ahead) this.respawn(w);
       this.t += dt;
@@ -541,6 +545,20 @@ export class PlaneFlight {
     }
     if (p.y + d.y > ceil) d.y = Math.min(0, ceil - p.y);
     this.atEdge = at;
+  }
+
+  /** the voxels under it were edited: crashed, it falls to what is under it now */
+  unrest() { if (this.state === 'crashed') this.drop ??= 0; }
+
+  /** a step of a crashed plane's fall (unrest) straight down until it meets something; false if it waited for a
+   * collision tile */
+  fall(dt: number, w: PlaneWorld) {
+    if (this.drop === null) return true;
+    const v = this.drop + this.cfg.G * dt, d = set(this.q, 0, -v * dt, 0), s = w.sweep(this.p, d);
+    if (s === 'loading') return false;
+    this.p.y += d.y * (s.hit ? Math.max(0, s.fraction - 0.002) : 1);
+    this.drop = s.hit ? null : v;
+    return true;
   }
 
   private crash(what: string) {
