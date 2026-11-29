@@ -1,4 +1,4 @@
-// What a carve cut free (docs/adr/0031-pieces-cut-free-fall.md): the voxels round the holes that no longer reach the
+// What a carve cut free (docs/adr/0032-pieces-cut-free-fall.md): the voxels round the holes that no longer reach the
 // world's floor through other voxels. Asked per column segment, not per cell: a column's touching runs (water left
 // out: it holds nothing up) are one segment, so a house, solid from the ground to its roof, answers with its first
 // column, and a bridge's deck costs a step per column, not per voxel. Two segments in columns side by side hold
