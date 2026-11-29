@@ -5,7 +5,7 @@
 // back in; the pilot gets out and the passenger stays aboard, the pilot's seat free for the next; a helicopter takes
 // three passengers and refuses a fourth; a player without a body (orbit mode) is refused; the craft taken away puts its
 // passengers on foot beside where it was, on the ground under it. What the players see of it (view/life.ts and
-// view/avatars.ts drawing another page's street life, view/seats.ts, three.js in Node, no renderer): a passenger sits
+// view/avatars.ts drawing another page's street life, sim/seats.ts, three.js in Node, no renderer): a passenger sits
 // in their seat in the cabin, legs forward, a place for the name over the head, following the craft as it is flown
 // and not standing on foot beside it; three in the helicopter each in a seat of their own under its roof. Getting in
 // (nav/board.ts): a craft with a free seat beside another's pilot is offered to ride along in, a full one not. The
@@ -39,7 +39,10 @@ const { FIGURE_SCALE: FS } = await imp('src/sim/figure.ts');
 const HEAD = 0.75 * FS, TOP = 0.97 * FS;
 const { CraftsView } = await imp('src/view/crafts/crafts-view.ts');
 const { Boarding } = await imp('src/nav/board.ts');
-const { seatPlace, seatEye, pilotPlace, SEAT_NEAR } = await imp('src/view/seats.ts');
+const { SEATS, placeOf, seatEye, SEAT_NEAR } = await imp('src/sim/seats.ts');
+const seatPlace = (kind, type, index) => placeOf(SEATS[kind][type], { role: 'passenger', index });
+const pilotPlace = (type) => placeOf(SEATS.craft[type], { role: 'pilot', index: 0 });
+const { VEHICLES } = await imp('src/sim/vehicles.ts');
 const { TileCache } = await imp('src/core/tile-cache.ts');
 const { fetchGzip } = await imp('src/fetch.ts');
 const { CRAFT_SCALE } = await imp('src/sim/craft/craft-motion.ts');
@@ -149,10 +152,10 @@ const beside = (id, side, d, along = 0) => {
   const b = craftBox(craft(id).type, craft(id).core.pose), c = Math.cos(b.h), s = Math.sin(b.h), a = side * (b.r + d);
   return { x: b.x + a * c + along * s, z: b.z - a * s + along * c };
 };
-const spawn = async (p, type, x, z, h) => {
+const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type]) => {
   walk(p, x - 15, z);
   await tick(3);
-  p.c.send({ kind: 'request', request: { kind: 'craft', type, spot: { x, y: G + SPAWN_HEIGHT[type], z, h } } });
+  p.c.send({ kind: 'request', request: { kind: 'craft', type, spot: { x, y, z, h } } });
   await tick(30);
   return p.c.craftOf();
 };
@@ -480,7 +483,7 @@ for (const [vt, len, X] of [['van', 5.4, 340], ['camper', 6.6, 380]]) {
 // and a pilot's place in every craft flown from inside it (a type added without them would seat its riders on top of
 // each other, or fly with nobody at the controls)
 {
-  const { SEATS } = await imp('src/sim/seats.ts'), bad = [];
+  const bad = [];
   for (const [type, seats] of Object.entries(SEATS.craft)) {
     const box = craftBox(type, { x: 0, y: 0, z: 0, h: 0 }), places = [];
     for (const q of seats) {
@@ -493,6 +496,80 @@ for (const [vt, len, X] of [['van', 5.4, 340], ['camper', 6.6, 380]]) {
     }
   }
   check(bad.length === 0, `every craft type's passengers each have a seat of their own in its look, its pilot a place at the controls (${bad.join('; ') || 'all'})`);
+}
+
+// The seat switch (nav/board.ts changeSeat, the host's changeSeat), the one mechanism for every vehicle type with more
+// than one seat (sim/seats.ts SEATS: every car and craft type, so one added is tried here): a player alone at the
+// controls goes round all its seats in their order and back to the controls, the button saying Change seat each time,
+// the rider's shell taking over on the way off the controls and the controls' shell on the way back; with a second
+// player in the seat after the controls, that seat is passed over (a two-seater: no seat offered, the first stays)
+{
+  const order = (seats) => seats.map((q) => `${q.role} ${q.index}`), held = (p) => { const q = seatOf(p); return q ? `${q.role} ${q.index}` : 'none'; };
+  const bad = [], tried = [];
+  let n = 0;
+  const vehicles = [...Object.entries(SEATS.car).map(([type, seats]) => ['car', type, seats]), ...Object.entries(SEATS.craft).map(([type, seats]) => ['craft', type, seats])]
+    .filter(([, , seats]) => seats.length > 1);
+  for (const [kind, type, seats] of vehicles) {
+    const S = add(`S${n}`), T = add(`T${n}`), X = 40 + 14 * n, Z = 160, H = Math.PI / 2;
+    n++;
+    let id, beside2;
+    if (kind === 'car') {
+      id = 9100 + n;
+      host.sim.traffic.detachedCars.push({ kind: 'car', id, vt: type, e: 0, lane: 0, s: 0, ds: 0, off: 0, dOff: 0, prev: -1, prevOff: 0, next: -1, len: VEHICLES[type].len, bus: type === 'bus',
+        col: '#888888', brake: 0, v: 0, wait: 0, why: 'free', by: null, block: null, geo: { px: 0, py: 0, cx: X, cy: Z, z: G, fx: 0, fy: 1 },
+        detachedPose: { x: X, y: G, z: Z, h: H, pitch: 0, roll: 0 } });
+      walk(S, X, Z - 1.6);
+      await tick(5);
+      await host.sim.loadPhysics({ x: X, z: Z });
+      S.c.send({ kind: 'enterSeat', entity: { kind: 'car', id }, role: 'driver' });
+      await tick(6);
+      beside2 = { x: X, z: Z + 1.6 };
+    } else {
+      const c = type === 'boat' ? await spawn(S, type, 470, 30, 0, G - 1) : await spawn(S, type, X, Z, 0);
+      id = c?.id;
+      if (c) beside2 = beside(id, 1, 0.5);
+    }
+    const ref = { kind, id };
+    if (held(S) !== order(seats)[0]) { bad.push(`${type}: not at its controls (${held(S)})`); continue; }
+    const took = { rider: 0, controls: 0 };
+    const controls = { id: kind === 'car' ? 'drive' : type, boards: kind === 'car' ? [] : [type], enter: () => { took.controls++; nav.craft = controls; return true; }, board: () => { took.controls++; nav.craft = controls; return true; } };
+    const rider = { id: 'passenger', ride: () => { took.rider++; nav.craft = rider; return true; } };
+    const nav = { sim: S.c, craft: controls, onFoot: false, ride: { label: 'car' } };
+    const b = new Boarding(nav, () => [controls], () => {}, () => rider);
+    // one press of C (or the button), until the host has answered and the page's shell has followed
+    const press = async () => {
+      const label = b.seatLabel(), was = held(S);
+      if (!b.changeSeat()) return { label, to: null };
+      for (let i = 0; i < 12 && held(S) === was; i++) { await tick(1); b.update(); }
+      b.update();
+      return { label, to: held(S) };
+    };
+    const went = [], labels = new Set();
+    for (let k = 0; k < seats.length; k++) { const r = await press(); went.push(r.to); labels.add(r.label); }
+    const round = [...order(seats).slice(1), order(seats)[0]];
+    if (JSON.stringify(went) !== JSON.stringify(round)) bad.push(`${type}: alone went ${went.join(', ')}, not ${round.join(', ')}`);
+    if (labels.size !== 1 || !labels.has('Change seat')) bad.push(`${type}: the button said ${[...labels].join(' / ')}`);
+    if (took.rider !== 1 || took.controls !== 1 || nav.craft !== controls) bad.push(`${type}: the shells took over ${took.rider} time(s) off the controls, ${took.controls} back`);
+    // a second player in the seat after the controls
+    walk(T, beside2.x, beside2.z);
+    await tick(5);
+    T.c.send({ kind: 'enterSeat', entity: ref, role: 'passenger', index: 0 });
+    await tick(8);
+    if (held(T) !== 'passenger 0') { bad.push(`${type}: the second player not aboard (${held(T)})`); continue; }
+    const r = await press(), want = seats.length > 2 ? order(seats)[2] : null;
+    if (r.to !== want || (want === null) !== (r.label === null) || held(S) !== (want ?? order(seats)[0]) || held(T) !== 'passenger 0')
+      bad.push(`${type}: with the next seat taken went to ${r.to} (${r.label}), not ${want}; the other in ${held(T)}`);
+    // and round again: never into the other's seat, back at the controls after the seats left
+    const rest = [];
+    for (let k = 0; k < seats.length - 2 && want; k++) rest.push((await press()).to);
+    if (want && (rest.includes('passenger 0') || rest[rest.length - 1] !== order(seats)[0])) bad.push(`${type}: round with one seat taken: ${rest.join(', ')}`);
+    tried.push(`${type} ${seats.length}`);
+    S.c.send({ kind: 'leaveSeat' }); T.c.send({ kind: 'leaveSeat' });
+    await tick(3);
+    if (kind === 'craft') host.sim.removeCraft(id);
+  }
+  check(bad.length === 0 && tried.length === vehicles.length && tried.length >= 11,
+    `Change seat goes round every seat of every vehicle type with more than one and back to its controls, a seat another player holds passed over (${bad.join('; ') || tried.join(', ')})`);
 }
 
 // getting out by key (nav/board.ts): X out of any vehicle, E only out of one whose own keys leave it free

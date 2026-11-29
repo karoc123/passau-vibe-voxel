@@ -104,8 +104,8 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Aim point**: the world point under a gunner's crosshair (a pilot's: along the nose) as their page sees it, sent
   with each shot; the host aims at it from the mount where it has the vehicle.
 - **Gunsight**: the combat plane's dot, where its nose points at the MG's range.
-- **Seat switch**: one key (or, on a touch screen, one button) to the next free seat of the own vehicle with a gun:
-  the controls, each gun, the plain seats, round again.
+- **Seat switch**: one key (or, on a touch screen, one button: "Change seat") to the next free seat of the own
+  vehicle, any with more than one seat: the controls, each gun, the plain seats, round again. The host picks it.
 - **Enemy camp** (code: camp): a chosen place where a **squad** of enemy NPCs keeps watch; **manned** when a player
   comes near (never in front of one), **stood down** once all are far, **cleared** when its squad is dead, **refilled** a
   while after its first loss. Not "outpost", "base" or "spawner".

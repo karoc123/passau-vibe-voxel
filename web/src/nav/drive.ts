@@ -137,6 +137,9 @@ export class DriveMode implements PlayerCraft {
     }
     if (this.nav.ride?.ref.kind !== 'car') return false;
     this.pending = this.nav.ride;
+    // (at once where it can: a seat switch to the wheel takes over from the passenger's shell within its key press,
+    // so no frame has the car without a shell and the mouse is kept)
+    if (this.world) this.prepare(this.pending);
     return true;
   }
 
@@ -169,7 +172,8 @@ export class DriveMode implements PlayerCraft {
   // left (Park, the map, a walk, another ride or craft): the car parks where it is
   leave() {
     if (!this.driving) return;
-    this.world?.send({ kind: 'leaveSeat', pose: this.nav.stepOut ?? undefined });
+    // (moved to a passenger's seat of it already: the seat switch, which a leaveSeat would undo)
+    if (this.world?.seat()?.role !== 'passenger') this.world?.send({ kind: 'leaveSeat', pose: this.nav.stepOut ?? undefined });
     this.nav.rideCamera.shake.set(0, 0, 0);
     this.driving = null;
     this.taken = false;

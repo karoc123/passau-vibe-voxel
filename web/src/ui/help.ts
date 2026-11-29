@@ -19,6 +19,17 @@ const WHO: Record<string, string> = { person: 'Following a pedestrian', car: 'Fo
 export const rideHelp = (what: string): Help => ({ id: 'ride', title: WHO[what] ?? '',
   keys: 'Drag: look around · W/A/S/D: off again, over the map', touch: 'Drag to look around.' });
 
+/** h in a vehicle with another seat free: the seat switch (nav/board.ts) told once for every vehicle, before the way out */
+export function withSeatSwitch(h: Help): Help {
+  // (asked every frame: the last one kept)
+  if (switched?.of === h.keys) return switched.help;
+  const keys = h.keys.split(' · '), out = keys.findIndex((k) => /^X /.test(k));
+  keys.splice(out < 0 ? keys.length : out, 0, 'C: change seat');
+  switched = { of: h.keys, help: { ...h, keys: keys.join(' · '), touch: `${h.touch} Change seat goes to the next free seat.` } };
+  return switched.help;
+}
+let switched: { of: string; help: Help } | null = null;
+
 // the keys every situation has, after its own
 const EVERYWHERE = 'M minimap · , full map · N labels · Esc menu';
 // how many of a situation's keys the strip shows, and for how long it shows at first (H brings it back)

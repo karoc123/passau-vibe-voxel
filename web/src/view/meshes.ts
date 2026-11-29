@@ -50,7 +50,7 @@ function vehicleMeshes(model: readonly Part[], n: number, mats: { body: THREE.Ma
   };
 }
 
-// A car a seated player is drawn in (view/seats.ts) has its cabin opened, so that who sits in it shows. All the others
+// A car a seated player is drawn in (sim/seats.ts) has its cabin opened, so that who sits in it shows. All the others
 // keep the solid cabin: an empty one seen into would change the look of every car of the traffic. As many of a type
 // as the server is meant to have players (up to 50), so that a whole round driving cars of one type still shows them all; only
 // those drawn are uploaded.

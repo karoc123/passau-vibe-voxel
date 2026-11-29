@@ -147,7 +147,7 @@ class Figure {
   dispose() { for (const m of this.mats) m.dispose(); }
 }
 
-/** a player drawn sitting in a vehicle (view/seats.ts): their feet's point as if standing (the hips HIP over it), the
+/** a player drawn sitting in a vehicle (sim/seats.ts): their feet's point as if standing (the hips HIP over it), the
  * vehicle's turn, the legs' reach forward (rad) */
 export interface Seated { player: string; at: THREE.Vector3; q: THREE.Quaternion; legs: number }
 /** the hips' height over a figure's feet */

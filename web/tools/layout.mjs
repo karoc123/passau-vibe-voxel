@@ -179,7 +179,17 @@ const fromMenu = (label, shell, type) => async (P, touch) => {
   await (touch ? entry.tap({ timeout: 10000 }) : entry.click({ timeout: 10000 }));
   return (await inCraft(P, shell, type ?? shell)) && !(await P.evaluate(() => window.__menu.menu.isOpen()));
 };
-// (C: the next seat of the craft the player is in)
+// (C until the player is back at the wheel of the car they sit in, its drive shell on: a bus has 30 seats to pass)
+const toWheel = async (P) => {
+  for (let i = 0; i < 40; i++) {
+    const was = await P.evaluate(() => JSON.stringify(window.__sim.seat()));
+    await P.keyboard.press('KeyC');
+    await T(P, (was) => JSON.stringify(window.__sim.seat()) !== was, was, 4000);
+    if (await P.evaluate(() => window.__sim.seat()?.role === 'driver')) return T(P, () => window.__sim.driver() && window.__three.nav.craft?.id === 'drive', null, 10000);
+  }
+  return false;
+};
+// (C: the next seat of the vehicle the player is in)
 const nextSeat = async (P) => {
   const was = await P.evaluate(() => JSON.stringify(window.__sim.seat()));
   // (pressed again if nothing came of it: a switch still being answered takes no other)
@@ -279,9 +289,11 @@ const SITUATIONS = [
     await toMap(P);
     await P.evaluate(() => window.__crafts.find((c) => c.id === 'drive').enter());
     return T(P, () => window.__sim.seat()?.role === 'driver' && window.__sim.driver() && !window.__sim.driver().waiting && window.__three.nav.craft?.id === 'drive', null, 120000);
-  }, touch: ['#handbrake-button', '#board-button'], reset: true, fuel: true, help: ['drive', /steer.*handbrake/i, /stick|thumb/i] },
-  { name: 'the hovercraft', into: fromMenu('Hovercraft', 'hovercraft'), touch: ['#board-button'], fuel: true, help: ['hovercraft', /thrust/i, /stick/i] },
-  { name: 'the helicopter', into: enter('helicopter'), touch: ['#board-button'], fuel: true, help: ['helicopter', /climb/i, /stick/i] },
+  }, touch: ['#handbrake-button', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['drive', /steer.*handbrake/i, /stick|thumb/i] },
+  { name: 'on a passenger\'s seat of the car', into: nextSeat, touch: ['#board-button', '#seat-button', '#view-button'], help: ['passenger', /look/i, /look/i] },
+  { name: 'back at the wheel of the car', into: toWheel, touch: ['#handbrake-button', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['drive', /steer.*handbrake/i, /stick|thumb/i] },
+  { name: 'the hovercraft', into: fromMenu('Hovercraft', 'hovercraft'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['hovercraft', /thrust/i, /stick/i] },
+  { name: 'the helicopter', into: enter('helicopter'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['helicopter', /climb/i, /stick/i] },
   { name: 'on foot beside the helicopter', into: async (P) => { await P.keyboard.press('KeyX'); return (await afoot(P)) && T(P, () => document.querySelector('#board-button:not([hidden])'), null, 20000); }, thumb: weaponSwaps,
     touch: ['#jump-button', '#hook-button', '#hook-button-left', '#board-button'], help: ['walk', ...FOOT_HELP] },
   { name: 'the military helicopter', into: fromMenu('Military helicopter', 'gunship'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['gunship', /climb/i, /stick/i] },
@@ -365,6 +377,8 @@ async function run(kind) {
       const mh = inMenu.menuHelp;
       if (S.help && (!mh || mh.on !== on || !(touch ? thumbs : keys).test(mh.text) || !(touch || /Esc menu/.test(mh.text))))
         bad.push(`${size}: the menu's help is ${JSON.stringify(mh)}, not the one of '${on}' (${touch ? thumbs : `${keys}, Esc menu`})`);
+      // (wherever the seat switch's button is the situation's, the help tells it too)
+      if (S.touch?.includes('#seat-button') && !/change seat/i.test(mh?.text ?? '')) bad.push(`${size}: the menu's help does not tell the seat switch (${JSON.stringify(mh)})`);
       if (inMenu.resume) await press(inMenu.resume);
       if (!(await T(P, () => !window.__menu.menu.isOpen(), null, 3000))) { bad.push(`${size}: a ${touch ? 'tap' : 'click'} on Resume does not close the menu`); await P.evaluate(() => window.__menu.menu.close()); }
     }

@@ -450,7 +450,8 @@ export class Nav {
   // Into a craft (craft.ts). One that owns the camera: from the map or a ride, keeping the current view for its
   // spawn. The car: it takes the ride followed. false: not now
   enterCraft(c: PlayerCraft, from?: PlayerCraft) {
-    if (from) {
+    // (a seat switch in a car: both its shells are on the ride's camera, taken over as a ride is)
+    if (from && (c.view === 'own' || from.view === 'own')) {
       if (!this.craftView || this.craft !== from || c.view !== 'own' || from === c) return false;
       this.dropCraft();
       // (the mouse kept: the craft taken over says whether it takes it, followCraftMouse)

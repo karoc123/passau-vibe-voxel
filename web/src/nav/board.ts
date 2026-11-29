@@ -1,7 +1,7 @@
 import type { CraftView } from '../client/sim-client';
 import type { CommandResult } from '../sim/contract/commands';
-import type { EntityRef, Role } from '../sim/contract/ids';
-import { SEATS } from '../sim/seats';
+import type { EntityRef, Role, Seat } from '../sim/contract/ids';
+import { SEATS, seatsAfter, vehicleSeats } from '../sim/seats';
 import { carShape, craftBox } from '../sim/solids';
 import { vehicleOf } from '../sim/vehicles';
 import { fromBox, type Box } from '../sim/walk-bounds';
@@ -19,9 +19,10 @@ import type { Nav } from './nav';
 // keys leave E free; X gets out of any (the one key no vehicle's own keys have, so a craft flying on E is left too).
 // X is the paraglider's one key as well (owner 2026-11-28: no second key to mix up): in the air on foot it opens one,
 // under it folds it away, and out of an aircraft high up is under one (Nav.getOut).
-// C switches seats in a craft with a gun, to the next free one in its seats' order (the controls, then each gun, then
-// the plain seats, round again), so one player alone can man the controls and a gun; on a touch screen a button does
-// (touch/buttons.ts), shown only while there is a seat to switch to.
+// C changes seats in any vehicle with more than one, to the next free one in its seats' order (sim/seats.ts: the
+// controls, then each gun, then the plain seats, round again), so one player alone can man the controls and a gun; on
+// a touch screen a button does (touch/buttons.ts), shown only while there is a seat to change to. The host picks the
+// seat (changeSeat); the shell of the seat's role takes over here.
 
 // m from its sides: a step inside the host's Tuning.walk.board, so a walk the host has not yet taken is no refusal
 const REACH = 3;
@@ -39,13 +40,15 @@ export class Boarding {
   /** what E gets into now (on foot), or null */
   target: Target | null = null;
   // the seat asked for and when (performance.now): its answer awaited
-  private pending: { t: Target; at: number; swap?: boolean; from?: Role } | null = null;
+  private pending: { t: Target; at: number } | null = null;
+  // the seat switch asked for: the seat it was asked from and when
+  private changing: { from: Seat; at: number } | null = null;
 
   constructor(private readonly nav: Nav, private readonly shells: () => readonly PlayerCraft[], private readonly say: (s: string) => void,
     private readonly passenger: () => PassengerMode | null) {
     // (before Nav's own: on foot E is also a look key, and a craft's keys must not see the E that left it)
     addEventListener('keydown', (e) => {
-      if (e.code === 'KeyC' && gameKey(e) && !e.repeat && this.swap()) { e.preventDefault(); return; }
+      if (e.code === 'KeyC' && gameKey(e) && !e.repeat && this.changeSeat()) { e.preventDefault(); return; }
       if ((e.code !== 'KeyE' && e.code !== 'KeyX') || !gameKey(e) || e.repeat || !this.press(e.code)) return;
       e.preventDefault();
       e.stopPropagation();
@@ -84,44 +87,42 @@ export class Boarding {
     const nav = this.nav, sim = nav.sim, P = this.pending;
     if (P && sim) {
       const r = sim.results('enterSeat', P.t.role);
-      if (r.length) { this.pending = null; if (P.swap) this.swapped(P.t, r, P.from); else this.answered(P.t, r); }
+      if (r.length) { this.pending = null; this.answered(P.t, r); }
       else if (performance.now() - P.at > 3000) this.pending = null;
+    }
+    const C = this.changing;
+    if (C && sim) {
+      const r = sim.results('changeSeat');
+      if (r.length) { this.changing = null; this.changed(C.from, r[r.length - 1]); }
+      else if (performance.now() - C.at > 3000) this.changing = null;
     }
     this.target = nav.onFoot && !this.pending ? this.find() : null;
   }
 
-  /** what the seat switch's button says, or null: hidden (not in a craft with a gun, or no other seat free) */
-  swapLabel() {
-    const to = this.swapTo(), m = to?.seat.mount;
-    return to && (m ? (m.yaw > 0 ? 'To the left gun' : m.yaw < 0 ? 'To the right gun' : 'To the gun') : to.seat.role === 'pilot' ? 'To the wheel' : 'To a seat');
-  }
+  /** what the seat switch's button says, or null: hidden (in no vehicle, or no other seat of it free) */
+  seatLabel() { return this.freeSeat() ? 'Change seat' : null; }
 
-  /** to the next free seat of the craft the player is in (C, the seat switch's button); false: not in a craft with a
-   * gun, or none free. The host decides; the shell of the seat taken takes over (swapped) */
-  swap() {
-    const to = this.swapTo();
-    if (!to) return false;
-    const { sim, c, seat: { role, index }, from } = to;
-    sim.results('enterSeat', role);
-    sim.send({ kind: 'enterSeat', entity: { kind: 'craft', id: c.id }, role, index });
-    this.pending = { t: { ref: { kind: 'craft', id: c.id }, role, label: c.type, craft: c }, at: performance.now(), swap: true, from };
+  /** to the next free seat of the vehicle the player is in (C, the seat switch's button); false: in none, or no other
+   * seat free. The host picks the seat; the shell of the seat taken takes over (changed) */
+  changeSeat() {
+    const sim = this.nav.sim, from = this.freeSeat() && sim?.seat();
+    if (!sim || !from) return false;
+    sim.results('changeSeat');
+    sim.send({ kind: 'changeSeat' });
+    this.changing = { from, at: performance.now() };
     return true;
   }
 
-  // the seat a switch would take in the craft the player is in: the next in its seats' order after the one held that
-  // the snapshot shows free, or null: none
-  private swapTo() {
-    const nav = this.nav, sim = nav.sim, s = sim?.seat();
-    if (!sim || !s || s.entity.kind !== 'craft' || this.pending || !nav.craft) return null;
-    const c = sim.crafts().find((q) => q.id === s.entity.id), seats = c && SEATS.craft[c.type];
-    if (!c || !seats?.some((q) => q.role === 'passenger' && q.mount)) return null;
-    const taken = new Set(sim.passengers().filter(([kind, id]) => kind === 'craft' && id === c.id).map(([, , , i]) => i));
-    const at = seats.findIndex((q) => q.role === s.role && q.index === s.index);
-    for (let k = 1; k < seats.length; k++) {
-      const q = seats[(at + k) % seats.length];
-      if (q.role === 'pilot' ? c.pilot === null : q.role === 'passenger' && !taken.has(q.index)) return { sim, c, seat: q, from: s.role } as const;
-    }
-    return null;
+  // whether the snapshot shows another seat of the vehicle the player sits in free (the host decides: changeSeat)
+  private freeSeat() {
+    const nav = this.nav, sim = nav.sim, s = sim?.seat(), e = s?.entity;
+    if (!sim || !s || !e || (e.kind !== 'car' && e.kind !== 'craft') || this.changing || !nav.craft) return false;
+    const car = e.kind === 'car' ? sim.traffic.roadVehicles().find((q) => q.id === e.id) : null, c = e.kind === 'craft' ? sim.crafts().find((q) => q.id === e.id) : null;
+    const type = car ? vehicleOf(car).id : c?.type;
+    if (!type) return false;
+    const taken = new Set(sim.passengers().filter(([kind, id]) => kind === e.kind && id === e.id).map(([, , , i]) => i));
+    const controls = c ? c.pilot !== null : sim.drivers().some(([id]) => id === e.id);
+    return seatsAfter(vehicleSeats(e.kind, type), s).some((q) => q.role === 'passenger' ? !taken.has(q.index) : !controls);
   }
 
   private canGetOut(key?: BoardKey) {
@@ -153,14 +154,17 @@ export class Boarding {
     }
   }
 
-  // the seat switched to (swap): its shell takes over from the one now on, which leaves no seat (the host moved the
-  // player already); from one passenger's seat to another the rider's shell stays on and finds the new seat's gun
-  private swapped(t: Target, r: CommandResult[], was?: Role) {
-    const nav = this.nav, from = nav.craft, c = t.craft;
-    if (!r.some((x) => x.ok) || !from || !c) { this.say(t.role === 'passenger' ? 'That seat is taken' : 'Someone is at the controls'); return; }
-    if (t.role === 'passenger' && was === 'passenger') return;
-    if (t.role === 'passenger') this.passenger()?.ride({ kind: 'craft', id: c.id }, c.type, t.label, from);
-    else this.shells().find((s) => s.boards?.includes(c.type))?.board?.(c, from);
+  // the seat switch answered: the shell of the role now held takes over from the one now on, which leaves no seat
+  // (the host moved the player already); from one passenger's seat to another the rider's shell stays on and finds
+  // the new seat's gun
+  private changed(was: Seat, r: CommandResult) {
+    const nav = this.nav, from = nav.craft, e = was.entity;
+    if (!r.ok || !from) { if (!r.ok) this.say('No other seat is free'); return; }
+    if (r.role === was.role || (e.kind !== 'car' && e.kind !== 'craft')) return;
+    const c = e.kind === 'craft' ? nav.sim?.crafts().find((q) => q.id === e.id) : null;
+    if (r.role === 'passenger') this.passenger()?.ride({ kind: e.kind, id: e.id }, c?.type ?? 'car', c?.type ?? nav.ride?.label ?? 'car', from);
+    else if (c) this.shells().find((s) => s.boards?.includes(c.type))?.board?.(c, from);
+    else this.shells().find((s) => s.id === 'drive')?.enter();
   }
 
   // the nearest within reach, the one looked at first

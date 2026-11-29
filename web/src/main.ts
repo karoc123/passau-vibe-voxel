@@ -56,7 +56,7 @@ import { wreckSmoke } from './view/wreck-smoke';
 import { makeDayWeather } from './ui/day-weather';
 import { Graphics } from './ui/graphics';
 import { makeGoTo } from './ui/go-to';
-import { makeHelp, MAP_HELP, rideHelp, WALK_HELP } from './ui/help';
+import { makeHelp, MAP_HELP, rideHelp, WALK_HELP, withSeatSwitch } from './ui/help';
 import { hook } from './app/debug-hooks';
 import { frameLoop } from './app/frame';
 import { HOST_PORT, openSession, pageView, PageTime, sessionOptions } from './app/session';
@@ -139,7 +139,7 @@ const dayWeather = makeDayWeather({ box: menu.section('Time &amp; weather', 'san
 void serverChoice.then((s) => { dayWeather.online = s !== null; });
 // the one help (ui/help.ts): the craft's the player is in, else the mode's
 const help = makeHelp(menu.section('Help').box, () => {
-  if (nav.craft) return nav.craft.help;
+  if (nav.craft) return boarding.seatLabel() ? withSeatSwitch(nav.craft.help) : nav.craft.help;
   if (nav.mode !== 'ride') return nav.mode === 'walk' ? WALK_HELP : MAP_HELP;
   const ride = nav.ride, agent = ride && life?.agent(ride.ref);
   return rideHelp(agent?.kind === 'car' && agent.vt === 'moto' ? 'moto' : ride?.label ?? '');
@@ -247,7 +247,7 @@ makeJumpButton(() => nav.jump());
 const armsHud = makeArmsHud(() => nav.arms.cycle(1)), healthHud = makeHealthHud(), incomingHud = makeIncomingHud();
 const boarding = new Boarding(nav, () => crafts, (s) => toast(s), () => crafts.find((c): c is PassengerMode => c.id === 'passenger') ?? null);
 const boardButton = makeBoardButton(() => boarding.press());
-const seatButton = makeSeatButton(() => boarding.swap());
+const seatButton = makeSeatButton(() => boarding.changeSeat());
 // (a phone has no T; only what can get stuck or lost has it)
 menu.entry('Back to a safe spot', () => nav.craft?.reset?.(), 'quick', () => !!nav.craft?.reset);
 const viewButton = makeViewButton(() => crafts.find((c): c is PassengerMode => c.id === 'passenger')?.swapView());
@@ -661,7 +661,7 @@ renderer.setAnimationLoop(frameLoop({
     feelHealth(now);
     showIncoming(now);
     boardButton.set((key) => boarding.label(key));
-    seatButton.show(boarding.swapLabel());
+    seatButton.show(boarding.seatLabel());
     // (at a gun the seat's view is the only one)
     viewButton.show(nav.craft?.id === 'passenger' && !document.body.classList.contains('gunner'));
     if (nav.onMap) { controls.update(); nav.clamp(); keepInside(); }

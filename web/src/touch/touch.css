@@ -37,7 +37,7 @@ body[data-mode=plane] { --tx: calc(10px + var(--sr) + 56px + 12px); }
   #board-button { bottom: calc(8px + var(--sb)); min-height: 44px; white-space: nowrap; }
   body:has(#seat-button.on) #board-button { left: auto; right: calc(50% + 4px); transform: none; }
 }
-/* the seat switch (nav/board.ts swap): right of Get in/out, the two about the middle */
+/* the seat switch (nav/board.ts changeSeat): right of Get in/out, the two about the middle */
 #seat-button { display: none; position: fixed; left: calc(50% + 4px); bottom: calc(8px + var(--sb)); z-index: 4; min-height: 44px; white-space: nowrap;
   padding: 8px 16px; border: 1px solid rgba(255,255,255,.55); border-radius: 18px; background: rgba(16,17,20,.55); color: #fff;
   font: 600 14px Inter, system-ui, sans-serif; touch-action: none; -webkit-user-select: none; user-select: none; }

@@ -4,7 +4,7 @@
 // aimed on the page (nav/gunner.ts aimPoint, nav/arms.ts), over a link with no delay and over one of ~150 ms round
 // trip; the right door's gunner lands none on them (out of its swing) and its shots leave to its own side; its bench
 // has no gun; no shot hits the helicopter itself. The first three aboard beside the pilot take the left gun, the right
-// gun and the bench, a fourth is refused. C goes round its seats (nav/board.ts swap): the controls, the left gun, the
+// gun and the bench, a fourth is refused. C goes round its seats (nav/board.ts changeSeat): the controls, the left gun, the
 // right gun, the bench, the controls. The light helicopter takes one passenger beside its pilot, not two.
 // usage (in web/): node tools/gunship.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
@@ -173,8 +173,8 @@ for (const lag of [0, 2]) {
   const swapper = new Boarding(nav, () => [shell], () => {}, () => rider);
   const labels = [];
   for (let k = 0; k < 4; k++) {
-    labels.push(swapper.swapLabel());
-    if (!swapper.swap()) break;
+    labels.push(swapper.seatLabel());
+    if (!swapper.changeSeat()) break;
     const before = JSON.stringify(S.c.seat());
     for (let i = 0; i < 10 && JSON.stringify(S.c.seat()) === before; i++) { await tick(1); swapper.update(); }
     await tick(2); swapper.update();

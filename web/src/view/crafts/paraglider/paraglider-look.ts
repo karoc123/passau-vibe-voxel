@@ -17,7 +17,7 @@ class ParagliderLook implements CraftLook<'paraglider'> {
     this.pilot = paraglider(this.group, parts());
   }
 
-  // (a player flying it is drawn in the harness as their own figure: view/seats.ts; the harness's own pilot only
+  // (a player flying it is drawn in the harness as their own figure: sim/seats.ts; the harness's own pilot only
   // while it is flown by no one)
   draw(c: CraftView<CoreOf<'paraglider'>>, { alpha }: CraftFrame) {
     placeYXZ(this.group, c.core.drawn(alpha), GLIDER_HEIGHT);

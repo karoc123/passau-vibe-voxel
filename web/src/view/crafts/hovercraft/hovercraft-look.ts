@@ -77,7 +77,7 @@ class HovercraftLook implements CraftLook<'hovercraft'> {
   constructor() {
     const hull = new THREE.Mesh(body(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 }));
     hull.castShadow = hull.receiveShadow = true;
-    // (the cabin's window band and the wheelhouse's seen through, onto who rides along and the pilot: view/seats.ts)
+    // (the cabin's window band and the wheelhouse's seen through, onto who rides along and the pilot: sim/seats.ts)
     const glass = new THREE.MeshStandardMaterial({ color: GLASS, roughness: 0.15, transparent: true, opacity: 0.35, depthWrite: false });
     // (its ends a little inside the window frames' faces: on them, the frames flickered through it)
     const pane = new THREE.Mesh(mergeGeometries([new THREE.BoxGeometry(4.2, 0.75, 6.58).translate(0, 1.675, 0.7),

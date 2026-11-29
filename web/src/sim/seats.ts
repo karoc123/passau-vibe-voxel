@@ -2,6 +2,8 @@
 import type { Vec3 } from '../core/vec';
 import type { Pose } from './contract/pose';
 import type { CraftType, Role, VehicleId, WeaponId } from './contract/ids';
+import { CRAFT_SCALE, GLIDER_HEIGHT } from './craft/craft-motion';
+import { FIGURE_SCALE } from './figure';
 
 /** a weapon fixed to a seat (a mount): its weapon, the point a shot leaves from in the vehicle's frame (x to its left,
  * y up from its origin, z ahead: the gunner's eyes), the middle of its swing off the bow (rad, in the sense of a
@@ -10,14 +12,45 @@ import type { CraftType, Role, VehicleId, WeaponId } from './contract/ids';
  * nose (a gun fixed in an aircraft, aimed by flying it) */
 export interface Mount { readonly weapon: WeaponId; readonly at: Readonly<Vec3>; readonly yaw: number; readonly arc: number; readonly pitch: readonly [number, number]; readonly nose?: boolean }
 
-/** a seat of an entity's model: its role and which of that role's seats (0: the first); a passenger's may have a mount */
-export interface SeatSpec { readonly role: Role; readonly index: number; readonly mount?: Mount }
+/** where the one in a seat sits in the vehicle's look: the hips' point in its frame (x to its left, y up from its
+ * origin, z ahead, metres as drawn: a scaled look's numbers times its scale) and how far forward the legs reach from
+ * hanging (rad) */
+export interface SeatPlace { readonly x: number; readonly y: number; readonly z: number; readonly legs: number }
 
-const one = (role: Role): readonly SeatSpec[] => Object.freeze([Object.freeze({ role, index: 0 })]);
-const DRIVER = one('driver'), PILOT = one('pilot'), WALKER = one('walker'), NONE: readonly SeatSpec[] = Object.freeze([]);
-// the driver's or pilot's seat and n passengers' after it
-const withPassengers = (first: readonly SeatSpec[], n: number): readonly SeatSpec[] =>
-  Object.freeze([...first, ...Array.from({ length: n }, (_, index) => Object.freeze({ role: 'passenger' as const, index }))]);
+/** a seat of an entity's model: its role and which of that role's seats (0: the first); its place (none: nobody is
+ * drawn in it: the look has its own rider, or it is flown from afar); it may have a mount (a passenger's with one is
+ * a gunner's) */
+export interface SeatSpec { readonly role: Role; readonly index: number; readonly place?: SeatPlace; readonly mount?: Mount }
+
+// The places were read off the looks (sim/vehicles.ts models, view/crafts/) for a grown-up; the figure is smaller
+// (figure.ts) and sits LIFT higher, its eyes and head where a grown-up's were: still in the windows, under the roofs
+// and in the canopies the places were read for, the seat views and a gunner's eyes at the mount unchanged; its
+// shorter legs hang in the footwell. A car's seats are under its side windows (view/meshes.ts opens the cabin of a
+// car someone sits in), so the heads show in them.
+const SIT = 1.35;
+// the seat view's eyes over the hips (seatEye): a grown-up's, the figure's
+const GROWN_EYE_UP = 0.75, EYE_UP = GROWN_EYE_UP * FIGURE_SCALE, LIFT = GROWN_EYE_UP - EYE_UP, EYE_AHEAD = 0.16;
+const at = (x: number, y: number, z: number, legs = SIT): SeatPlace => Object.freeze({ x, y: y + LIFT, z, legs });
+// n places in rows with a grown-up's hips at height y, across at xs, from z0 back by dz
+const rows = (n: number, xs: readonly number[], y: number, z0: number, dz: number): SeatPlace[] =>
+  Array.from({ length: n }, (_, i) => at(xs[i % xs.length], y, z0 - Math.floor(i / xs.length) * dz));
+// (the figure is not scaled with the look: its lift is not)
+const scaled = (s: number, p: SeatPlace): SeatPlace => Object.freeze({ ...p, x: p.x * s, y: (p.y - LIFT) * s + LIFT, z: p.z * s });
+
+// The seat view's eyes: a little over the middle of the head and ahead of its face, so that the own head (not drawn
+// then) would not be in the way; the near plane there short enough that a neighbour's shoulder (~0.4 m off) is not cut
+/** where a player sitting at p looks from (the same frame as p) */
+export const seatEye = (p: SeatPlace) => ({ x: p.x, y: p.y + EYE_UP, z: p.z + EYE_AHEAD });
+/** the camera's near plane (m) at the seat view's eyes */
+export const SEAT_NEAR = 0.15;
+// a gunner's place: seatEye's inverse of the mount, so figure, camera and the host's shot share one point
+const behind = (m: Mount, legs: number): SeatPlace => Object.freeze({ x: m.at.x, y: m.at.y - EYE_UP, z: m.at.z - EYE_AHEAD, legs });
+
+const spec = (role: Role, index: number, place?: SeatPlace, mount?: Mount): SeatSpec => Object.freeze({ role, index, ...(place && { place }), ...(mount && { mount }) });
+// a vehicle type's seats, in the order the seat switch goes round them: the controls (their place, if one is drawn
+// there; their mount), then each other seat as its place or, a gunner's, its mount (the figure behind it, legs so)
+const seats = (role: 'driver' | 'pilot', controls: SeatPlace | null, others: readonly (SeatPlace | { mount: Mount; legs: number })[] = [], mount?: Mount): readonly SeatSpec[] =>
+  Object.freeze([spec(role, 0, controls ?? undefined, mount), ...others.map((o, i) => 'mount' in o ? spec('passenger', i, behind(o.mount, o.legs), o.mount) : spec('passenger', i, o))]);
 const DEG = Math.PI / 180;
 // The speedboat's MG beside its wheel: it covers the bow and both beams, not astern (a boat chased has to turn); from
 // the gunner's eyes, so the shot leaves where they look from
@@ -31,28 +64,66 @@ const FIGHTER_GUN: Mount = Object.freeze({ weapon: 'mg', at: Object.freeze({ x: 
 // eyes just outside the hull's side, so a steep shot down clears its floor and skids
 const doorGun = (side: 1 | -1): Mount => Object.freeze({ weapon: 'mg', at: Object.freeze({ x: 1.2 * side, y: 0.55, z: -0.3 }), yaw: 90 * DEG * side,
   arc: 60 * DEG, pitch: Object.freeze([-70 * DEG, 10 * DEG]) as readonly [number, number] });
-const passenger = (index: number, mount?: Mount): SeatSpec => Object.freeze(mount ? { role: 'passenger' as const, index, mount } : { role: 'passenger' as const, index });
+const HELI = CRAFT_SCALE.helicopter;
 
-/** the seats of each kind's model, by type: a vehicle's driver's or pilot's and its passengers' (the hovercraft's
- * cabin, the helicopter's seat beside its pilot, the military helicopter's two door guns and its bench, the speedboat's
- * seat beside its wheel, a car's front and back seats; a craft flown
- * alone has none), a walker's on a player's
- * avatar (none on a person of the crowd: a player on foot is a body of their own) */
+/** The seats of each vehicle type, declared once: which there are, each one's role, place and mount. Everything else
+ * reads them here: the host's seat table, the seat switch (seatsAfter), the figures drawn, the seat views, the guns.
+ * A car's driver sits beside the front passenger (left-hand drive), the others in rows from the front (a motorbike's
+ * rider is part of its model, its pillion's legs down its sides; a bus four across behind the driver, the rows over a
+ * 12 m bus: one of another length stretches them with it). The crafts' pilots: the helicopters' front right behind
+ * the glass; the hovercraft's in the wheelhouse on the cabin's roof, the legs bent level so that the shoes stay over
+ * the cabin's ceiling, its passengers five rows of four between the window pillars; the speedboat's at its wheel, its
+ * gunner beside; the floatplane's in the left seat; the jet's and the combat plane's low under the canopy; the
+ * military helicopter's gunners in its doors (the left door's first: the first to board takes a gun), its passenger
+ * on the bench at the back; the paraglider's in its harness (the motion's point is the pilot's middle, GLIDER_HEIGHT
+ * over the feet). A drone is flown from afar. A walker's is a player's avatar's (none on a person of the crowd: a
+ * player on foot is a body of their own) */
 export const SEATS: {
   readonly car: Readonly<Record<VehicleId, readonly SeatSpec[]>>;
   readonly craft: Readonly<Record<CraftType, readonly SeatSpec[]>>;
   readonly person: { readonly foot: readonly SeatSpec[]; readonly bike: readonly SeatSpec[] };
   readonly avatar: readonly SeatSpec[];
 } = {
-  car: { car: withPassengers(DRIVER, 3), coupe: withPassengers(DRIVER, 1), van: withPassengers(DRIVER, 2), pickup: withPassengers(DRIVER, 1),
-    bus: withPassengers(DRIVER, 30), moto: withPassengers(DRIVER, 1), camper: withPassengers(DRIVER, 3) },
-  craft: { boat: Object.freeze([PILOT[0], passenger(0, BOAT_GUN)]), hovercraft: withPassengers(PILOT, 20), helicopter: withPassengers(PILOT, 1), paraglider: PILOT, drone: PILOT, floatplane: PILOT, jet: PILOT,
-    fighter: Object.freeze([Object.freeze({ role: 'pilot' as const, index: 0, mount: FIGHTER_GUN })]),
-    // (the left door's gun first: the first to board takes a gun)
-    gunship: Object.freeze([PILOT[0], passenger(0, doorGun(1)), passenger(1, doorGun(-1)), passenger(2)]) },
-  person: { foot: NONE, bike: NONE },
-  avatar: WALKER,
+  car: {
+    car: seats('driver', at(0.4, 0.55, 0.15), [at(-0.4, 0.55, 0.15), at(0.4, 0.55, -0.85), at(-0.4, 0.55, -0.85)]),
+    coupe: seats('driver', at(0.38, 0.25, -0.5), [at(-0.38, 0.25, -0.5)]),
+    van: seats('driver', at(0.55, 0.9, 1.4), [at(0, 0.9, 1.4), at(-0.55, 0.9, 1.4)]),
+    pickup: seats('driver', at(0.4, 0.6, 0.6), [at(-0.4, 0.6, 0.6)]),
+    bus: seats('driver', at(0.75, 1.0, 5.0), rows(30, [0.85, 0.4, -0.4, -0.85], 1.0, 3.6, 1.15)),
+    // (the hips on its saddle, not lifted)
+    moto: seats('driver', null, [Object.freeze({ x: 0, y: 0.88, z: -0.6, legs: 0.45 })]),
+    camper: seats('driver', at(0.45, 1.05, 2.35), [at(-0.45, 1.05, 2.35), at(0.45, 1.2, -1.4), at(-0.45, 1.2, -1.4)]),
+  },
+  craft: {
+    boat: seats('pilot', at(-0.45, 1.05, -0.2, 1.1), [{ mount: BOAT_GUN, legs: 1.1 }]),
+    hovercraft: seats('pilot', at(-0.5, 2.3, 3.0, 1.45), rows(20, [1.55, 0.85, -0.85, -1.55], 1.0, 3.55, 0.82)),
+    helicopter: seats('pilot', scaled(HELI, at(-0.4, 0.03, 1.4)), [scaled(HELI, at(0.45, 0.05, 0.3))]),
+    paraglider: seats('pilot', at(0, 0.87 - GLIDER_HEIGHT, -0.05)),
+    drone: seats('pilot', null),
+    floatplane: seats('pilot', at(0.2, 0.2, 1.2)),
+    jet: seats('pilot', at(0, -0.3, 1.9, 1.5)),
+    fighter: seats('pilot', at(0, 0.3, 0.2, 1.5), [], FIGHTER_GUN),
+    gunship: seats('pilot', at(-0.5, -0.15, 2.3), [{ mount: doorGun(1), legs: 1.1 }, { mount: doorGun(-1), legs: 1.1 }, at(0, -0.15, -1.35)]),
+  },
+  person: { foot: Object.freeze([]), bike: Object.freeze([]) },
+  avatar: Object.freeze([spec('walker', 0)]),
 };
+
+/** the seats of a car of type id or a craft of type */
+export const vehicleSeats = (kind: 'car' | 'craft', type: string): readonly SeatSpec[] => (kind === 'car' ? SEATS.car[type as VehicleId] : SEATS.craft[type as CraftType]) ?? [];
+
+/** the place of seat (of seats), or null: nobody is drawn in it */
+export function placeOf(seats: readonly SeatSpec[], seat: { role: Role; index: number }): SeatPlace | null {
+  return seats.find((q) => q.role === seat.role && q.index === seat.index)?.place ?? null;
+}
+
+/** The seat switch's order: the other seats of a vehicle (seats) from the one after held, round to the one before it.
+ * The one mechanism for every vehicle: the host takes the first of them it can give (WorldSim changeSeat), the page
+ * offers the switch while the snapshot shows one free (nav/board.ts) */
+export function seatsAfter(seats: readonly SeatSpec[], held: { role: Role; index: number }): SeatSpec[] {
+  const i = seats.findIndex((q) => q.role === held.role && q.index === held.index);
+  return i < 0 ? [] : [...seats.slice(i + 1), ...seats.slice(0, i)];
+}
 
 /** the mount at seat (of seats), or null */
 export function mountOf(seats: readonly SeatSpec[], seat: { role: Role; index: number }): Mount | null {
