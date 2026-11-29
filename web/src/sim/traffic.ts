@@ -143,6 +143,10 @@ export class Traffic {
   walls: () => Iterable<WallBox> = () => [];
   readonly cars: Car[] = [];
   readonly detachedCars: Car[] = [];
+  // those of them whose ground was edited and whose body has not fallen for it yet (a car at rest is a pose, or a fixed
+  // body: neither looks under itself, so an edit is the one moment it is asked to; kept here until the road physics is
+  // in and its colliders round the car are built)
+  readonly loose = new Set<Car>();
   people: Person[] = [];
   riders: Person[] = [];
   // the people fallen into a hole and knocked down (by a driven car: life-phys.ts) in the ticks since the world sim
@@ -616,8 +620,13 @@ export class Traffic {
   // Box (map metres [x0, z0, x1, z1)) was edited (core/world-edits.ts, through core/live-edits.ts), or, cleared,
   // is its files' again (the edit dropped): the edits meeting it are forgotten.
   edited(box: [number, number, number, number], cleared = false) {
-    if (cleared) this.editBoxes.clear(box);
-    else this.editBoxes.add([box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1]);
+    if (cleared) { this.editBoxes.clear(box); return; }
+    this.editBoxes.add([box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1]);
+    for (const c of this.detachedCars) {
+      // (any of the ground under its length, whichever way it stands)
+      const p = c.detachedPose!, r = c.len / 2 + 1;
+      if (p.x > box[0] - r && p.x < box[2] + r && p.z > box[1] - r && p.z < box[3] + r) this.loose.add(c);
+    }
   }
 
   /** the boxes edited, as edited() was told of them */
@@ -1209,6 +1218,7 @@ export class Traffic {
   dropParked(car: Car) {
     const i = this.detachedCars.indexOf(car);
     if (i >= 0) this.detachedCars.splice(i, 1);
+    this.loose.delete(car);
   }
 
   private trimParked() {
@@ -1227,7 +1237,7 @@ export class Traffic {
       if (!drop && cell.length > PARKED) drop = cell.find((c) => { const p = c.detachedPose!; return canTrim(c) && this.far(p.x, p.z, p.y, CAR_POP_R); });
     }
     if (!drop && D.length > PARKED_MAX) drop = most.find(canTrim) ?? D.find(canTrim);
-    if (drop) D.splice(D.indexOf(drop), 1);
+    if (drop) { D.splice(D.indexOf(drop), 1); this.loose.delete(drop); }
   }
 
 }

@@ -14,7 +14,8 @@
 //   - Losing the ghost (more than LOST_* from it, rolled over, in the water): within RESYNC_R of an edit the car is a
 //     wreck (the world's doing: fallen into a dug hole, crashed into a block): out of the traffic (Traffic.detachCar:
 //     parked, blocking the cars behind), its body left to come to rest, then kept as a fixed collider while near an
-//     edit. Further from the edits (a junction tighter than a car can steer, the voxels on a path, a push from behind:
+//     edit. A fixed body, or a car out of the traffic with none, does not look under itself: an edit under it
+//     (Traffic.loose) makes it a wreck's body again, so it falls. Further from the edits (a junction tighter than a car can steer, the voxels on a path, a push from behind:
 //     not the player's doing) its body goes and it is drawn back onto its ghost, blended over FADE_* (no pop), no body
 //     for COOL_S.
 //   - Leaving NEAR * HYST: the body goes, the drawn pose blends back to the ghost's.
@@ -314,7 +315,7 @@ export class LifePhysics implements TrafficBodies {
   tick(dt: number, T: Traffic) {
     this.edits = T.editBoxes;
     const st = this.stats;
-    if (!this.edits.length && !this.drivers.size && !this.bodies.size && !this.coachBodies.size &&
+    if (!this.edits.length && !this.drivers.size && !this.bodies.size && !this.coachBodies.size && !T.loose.size &&
         !this.fades.size && !this.terrain.stats.chunks) {
       st.tickMs = st.stepMs = st.terrainMs = 0;
       return;
@@ -379,6 +380,20 @@ export class LifePhysics implements TrafficBodies {
     }
     for (const b of this.bodies.values()) {
       if (b.ctl && b.state !== 'player') requestBody(b);
+    }
+    for (const c of [...T.loose]) {
+      const b = this.bodies.get(c.id), p = c.detachedPose;
+      if (!p || !parked.has(c)) { T.loose.delete(c); continue; }
+      // (one driven or still coming to rest is a moving body: it has fallen already if it had to)
+      if (this.drivers.has(c.id) || (b && b.state !== 'rest' && b.state !== 'path')) { T.loose.delete(c); continue; }
+      if (b?.state === 'path') this.remove(b);
+      pts.push({ x: p.x, z: p.z });
+      requests.push((ready) => {
+        if (!ready) return;
+        T.loose.delete(c);
+        if (b?.state === 'rest') this.unrest(b);
+        else this.place(c, p, 0, 'wreck');
+      });
     }
     for (const c of want) {
       if (this.bodies.has(c.id)) continue;
@@ -885,6 +900,14 @@ export class LifePhysics implements TrafficBodies {
     b.body.setBodyType(RAPIER.RigidBodyType.Fixed, false);
     b.chassis.setCollisionGroups(WORLD_GROUPS);
     b.state = 'rest';
+  }
+
+  // a body fixed at rest whose ground was edited: a wreck's again, left to come to rest on what is under it now
+  private unrest(b: Body) {
+    b.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    b.ctl = createWheels(this.world, b.body, b.build, this.rideTuning);
+    b.state = 'wreck';
+    b.age = b.still = 0;
   }
 }
 

@@ -82,7 +82,7 @@ export class PlaneCore implements CraftCore<PlaneInput, PlaneEvent, PlaneDrawn, 
     if (!this.tank.power) input = this.neutral;
     // (the engine as it is, not the lever: it spools down after the lever)
     else if (input !== this.neutral) this.tank.burn(this.flight.engine, dt);
-    if (input === this.neutral && this.flight.state === 'crashed') return false;
+    if (input === this.neutral && this.flight.state === 'crashed') return this.flight.fall(dt, this.world(col));
     return this.flight.step(input, dt, this.world(col));
   }
 
@@ -121,6 +121,8 @@ export class PlaneCore implements CraftCore<PlaneInput, PlaneEvent, PlaneDrawn, 
     o.bank = lerpAngle(a.bank, b.bank, t);
     return o;
   }
+
+  unrest() { this.flight.unrest(); }
 
   meet(n: { x: number; z: number }, depth: number, col: VoxelCollision) { this.flight.meet(n, depth, this.world(col)); }
 

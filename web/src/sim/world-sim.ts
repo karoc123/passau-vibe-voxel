@@ -300,7 +300,21 @@ export class WorldSim {
   }
 
   /** box (map metres [x0, z0, x1, z1)) was edited, or, cleared, is its files' again */
-  edited(box: [number, number, number, number], cleared = false) { this.traffic.edited(box, cleared); this.npcs.edited(box); }
+  edited(box: [number, number, number, number], cleared = false) {
+    this.traffic.edited(box, cleared);
+    this.npcs.edited(box);
+    if (cleared) return;
+    // What rests on the voxels falls when they go. What is stepped every tick finds out itself (a body, a walker, an
+    // NPC, a craft under way); a craft not stepped (asleep, or come down for good) is asked to here, the one moment
+    // its ground changes
+    for (const c of (this.crafts as Map<CraftId, CraftState>).values()) {
+      if (!c.placed) continue;
+      const p = c.core.pose, r = CRAFT_REACH;
+      if (p.x <= box[0] - r || p.x >= box[2] + r || p.z <= box[1] - r || p.z >= box[3] + r) continue;
+      c.asleep = false;
+      c.core.unrest?.();
+    }
+  }
 
   /** an NPC on foot put down standing at (x, y, z) (y: its soles), walking at speed m/s; with a duty, an enemy that
    * keeps it (sim/npc-mind.ts), else one that only walks where it is sent; its avatar's id */

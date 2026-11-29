@@ -80,6 +80,9 @@ export interface CraftCore<I = unknown, E = unknown, D = unknown, S = unknown> {
   stand?(rise: number): boolean;
   /** carried by what it stands on: moved by d, turned by dh */
   carry?(d: Vec3, dh: number): void;
+  /** the voxels under it were edited: one that stopped stepping where it came down (a paraglider landed, a plane
+   * crashed) comes down again on what is under it now */
+  unrest?(): void;
   /** back to a safe spot nearby (T); false: not now */
   unstick?(world: VoxelCollision): boolean;
 }
