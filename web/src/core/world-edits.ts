@@ -16,16 +16,18 @@
 // over the TileCache's files), instead of op upon op as here.
 // Pure data: no three.js, no DOM.
 import { EditableNode, opBounds, touchedNodes, Z_MAX, type CellOp, type NodeColumns } from './columns';
-import { cellToAbsZ, mapToGrid, toCellOp, type Frame, type WorldOp } from './layers';
+import { absToCellZ, cellToAbsZ, gridToMap, mapToGrid, toCellOp, type Frame, type WorldOp } from './layers';
 import { liveEdits, type LiveNode, type Region } from './live-edits';
+import { cutFree, CRUMB, type Piece } from './support';
 import type { NodeView, TileCache } from './tile-cache';
 
 export type { WorldOp };
 export { liveEdits };
 
 // the world's tiles: its level-1 nodes' files (seen through liveEdits), its frame (core/layers.ts frameOf: what turns
-// an op into map cells), and its nodes (meta.json tiles.levels[0] nx, ny)
-export interface EditWorld { cache: TileCache; frame: Frame; nx: number; ny: number }
+// an op into map cells), its nodes (meta.json tiles.levels[0] nx, ny), and which palette ids are water (1; without:
+// none, so a piece cut free lands on a river's top)
+export interface EditWorld { cache: TileCache; frame: Frame; nx: number; ny: number; water?: Uint8Array }
 
 let world: EditWorld | null = null;
 // the tools' edits in the order they were made (each reads the nodes as the one before left them)
@@ -150,6 +152,57 @@ export function apply(op: WorldOp, region?: Region): Promise<[number, number][]>
 export function crater(x: number, y: number, z: number, r: number): WorldOp {
   const { frame } = theWorld(), [col, row] = mapToGrid(frame, Math.floor(x), Math.floor(z));
   return { kind: 'sphere', col, row, z: cellToAbsZ(frame, Math.floor(y)), r, colour: 0 };
+}
+
+export type SpansOp = Extract<WorldOp, { kind: 'spans' }>;
+
+/** a piece cut free and big enough to fall: the op that takes it out of the world, the one that puts it down where it
+ * lands (null: it ends under water and is gone), its middle before the fall (map metres, y up), how far it falls (m) */
+export interface Fall { cut: SpansOp; land: SpansOp | null; at: { x: number; y: number; z: number }; drop: number }
+
+/** What the carves `ops` (applied already) cut free of the world as it is now (core/support.ts): crumbs, one op that
+ * makes all the small pieces air (null: none), and the falls. Nothing is applied here; visited: what the search cost */
+export function freed(ops: readonly WorldOp[], budget?: number): { crumbs: WorldOp | null; falls: Fall[]; visited: number } {
+  const { cache, frame, water } = theWorld();
+  const { pieces, visited } = cutFree(cache, water ?? null, ops.map((op) => opBounds(toCellOp(frame, op))), budget);
+  const spans = (p: Piece, x: number, y: number, z: number, colour: number, rows: readonly number[] = p.rows): SpansOp => {
+    const [col, row] = mapToGrid(frame, x, y);
+    return { kind: 'spans', col, row, z: cellToAbsZ(frame, z), colour, rows };
+  };
+  const small = pieces.filter((p) => p.cells < CRUMB), o = small[0];
+  const dust = small.flatMap((p) => p.rows.map((v, i) => (i % 6 === 0 ? v + p.x - o.x : i % 6 === 1 ? v + p.y - o.y : i % 6 === 2 ? v + p.z - o.z : v)));
+  const falls = pieces.filter((p) => p.cells >= CRUMB).map((p): Fall => {
+    const b = opBounds({ kind: 'spans', x: p.x, y: p.y, z: p.z, id: 0, rows: p.rows });
+    return { cut: spans(p, p.x, p.y, p.z, 0), land: p.sinks ? null : spans(p, p.x, p.y, p.z - p.drop, p.rows[5]),
+      at: { x: (b.x0 + b.x1) / 2, y: (b.z0 + b.z1) / 2, z: (b.y0 + b.y1) / 2 }, drop: p.drop };
+  });
+  return { crumbs: o ? spans(o, o.x, o.y, o.z, 0, dust) : null, falls, visited };
+}
+
+/** a spans op's voxels on the map: the box round them (map metres [x0, z0, x1, z1]) and where point (x, y up, z)
+ * lies to them */
+export function inSpans(op: SpansOp) {
+  const { frame } = theWorld(), [x0, y0] = gridToMap(frame, op.col, op.row), z0 = absToCellZ(frame, op.z), R = op.rows;
+  const cols = new Map<number, number[]>();
+  for (let k = 0; k < R.length; k += 6) for (let i = 0; i < R[k + 3]; i++) {
+    const c = (y0 + R[k + 1]) * 0x10000 + x0 + R[k] + i, list = cols.get(c);
+    if (list) list.push(z0 + R[k + 2], z0 + R[k + 2] + R[k + 4]); else cols.set(c, [z0 + R[k + 2], z0 + R[k + 2] + R[k + 4]]);
+  }
+  const b = opBounds(toCellOp(frame, op));
+  return {
+    box: [b.x0, b.y0, b.x1, b.y1] as [number, number, number, number],
+    at(x: number, y: number, z: number) {
+      const list = cols.get(Math.floor(z) * 0x10000 + Math.floor(x));
+      if (list) for (let k = 0; k < list.length; k += 2) if (y >= list[k] && y < list[k + 1]) return true;
+      return false;
+    },
+    /** in one of its columns, in or over a voxel */
+    over(x: number, y: number, z: number) {
+      const list = cols.get(Math.floor(z) * 0x10000 + Math.floor(x));
+      if (list) for (let k = 0; k < list.length; k += 2) if (y >= list[k]) return true;
+      return false;
+    },
+  };
 }
 
 // node (tx, ty) as its files again (its edits gone)

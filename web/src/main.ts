@@ -53,6 +53,7 @@ import { LEVELS } from './sim/tank';
 import { shake } from './nav/chase-rig';
 import { WeaponsView } from './view/weapons/weapons-view';
 import { wreckSmoke } from './view/wreck-smoke';
+import { FallingPieces } from './view/pieces';
 import { makeDayWeather } from './ui/day-weather';
 import { Graphics } from './ui/graphics';
 import { makeGoTo } from './ui/go-to';
@@ -62,6 +63,7 @@ import { frameLoop } from './app/frame';
 import { HOST_PORT, openSession, pageView, PageTime, sessionOptions } from './app/session';
 import { RETRY_MS, SocketLink } from './client/sim-worker-link';
 import { LiveEdits } from './core/live-edits';
+import { frameOf } from './core/layers';
 import './style.css';
 
 const TODAY = dayOfYear(new Date());
@@ -195,6 +197,7 @@ const waypoint = new Waypoint(scene);
 // the world sim's client (client/sim-client.ts: the page reaches the sim only through it) and its presentation, once the
 // traffic is loaded (the crafts wait for it and for the host's hello, whose tuning their cores are made with: simReady)
 let weapons: WeaponsView | null = null;
+let pieces: FallingPieces | null = null;
 let sim: SimClient | null = null, pageTime: PageTime | null = null, life: StreetLife | null = null, fountains: Fountains | null = null;
 // the rivers' points (flood.json `river`, sim/river.ts) for the boat and the floatplane: null until loaded, [] if none
 let riverPoints: number[] | null = null;
@@ -488,7 +491,8 @@ async function boot() {
     life = nav.life = new StreetLife(scene, client);
     nav.arms.view = weapons = new WeaponsView(scene, client);
     nav.sim = client;
-    movingActors.add(life.group);
+    pieces = new FallingPieces(client, frameOf(meta), meta.palette);
+    movingActors.add(life.group, pieces.group);
     scene.add(wreckSmoke.mesh);
     hook('__life', life);
     hook('__sim', client);
@@ -645,6 +649,7 @@ renderer.setAnimationLoop(frameLoop({
     }
     craftsView?.update(sim, dt, daylight.night, nav.craftView);
     weapons?.update(dt, life?.group.visible ? life.avatarsDrawn() : [], camera.position, nav.swimming);
+    pieces?.update(dt);
   },
   // the cameras on them (the ride's, a craft's own; the map's controls), and the mode shown
   cameras: (now, dt) => {

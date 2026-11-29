@@ -33,6 +33,9 @@ export interface Fallen { person: number; col: string; bike: boolean }
  *                     package says until its blast
  *   blast             an explosion of a player's weapon at at, radius r (m): the crater it leaves follows as an
  *                     edit of the world's
+ *   fall              a piece of the world cut free falls drop m straight down from at (its middle), at core/support.ts
+ *                     PIECE_G: its voxels are those of the edit that took it out, a spans op at (col, row, z), which
+ *                     the page draws falling; sinks: it ends under water, else an edit puts it down where it lands
  *   back              a player put on foot at to by the host (one who was down, their health at 0, back at full
  *                     health; one out of a craft that crashed, beside its wreck): their page
  *                     puts its walk there */
@@ -46,6 +49,7 @@ export type SimEvent =
   | { tick: number; kind: 'shot'; weapon: WeaponId; player: PlayerId; at: Vec3; to: Vec3; hit: EntityRef | 'world' | null }
   | { tick: number; kind: 'launch'; weapon: WeaponId; player: PlayerId; at: Vec3; v: Vec3 }
   | { tick: number; kind: 'blast'; weapon: WeaponId; player: PlayerId; at: Vec3; r: number }
+  | { tick: number; kind: 'fall'; at: Vec3; col: number; row: number; z: number; drop: number; sinks: boolean }
   | { tick: number; kind: 'back'; player: PlayerId; to: WalkPose };
 
 /** the events kept for readers (ticks: 10 s); a reader further behind misses the older ones */

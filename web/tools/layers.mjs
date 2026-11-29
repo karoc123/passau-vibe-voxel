@@ -60,7 +60,8 @@ function randomOps(n, colours) {
   for (let k = 0; k < n; k++) {
     const col = ri(C0 + 8, C1 - 10), row = ri(R0 + 8, R1 - 10), z = ri(284, 312), colour = colours[ri(0, colours.length - 1)], u = rnd();
     ops.push(u < 0.6 ? { kind: 'set', col, row, z, colour }
-      : u < 0.8 ? { kind: 'box', col, row, z, w: ri(1, 5), d: ri(1, 5), h: ri(1, 6), colour, replace: ri(0, 2) }
+      : u < 0.75 ? { kind: 'box', col, row, z, w: ri(1, 5), d: ri(1, 5), h: ri(1, 6), colour, replace: ri(0, 2) }
+      : u < 0.8 ? { kind: 'spans', col, row, z, colour, rows: Array.from({ length: ri(1, 4) }, () => [ri(-3, 3), ri(-3, 3), ri(-2, 2), ri(1, 5), ri(1, 4), colours[ri(1, colours.length - 1)]]).flat() }
       : { kind: 'sphere', col, row, z, r: ri(0, 16) / 4, colour, replace: ri(0, 2) });
   }
   return ops;
@@ -77,6 +78,14 @@ function refApply(d, op) {
   };
   if (op.kind === 'set') return put(op.col, op.row, op.z);
   if (op.kind === 'box') { for (let z = op.z; z < op.z + op.h; z++) for (let r = op.row; r < op.row + op.d; r++) for (let c = op.col; c < op.col + op.w; c++) put(c, r, z); return; }
+  if (op.kind === 'spans') {
+    const R = op.rows;
+    for (let k = 0; k < R.length; k += 6) for (let i = 0; i < R[k + 3]; i++) for (let j = 0; j < R[k + 4]; j++) {
+      const c = op.col + R[k] + i, r = op.row + R[k + 1], z = op.z + R[k + 2] + j;
+      if (c >= C0 && c < C1 && r >= R0 && r < R1 && z >= Z0 && z < Z1) d[at(c, r, z)] = op.colour && R[k + 5];
+    }
+    return;
+  }
   const k = Math.floor(op.r);
   for (let dz = -k; dz <= k; dz++) for (let dr = -k; dr <= k; dr++) for (let dc = -k; dc <= k; dc++) if (dc * dc + dr * dr + dz * dz <= op.r * op.r) put(op.col + dc, op.row + dr, op.z + dz);
 }

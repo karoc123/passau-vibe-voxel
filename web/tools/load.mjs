@@ -231,6 +231,9 @@ if (!isMainThread) {
     }
     const take = sim.takeDamage.bind(sim), boxes0 = T.edits.length;
     sim.takeDamage = () => [...take(), ...left.splice(0, VOLLEY)];
+    // (what each tick's craters cut free, asked after them: sim/world-sim.ts settle, the search and the pieces taken out)
+    const settleTick = sim.settle.bind(sim), cut = [];
+    sim.settle = () => { const t = performance.now(); settleTick(); cut.push(performance.now() - t); };
     ticks = [];
     for (const t0 = performance.now(); left.length || T.edits.length < boxes0 + CRATERS; await wait(0.1))
       if (performance.now() - t0 > 60000) throw new Error(`the craters not applied within 60 s (${T.edits.length - boxes0} edited boxes)`);
@@ -241,14 +244,16 @@ if (!isMainThread) {
     const after = ticks, wall95 = q(walls, 0.95);
     await w.terminate();
     host.close();
-    return { before, p50: q(after, 0.5), p95: q(after, 0.95), p99: q(after, 0.99), max: Math.max(...after), wall95, volley, volleyMax, boxes: T.edits.length };
+    return { before, p50: q(after, 0.5), p95: q(after, 0.95), p99: q(after, 0.99), max: Math.max(...after), wall95, volley, volleyMax, boxes: T.edits.length,
+      cut: { n: cut.length, mean: cut.reduce((a, b) => a + b, 0) / Math.max(1, cut.length), p99: q(cut, 0.99), max: Math.max(0, ...cut), ...sim.cut } };
   }
   const fire = [];
   for (let i = 0; i < runs; i++) {
     const r = await sustained();
     fire.push(r);
     console.log(`sustained fire run ${i + 1}: ${players} players firing the launcher, ${CRATERS} craters (${r.boxes} edited boxes): ticks p50 ${r.before.toFixed(1)} ms before them, then p50 ${r.p50.toFixed(1)} p95 ${r.p95.toFixed(1)} p99 ${r.p99.toFixed(1)} max ${r.max.toFixed(1)} CPU (wall p95 ${r.wall95.toFixed(1)}); ` +
-      `a volley of ${VOLLEY} a tick: p99 ${r.volley.toFixed(1)} max ${r.volleyMax.toFixed(1)}`);
+      `a volley of ${VOLLEY} a tick: p99 ${r.volley.toFixed(1)} max ${r.volleyMax.toFixed(1)}; of it the search for what the craters cut free: mean ${r.cut.mean.toFixed(2)} p99 ${r.cut.p99.toFixed(2)} max ${r.cut.max.toFixed(2)} ms ` +
+      `a tick (${r.cut.n} ticks, ${r.cut.visited} column segments, ${r.cut.falls} pieces fallen, ${r.cut.crumbs} ticks with crumbs)`);
     if (r.p95 < FIRE_P95 && r.p99 < FIRE_P99 && r.p50 <= GROW * r.before + 1 && r.volley < VOLLEY_P99) break;
   }
 

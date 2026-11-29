@@ -25,11 +25,13 @@ export const absToCellZ = (f: Frame, z: number) => z - f.base;
 export const cellToAbsZ = (f: Frame, z: number) => z + f.base;
 
 // An edit: (col, row) a project grid cell, z its absolute height (integer metres), colour a palette id (0: air).
-// box: w x d x h cells from there; sphere: the cells whose centres lie within r (a multiple of 1/4 m) of that cell's.
+// box: w x d x h cells from there; sphere: the cells whose centres lie within r (a multiple of 1/4 m) of that cell's;
+// spans: a set of voxels as rows of six (core/columns.ts CellOp), colour 0: made air, else each row its own id.
 export type WorldOp =
   | { kind: 'set'; col: number; row: number; z: number; colour: number }
   | { kind: 'box'; col: number; row: number; z: number; w: number; d: number; h: number; colour: number; replace?: Replace }
-  | { kind: 'sphere'; col: number; row: number; z: number; r: number; colour: number; replace?: Replace };
+  | { kind: 'sphere'; col: number; row: number; z: number; r: number; colour: number; replace?: Replace }
+  | { kind: 'spans'; col: number; row: number; z: number; colour: number; rows: readonly number[] };
 
 // a node of a build: level s (1 for edits), its place (tx, ty) among that build's nodes (the file s/tx_ty.bin)
 export interface NodeAddress { s: number; tx: number; ty: number }
@@ -46,6 +48,7 @@ export function toCellOp(f: Frame, op: WorldOp): CellOp {
   const [x, y] = gridToMap(f, op.col, op.row), z = absToCellZ(f, op.z);
   if (op.kind === 'set') return { kind: 'set', x, y, z, id: op.colour };
   if (op.kind === 'box') return { kind: 'box', x, y, z, w: op.w, d: op.d, h: op.h, id: op.colour, replace: op.replace ?? REPLACE_ALL };
+  if (op.kind === 'spans') return { kind: 'spans', x, y, z, id: op.colour, rows: op.rows };
   return { kind: 'sphere', x, y, z, r: op.r, id: op.colour, replace: op.replace ?? REPLACE_ALL };
 }
 
@@ -80,9 +83,10 @@ export function effectiveColumns(f: Frame, base: BaseNode, persistent: readonly 
 
 // --- compact binary form (little-endian varints) ---
 // ops:   "VXO1", count, then per op: a byte kind | replace << 2, colour, col, row, z as zigzag differences from the
-//        op before (from 0, 0, 0), then box: w, d, h; sphere: r * 4
+//        op before (from 0, 0, 0), then box: w, d, h; sphere: r * 4; spans: its rows' count, then each row's dx, dy, dz
+//        (zigzag), w, h, id
 // delta: "VXD1", buildId (length byte, ASCII [A-Za-z0-9._:-]), s, tx, ty (zigzag), then its ops as above
-const KINDS = ['set', 'box', 'sphere'] as const;
+const KINDS = ['set', 'box', 'sphere', 'spans'] as const;
 const OPS_MAGIC = [0x56, 0x58, 0x4f, 0x31], DELTA_MAGIC = [0x56, 0x58, 0x44, 0x31];
 
 class Out {
@@ -113,12 +117,17 @@ function writeOps(o: Out, ops: readonly WorldOp[]) {
   o.uint(ops.length);
   let pc = 0, pr = 0, pz = 0;
   for (const op of ops) {
-    const rep = op.kind === 'set' ? 0 : op.replace ?? REPLACE_ALL;
+    const rep = op.kind === 'set' || op.kind === 'spans' ? 0 : op.replace ?? REPLACE_ALL;
     o.b.push(KINDS.indexOf(op.kind) | (rep << 2));
     o.uint(op.colour);
     o.int(op.col - pc); o.int(op.row - pr); o.int(op.z - pz);
     pc = op.col; pr = op.row; pz = op.z;
     if (op.kind === 'box') { o.uint(op.w); o.uint(op.d); o.uint(op.h); } else if (op.kind === 'sphere') o.uint(op.r * 4);
+    else if (op.kind === 'spans') {
+      const R = op.rows;
+      o.uint(R.length / 6);
+      for (let k = 0; k < R.length; k += 6) { o.int(R[k]); o.int(R[k + 1]); o.int(R[k + 2]); o.uint(R[k + 3]); o.uint(R[k + 4]); o.uint(R[k + 5]); }
+    }
   }
 }
 
@@ -133,7 +142,11 @@ function readOps(i: In): WorldOp[] {
     col += i.int(); row += i.int(); z += i.int();
     if (kind === 'set') ops.push({ kind, col, row, z, colour });
     else if (kind === 'box') { const w = i.uint(), d = i.uint(), hh = i.uint(); ops.push({ kind, col, row, z, w, d, h: hh, colour, replace }); }
-    else ops.push({ kind, col, row, z, r: i.uint() / 4, colour, replace });
+    else if (kind === 'spans') {
+      const rows: number[] = [];
+      for (let n = i.uint(); n > 0; n--) rows.push(i.int(), i.int(), i.int(), i.uint(), i.uint(), i.uint());
+      ops.push({ kind, col, row, z, colour, rows });
+    } else ops.push({ kind, col, row, z, r: i.uint() / 4, colour, replace });
   }
   return ops;
 }
