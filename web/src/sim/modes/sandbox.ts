@@ -36,7 +36,8 @@ export function sandbox(opts: { edits?: boolean; camps?: readonly CampPlace[] } 
           if (c) w.placeCraft(c.id, r.spot);
           return !!c;
         }
-        case 'resetCraft': { const c = w.craftOf(player); return !!c?.placed && !!c.core.unstick?.(c.collision); }
+        // (a wreck of any type stays where it is)
+        case 'resetCraft': { const c = w.craftOf(player); return !!c?.placed && !c.core.tank.wrecked && !!c.core.unstick?.(c.collision); }
         case 'resetDriver': return w.resetDriver(player);
         case 'dropCraft': { const c = w.craftOf(player); if (c) w.removeCraft(c.id); return !!c; }
         case 'walk': return w.walk(player, r.pose);

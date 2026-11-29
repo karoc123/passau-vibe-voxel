@@ -78,10 +78,9 @@ class FloatplaneLook implements CraftLook<'floatplane'> {
     this.group.visible = false;
   }
 
-  // (hidden once crashed, until it is put back)
   draw(c: CraftView<CoreOf<'floatplane'>>, { dt, alpha, night, now }: CraftFrame) {
     const f = c.core.flight, d = c.core.drawn(alpha);
-    this.group.visible = f.state !== 'crashed';
+    this.group.visible = true;
     orient(this.group, d.p, this.fwd.copy(d.fwd), this.up.copy(d.up));
     // the propeller by the engine (0..1; a wreck's stands), the lamps by the night
     if (!c.wreck) this.spin += (14 + 40 * f.engine) * dt;

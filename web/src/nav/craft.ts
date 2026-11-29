@@ -98,9 +98,9 @@ export interface CraftContext {
 const ALOFT: { [K in CraftType]: ((core: CoreOf<K>) => boolean) | null } = {
   boat: null, hovercraft: null, paraglider: null, drone: null,
   helicopter: (c) => !c.motion.grounded, gunship: (c) => !c.motion.grounded,
-  floatplane: (c) => c.flight.state === 'air',
-  jet: (c) => c.flight.state === 'air',
-  fighter: (c) => c.flight.state === 'air',
+  floatplane: (c) => c.flight.aloft,
+  jet: (c) => c.flight.aloft,
+  fighter: (c) => c.flight.aloft,
 };
 /** the types a player sits in in the air (a gate takes each) */
 export const AIRCRAFT = (Object.keys(ALOFT) as CraftType[]).filter((t) => ALOFT[t] !== null);

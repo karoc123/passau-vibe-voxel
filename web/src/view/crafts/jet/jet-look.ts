@@ -86,10 +86,9 @@ class JetLook implements CraftLook<'jet'> {
     this.group.visible = false;
   }
 
-  // (hidden once crashed, until it is put back)
   draw(c: CraftView<CoreOf<'jet'>>, { alpha, night, now }: CraftFrame) {
     const d = c.core.drawn(alpha);
-    this.group.visible = c.core.flight.state !== 'crashed';
+    this.group.visible = true;
     orient(this.group, d.p, this.fwd.copy(d.fwd), this.up.copy(d.up));
     // (a wreck's engine dead: no exhaust)
     this.animate(c.wreck ? 0 : c.core.flight.engine, night, now);

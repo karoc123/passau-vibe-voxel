@@ -33,7 +33,8 @@ export interface Fallen { person: number; col: string; bike: boolean }
  *                     package says until its blast
  *   blast             an explosion of a player's weapon at at, radius r (m): the crater it leaves follows as an
  *                     edit of the world's
- *   back              a player who was down (their health at 0) back at full health, put on foot at to: their page
+ *   back              a player put on foot at to by the host (one who was down, their health at 0, back at full
+ *                     health; one out of a craft that crashed, beside its wreck): their page
  *                     puts its walk there */
 export type SimEvent =
   | ({ tick: number; kind: 'struck'; pose: RoadPose; vx: number; vz: number } & Fallen)

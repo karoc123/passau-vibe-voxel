@@ -3,7 +3,7 @@
 // ahead). A solid thing met (sim/solids.ts) is met as a wall: in the air a crash.
 // Put down in the air (at spot.speed, else RESPAWN_SPEED; the engine at RESPAWN_THROTTLE) or afloat (spot.water: still,
 // the engine idle). Its pilot hears what happened (PlaneEvent: crash, respawn, ...). An empty seat: the stick let go,
-// the lever back (it glides down, or floats), and crashed it stays down (no one flies it back to a safe point). No
+// the lever back (it glides down, or floats). Crashed, it is a wreck that drops to what is under it. No
 // three.js, no DOM (tools/core-deps.mjs). Drawn between the world's last two ticks: the position on the line, the
 // attitude by quaternion (nlerp: it rolls over), heading, path angle and bank (the chase camera's) the shorter way.
 import { FixedStep } from '../../core/fixed-step';
@@ -82,7 +82,6 @@ export class PlaneCore implements CraftCore<PlaneInput, PlaneEvent, PlaneDrawn, 
     if (!this.tank.power) input = this.neutral;
     // (the engine as it is, not the lever: it spools down after the lever)
     else if (input !== this.neutral) this.tank.burn(this.flight.engine, dt);
-    if (input === this.neutral && this.flight.state === 'crashed') return false;
     return this.flight.step(input, dt, this.world(col));
   }
 
@@ -99,8 +98,7 @@ export class PlaneCore implements CraftCore<PlaneInput, PlaneEvent, PlaneDrawn, 
     f.heading = o.heading; f.gamma = o.gamma; f.bank = o.bank; f.jumps = o.jumps;
   }
 
-  get ahead() { return this.flight.ahead; }
-  set ahead(v: boolean) { this.flight.ahead = v; }
+  get crashed() { return this.flight.state === 'crashed'; }
   get pose() { const { p, heading, bank } = this.flight; return { x: p.x, y: p.y, z: p.z, h: heading, bank }; }
   get velocity() { return this.flight.velocity(this.v); }
   /** where its nose points now: a pose with the nose's heading and pitch (a gun fixed in it aims there) */
@@ -124,9 +122,9 @@ export class PlaneCore implements CraftCore<PlaneInput, PlaneEvent, PlaneDrawn, 
 
   meet(n: { x: number; z: number }, depth: number, col: VoxelCollision) { this.flight.meet(n, depth, this.world(col)); }
 
-  /** back to the last safe pose (T) */
+  /** back to the last safe pose (T); false: crashed */
   unstick(col: VoxelCollision) {
-    this.flight.respawn(this.world(col));
+    if (!this.flight.respawn(this.world(col))) return false;
     this.keep();
     return true;
   }

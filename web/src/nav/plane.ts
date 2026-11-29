@@ -350,7 +350,7 @@ export class PlaneMode implements PlayerCraft {
     for (const e of this.link.events()) {
       if (e.type === 'crash') {
         this.crashAt = now;
-        this.panel.say(e.what === 'water' ? `Splash! (${e.kmh} km/h) Back at a safe point…` : `Crash! (${e.what}, ${e.kmh} km/h) Back at a safe point…`, 0);
+        this.panel.say(e.what === 'water' ? `Splash! (${e.kmh} km/h)` : `Crash! (${e.what}, ${e.kmh} km/h)`, 4000);
       } else if (e.type === 'respawn') { this.throttle = e.throttle; }
       else if (e.type === 'skim') this.panel.say('Careful!', 1500);
       else if (e.type === 'touchdown') this.panel.say('On the water', 2000);

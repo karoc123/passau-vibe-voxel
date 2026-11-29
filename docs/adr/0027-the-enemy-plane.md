@@ -28,6 +28,5 @@ Status: accepted (2026-11-27). Builds on [ADR 0021](0021-the-combat-plane.md), [
 
 ## Consequences
 
-- A plane's crash would otherwise put it back at a safe point; a pilotless crashed plane stays down instead.
 - It flies its passes at the target's height, so a target on a slope near a hill may get fewer passes.
 - It has no lead: a fast target is mostly missed, which is the point for now.

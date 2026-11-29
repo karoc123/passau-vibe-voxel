@@ -11,7 +11,7 @@
 //   pose                      where it is now (x, y, z, heading h: 0 +z, pi/2 +x)
 //   drawn(alpha)              its pose as drawn between the world's last two ticks: alpha (0..1, WorldSim's FrameTime)
 //                             of the way from where it was kept to where it is now; one put somewhere at once in a
-//                             step (the plane's respawn) drawn where it is
+//                             step (a plane put back at a safe pose) drawn where it is
 //   meet(n, depth, world)     met a solid thing (sim/solids.ts: its type has a shape): pushed out of it, bounced
 //   save(), load(state)       its state on the wire (contract/crafts.ts CraftStates, by type: a snapshot's crafts): what
 //                             a client's copy of it reads (pose, drawn, velocity, what its shell shows), declared field
@@ -64,9 +64,9 @@ export interface CraftCore<I = unknown, E = unknown, D = unknown, S = unknown> {
   readonly pose: Pose & { bank?: number };
   /** m/s, where its collision fetches ahead */
   readonly velocity: Vec3;
-  /** run ahead on a page (client/predict.ts): it is not put back where only the host knows the place (a crashed
-   * plane's respawn reads the safe poses the host kept); it waits for the host's word */
-  ahead?: boolean;
+  /** its own law has ended its flight for good (a plane's crash): the host makes it a wreck where it is, whatever
+   * health it had left */
+  readonly crashed?: boolean;
   drawn(alpha: number): D;
   /** its state on the wire: plain data, objects of its own (none of the core's) */
   save(): S;

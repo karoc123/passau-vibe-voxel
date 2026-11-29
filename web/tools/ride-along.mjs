@@ -7,7 +7,8 @@
 // tap on it moves P to the gun, another back to the wheel. Then with mouse and keyboard: C to the gun and back, a click
 // at the gun and on foot (out with X) firing shots the host records; the combat plane from the map, the mouse taken;
 // the boat's chase view swung by the mouse; every aircraft from the map, the mouse taken, X
-// low in the air (no canopy fits) leaving P beside it at its height, falling; X high up putting P under a paraglider
+// low in the air (no canopy fits) leaving P beside it at its height, falling; each plane crashed leaving its wreck there
+// and P on foot beside it (in the river swimming); X high up putting P under a paraglider
 // that flies; first of all, on the map, the wheel zooms (orbit mode's alone); the grappling hook's touch button shown there; X under the
 // paraglider folding it away and X in the fall opening one again; last, on foot, a tap on the hook button firing a hook.
 // usage (in web/): node tools/ride-along.mjs [-v] [--headed]; prints PASS/FAIL lines
@@ -246,6 +247,8 @@ check(flying && await firesOnClick(), 'a click in the combat plane fires a shot 
 const ENTER = { helicopter: /^Helicopter$/, gunship: /^Military helicopter$/, floatplane: /^Plane$/, jet: /^Jet$/, fighter: /^Combat plane$/ };
 // (the helicopters start on the ground and climb first)
 const CLIMB = new Set(['helicopter', 'gunship']);
+// (the types that fly by the plane's law: a crash ends their flight)
+const PLANES = new Set(['floatplane', 'jet', 'fighter']);
 // (a new aircraft without a button here would only show as 'not in it': named instead)
 const unknown = AIRCRAFT.filter((t) => !ENTER[t]);
 if (unknown.length) check(false, `every aircraft has its button in this gate (missing: ${unknown.join(', ')})`);
@@ -320,6 +323,26 @@ for (const type of AIRCRAFT) {
   // (the aircraft left taken away once P is down: a helicopter let down there stood under the next one's way out, and
   // its roof was landed on, 4 m over the street)
   if (lc) sim.removeCraft(lc.id);
+  // A plane crashed (put by the host in the air too slow to fly: it drops nose first; the floatplane over the river, the
+  // others over the street): its wreck stays there and the page has P on foot beside it, hurt and standing, in the
+  // river swimming -- not back in the air at a safe point (owner 2026-11-29)
+  if (PLANES.has(type)) {
+    const wet = type === 'floatplane', at = wet ? { x: BOAT.x, z: BOAT.z, y: await P.evaluate((q) => window.__three.nav.world.waterColumn(q.x, q.z)?.water ?? null, BOAT) } : s;
+    const inPlane = await enter(type), c = inPlane && at.y !== null && sim.crafts.get(sim.seat(pid)?.entity.id);
+    // (whole before it: the falls and crashes before this one are not this crash's harm)
+    sim.lives.heal(`player:${pid}`);
+    // (over the river low and along it: from 25 m up it came down on the bank, 22 m on)
+    if (c) sim.placeCraft(c.id, { ...c.core.pose, x: at.x, z: at.z, ...(wet ? { y: at.y + 10, h: BOAT.h, speed: 10 } : { y: at.y + 25, speed: 12 }) });
+    const afoot = !!c && await P.waitForFunction((w) => {
+      const n = window.__three.nav, f = n.foot;
+      return n.onFoot && !n.enteringWalk && window.__sim.seat()?.role === 'walker' && (w ? f.swimming : f.vy === 0) ? { x: f.pos.x, z: f.pos.z, swim: f.swimming, hp: window.__sim.health(`player:${window.__sim.player}`)?.hp ?? null } : false;
+    }, wet, { timeout: 40000 }).then((h) => h.jsonValue(), () => null);
+    const w = c ? c.core.pose : null, off = afoot && w ? Math.hypot(afoot.x - w.x, afoot.z - w.z) : NaN, wreck = !!c && sim.crafts.has(c.id) && sim.wrecked({ kind: 'craft', id: c.id });
+    if (c && !afoot) log(`not out of the crashed ${type}: ${JSON.stringify(await P.evaluate(() => { const n = window.__three.nav; const f = n.foot; return { mode: n.mode, shell: n.craft?.id ?? null, seat: window.__sim.seat(), swim: f.swimming, x: f.pos.x, z: f.pos.z, feet: f.feet, vy: f.vy, on: f.on?.id ?? null, water: n.world.waterColumn(f.pos.x, f.pos.z)?.water ?? null, pending: n.enteringWalk }; }))}, host ${JSON.stringify(sim.players.get(pid)?.walk?.pose)}, the wreck ${JSON.stringify(c.core.pose)} ${c.core.flight.state}`);
+    check(!!afoot && wreck && c.core.flight.state === 'crashed' && Math.hypot(w.x - at.x, w.z - at.z) < 60 && off < 10 && afoot.hp > 0 && afoot.hp < 100 && afoot.swim === wet,
+      `the ${type} crashed ${wet ? 'into the river' : 'by the cathedral'}: its wreck lies there (${wreck}, ${w ? Math.hypot(w.x - at.x, w.z - at.z).toFixed(0) : '?'} m from where it dropped), P on foot ${Number.isFinite(off) ? off.toFixed(1) : '?'} m from it${wet ? `, swimming (${afoot?.swim})` : ''}, health ${afoot?.hp ?? '?'}`);
+    if (c) sim.removeCraft(c.id);
+  }
   const inIt = await enter(type);
   let m = await locked();
   if (inIt && !m) { await P.mouse.click(480, 320); await wait(300); m = await locked(); }
