@@ -88,6 +88,10 @@ only); meadows and roofs are never smoothed; the world ticks at 30 Hz.
 
 ## Pipeline and city
 
+- A house blown open shows its facade inside (window shader, outer wall colours): the inside should be plain blocks
+  (owner 2026-11-29). A larger rework: the voxels a hole uncovers need a look of their own (interior material, no
+  windows), in the mesher and the shaders without new varyings.
+
 - Q7: the Wels-Passau railway's Inn bridge near Ingling (ways 131994367, 131994370) is a through truss; the deck is
   right, the truss is not drawn.
 - Q5 leftover at -1102,1292: a 1–2 m strip 10 m over LoD2 where the surface model's step lies a cell off LoD2's.
