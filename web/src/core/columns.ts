@@ -21,11 +21,14 @@ export const Z_MAX = 0xffff;
 
 // An edit in map cells (the node files' frame: x east, y south from the map's corner, z cells over the floor). id: a
 // palette id, 0 air. box: w x d x h cells from (x, y, z); sphere: the cells whose centres lie within r of the centre
-// cell's centre.
+// cell's centre; spans: a set of voxels as rows of six, (dx, dy, dz, w, h, id): w cells east from (x + dx, y + dy), each
+// h cells up from z + dz; id 0 makes them all air, any other gives each row its own id (a piece cut free taken out of
+// the world, and put down again where it landed: one op each, whatever its shape).
 export type CellOp =
   | { kind: 'set'; x: number; y: number; z: number; id: number }
   | { kind: 'box'; x: number; y: number; z: number; w: number; d: number; h: number; id: number; replace?: Replace }
-  | { kind: 'sphere'; x: number; y: number; z: number; r: number; id: number; replace?: Replace };
+  | { kind: 'sphere'; x: number; y: number; z: number; r: number; id: number; replace?: Replace }
+  | { kind: 'spans'; x: number; y: number; z: number; id: number; rows: readonly number[] };
 
 export interface Box { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number } // [x0, x1) etc.
 
@@ -35,6 +38,15 @@ export interface NodeColumns extends RawColumns { ground: Uint8Array }
 export function opBounds(op: CellOp): Box {
   if (op.kind === 'set') return { x0: op.x, y0: op.y, z0: op.z, x1: op.x + 1, y1: op.y + 1, z1: op.z + 1 };
   if (op.kind === 'box') return { x0: op.x, y0: op.y, z0: op.z, x1: op.x + op.w, y1: op.y + op.d, z1: op.z + op.h };
+  if (op.kind === 'spans') {
+    const b = { x0: Infinity, y0: Infinity, z0: Infinity, x1: -Infinity, y1: -Infinity, z1: -Infinity }, R = op.rows;
+    for (let k = 0; k < R.length; k += 6) {
+      b.x0 = Math.min(b.x0, op.x + R[k]); b.x1 = Math.max(b.x1, op.x + R[k] + R[k + 3]);
+      b.y0 = Math.min(b.y0, op.y + R[k + 1]); b.y1 = Math.max(b.y1, op.y + R[k + 1] + 1);
+      b.z0 = Math.min(b.z0, op.z + R[k + 2]); b.z1 = Math.max(b.z1, op.z + R[k + 2] + R[k + 4]);
+    }
+    return R.length ? b : { x0: op.x, y0: op.y, z0: op.z, x1: op.x, y1: op.y, z1: op.z };
+  }
   const k = Math.floor(op.r);
   return { x0: op.x - k, y0: op.y - k, z0: op.z - k, x1: op.x + k + 1, y1: op.y + k + 1, z1: op.z + k + 1 };
 }
@@ -183,7 +195,14 @@ export class EditableNode {
     if (op.kind === 'set') {
       if (x >= -1 && y >= -1 && x <= this.N && y <= this.N) this.span(x, y, op.z, op.z + 1, op.id);
     } else if (op.kind === 'box') this.fillBox([x, y, op.z], [x + op.w, y + op.d, op.z + op.h], op.id, op.replace);
-    else this.carveSphere([x, y, op.z], op.r, { id: op.id, replace: op.replace });
+    else if (op.kind === 'spans') {
+      const R = op.rows;
+      for (let k = 0; k < R.length; k += 6) {
+        const ry = y + R[k + 1], z0 = op.z + R[k + 2];
+        if (ry < -1 || ry > this.N) continue;
+        for (let rx = Math.max(-1, x + R[k]), x1 = Math.min(this.N + 1, x + R[k] + R[k + 3]); rx < x1; rx++) this.span(rx, ry, z0, z0 + R[k + 4], op.id && R[k + 5]);
+      }
+    } else this.carveSphere([x, y, op.z], op.r, { id: op.id, replace: op.replace });
   }
 
   // The node's columns in canonical runs (unedited columns as they came; edited ones canonical by construction) and

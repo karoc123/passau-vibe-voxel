@@ -12,6 +12,7 @@
 import { checkBuild } from '../core/data-contract';
 import { liveEdits } from '../core/live-edits';
 import { frameOf } from '../core/layers';
+import { paletteMask, RULES, semanticTable } from '../core/semantics';
 import { initWorldEdits } from '../core/world-edits';
 import type { BoatData } from '../sim/boat-traffic';
 import type { WaterColumns } from '../sim/river';
@@ -103,7 +104,7 @@ export function hostSim(data: HostData, ports: HostPorts, opts: HostOptions) {
   if (opts.time) sim.setTime(opts.time.hour, opts.time.day);
   // (the world's edits: through the one TileCache; the people over a hole in them fall, the cars near them are bodies;
   // a node freed is its file again)
-  initWorldEdits({ cache, frame: frameOf(meta), nx: level.nx, ny: level.ny });
+  initWorldEdits({ cache, frame: frameOf(meta), nx: level.nx, ny: level.ny, water: paletteMask(semanticTable(meta.palette), RULES.water) });
   const unlisten = liveEdits.listen((tx, ty, node, region) => {
     sim.edited(node && region ? region : [tx * N, ty * N, tx * N + N, ty * N + N], !node);
     if (node && opts.physics.bodies) sim.loadPhysics().catch(() => {});

@@ -32,7 +32,8 @@
 import type { LifePhysics } from '../physics/rapier/life-phys';
 import type { BoatData } from './boat-traffic';
 import type { WaterColumns } from './river';
-import { applyNow as applyEdit, crater, type WorldOp } from '../core/world-edits';
+import { applyNow as applyEdit, crater, freed, inSpans, type SpansOp, type WorldOp } from '../core/world-edits';
+import { PIECE_G } from '../core/support';
 import { EditKeeper, Presence } from './edit-keeper';
 import { DEFAULT_SEED, STEP, Traffic, type Focus, type Ground, type WallBox } from './traffic';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
@@ -151,6 +152,15 @@ export class WorldSim {
   private flying: Flying[] = [];
   // the blasts' craters not yet taken by the host (takeDamage), which holds their nodes in before they are applied
   private damaged: { player: PlayerId; op: WorldOp }[] = [];
+  // the tick's carves (whose: the first's player), asked after its commands what they cut free
+  private carved: WorldOp[] = [];
+  private carver: PlayerId | null = null;
+  // the pieces falling: the tick each is handed to the host to be put down where it lands
+  private landing: { tick: number; player: PlayerId; op: WorldOp }[] = [];
+  // what stood on each when it was cut free, by the op that puts it down
+  private readonly riders = new WeakMap<WorldOp, EntityRef[]>();
+  /** what the carves cut free so far: the column segments searched, the pieces fallen, the ops of crumbs */
+  readonly cut = { visited: 0, falls: 0, crumbs: 0 };
   // the vehicles left ("craft:id", "car:id"): when a player was last near them
   private readonly left: Presence<string>;
   /** the player crafts, by craft id */
@@ -404,6 +414,8 @@ export class WorldSim {
     this.queue = [];
     for (const P of this.players.values()) if (P.walk) P.walk.prev = P.walk.pose;
     for (const cmd of q) this.apply(cmd);
+    if (this.carved.length) this.settle();
+    if (this.landing.length) this.landing = this.landing.filter((l) => l.tick > t0 || (this.damaged.push(l), false));
     this.fly();
     for (const P of this.players.values()) {
       const W = P.walk;
@@ -565,9 +577,11 @@ export class WorldSim {
       }
       case 'edit': {
         const r: CommandResult = { tick: this.tick, kind: 'edit', ok: false, ref: cmd.ref ?? 0 };
-        if (this.mayEdit(p, cmd.op)) {
+        // (a set of voxels is the host's own op: a page's could name any number of them)
+        if (cmd.op.kind !== 'spans' && this.mayEdit(p, cmd.op)) {
           // (the world's voxels changed now: its listeners hear of it in this tick, the sim's edited among them)
           try { r.nodes = applyEdit(cmd.op); r.ok = r.nodes.length > 0; } catch { r.ok = false; }
+          if (r.ok) this.carve(p, cmd.op);
         }
         if (taken) taken(this.tick + 1, r); else this.outcomes.push({ at: this.tick + 1, player: p, r });
         break;
@@ -582,10 +596,60 @@ export class WorldSim {
       }
       case 'damage': {
         // (no mode asked: the blast was the weapon's, fired as the rules allowed)
-        try { applyEdit(cmd.op); this.keeper.last(cmd.op); } catch { /* (no world to edit) */ }
+        try {
+          if (cmd.op.kind === 'spans') this.crush(cmd.op);
+          applyEdit(cmd.op);
+          this.keeper.last(cmd.op);
+          this.carve(p, cmd.op);
+        } catch { /* (no world to edit) */ }
         taken?.(this.tick + 1);
         break;
       }
+    }
+  }
+
+  // op made air by player: what it cut free is asked once the tick's commands are through
+  private carve(player: PlayerId, op: WorldOp) {
+    if (op.colour !== 0 || op.kind === 'spans') return;
+    this.carver ??= player;
+    this.carved.push(op);
+  }
+
+  // What the tick's carves cut free of the world: crumbs go at once; a piece is taken out as a whole (what stood on
+  // it falls by itself: edited) and put down again where it lands, a fall later, as the same voxels
+  private settle() {
+    const ops = this.carved, player = this.carver!;
+    this.carved = [];
+    this.carver = null;
+    let found;
+    try { found = freed(ops); } catch { return; /* (no world to edit) */ }
+    this.cut.visited += found.visited;
+    const out = (op: WorldOp) => { applyEdit(op); this.keeper.last(op); };
+    if (found.crumbs) { out(found.crumbs); this.cut.crumbs++; }
+    for (const f of found.falls) {
+      if (f.land) this.riders.set(f.land, this.inSpans(f.cut, (hit, x, y, z) => hit.over(x, y, z)));
+      out(f.cut);
+      this.cut.falls++;
+      this.due.push({ kind: 'fall', at: f.at, col: f.cut.col, row: f.cut.row, z: f.cut.z, drop: f.drop, sinks: !f.land });
+      // (handed over two ticks early: the host holds its nodes in and applies it at the start of a tick after)
+      if (f.land) this.landing.push({ tick: this.tick + Math.max(0, Math.ceil(Math.sqrt(2 * f.drop / PIECE_G) / STEP) - 2), player, op: f.land });
+    }
+  }
+
+  // the bodies a spans op's voxels hold, as `holds` says of each one's middle
+  private inSpans(op: SpansOp, holds: (hit: ReturnType<typeof inSpans>, x: number, y: number, z: number) => boolean) {
+    const hit = inSpans(op), out: EntityRef[] = [];
+    for (const b of this.shotWorld({ kind: 'person', id: -1 }).bodies(hit.box)) if (holds(hit, b.x, b.y + 0.5, b.z)) out.push(b.entity);
+    return out;
+  }
+
+  // a piece put down: a body in its voxels was under it, unless it stood on the piece when that was cut free (a
+  // walker falls faster than the piece and is there first: it comes up through it by itself)
+  private crush(op: SpansOp) {
+    const rode = this.riders.get(op) ?? [];
+    for (const e of op.colour === 0 ? [] : this.inSpans(op, (hit, x, y, z) => hit.at(x, y, z))) {
+      const life = rode.some((r) => r.kind === e.kind && r.id === e.id) ? null : this.lifeOf(e);
+      if (life) this.hurt(life, 'crash', Infinity);
     }
   }
 

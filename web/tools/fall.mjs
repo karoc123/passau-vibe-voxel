@@ -24,7 +24,9 @@ const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.lo
 // be under the deck (a free fall of 2 m takes 0.64 s)
 const G = 5, DECK = 17, LANE = 124, ROW = 132, FALL_S = 4, UNDER = 2;
 const deck = { x0: 4, x1: 252, z0: 118, z1: 138, y0: DECK - 1, y1: DECK, mat: 'road' };
-const { dir, data } = await synthData({ size: [256, 256], ground: () => G, surface: () => 'earth', boxes: [deck] });
+// (a pier under its east end, where the craters come last: a deck held by nothing would fall as one piece at the first)
+const pier = { x0: 249, x1: 252, z0: 118, z1: 138, y0: G, y1: DECK - 1, mat: 'wall' };
+const { dir, data } = await synthData({ size: [256, 256], ground: () => G, surface: () => 'earth', boxes: [deck, pier] });
 data.traffic.roads = [{ a: 0, b: 1, w: 1, lanes: 1, v: 12, c: 1, o0: 0, p: [[8, LANE, DECK], [248, LANE, DECK]] }];
 const server = nodeHost(dir, { world: 'tiles', stands: false, camps: [], physics: { bodies: true }, interest: 400 }, data);
 const sim = server.sim, T = sim.traffic;

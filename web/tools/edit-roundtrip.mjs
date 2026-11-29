@@ -1,5 +1,5 @@
 // src/core/columns.ts on real node files: an unedited node (the Altstadt's, round the Dom) re-encodes to the same
-// counts, runs and ground; then thousands of random edits (set, box, sphere; random replace modes and palette ids)
+// counts, runs and ground; then thousands of random edits (set, box, sphere, spans; random replace modes and palette ids)
 // round it, applied to the node and its east neighbour as touchedNodes routes them and to a dense voxel array of the
 // node's window as the reference: get() agrees along the way, encode() equals the dense array's canonical runs (a port
 // of scripts/tiles.py column_runs) and ground (min of the base's and the stack from z = 0), re-encoding the encoded node
@@ -75,6 +75,11 @@ function refApply(op) {
     for (let zz = op.z; zz < op.z + op.h; zz++) for (let yy = y; yy < y + op.d; yy++) for (let xx = x; xx < x + op.w; xx++) refPut(xx, yy, zz, op.id, op.replace);
     return;
   }
+  if (op.kind === 'spans') {
+    for (let k = 0; k < op.rows.length; k += 6) for (let i = 0; i < op.rows[k + 3]; i++) for (let j = 0; j < op.rows[k + 4]; j++)
+      refPut(x + op.rows[k] + i, y + op.rows[k + 1], op.z + op.rows[k + 2] + j, op.id && op.rows[k + 5], CO.REPLACE_ALL);
+    return;
+  }
   const k = Math.floor(op.r);
   for (let dz = -k; dz <= k; dz++) for (let dy = -k; dy <= k; dy++) for (let dx = -k; dx <= k; dx++) {
     if (dx * dx + dy * dy + dz * dz <= op.r * op.r) refPut(x + dx, y + dy, op.z + dz, op.id, op.replace);
@@ -84,12 +89,14 @@ function refApply(op) {
 // 2. random edits round the node's east edge (some outside both nodes' windows: they must change nothing)
 const ids = [0, ...new Set(Array.from({ length: A.runs.length / 3 }, (_, k) => A.runs[3 * k + 2]))];
 const na = new CO.EditableNode(N, A, TX, TY), nb = new CO.EditableNode(N, B, TX + 1, TY);
-const counts = { set: 0, box: 0, sphere: 0, a: 0, b: 0 };
+const counts = { set: 0, box: 0, sphere: 0, spans: 0, a: 0, b: 0 };
+const rows = () => Array.from({ length: ri(1, 5) }, () => [ri(-4, 4), ri(-4, 4), ri(-3, 3), ri(1, 6), ri(1, 4), ids[ri(1, ids.length - 1)]]).flat();
 for (let n = 0; n < NOPS; n++) {
   const x = TX * N + ri(-8, N + 8), y = TY * N + ri(-8, N + 8), z = ri(-3, 70);
   const id = rnd() < 0.3 ? 0 : ids[ri(0, ids.length - 1)], replace = ri(0, 2), u = rnd();
   const op = u < 0.7 ? { kind: 'set', x, y, z, id }
-    : u < 0.85 ? { kind: 'box', x, y, z, w: ri(1, 6), d: ri(1, 6), h: ri(1, 8), id, replace }
+    : u < 0.82 ? { kind: 'box', x, y, z, w: ri(1, 6), d: ri(1, 6), h: ri(1, 8), id, replace }
+    : u < 0.88 ? { kind: 'spans', x, y, z, id, rows: rows() }
     : { kind: 'sphere', x, y, z, r: ri(0, 24) / 4, id, replace };
   counts[op.kind]++;
   refApply(op);
@@ -186,6 +193,6 @@ let changed = 0;
 for (let c = 0; c < S * S; c++) if (colRuns(e, c) !== colRuns(A, c)) changed++;
 if (bad.length) { console.log(`edit round trip: ${bad.length} mismatches`); process.exit(1); }
 console.log(`edit round trip: ok (node ${TX}_${TY}: ${A.runs.length / 3} runs unedited, re-encoded byte-identical; ${NOPS} ops ` +
-  `(${counts.set} set, ${counts.box} box, ${counts.sphere} sphere; ${counts.a} on it, ${counts.b} on ${TX + 1}_${TY}), ` +
+  `(${counts.set} set, ${counts.box} box, ${counts.sphere} sphere, ${counts.spans} spans; ${counts.a} on it, ${counts.b} on ${TX + 1}_${TY}), ` +
   `${changed} columns changed, ${e.runs.length / 3} runs, equal to the dense reference; margins shared; blocks in ${trees.length} ` +
   `trees: ${cleared} foliage cells cleared, ${kept} kept)`);

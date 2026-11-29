@@ -126,3 +126,6 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Walkable grid**: the host's cells, a metre each, round an NPC, each with the floor a walker stands on there (or
   none), read from the voxels as a search reaches them; **stale** once an edit touches it.
 - **Way**: the points an NPC walks to in turn, found on a walkable grid. Not "path" (a road's or footpath's line).
+- **Piece**: voxels a blast or a dig cut free of the world: nothing joins them to the floor any more. It **falls**
+  as a whole and is put down as the same voxels where it lands. **Crumb**: a piece too small to fall, gone with the
+  blast. **Held up**: joined to the floor through other voxels. Not "debris", not "rubble" (there is none).
