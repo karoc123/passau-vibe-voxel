@@ -7,9 +7,14 @@
 //   - the hovercraft and the military helicopter are got into as a player does, by ☰ and the menu's entry;
 //   - a real tap (a click with the mouse) on ☰ opens the menu, whose own controls are checked the same way, and one
 //     on Resume closes it;
+//   - in play the player's own health is a bar to be seen, at a tank its fuel too; the menu offers Back to a safe
+//     spot at the controls of what has one, and nowhere else;
 //   - on the touch page every control of play is at least 44 px either way; a tap on the weapon's name takes the
-//     next weapon, a tap on the minimap and the menu's Map open the full map, the menu's entry hides the labels and shows them, a thumb held still at a gun fires on (as on foot), the reset button puts the boat back, the
-//     view button swaps a passenger's view;
+//     next weapon, a tap on the minimap and the menu's Map open the full map, the menu's entry hides the labels and
+//     shows them, a thumb held still at a gun fires on (as on foot), the menu's Back to a safe spot puts the boat
+//     back, the view button swaps a passenger's view; the frame rate and the ping are on the screen; Get in/out and
+//     the seat switch are at the bottom's middle and off the thumbs' rests (REST), a grappling hook's button is over
+//     each rest and a tap on either fires it;
 //   - the touch buttons shown are the situation's, none on the desktop but Get in/out; the help is the situation's:
 //     the strip's keys on the desktop and the menu's Help, the keys or what the thumbs do; Esc is
 //     the menu's key in every one; H lists all the keys and the strip again.
@@ -41,7 +46,7 @@ const CONTROLS = 'button, input, select, summary, a[href], [role=slider], #minim
 const DISPLAYS = '#health, #arms .slots, #arms .crosshair, #help, #bar .mode-active .mode-detail, #perf';
 // the touch buttons there are (a new one is named here, and in the situations it belongs to)
 const TOUCH_BUTTONS = ['#jump-button', '#hook-button', '#board-button', '#seat-button', '#handbrake-button',
-  '#boat-drift-button', '#plane-throttle', '.plane-fire', '#reset-button', '#view-button'];
+  '#boat-drift-button', '#plane-throttle', '.plane-fire', '#hook-button-left', '#view-button'];
 
 const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'layout-gate-'));
@@ -115,9 +120,35 @@ const MEASURE = ({ CONTROLS, DISPLAYS, TOUCH_BUTTONS, scope, thumb }) => {
     if (w > 1 && h > 1) issues.push(`${a.name} and ${b.name} overlap by ${Math.round(w)}x${Math.round(h)} px`);
   }
   const touch = TOUCH_BUTTONS.filter((s) => { const e = document.querySelector(s); return e && shown(e); });
+  const box = (sel) => { const e = document.querySelector(sel); return e && shown(e) ? e.getBoundingClientRect() : null; };
+  if (thumb && !scope) {
+    // REST, where a thumb rests and a stick starts: a circle of the stick's reach (touch/sticks.ts) over the corner's
+    // first button (touch.css --ty), on either side
+    const R = Math.min(72, Math.max(42, Math.min(W, H) * 0.16)), ty = W < H ? 96 : 16, cy = H - ty - R - 20;
+    const rests = [['left', R + 24], ['right', W - R - 24]];
+    const inRest = (r, cx) => Math.hypot(Math.max(r.left - cx, 0, cx - r.right), Math.max(r.top - cy, 0, cy - r.bottom)) < R;
+    for (const sel of ['#board-button', '#seat-button']) {
+      const r = box(sel);
+      if (!r) continue;
+      for (const [side, cx] of rests) if (inRest(r, cx)) issues.push(`${sel} lies in the ${side} thumb's rest`);
+      if (r.top < H * 0.75 || Math.max(r.left - W / 2, W / 2 - r.right) > 8) issues.push(`${sel} is not at the bottom's middle (${Math.round(r.left)},${Math.round(r.top)} .. ${Math.round(r.right)},${Math.round(r.bottom)} of ${W}x${H})`);
+    }
+    for (const [sel, [side, cx]] of [['#hook-button-left', rests[0]], ['#hook-button', rests[1]]]) {
+      const r = box(sel);
+      if (r && (r.bottom > cy - R || r.right < cx - R || r.left > cx + R)) issues.push(`${sel} is not over the ${side} thumb's rest (${Math.round(r.left)},${Math.round(r.top)} .. ${Math.round(r.right)},${Math.round(r.bottom)}, the rest ${Math.round(R)} px round ${Math.round(cx)},${Math.round(cy)})`);
+    }
+    const perf = document.querySelector('#perf');
+    if (!perf || !shown(perf) || !/^\d+ fps/.test(perf.innerText.trim()) || !shown(perf.querySelector('.ping'))) issues.push(`the frame rate and the ping are not on the screen (${JSON.stringify(perf?.innerText ?? null)})`);
+  }
+  // the health's rows on (ui/health.ts): what shows of each bar
+  const health = [...document.querySelectorAll('#health .row:not([hidden])')].map((row) => {
+    const b = row.querySelector('.bar'), r = b.getBoundingClientRect();
+    return { name: row.querySelector('.name').textContent, w: shown(b) ? Math.round(r.width) : 0, h: shown(b) ? Math.round(r.height) : 0 };
+  });
   const at = (sel) => { const e = document.querySelector(sel); if (!e || !shown(e)) return null; const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; };
   const help = (sel) => { const e = document.querySelector(sel); return e ? { on: e.dataset.situation ?? '', text: e.textContent ?? '', shown: shown(e) } : null; };
-  return { issues, touch, n: items.filter((i) => i.control).length, menuButton: at('#menu-button'), resume: at('#menu .menu-entry'),
+  const reset = [...document.querySelectorAll('#menu .menu-entry')].some((e) => e.textContent === 'Back to a safe spot' && shown(e));
+  return { issues, touch, health, reset, n: items.filter((i) => i.control).length, menuButton: at('#menu-button'), resume: at('#menu .menu-entry'),
     help: help('#help'), menuHelp: help('#menu .menu-help') };
 };
 const frames = (P, n = 3) => P.evaluate((n) => new Promise((done) => { const f = () => (--n > 0 ? requestAnimationFrame(f) : done()); requestAnimationFrame(f); }), n);
@@ -170,10 +201,24 @@ const holdFires = async (P) => {
   await cdp.detach();
   return on ? null : `a thumb held still at the gun fired ${await shots(P, t0)} shots, not on and on`;
 };
+// (the phone has no T: the menu's entry)
 const resetPuts = async (P) => {
-  const p = await centre(P, '#reset-button');
-  await P.touchscreen.tap(p.x, p.y);
-  return (await T(P, () => /Back on open water/.test(document.querySelector('.boat-status')?.textContent ?? ''), null, 10000)) ? null : 'a tap on the reset button does not put the boat back on open water';
+  await P.evaluate(() => window.__menu.menu.open());
+  await P.tap('#menu .menu-entry:text-is("Back to a safe spot")');
+  return (await T(P, () => /Back on open water/.test(document.querySelector('.boat-status')?.textContent ?? ''), null, 10000)) ? null : 'the menu\'s Back to a safe spot does not put the boat back on open water';
+};
+// (the view turned down: the hook holds in the ground a few metres ahead; let go and landed before the next, which
+// would else be fired from the reel's end, too near to hold)
+const hooksFire = async (P) => {
+  for (const sel of ['#hook-button', '#hook-button-left']) {
+    await P.evaluate(() => { const f = window.__three.nav.foot; f.unhook(); f.pitch = -0.5; f.anchor = null; });
+    await wait(800);
+    const p = await centre(P, sel);
+    await P.touchscreen.tap(p.x, p.y);
+    if (!(await T(P, () => window.__three.nav.foot.anchor, null, 5000))) return `a tap on ${sel} fires no hook that holds`;
+  }
+  await P.evaluate(() => { const f = window.__three.nav.foot; f.unhook(); f.anchor = null; });
+  return null;
 };
 // (the phone has no comma key: the minimap tapped, and the menu's Map)
 const mapsOpen = async (P) => {
@@ -213,14 +258,15 @@ const viewSwaps = async (P) => {
 };
 
 // name; into it (false: not reached); thumb: a check of what a thumb does there (above); touch: the touch buttons it shows; help: what its help says (on the desktop,
-// on touch); menu: its menu checked too
+// on touch); menu: its menu checked too; reset: it can be put back to a safe spot; fuel: it has a tank; health:
+// false where there is none to show (the map)
 const FOOT_HELP = [/walk.*jump/i, /thumb/i];
 const SITUATIONS = [
-  { name: 'the map', into: async (P) => { await toMap(P); return true; }, thumb: labelsToggle, touch: [], menu: true, help: ['map', /drag|move/i, /drag|finger/i] },
+  { name: 'the map', into: async (P) => { await toMap(P); return true; }, thumb: labelsToggle, touch: [], menu: true, health: false, help: ['map', /drag|move/i, /drag|finger/i] },
   { name: 'the full map', scope: '#fullmap, #waypoint-chip', into: async (P) => { await toMap(P); await P.evaluate(() => window.__map.full.open()); return T(P, () => window.__map.full.isOpen); },
     touch: null, out: (P) => P.evaluate(() => window.__map.full.toggle()) },
-  { name: 'on foot', into: async (P) => { await toMap(P); await P.evaluate(() => void window.__three.nav.toggleWalk(false)); return afoot(P); }, thumb: mapsOpen,
-    touch: ['#jump-button', '#hook-button'], menu: true, help: ['walk', ...FOOT_HELP] },
+  { name: 'on foot', into: async (P) => { await toMap(P); await P.evaluate(() => void window.__three.nav.toggleWalk(false)); return afoot(P); }, thumb: async (P) => (await mapsOpen(P)) ?? hooksFire(P),
+    touch: ['#jump-button', '#hook-button', '#hook-button-left'], menu: true, help: ['walk', ...FOOT_HELP] },
   { name: 'following a car', into: async (P) => {
     await toMap(P);
     await P.evaluate(() => { const T = window.__three, c = window.__life.nearest('car', T.controls.target, null); if (c) T.nav.startRide(c); });
@@ -230,25 +276,25 @@ const SITUATIONS = [
     await toMap(P);
     await P.evaluate(() => window.__crafts.find((c) => c.id === 'drive').enter());
     return T(P, () => window.__sim.seat()?.role === 'driver' && window.__sim.driver() && !window.__sim.driver().waiting && window.__three.nav.craft?.id === 'drive', null, 120000);
-  }, touch: ['#handbrake-button', '#board-button', '#reset-button'], help: ['drive', /steer.*handbrake/i, /stick|thumb/i] },
-  { name: 'the hovercraft', into: fromMenu('Hovercraft', 'hovercraft'), touch: ['#board-button'], help: ['hovercraft', /thrust/i, /stick/i] },
-  { name: 'the helicopter', into: enter('helicopter'), touch: ['#board-button'], help: ['helicopter', /climb/i, /stick/i] },
+  }, touch: ['#handbrake-button', '#board-button'], reset: true, fuel: true, help: ['drive', /steer.*handbrake/i, /stick|thumb/i] },
+  { name: 'the hovercraft', into: fromMenu('Hovercraft', 'hovercraft'), touch: ['#board-button'], fuel: true, help: ['hovercraft', /thrust/i, /stick/i] },
+  { name: 'the helicopter', into: enter('helicopter'), touch: ['#board-button'], fuel: true, help: ['helicopter', /climb/i, /stick/i] },
   { name: 'on foot beside the helicopter', into: async (P) => { await P.keyboard.press('KeyX'); return (await afoot(P)) && T(P, () => document.querySelector('#board-button:not([hidden])'), null, 20000); }, thumb: weaponSwaps,
-    touch: ['#jump-button', '#hook-button', '#board-button'], help: ['walk', ...FOOT_HELP] },
-  { name: 'the military helicopter', into: fromMenu('Military helicopter', 'gunship'), touch: ['#board-button', '#seat-button'], help: ['gunship', /climb/i, /stick/i] },
+    touch: ['#jump-button', '#hook-button', '#hook-button-left', '#board-button'], help: ['walk', ...FOOT_HELP] },
+  { name: 'the military helicopter', into: fromMenu('Military helicopter', 'gunship'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['gunship', /climb/i, /stick/i] },
   { name: 'at the military helicopter\'s gun', into: nextSeat, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'on the military helicopter\'s bench', into: async (P) => (await nextSeat(P)) && nextSeat(P), thumb: viewSwaps, touch: ['#board-button', '#seat-button', '#view-button'], help: ['passenger', /look/i, /look/i] },
-  { name: 'at the boat\'s wheel', into: enter('boat', 'boat', BOAT), thumb: resetPuts, touch: ['#boat-drift-button', '#board-button', '#seat-button', '#reset-button'], help: ['boat', /steer.*drift/i, /stick|thumb/i] },
+  { name: 'at the boat\'s wheel', into: enter('boat', 'boat', BOAT), thumb: resetPuts, touch: ['#boat-drift-button', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['boat', /steer.*drift/i, /stick|thumb/i] },
   { name: 'at the boat\'s gun', into: nextSeat, thumb: holdFires, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
-  { name: 'the floatplane', into: plane('floatplane', 0), touch: ['#plane-throttle', '#board-button', '#reset-button'], help: ['floatplane', /throttle/i, /throttle/i] },
-  { name: 'the jet', into: plane('jet', 1), touch: ['#plane-throttle', '#board-button', '#reset-button'], help: ['jet', /throttle/i, /throttle/i] },
-  { name: 'the combat plane', into: plane('fighter', 2), touch: ['#plane-throttle', '.plane-fire', '#board-button', '#reset-button'], help: ['fighter', /fire/i, /fire/i] },
+  { name: 'the floatplane', into: plane('floatplane', 0), touch: ['#plane-throttle', '#board-button'], reset: true, fuel: true, help: ['floatplane', /throttle/i, /throttle/i] },
+  { name: 'the jet', into: plane('jet', 1), touch: ['#plane-throttle', '#board-button'], reset: true, fuel: true, help: ['jet', /throttle/i, /throttle/i] },
+  { name: 'the combat plane', into: plane('fighter', 2), touch: ['#plane-throttle', '.plane-fire', '#board-button'], reset: true, fuel: true, help: ['fighter', /fire/i, /fire/i] },
   // (X high up: beside the plane falling, then the paraglider open over the player)
   { name: 'under the paraglider', into: async (P) => {
     await P.keyboard.press('KeyX');
     for (let i = 0; i < 8 && !(await T(P, () => window.__three.nav.craft?.id === 'paraglider', null, 2500)); i++) await P.keyboard.press('KeyX');
     return inCraft(P, 'paraglider', 'paraglider');
-  }, touch: ['#hook-button', '#board-button'], help: ['paraglider', /steer.*hook/i, /hook/i] },
+  }, touch: ['#hook-button', '#hook-button-left', '#board-button'], help: ['paraglider', /steer.*hook/i, /hook/i] },
   { name: 'the drone before it flies', into: enter('fpv', 'drone', { x: SQUARE.x, y: 40, z: SQUARE.z, h: 0 }), touch: ['#board-button'], help: ['fpv', /throttle/i, /throttle/i] },
   { name: 'the drone flying', into: async (P, touch) => { await P.evaluate((how) => window.__crafts.find((c) => c.id === 'fpv').arm(how), touch ? 'touch' : 'keyboard'); return T(P, () => document.querySelector('.fpv-mode.flying'), null, 20000); },
     touch: ['#board-button'], help: ['fpv', /throttle/i, /throttle/i] },
@@ -286,8 +332,15 @@ async function run(kind) {
       await P.setViewportSize({ width: w, height: h });
       await frames(P, 4);
       const m = await measure(S.scope);
-      log(`${kind} ${S.name} at ${size}: ${m.n} controls, touch buttons ${m.touch.join(' ') || 'none'}, help ${JSON.stringify(m.help)}`);
+      log(`${kind} ${S.name} at ${size}: ${m.n} controls, touch buttons ${m.touch.join(' ') || 'none'}, health ${JSON.stringify(m.health)}, help ${JSON.stringify(m.help)}`);
       bad.push(...m.issues.map((i) => `${size}: ${i}`));
+      // the health's bars: the player's own in play, the tank's where there is one, each big enough to read
+      if (!S.scope) {
+        const rows = m.health.filter((r) => r.w >= 30 && r.h >= 4).map((r) => r.name);
+        const want = S.health === false ? [] : ['You', ...(S.fuel ? ['Fuel'] : [])];
+        if (S.health === false ? m.health.some((r) => r.w) : rows.length < m.health.length || want.some((n) => !rows.includes(n)))
+          bad.push(`${size}: the health's bars to be seen are ${JSON.stringify(m.health)}, not ${want.join(', ') || 'none'}`);
+      }
       // (on the desktop none of the thumbs' buttons, but Get in/out, which a click presses too)
       const want = S.touch && (touch ? S.touch : S.touch.filter((b) => b === '#board-button'));
       if (want && !same(want, m.touch)) bad.push(`${size}: the touch buttons shown are ${m.touch.join(' ') || 'none'}, not ${want.join(' ') || 'none'}`);
@@ -304,6 +357,7 @@ async function run(kind) {
       if (!open) { bad.push(`${size}: ☰ (a ${touch ? 'tap' : 'click, or Esc with the mouse taken'}) does not open the menu`); continue; }
       const inMenu = await measure('#menu');
       if (S.menu) bad.push(...inMenu.issues.map((i) => `${size}, the menu: ${i}`));
+      if (inMenu.reset !== !!S.reset) bad.push(`${size}: the menu ${inMenu.reset ? 'offers' : 'does not offer'} Back to a safe spot`);
       // the menu's Help: the situation's, the keys or what the thumbs do
       const mh = inMenu.menuHelp;
       if (S.help && (!mh || mh.on !== on || !(touch ? thumbs : keys).test(mh.text) || !(touch || /Esc menu/.test(mh.text))))

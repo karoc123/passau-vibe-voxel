@@ -191,7 +191,7 @@ export class BoatMode implements PlayerCraft {
   }
 
   readonly help: Help = { id: 'boat', keys: 'W/S throttle and reverse · A/D steer · Space drift · C: to the gun · T unstick · X get out',
-    touch: 'Left thumb: drag up for throttle, down to reverse, sideways to steer. Hold the right button to drift, ↺ puts the boat back on open water.' };
+    touch: 'Left thumb: drag up for throttle, down to reverse, sideways to steer. Hold the right button to drift. The menu\'s Back to a safe spot puts the boat back on open water.' };
 
   reset() {
     if (this.phase === 'on') this.link.reset();

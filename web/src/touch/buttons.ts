@@ -23,12 +23,15 @@ export function makeJumpButton(jump: () => void) {
   return b;
 }
 
-/** beside Jump: the grappling hook (the right mouse button's; under the paraglider too) */
-export function makeHookButton(hook: () => void) {
-  const line = roundButton('hook-button', 'arms-touch', '⚓', 'Grappling hook');
-  // (pointerdown, not click: the hook goes where the view points now, not where it has turned to by the release)
-  line.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); hook(); });
-  line.addEventListener('click', (e) => { if (e.detail === 0) hook(); }); // (the keyboard)
+/** the grappling hook (the right mouse button's; under the paraglider too), once over each thumb: fired by the one
+ *  that is free, while the other walks or looks */
+export function makeHookButtons(hook: () => void) {
+  for (const id of ['hook-button', 'hook-button-left']) {
+    const line = roundButton(id, 'hook-touch', '⚓', 'Grappling hook');
+    // (pointerdown, not click: the hook goes where the view points now, not where it has turned to by the release)
+    line.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); hook(); });
+    line.addEventListener('click', (e) => { if (e.detail === 0) hook(); }); // (the keyboard)
+  }
 }
 
 /** a button by the right thumb shown only while there is something for it to do (on a touch screen: touch.css) */
@@ -38,9 +41,6 @@ function situational(id: string, glyph: string, label: string, press: () => void
   b.addEventListener('click', (e) => { if (e.detail === 0) press(); }); // (the keyboard)
   return { show(on: boolean) { if (b.classList.contains('on') !== on) b.classList.toggle('on', on); } };
 }
-
-/** at a wheel or a stick: back to a safe spot nearby (T) */
-export const makeResetButton = (press: () => void) => situational('reset-button', '↺', 'Back to a safe spot', press);
 
 /** riding along: the seat's view or the chase view (V) */
 export const makeViewButton = (press: () => void) => situational('view-button', '👁', 'Seat or chase view', press);

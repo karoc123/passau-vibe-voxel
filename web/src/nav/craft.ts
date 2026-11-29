@@ -52,7 +52,7 @@ export interface PlayerCraft {
   board?(craft: CraftView, from?: PlayerCraft): boolean;
   /** its help now (ui/help.ts): every craft says, so none is flown without */
   readonly help: Help;
-  /** back to a safe spot nearby (T, the touch button); only what can get stuck or lost has it */
+  /** back to a safe spot nearby (T, the menu's entry); only what can get stuck or lost has it */
   reset?(): void;
   /** it has been left (Nav calls this once, from whatever left it): let go of everything, hide what it showed */
   leave(): void;
