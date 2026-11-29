@@ -524,8 +524,9 @@ def verify(fx, jobs, ws=None):
         if new:
             bad.append(f"bridge decks: {len(new)} ways sag 2 m or more under their own level "
                        f"(way, col, row, m, metres): {new[:5]}")
-    # a tunnel under a street is a covered passage (tunnels.py, voxelize.py's tunnels counter): along every tunnel=yes
-    # carriageway and railway, room over its floor and no hole in the street over it
+    # a tunnel under a street is a covered passage, and so is a road mapped covered under a junction's deck (tunnels.py,
+    # voxelize.py's tunnels counter): along every such carriageway and railway, room over its floor and no hole in
+    # the street over it
     tu = [r.get("tunnels") for r in regions]
     if any(u is None for u in tu):
         bad.append("tunnels: no tunnels counter in the report (tunnels.py)")
