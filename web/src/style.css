@@ -190,10 +190,16 @@ body:is([data-mode=plane], [data-mode=fpv]:has(.fpv-mode.flying)) #bar .mode-act
   font: 11px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.85); text-shadow: 0 1px 2px rgba(0,0,0,.7); }
 #perf .fps { color: #fff; font-weight: 500; min-height: 13px; }
 #perf .fps .mark { color: rgba(255,255,255,.62); margin-left: 4px; }
-/* (on the screen only if switched on in the menu's Debug, and not on a touch screen: its corners are the thumbs' and
-   the minimap's; the menu's line says the same) */
+/* (on the screen only if switched on in the menu's Debug; the menu's line says the same) */
 #perf[hidden] { display: none; }
-@media (pointer: coarse) { #perf, .perf-check { display: none; } }
+/* on a touch screen the rate and the ping alone, one under the other in the column under ☰: the bar starts right of
+   it, the left thumb rests far below, the other corners are the minimap's and the right thumb's */
+@media (pointer: coarse) {
+  #perf { left: calc(8px + var(--sl)); right: auto; top: calc(50px + var(--st)); align-items: flex-start; font-size: 10px; }
+  #perf .fps { display: flex; flex-direction: column; gap: 1px; }
+  #perf .fps .mark { margin-left: 0; }
+  #perf :is(.tris, .more) { display: none; }
+}
 .menu-perf { color: rgba(255,255,255,.8); font-variant-numeric: tabular-nums; }
 .menu-perf .mark { color: rgba(255,255,255,.62); margin-left: 6px; }
 .menu-part { display: contents; }
@@ -238,9 +244,10 @@ body.gun-stop #arms .crosshair { mix-blend-mode: normal; opacity: .5; filter: gr
   pointer-events: none; font: 600 12px Inter, system-ui, sans-serif; color: #fff; }
 #arms .slots span { padding: 3px 8px; border-radius: 4px; background: rgba(16,17,20,.45); opacity: .6; }
 #arms .slots span.on { opacity: 1; background: rgba(16,17,20,.7); outline: 1px solid rgba(255,255,255,.7); }
-/* on a touch screen the weapon in hand alone, a tap on it for the next (no button of its own by the thumb) */
+/* on a touch screen the weapon in hand alone, a tap on it for the next (no button of its own by the thumb); the
+   bottom's middle from the edge up: Get in/out and the seat switch (touch/touch.css), the health, the weapon */
 @media (pointer: coarse) {
-  #arms .slots { bottom: var(--sb); min-width: 88px; min-height: 44px; align-items: center; justify-content: center; pointer-events: auto; touch-action: manipulation; }
+  #arms .slots { bottom: calc(72px + var(--sb)); min-width: 88px; min-height: 44px; align-items: center; justify-content: center; pointer-events: auto; touch-action: manipulation; }
   #arms .slots span:not(.on) { display: none; }
 }
 /* driving on a touch screen: the handbrake (nav/drive.ts, held) where the right thumb rests, the left thumb on the one
@@ -263,10 +270,12 @@ body[data-nav=orbit] #health, body.noui #health { display: none; }
 #health .row.low .bar i { background: #e0533f; }
 #health .row.fuel .bar i { background: #d9b45a; }
 #health.down .row:first-child .name::after { content: ' · down'; color: #e0533f; }
-/* on a touch screen three short bars side by side, told apart by colour, no names or numbers: over the weapon's name */
+/* on a touch screen three short bars side by side, told apart by colour, no names or numbers: over Get in/out, under
+   the weapon's name (the bar a block: an inline one has no height, and the three were not to be seen) */
 @media (pointer: coarse) {
-  #health { display: flex; gap: 6px; bottom: calc(48px + var(--sb)); }
+  #health { display: flex; gap: 6px; bottom: calc(60px + var(--sb)); }
   #health .row { display: block; width: 46px; }
+  #health .bar { display: block; height: 6px; box-shadow: 0 0 0 1px rgba(16,17,20,.55); }
   #health :is(.name, .n) { display: none; }
   #health .row:nth-child(2) .bar i { background: #8fc1e8; }
 }

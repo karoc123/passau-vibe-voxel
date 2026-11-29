@@ -1,9 +1,12 @@
 import type { Rect } from './ui/help';
-import { $, el } from './util';
+import { $, coarsePointer, el } from './util';
 
 // frames per second, triangles drawn, and the round trip to a host on the network: a line in the menu's Debug (line),
-// and on a desktop at the top right if switched on there (kept: SHOWN_KEY; a touch screen's corners are taken)
+// and on the screen if switched on there (kept: SHOWN_KEY): on a desktop at the top right, off at first; on a touch
+// screen the rate and the ping alone under ☰ (style.css), on at first (a phone is where the rate is in doubt)
 const SHOWN_KEY = 'passau.perf';
+// (what the touch screen's narrow read-out leaves out)
+const more = (s: string) => `<span class="more">${s}</span>`;
 export class Perf {
   rects: Rect[] = [];
   private readonly box = el('div', '', '<div class="fps"></div>');
@@ -18,8 +21,8 @@ export class Perf {
 
   constructor(private readonly line: HTMLElement, toggle: HTMLInputElement) {
     this.box.id = 'perf';
-    let on = false;
-    try { on = localStorage.getItem(SHOWN_KEY) === '1'; } catch { /* storage blocked: not shown */ }
+    let on = coarsePointer();
+    try { const kept = localStorage.getItem(SHOWN_KEY); if (kept !== null) on = kept === '1'; } catch { /* storage blocked: as at first */ }
     const show = () => { toggle.checked = on; this.box.hidden = !on; };
     show();
     toggle.addEventListener('change', () => {
@@ -40,8 +43,8 @@ export class Perf {
     if (this.t0) {
       this.fps = Math.round((this.n * 1000) / (now - this.t0));
       const ping = this.ping?.();
-      this.fpsBox.innerHTML = `${this.fps} fps<span class="mark">${(triangles / 1e6).toFixed(1)} M triangles</span>`
-        + (this.ping === undefined ? '' : `<span class="mark ping">${this.ping === null ? 'alone, no ping' : ping == null ? '– ms ping' : `${Math.round(ping)} ms ping`}</span>`);
+      this.fpsBox.innerHTML = `${this.fps} fps<span class="mark tris">${(triangles / 1e6).toFixed(1)} M triangles</span>`
+        + (this.ping === undefined ? '' : `<span class="mark ping">${this.ping === null ? `alone${more(', no ping')}` : `${ping == null ? '–' : Math.round(ping)} ms${more(' ping')}`}</span>`);
       this.line.innerHTML = this.fpsBox.innerHTML;
     }
     this.n = 0;

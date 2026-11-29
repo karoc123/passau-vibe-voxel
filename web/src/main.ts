@@ -43,7 +43,7 @@ import { banner, toast } from './ui/toast';
 import { makeCredits } from './ui/credits';
 import { loadPrefs, makeMenu, preselect, skipStart, startMenu } from './ui/menu';
 import { NameTags } from './ui/name-tags';
-import { makeBoardButton, makeHookButton, makeJumpButton, makeResetButton, makeSeatButton, makeViewButton } from './touch/buttons';
+import { makeBoardButton, makeHookButtons, makeJumpButton, makeSeatButton, makeViewButton } from './touch/buttons';
 import { Boarding } from './nav/board';
 import { makeArmsHud } from './ui/arms';
 import { makeHealthHud } from './ui/health';
@@ -248,9 +248,10 @@ const armsHud = makeArmsHud(() => nav.arms.cycle(1)), healthHud = makeHealthHud(
 const boarding = new Boarding(nav, () => crafts, (s) => toast(s), () => crafts.find((c): c is PassengerMode => c.id === 'passenger') ?? null);
 const boardButton = makeBoardButton(() => boarding.press());
 const seatButton = makeSeatButton(() => boarding.swap());
-const resetButton = makeResetButton(() => nav.craft?.reset?.());
+// (a phone has no T; only what can get stuck or lost has it)
+menu.entry('Back to a safe spot', () => nav.craft?.reset?.(), 'quick', () => !!nav.craft?.reset);
 const viewButton = makeViewButton(() => crafts.find((c): c is PassengerMode => c.id === 'passenger')?.swapView());
-makeHookButton(() => { if (nav.onFoot) nav.hookShot(); else nav.wing?.hookShot(); });
+makeHookButtons(() => { if (nav.onFoot) nav.hookShot(); else nav.wing?.hookShot(); });
 if (qs.get('ui') === '0') document.body.classList.add('noui');
 // which mode is on, for style.css (set each frame below): data-mode, nav.ts Mode or the craft's id while in one
 // (craft.ts); data-nav, nav.ts Mode (craft: a craft owns the camera and the input)
@@ -661,7 +662,6 @@ renderer.setAnimationLoop(frameLoop({
     showIncoming(now);
     boardButton.set((key) => boarding.label(key));
     seatButton.show(boarding.swapLabel());
-    resetButton.show(!!nav.craft?.reset);
     // (at a gun the seat's view is the only one)
     viewButton.show(nav.craft?.id === 'passenger' && !document.body.classList.contains('gunner'));
     if (nav.onMap) { controls.update(); nav.clamp(); keepInside(); }

@@ -116,7 +116,7 @@ export class DriveMode implements PlayerCraft {
   }
 
   readonly help: Help = { id: 'drive', keys: 'W/S accelerate and brake/reverse · A/D steer · Space handbrake · T back on the road · X get out',
-    touch: 'Left thumb: drag up for gas, down to brake/reverse, sideways to steer. Hold the right button for the handbrake, ↺ puts the car back on the road.' };
+    touch: 'Left thumb: drag up for gas, down to brake/reverse, sideways to steer. Hold the right button for the handbrake. The menu\'s Back to a safe spot puts the car back on the road.' };
 
   reset() { if (this.driving) this.world?.send({ kind: 'request', request: { kind: 'resetDriver' } }); }
 

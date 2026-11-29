@@ -1,41 +1,44 @@
 /* The thumbs' buttons on a touch screen. One size decides them all: --u, a tenth of the screen's shorter side within
-   what a thumb needs. By the right thumb a situation has at most two: the first (--c1, a third bigger) on the edge, the
-   second (--c2, never under 44 px) left of it when the phone is held across, over it when upright; the plane's
-   throttle is on the edge and the two left of it (--tx). No Fire button on foot or at a gun: the right thumb's taps
-   and holds on the view fire (foot.ts) */
+   what a thumb needs. By the right thumb a situation has one (--c1, a third bigger) on the edge; the plane's throttle
+   is on the edge and the button left of it (--tx). Over each thumb's rest (a stick's reach, --reach as sticks.ts has
+   it, above the first button) the grappling hook (--c2, never under 44 px). No Fire button on foot or at a gun: the
+   right thumb's taps and holds on the view fire (foot.ts) */
 :root { --u: clamp(40px, 11vmin, 56px); --c1: calc(var(--u) * 1.3); --c2: max(44px, var(--u)); --tg: 12px;
-  --tx: calc(10px + var(--sr)); --ty: calc(16px + var(--sb)); }
+  --tx: calc(10px + var(--sr)); --ty: calc(16px + var(--sb)); --reach: clamp(42px, 16vmin, 72px);
+  --hy: calc(var(--ty) + 2 * var(--reach) + 24px); }
 @media (orientation: portrait) { :root { --ty: calc(96px + var(--sb)); } }
 body[data-mode=plane] { --tx: calc(10px + var(--sr) + 56px + 12px); }
 /* the first: Jump on foot, the handbrake and the drift, Fire in the combat plane, the view riding along */
 :is(#jump-button, #view-button, #handbrake-button, #boat-drift-button, .plane-fire) { right: var(--tx); bottom: var(--ty); width: var(--c1); height: var(--c1); }
-/* the second: the grappling hook on foot and under the paraglider, back to a safe spot at a wheel or a stick */
-:is(#hook-button, #reset-button) { right: calc(var(--tx) + var(--c1) + var(--tg)); bottom: var(--ty); width: var(--c2); height: var(--c2); }
-@media (orientation: portrait) {
-  :is(#hook-button, #reset-button) { right: calc(var(--tx) + (var(--c1) - var(--c2)) / 2); bottom: calc(var(--ty) + var(--c1) + var(--tg)); }
-}
+/* the grappling hook on foot and under the paraglider: one over each thumb, on the edge */
+.hook-touch { bottom: var(--hy); width: var(--c2); height: var(--c2); }
+#hook-button { right: calc(var(--tx) + (var(--c1) - var(--c2)) / 2); }
+#hook-button-left { left: calc(10px + var(--sl) + (var(--c1) - var(--c2)) / 2); }
 #jump-button { display: none; position: fixed; z-index: 4; padding: 0;
   border: 1px solid rgba(255,255,255,.55); border-radius: 50%; background: rgba(16,17,20,.45); color: #fff; font: 600 22px Inter, system-ui, sans-serif;
   touch-action: none; -webkit-user-select: none; user-select: none; }
 #jump-button:active { background: rgba(255,255,255,.28); border-color: #fff; }
 @media (pointer: coarse) { body[data-mode=walk]:not(.noui) #jump-button { display: grid; place-items: center; } }
-.arms-touch, .thumb-touch { display: none; position: fixed; z-index: 4; padding: 0; border: 1px solid rgba(255,255,255,.55);
+.hook-touch, .thumb-touch { display: none; position: fixed; z-index: 4; padding: 0; border: 1px solid rgba(255,255,255,.55);
   border-radius: 50%; background: rgba(16,17,20,.4); color: #fff; font: 600 20px Inter, system-ui, sans-serif; touch-action: manipulation;
   -webkit-user-select: none; user-select: none; }
-.arms-touch:active, .arms-touch.on, .thumb-touch:active { background: rgba(255,255,255,.28); border-color: #fff; }
-@media (pointer: coarse) { body[data-mode=walk]:not(.noui) .arms-touch, body[data-mode=paraglider]:not(.noui) #hook-button { display: grid; place-items: center; } }
-@media (pointer: coarse) { body:not(.noui) :is(#reset-button, #view-button).on { display: grid; place-items: center; } }
-/* get in or out, the paraglider opened or folded away (nav/board.ts; a click on the desktop too): over the weapon slots, under the crosshair; on touch on
-   the left edge half way up, off the thumbs' rest at the bottom (where a stick starts), the right's buttons, the
-   plane's throttle and the bar */
+.hook-touch:active, .thumb-touch:active { background: rgba(255,255,255,.28); border-color: #fff; }
+@media (pointer: coarse) { body:is([data-mode=walk], [data-mode=paraglider]):not(.noui) .hook-touch { display: grid; place-items: center; } }
+@media (pointer: coarse) { body:not(.noui) #view-button.on { display: grid; place-items: center; } }
+/* get in or out, the paraglider opened or folded away (nav/board.ts; a click on the desktop too): over the weapon
+   slots, under the crosshair; on touch at the bottom's middle, between the thumbs' rests (where a stick starts) and
+   under what a stick reaches, so no thumb steering lands on it */
 #board-button { position: fixed; left: 50%; bottom: calc(56px + var(--sb)); transform: translateX(-50%); z-index: 4; padding: 8px 16px;
   border: 1px solid rgba(255,255,255,.55); border-radius: 18px; background: rgba(16,17,20,.55); color: #fff;
   font: 600 14px Inter, system-ui, sans-serif; touch-action: none; -webkit-user-select: none; user-select: none; }
 #board-button[hidden], body.noui #board-button { display: none; }
 #board-button:active { background: rgba(255,255,255,.28); border-color: #fff; }
-@media (pointer: coarse) { #board-button { left: calc(12px + var(--sl)); top: 50%; bottom: auto; transform: translateY(-50%); min-height: 44px; } }
-/* the seat switch (nav/board.ts swap): under Get in/out on the left edge, as far from the thumbs */
-#seat-button { display: none; position: fixed; left: calc(12px + var(--sl)); top: calc(50% + 34px); z-index: 4; min-height: 44px;
+@media (pointer: coarse) {
+  #board-button { bottom: calc(8px + var(--sb)); min-height: 44px; white-space: nowrap; }
+  body:has(#seat-button.on) #board-button { left: auto; right: calc(50% + 4px); transform: none; }
+}
+/* the seat switch (nav/board.ts swap): right of Get in/out, the two about the middle */
+#seat-button { display: none; position: fixed; left: calc(50% + 4px); bottom: calc(8px + var(--sb)); z-index: 4; min-height: 44px; white-space: nowrap;
   padding: 8px 16px; border: 1px solid rgba(255,255,255,.55); border-radius: 18px; background: rgba(16,17,20,.55); color: #fff;
   font: 600 14px Inter, system-ui, sans-serif; touch-action: none; -webkit-user-select: none; user-select: none; }
 #seat-button:active { background: rgba(255,255,255,.28); border-color: #fff; }
