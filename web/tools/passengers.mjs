@@ -39,7 +39,7 @@ const { FIGURE_SCALE: FS } = await imp('src/sim/figure.ts');
 const HEAD = 0.75 * FS, TOP = 0.97 * FS;
 const { CraftsView } = await imp('src/view/crafts/crafts-view.ts');
 const { Boarding } = await imp('src/nav/board.ts');
-const { SEATS, placeOf, seatEye, SEAT_NEAR } = await imp('src/sim/seats.ts');
+const { SEATS, plainSeat, placeOf, seatEye, SEAT_NEAR } = await imp('src/sim/seats.ts');
 const seatPlace = (kind, type, index) => placeOf(SEATS[kind][type], { role: 'passenger', index });
 const pilotPlace = (type) => placeOf(SEATS.craft[type], { role: 'pilot', index: 0 });
 const { VEHICLES } = await imp('src/sim/vehicles.ts');
@@ -500,7 +500,7 @@ for (const [vt, len, X] of [['van', 5.4, 340], ['camper', 6.6, 380]]) {
 
 // The seat switch (nav/board.ts changeSeat, the host's changeSeat), the one mechanism for every vehicle type with more
 // than one seat (sim/seats.ts SEATS: every car and craft type, so one added is tried here): a player alone at the
-// controls goes round all its seats in their order and back to the controls, the button saying Change seat each time,
+// controls goes round its seats with a job (the controls, each gun) and one plain seat (one is as good as another) back to the controls, the button saying Change seat each time,
 // the rider's shell taking over on the way off the controls and the controls' shell on the way back; with a second
 // player in the seat after the controls, that seat is passed over (a two-seater: no seat offered, the first stays)
 {
@@ -545,8 +545,10 @@ for (const [vt, len, X] of [['van', 5.4, 340], ['camper', 6.6, 380]]) {
       return { label, to: held(S) };
     };
     const went = [], labels = new Set();
-    for (let k = 0; k < seats.length; k++) { const r = await press(); went.push(r.to); labels.add(r.label); }
-    const round = [...order(seats).slice(1), order(seats)[0]];
+    // the round alone: every seat with a job (the controls, each gun) and one plain seat, the others as good as it
+    const plain = seats.find(plainSeat);
+    const round = order(seats.filter((q) => q !== seats[0] && (!plainSeat(q) || q === plain))).concat(order(seats)[0]);
+    for (let k = 0; k < round.length; k++) { const r = await press(); went.push(r.to); labels.add(r.label); }
     if (JSON.stringify(went) !== JSON.stringify(round)) bad.push(`${type}: alone went ${went.join(', ')}, not ${round.join(', ')}`);
     if (labels.size !== 1 || !labels.has('Change seat')) bad.push(`${type}: the button said ${[...labels].join(' / ')}`);
     if (took.rider !== 1 || took.controls !== 1 || nav.craft !== controls) bad.push(`${type}: the shells took over ${took.rider} time(s) off the controls, ${took.controls} back`);
@@ -561,7 +563,7 @@ for (const [vt, len, X] of [['van', 5.4, 340], ['camper', 6.6, 380]]) {
       bad.push(`${type}: with the next seat taken went to ${r.to} (${r.label}), not ${want}; the other in ${held(T)}`);
     // and round again: never into the other's seat, back at the controls after the seats left
     const rest = [];
-    for (let k = 0; k < seats.length - 2 && want; k++) rest.push((await press()).to);
+    for (let k = 0; k < seats.length && want && held(S) !== order(seats)[0]; k++) rest.push((await press()).to);
     if (want && (rest.includes('passenger 0') || rest[rest.length - 1] !== order(seats)[0])) bad.push(`${type}: round with one seat taken: ${rest.join(', ')}`);
     tried.push(`${type} ${seats.length}`);
     S.c.send({ kind: 'leaveSeat' }); T.c.send({ kind: 'leaveSeat' });
@@ -569,7 +571,7 @@ for (const [vt, len, X] of [['van', 5.4, 340], ['camper', 6.6, 380]]) {
     if (kind === 'craft') host.sim.removeCraft(id);
   }
   check(bad.length === 0 && tried.length === vehicles.length && tried.length >= 11,
-    `Change seat goes round every seat of every vehicle type with more than one and back to its controls, a seat another player holds passed over (${bad.join('; ') || tried.join(', ')})`);
+    `Change seat goes round the seats with a job and one plain seat of every vehicle type with more than one and back to its controls, a seat another player holds passed over (${bad.join('; ') || tried.join(', ')})`);
 }
 
 // getting out by key (nav/board.ts): X out of any vehicle, E only out of one whose own keys leave it free

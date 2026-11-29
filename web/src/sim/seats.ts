@@ -122,8 +122,15 @@ export function placeOf(seats: readonly SeatSpec[], seat: { role: Role; index: n
  * offers the switch while the snapshot shows one free (nav/board.ts) */
 export function seatsAfter(seats: readonly SeatSpec[], held: { role: Role; index: number }): SeatSpec[] {
   const i = seats.findIndex((q) => q.role === held.role && q.index === held.index);
-  return i < 0 ? [] : [...seats.slice(i + 1), ...seats.slice(0, i)];
+  if (i < 0) return [];
+  const round = [...seats.slice(i + 1), ...seats.slice(0, i)];
+  // a plain seat is as good as another: from one, on to the guns and the controls, not through the rest (a bus's
+  // driver alone came back to the wheel after 30 presses: owner 2026-11-29)
+  return plainSeat(seats[i]) ? round.filter((q) => !plainSeat(q)) : round;
 }
+
+/** a passenger's seat with nothing to do on it (no mount) */
+export const plainSeat = (q: SeatSpec) => q.role === 'passenger' && !q.mount;
 
 /** the mount at seat (of seats), or null */
 export function mountOf(seats: readonly SeatSpec[], seat: { role: Role; index: number }): Mount | null {
