@@ -19,12 +19,12 @@ const { sandbox } = await imp('src/sim/modes/sandbox.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { hello } = await imp('src/sim/hello.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
-const { GLIDER_HEIGHT, CRAFT } = await imp('src/sim/craft/craft-motion.ts');
+const { GLIDER_HEIGHT, CRAFT, rotorcraft } = await imp('src/sim/craft/craft-motion.ts');
 const { CORES } = await imp('src/sim/craft/cores.ts');
 const { WALK_BOUNDS, boundWalk, letGo } = await imp('src/sim/walk-bounds.ts');
 const { CraftLink, AIRCRAFT } = await imp('src/nav/craft.ts');
 const { canopyFits } = await imp('src/sim/craft/craft-collision.ts');
-const { besideSolids, craftMeets, reach, meetShapes } = await imp('src/sim/solids.ts');
+const { besideSolids, craftMeets, reach, meetShapes, bailSpots, bailClear, craftReach, BAIL_DROP } = await imp('src/sim/solids.ts');
 const { Foot } = await imp('src/nav/foot.ts');
 const { CANOPY_DROP, canopyOpens } = await imp('src/sim/walker.ts');
 const { Glide } = await imp('src/nav/glide.ts');
@@ -194,38 +194,113 @@ for (const type of [...AIRCRAFT, 'drone']) {
   const c = from.craft;
   if (!c) { lows.push(`NOT ${type}: no craft`); continue; }
   const pose = { ...c.core.pose }, boxes = craftMeets(type, pose), at = besideSolids(world, boxes);
-  const under = Math.min(...boxes.map((b) => b.y)), top = Math.max(...meetShapes('paraglider').map((b) => b.top));
-  const noCanopy = !canopyOpens(world, pose.x, pose.z, under - 0.5 - top);
+  const under = Math.min(...boxes.map((b) => b.y));
+  const noCanopy = under - G < BAIL_DROP;
   const outside = !!at && boxes.every((b) => reach(b, at.x, at.z, at.y) <= 0), level = !!at && Math.abs(at.y - boxes[0].y) < 0.01 && at.y > G + 3;
   if (!at) { lows.push(`NOT ${type}: no room beside it`); from.close(true); tick(); continue; }
   ctx.nav.stepOut = { ...at, h: pose.h, moving: false };
   from.close();
   ctx.nav.stepOut = null;
-  foot.fallAt(at, letGo(c.core.velocity), pose.h);
+  const v0 = letGo(c.core.velocity, pose, at), off = (v0.x - c.core.velocity.x) * (at.x - pose.x) + (v0.z - c.core.velocity.z) * (at.z - pose.z);
+  foot.fallAt(at, v0, pose.h);
   body = false; last = null;
   const clamped0 = clamped;
   walkFrame();
   const first = foot.feet, seat = sim.seat('a'), seen = seat && sim.entities.pose(seat.entity), walker = A.c.seat()?.role === 'walker';
   for (let i = 0; i < 60 * 10 && foot.feet > G; i++) walkFrame();
-  const ok = noCanopy && outside && level && walker && Math.abs(first - at.y) < 0.5 && !!seen && Math.abs(seen.y - first) < 1.5 && Math.hypot(seen.x - foot.pos.x, seen.z - foot.pos.z) < 30
+  const ok = noCanopy && outside && level && walker && off > 0 && Math.abs(first - at.y) < 0.5 && !!seen && Math.abs(seen.y - first) < 1.5 && Math.hypot(seen.x - foot.pos.x, seen.z - foot.pos.z) < 30
     && foot.feet === G && clamped === clamped0;
   lows.push(`${ok ? '' : 'NOT '}${type} beside it at ${at.y.toFixed(1)} (its foot ${boxes[0].y.toFixed(1)}, outside ${outside}, no canopy ${noCanopy}), first frame ${first.toFixed(1)}, the host's ${seen?.y.toFixed(1)}, landed ${foot.feet.toFixed(1)}, clamped ${clamped - clamped0}`);
   sim.removeCraft(c.id);
   tick();
 }
-check(!lows.some((f) => f.startsWith('NOT')), `out of every aircraft and the drone ${LOW} m up, too low for a canopy: the body starts beside its boxes at its height, not on the ground, and falls there (${lows.join('; ')})`);
+check(!lows.some((f) => f.startsWith('NOT')), `out of every aircraft and the drone ${LOW} m up, too low for a canopy: the body starts beside its boxes at its height, not on the ground, pushed off it, and falls there (${lows.join('; ')})`);
+
+// Out of every aircraft high in the air, as X does there (nav.ts underCanopy): the paraglider opens beside it, not
+// under it (the helicopter left sinking came down on the wing), and the helicopter left flies on with the speed it
+// had. Each helicopter from every way of flying; in the ticks after, hands off both, neither's reach comes into the
+// other's (their origins further apart than the two's reach, however each is turned).
+const FLYING = {
+  ahead: { drive: 1 }, hover: {}, back: { drive: -1 }, climbing: { drive: 1, lift: 1 }, 'turning right': { drive: 1, turn: 1 }, 'turning left': { drive: 1, turn: -1 },
+  'sliding right': { side: 1 }, 'sliding left': { side: -1 }, 'ahead sliding right': { drive: 1, side: 1 }, 'ahead sliding left': { drive: 1, side: -1 },
+  'turning right sliding left': { drive: 1, turn: 1, side: -1 }, 'turning left sliding right': { drive: 1, turn: -1, side: 1 },
+};
+const wingOf = () => [...sim.crafts.values()].find((c) => c.pilot === 'a' && c.type === 'paraglider');
+const stepped = async (n, each, c) => {
+  let k = 0;
+  for (let i = 0; i < 3000 && k < n; i++) {
+    each(); tick();
+    if ((c ?? wingOf())?.core.result !== 'loading' && (c ?? wingOf())) k++; else await new Promise((r) => setTimeout(r, 2));
+  }
+  return k === n;
+};
+const bails = [], coasts = [];
+for (const type of AIRCRAFT) {
+  const heli = rotorcraft(type), SEC = Math.round(1 / STEP);
+  for (const [how, held] of Object.entries(heli ? FLYING : { ahead: HELD[type] })) {
+    const from = new CraftLink(ctx, type), input = heli ? { ...HANDS_OFF, ...held } : held;
+    await null;
+    from.open();
+    // (backwards from further in: the world ends at x 0)
+    from.spawn({ x: held.drive < 0 ? 120 : 30, y: G + 150, z: 128, h: Math.PI / 2, speed: heli && !held.drive ? 0 : held.drive < 0 ? -8 : 18 });
+    for (let i = 0; i < 400 && !from.craft; i++) { from.input(input); tick(); }
+    const c = from.craft && sim.crafts.get(from.craft.id);
+    if (!c || !await stepped(SEC, () => from.input(input), c)) { bails.push(`NOT ${type} ${how}: no craft`); continue; }
+    const p0 = { ...c.core.pose }, v = { ...c.core.velocity }, speed = Math.hypot(v.x, v.z), turn = c.core.motion?.yaw ?? 0;
+    const at = bailSpots(type, p0, v, turn)[0], foot0 = Math.min(...craftMeets(type, p0).map((b) => b.y));
+    const s = Math.sin(p0.h), co = Math.cos(p0.h), dx = at.x - p0.x, dz = at.z - p0.z, across = Math.abs(-dx * co + dz * s), along = dx * s + dz * co;
+    // (the wing's speed away from the aircraft's nose line, as it opens)
+    const away = Math.sign(-dx * co + dz * s) * at.speed * (-Math.sin(at.h) * co + Math.cos(at.h) * s);
+    from.close();
+    glider.open();
+    glider.spawn({ ...at, y: at.y + GLIDER_HEIGHT });
+    const need = craftReach(type) + craftReach('paraglider');
+    let near = Infinity, seen = 0, at1 = null, v1 = 0, v3 = 0;
+    // (a plane left flies on at its own speed and is put back where it comes down: followed for 2 s, a helicopter
+    // till it has sunk past the wing and beyond)
+    const ticks = (heli ? 8 : 2) * SEC;
+    const flew = await stepped(ticks, () => {
+      const w = wingOf();
+      if (w && w.core.result !== 'loading') { near = Math.min(near, Math.hypot(w.core.pose.x - c.core.pose.x, w.core.pose.z - c.core.pose.z)); seen++; }
+      if (seen === SEC) { at1 = { ...c.core.pose }; v1 = Math.hypot(c.core.velocity.x, c.core.velocity.z); }
+      if (seen === 3 * SEC) v3 = Math.hypot(c.core.velocity.x, c.core.velocity.z);
+      glider.input(HANDS_OFF);
+    });
+    const beside = across >= bailClear(type) - 0.01 && Math.abs(along) < 0.5 && Math.abs(at.y - foot0) < 0.01 && away > 1 && at.speed <= 16.01;
+    const ok = flew && beside && near > need && c.pilot === null && A.c.seat()?.role === 'pilot';
+    bails.push(`${ok ? '' : 'NOT '}${type} ${how}: ${across.toFixed(1)} m beside (clear from ${bailClear(type).toFixed(1)}), ${away.toFixed(1)} m/s away, nearest ${near.toFixed(1)} (reach ${need.toFixed(1)})`);
+    if (heli && speed > 5) {
+      // (in the way it flew: its first second's way along its velocity as it was left)
+      const way = at1 ? ((at1.x - p0.x) * v.x + (at1.z - p0.z) * v.z) / speed : 0, sunk = p0.y - c.core.pose.y;
+      // (a turn's speed across the nose goes sooner than the speed along it; a brake to a hover left a third after
+      // 1 s and nothing after 3)
+      const on = way > 0.7 * speed && v1 > 0.45 * speed && v3 > 0.2 * speed && v3 < v1 && v1 < speed && sunk > 20;
+      coasts.push(`${on ? '' : 'NOT '}${type} ${how}: left at ${speed.toFixed(1)} m/s, ${way.toFixed(1)} m on in 1 s, ${v1.toFixed(1)} m/s then, ${v3.toFixed(1)} after 3 s, sunk ${sunk.toFixed(0)} m`);
+    }
+    glider.close(true);
+    tick();
+    sim.removeCraft(c.id);
+    tick();
+  }
+}
+const helis = AIRCRAFT.filter(rotorcraft);
+check(helis.length >= 2 && !bails.some((f) => f.startsWith('NOT')), `out of every aircraft high up (each helicopter from every way of flying: ${helis.join(', ')}), the paraglider opens beside it, clear of it and flying off, and neither's reach comes into the other's after (${bails.join('; ')})`);
+check(coasts.length >= 8 * helis.length && !coasts.some((f) => f.startsWith('NOT')), `each helicopter left in the air flies on the way it flew, slowing and sinking (${coasts.join('; ')})`);
 
 // A canopy opens only clear of the voxels (special-craft.ts openAt): in the open and 12 m from the wall it fits, 4 m
 // from the wall (its span reaches in) it is refused.
 const col = new CraftLink(ctx, 'paraglider');
 await null;
-const fits = async (at) => {
+const fits = async (at, from) => {
   const w = col.open();
-  for (let i = 0; i < 400; i++) { w.prefetch(at, { x: 0, y: 0, z: 0 }); const r = canopyFits(w, at); if (r !== 'loading') return r; await new Promise((r) => setTimeout(r, 5)); }
+  for (let i = 0; i < 400; i++) { w.prefetch(at, { x: 0, y: 0, z: 0 }); const r = canopyFits(w, at, from); if (r !== 'loading') return r; await new Promise((r) => setTimeout(r, 5)); }
   return 'loading';
 };
 const mid = (WALL.z0 + WALL.z1) / 2, wall = [await fits({ x: 120, y: G + 40, z: mid, h: 0 }), await fits({ x: WALL.x0 - 12, y: G + 40, z: mid, h: 0 }), await fits({ x: WALL.x0 - 4, y: G + 40, z: mid, h: 0 })];
 check(wall[0] === true && wall[1] === true && wall[2] === false, `a canopy fits in the open and 12 m from a wall, and is refused 4 m from it (${wall.join(', ')})`);
+// (out of an aircraft: not to a spot the far side of a wall from it)
+const past = [await fits({ x: WALL.x1 + 12, y: G + 40, z: mid, h: 0 }), await fits({ x: WALL.x1 + 12, y: G + 40, z: mid, h: 0 }, { x: WALL.x0 - 12, z: mid }), await fits({ x: WALL.x0 - 12, y: G + 40, z: mid, h: 0 }, { x: WALL.x0 - 26, z: mid })];
+check(past[0] === true && past[1] === false && past[2] === true, `a canopy beside an aircraft is refused with a wall between the two, and fits with none (${past.join(', ')})`);
 
 glider.open();
 glider.spawn({ x: 60, y: G + 300, z: 128, h: Math.PI / 2, speed: 16 });

@@ -105,13 +105,13 @@ class SpecialCraft implements PlayerCraft {
   }
 
   // The one way a wing opens in the air: its craft made at the spot with that speed, the player its pilot, out of
-  // the craft `from` (left flying on) or, without one, out of a fall on foot. false: not now
-  protected openAt(at: Required<CraftSpot> & { speed: number }, from?: PlayerCraft) {
+  // the craft `from` (left flying on at `beside`) or, without one, out of a fall on foot. false: not now
+  protected openAt(at: Required<CraftSpot> & { speed: number }, from?: PlayerCraft, beside?: { x: number; z: number }) {
     const nav = this.ctx.nav;
     if (this.phase !== 'off' || !this.link.sim) return false;
     // (not where the canopy would be in a wall or a roof: opened there it hung, held on every side. Falling, X opens
     // it once clear; out of an aircraft the player falls from beside it)
-    if (!canopyFits(this.link.open(), at) || !(from ? nav.enterCraft(this, from) : nav.openCanopy(this))) { this.link.close(); return false; }
+    if (!canopyFits(this.link.open(), at, beside) || !(from ? nav.enterCraft(this, from) : nav.openCanopy(this))) { this.link.close(); return false; }
     this.link.spawn(at);
     this.activate(at.h);
     return true;
@@ -315,9 +315,9 @@ export class ParagliderMode extends SpecialCraft {
   }
 
   /** over the player at feet `at` (their middle that much higher), flying on heading h at speed m/s; from: the
-   * aircraft got out of, else out of a fall on foot */
-  open(at: { x: number; y: number; z: number; h: number; speed: number }, from?: PlayerCraft) {
-    return this.openAt({ ...at, y: at.y + GLIDER_HEIGHT }, from);
+   * aircraft got out of (it at `beside`: no wall between), else out of a fall on foot */
+  open(at: { x: number; y: number; z: number; h: number; speed: number }, from?: PlayerCraft, beside?: { x: number; z: number }) {
+    return this.openAt({ ...at, y: at.y + GLIDER_HEIGHT }, from, beside);
   }
   fold() { return this.foldAway(); }
 }

@@ -26,11 +26,15 @@ export function boundWalk(from: WalkPose, pose: WalkPose, t: number, B: WalkBoun
   return { ...pose, x: from.x + dx * k, z: from.z + dz * k, y: from.y + Math.max(-down, Math.min(up, dy)) };
 }
 
-/** the velocity a body let go in the air starts its fall with, of the v of what it left: across and upwards no more
- * than the walk's bound takes with room to spare (a jet's speed kept, every pose of the fall would be clamped) */
-export function letGo(v: { x: number; y: number; z: number }, B: WalkBounds = WALK_BOUNDS) {
-  const k = Math.min(1, 0.8 * B.speed / Math.max(1e-9, Math.hypot(v.x, v.z)));
-  return { x: v.x * k, y: Math.min(v.y, 0.8 * B.climb), z: v.z * k };
+// m/s a body pushes off from what it jumps out of
+const PUSH_OFF = 3;
+/** the velocity a body let go in the air starts its fall with, of the v of what it left, pushed off it towards `to`
+ * from `from` (beside it: it comes down after the body): across and upwards no more than the walk's bound takes with
+ * room to spare (a jet's speed kept, every pose of the fall would be clamped) */
+export function letGo(v: { x: number; y: number; z: number }, from?: { x: number; z: number }, to?: { x: number; z: number }, B: WalkBounds = WALK_BOUNDS) {
+  const ax = from && to ? to.x - from.x : 0, az = from && to ? to.z - from.z : 0, a = PUSH_OFF / Math.max(1e-9, Math.hypot(ax, az));
+  const x = v.x + ax * a, z = v.z + az * a, k = Math.min(1, 0.8 * B.speed / Math.max(1e-9, Math.hypot(x, z)));
+  return { x: x * k, y: Math.min(v.y, 0.8 * B.climb), z: z * k };
 }
 
 /** a vehicle's footprint: its middle (y: where it stands), heading h (0: +z), half its width (r) and length (l) */

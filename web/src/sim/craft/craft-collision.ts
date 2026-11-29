@@ -31,10 +31,19 @@ const PROBES: Record<CraftKind, readonly [number, number, number][]> = {
   paraglider: [[0, 0, 0], [0, 0.95, 0], [0, 7.1, 0.15], [-2.7, 6.4, 0.15], [2.7, 6.4, 0.15], [-4.6, 4.6, 0.15], [4.6, 4.6, 0.15]],
 };
 
+/** how far each kind's probes reach from its origin across the ground, whichever way it is turned (a helicopter's: its
+ * rotor's rim and its tail's end; the paraglider's: its wing's tips) */
+export const PROBE_REACH = Object.fromEntries((Object.keys(PROBES) as CraftKind[]).map((k) =>
+  [k, Math.max(...PROBES[k].map(([x, , z]) => Math.hypot(x, z))) + CRAFT_RADIUS[k]])) as Record<CraftKind, number>;
+
 /** whether a paraglider opened at `at` (its pilot's middle, heading h) has its canopy clear of the voxels: opened in
- * a wall or under a roof it hung there, held on every side. 'loading': its tiles are not in */
-export function canopyFits(col: VoxelCollision, at: { x: number; y: number; z: number; h: number }) {
-  const hit = craftWorld('paraglider', col).sweep(at, { x: 0, y: 1, z: 0 }, at.h, at.h);
+ * a wall or under a roof it hung there, held on every side; from: and the way there from x, z at its height (out of an
+ * aircraft beside it: not through a wall). 'loading': its tiles are not in */
+export function canopyFits(col: VoxelCollision, at: { x: number; y: number; z: number; h: number }, from?: { x: number; z: number }) {
+  const w = craftWorld('paraglider', col);
+  const way = from ? w.sweep({ x: from.x, y: at.y, z: from.z }, { x: at.x - from.x, y: 0, z: at.z - from.z }, at.h, at.h) : null;
+  if (way === 'loading' || way?.hit) return way === 'loading' ? way : false;
+  const hit = w.sweep(at, { x: 0, y: 1, z: 0 }, at.h, at.h);
   return hit === 'loading' ? hit : !hit.hit;
 }
 
