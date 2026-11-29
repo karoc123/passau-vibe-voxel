@@ -43,3 +43,30 @@ export const pavedGround = (p: PaletteEntry) =>
 
 // the materials of buildings' walls (voxelize.py)
 export const WALL_MATS: readonly number[] = [MAT.SOLID, MAT.WALL, MAT.GLASS, MAT.FLOODLIT, MAT.CONCRETE, MAT.BRONZE, MAT.RIBBON, MAT.CLASSIC, MAT.WINDOW, MAT.TENEMENT];
+
+// What a blown-open house shows inside (a face whose cell in front was solid in the node's file): the viewer's own
+// palette entries, after the build's -- in no column, op, node file or palette.json, so tuning them needs no rebuild.
+// Per kind its tone and its storey band's (the cells of every STOREY-th metre of height, a floor's; the same tone
+// twice: no band), sRGB. Material INTERIOR: no facade windows, weather or street light on them.
+export const STOREY = 3;
+const INTERIOR_TONES = {
+  masonry: [[176, 128, 104], [112, 96, 84]],
+  concrete: [[168, 164, 156], [112, 110, 106]],
+  timber: [[150, 112, 72], [104, 78, 52]],
+} as const;
+// (the materials the shader paints windows or a roof's cover on; plain ones -- the ground, civil works' concrete --
+// keep their own)
+const INTERIOR_KIND: Partial<Record<number, keyof typeof INTERIOR_TONES>> = {
+  [MAT.WALL]: 'masonry', [MAT.TENEMENT]: 'masonry', [MAT.CLASSIC]: 'masonry', [MAT.FLOODLIT]: 'masonry',
+  [MAT.GLASS]: 'concrete', [MAT.WINDOW]: 'concrete', [MAT.RIBBON]: 'concrete', [MAT.ROOF]: 'timber',
+};
+// entries: appended to the palette (the palette texture's); of: per entry of the build's its interior entry (its
+// band's is the next one), 0: it keeps its own
+export function interiorPalette(palette: readonly PaletteEntry[]) {
+  const kinds = Object.keys(INTERIOR_TONES) as (keyof typeof INTERIOR_TONES)[];
+  const entries: PaletteEntry[] = kinds.flatMap((k) => INTERIOR_TONES[k].map(([r, g, b]): PaletteEntry => [r, g, b, MAT.INTERIOR]));
+  // (the mesher's merge key and the shader's face hold 12 bits of an entry)
+  if (palette.length + entries.length > 4096) throw new Error('no room in the palette for the interior entries');
+  const of = Uint16Array.from(palette, (p) => { const k = INTERIOR_KIND[p[3]]; return k ? palette.length + 2 * kinds.indexOf(k) : 0; });
+  return { entries, of };
+}
