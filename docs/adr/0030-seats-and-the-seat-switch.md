@@ -12,7 +12,8 @@ Status: accepted (2026-11-29). Builds on [ADR 0008](0008-server-vision.md), [ADR
 - The seat switch is one command without arguments, the same for every vehicle with more than one seat, cars
   included. The host takes the player to the first seat after theirs in the list that it can give them; a seat
   another player holds, a wreck's controls or one the game mode refuses is passed over. Nothing free: refused, the
-  seat kept.
+  seat kept. From a plain passenger's seat (no gun) the round goes on to the seats with a job and the controls, not
+  through the other plain seats: one is as good as another.
 - The page offers the switch (the C key, the touch button, the help's line: "Change seat") while its snapshot shows
   another seat free, and after the host's answer hands over to the shell of the role now held: the controls' shell
   or the rider's. It never picks the seat.
@@ -31,6 +32,6 @@ Status: accepted (2026-11-29). Builds on [ADR 0008](0008-server-vision.md), [ADR
 
 ## Consequences
 
-- A bus driver alone presses thirty times to come round; nobody has asked for a way back yet.
+- A bus driver alone is back at the wheel after two presses, not thirty (owner 2026-11-29).
 - A driver who switches in a moving car stops it, as getting out does.
 - The protocol's number changed with the command.
