@@ -142,6 +142,9 @@ const fromMenu = (label, shell, type) => async (P, touch) => {
   await toMap(P);
   const b = await centre(P, '#menu-button'), entry = P.locator('#menu button.menu-entry', { hasText: new RegExp(`^${label}$`) });
   await (touch ? P.touchscreen.tap(b.x, b.y) : P.mouse.click(b.x, b.y));
+  // (the vehicles' section folded: unfolded first, as a player does)
+  const fold = P.locator('#menu summary', { hasText: /^Vehicles/ });
+  if (!(await fold.evaluate((s) => s.parentElement.open))) await (touch ? fold.tap({ timeout: 10000 }) : fold.click({ timeout: 10000 }));
   await (touch ? entry.tap({ timeout: 10000 }) : entry.click({ timeout: 10000 }));
   return (await inCraft(P, shell, type ?? shell)) && !(await P.evaluate(() => window.__menu.menu.isOpen()));
 };

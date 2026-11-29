@@ -63,6 +63,7 @@ await page.evaluate(() => document.activeElement?.blur?.());
 await page.waitForTimeout(2000);
 await page.waitForFunction(() => window.__menu && [...document.querySelectorAll('#menu button')].some((b) => b.textContent === 'Take the wheel' && !b.disabled), null, { timeout: 60000 }).catch(() => {});
 await page.evaluate(() => window.__menu.menu.open());
+await page.locator('#menu summary', { hasText: /^Vehicles/ }).click(); // (folded at first)
 await page.locator('#menu button', { hasText: 'Take the wheel' }).click();
 await page.waitForFunction(() => window.__sim.seat()?.role === 'driver' && window.__sim.driver() && !window.__sim.driver().waiting, null, { timeout: 90000 }).catch(() => {});
 await page.evaluate(() => document.activeElement?.blur?.());

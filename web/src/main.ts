@@ -124,8 +124,9 @@ const menu = makeMenu(prefs, {
   toOrbit: () => nav.flyUp(),
   changed: (p) => sim?.setName(p.name),
 });
-// the vehicles of the sandbox: each craft's buttons (nav/mode-panel.ts), in the menu
-const vehicles = menu.section('Vehicles', 'sandbox', true).box;
+// the vehicles of the sandbox: each craft's buttons (nav/mode-panel.ts), in the menu, folded (unfolded the menu ran
+// on for screens: owner 2026-11-29)
+const vehicles = menu.section('Vehicles', 'sandbox').box;
 const offer = (label: string, run: () => void, cls = '') => {
   const b = el('button', `menu-entry ${cls}`, label, vehicles);
   b.type = 'button';
