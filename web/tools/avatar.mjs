@@ -15,7 +15,7 @@ const { STEP } = await imp('src/sim/road-net.ts');
 const { StreetLife } = await imp('src/view/life.ts');
 const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
 const { HIPS } = await imp('src/view/avatars.ts');
-const { pilotPlace } = await imp('src/view/seats.ts');
+const { SEATS, placeOf } = await imp('src/sim/seats.ts');
 const { EYE, FIGURE_TOP } = await imp('src/sim/figure.ts');
 
 const fail = [], pass = (s) => console.log(`PASS ${s}`), check = (ok, s) => (ok ? pass(s) : fail.push(s));
@@ -142,7 +142,7 @@ run(1, () => step(0));
 const back = !!figureOf(A);
 A.c.send({ kind: 'request', request: { kind: 'craft', type: 'hovercraft', spot: { x: ax, y: G + 1, z: az, h: 0 } } });
 let both = 0, crafted = 0, worst = 0;
-const seat = pilotPlace('hovercraft');
+const seat = placeOf(SEATS.craft.hovercraft, { role: 'pilot', index: 0 });
 run(2, () => {
   const craft = B.c.crafts().find((c) => c.pilot === A.c.player);
   if (!craft) return;

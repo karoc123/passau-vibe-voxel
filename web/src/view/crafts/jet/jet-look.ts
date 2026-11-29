@@ -55,7 +55,7 @@ class JetLook implements CraftLook<'jet'> {
     sweep(parts[12], 0.32, 0.5); sweep(parts[13], -0.32, -0.5);
     const body = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.2 }));
     body.castShadow = body.receiveShadow = true;
-    // the canopy seen through, onto the pilot (view/seats.ts)
+    // the canopy seen through, onto the pilot (sim/seats.ts)
     const canopy = new THREE.Mesh(mergeGeometries([box(0.66, 0.5, 2.3, 0, 0.62, 1.7, GLASS), box(0.62, 0.42, 0.12, 0, 0.6, 2.88, GLASS, -0.7)]),
       new THREE.MeshStandardMaterial({ color: GLASS, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
     this.group.add(body, canopy);

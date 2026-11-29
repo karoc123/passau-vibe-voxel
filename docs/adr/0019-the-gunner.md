@@ -16,8 +16,8 @@ Status: accepted (2026-11-27). The first seat tool; builds on [ADR 0008](0008-se
 - The first and only mount: the speedboat's seat beside the wheel, the MG unchanged (no recoil, no ammunition),
   swinging over the bow and both beams, not astern. Today's helicopter stays unarmed; an armed one would be a new
   craft.
-- One key switches seats within the own vehicle where it has a gun: the wheel to the gun and back. A boat with no
-  one at the wheel drifts as it always did.
+- One key switches seats within the own vehicle ([ADR 0030](0030-seats-and-the-seat-switch.md)): the wheel to the
+  gun and back. A boat with no one at the wheel drifts as it always did.
 
 ## Why
 
@@ -31,4 +31,3 @@ Status: accepted (2026-11-27). The first seat tool; builds on [ADR 0008](0008-se
 
 - A moving target is led by the gunner; there is no lag compensation.
 - A second kind of seat tool will turn the mount into one of several kinds, then and not before.
-- The seat switch has a key only; touch has no button for it yet.

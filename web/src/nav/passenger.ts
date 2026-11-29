@@ -11,8 +11,7 @@ import { ChaseRig, clearShare, followAngle } from './chase-rig';
 import type { CraftContext, PlayerCraft } from './craft';
 import { gameKey } from './input';
 import { ModePanel } from './mode-panel';
-import { SEAT_NEAR, seatEye, seatPlace } from '../view/seats';
-import { mountOf, mountPoint, SEATS, type Mount } from '../sim/seats';
+import { mountOf, mountPoint, placeOf, SEAT_NEAR, seatEye, SEATS, type Mount } from '../sim/seats';
 import { weaponById } from '../sim/weapons';
 import { aimDir } from '../sim/weapons/weapon';
 import { aimPoint, GunAim } from './gunner';
@@ -108,9 +107,9 @@ export class PassengerMode implements PlayerCraft {
   }
 
   get help(): Help {
-    return this.gun ? { id: 'gunner', keys: 'Mouse: aim · Left button: fire (a click takes the mouse) · C: next seat · X get out',
-      touch: 'Drag to aim, tap to fire, hold to keep firing. The seat button goes to the next seat, Get out leaves.' }
-      : { id: 'passenger', keys: 'Drag: look around · V: seat or chase view · C: next seat · X get out',
+    return this.gun ? { id: 'gunner', keys: 'Mouse: aim · Left button: fire (a click takes the mouse) · X get out',
+      touch: 'Drag to aim, tap to fire, hold to keep firing. Get out leaves.' }
+      : { id: 'passenger', keys: 'Drag: look around · V: seat or chase view · X get out',
         touch: 'Drag to look around. The eye button swaps the seat\'s view and the chase view, Get out leaves.' };
   }
 
@@ -231,7 +230,7 @@ export class PassengerMode implements PlayerCraft {
     const yaw = this.yaw + this.dyaw, dir = this.off.set(Math.sin(yaw) * Math.cos(this.dpitch), Math.sin(this.dpitch), Math.cos(yaw) * Math.cos(this.dpitch));
     let fov = 58;
     const seat = this.sim?.passengers().find(([kind, id, player]) => kind === 'craft' && id === R.ref.id && player === this.sim?.player);
-    const place = seat ? seatPlace('craft', R.type, seat[3]) : null;
+    const place = seat ? placeOf(SEATS.craft[R.type as CraftKind], { role: 'passenger', index: seat[3] }) : null;
     const gun = this.gun;
     this.near(this.seatView || !!gun);
     if (gun) {
@@ -258,7 +257,7 @@ export class PassengerMode implements PlayerCraft {
     this.ctx.target.copy(cam.position).addScaledVector(cam.getWorldDirection(this.off), 10);
   }
 
-  // the seat view's near plane (seats.ts SEAT_NEAR) while on, the camera's own back once off
+  // the seat view's near plane (sim/seats.ts SEAT_NEAR) while on, the camera's own back once off
   private near(on: boolean) {
     const cam = this.ctx.camera;
     if (on && this.savedNear === null) this.savedNear = cam.near;

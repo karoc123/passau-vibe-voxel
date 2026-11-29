@@ -61,7 +61,7 @@ class FighterLook implements CraftLook<'fighter'> {
     ];
     const body = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 }));
     body.castShadow = body.receiveShadow = true;
-    // the bubble canopy seen through, onto the pilot (view/seats.ts)
+    // the bubble canopy seen through, onto the pilot (sim/seats.ts)
     const glass = new THREE.Mesh(mergeGeometries([box(0.7, 0.5, 1.3, 0, y0 + 1.3, 0.25, GLASS), box(0.66, 0.4, 0.1, 0, y0 + 1.25, 0.95, GLASS, -0.6)]),
       new THREE.MeshStandardMaterial({ color: GLASS, roughness: 0.15, transparent: true, opacity: 0.35, depthWrite: false }));
     this.group.add(body, glass);

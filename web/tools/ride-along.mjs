@@ -3,8 +3,8 @@
 // D takes the wheel of a car of the traffic standing by the cathedral; P walks up beside it, is offered a seat
 // (nav/board.ts) and taps the button to ride along; a finger dragged across the screen turns P's view round the car
 // (nav/nav.ts: a passenger has no drive sticks), as dragging does in a craft. The seat switch's button (nav/board.ts
-// swap) is not shown in the car; P gets out and takes the speedboat's wheel on the Danube below, where it is shown, and a
-// tap on it moves P to the gun, another back to the wheel. Then with mouse and keyboard: C to the gun and back, a click
+// changeSeat) says Change seat in the car, and a tap on it moves P to the next free seat, not D's; P gets out and takes
+// the speedboat's wheel on the Danube below, where a tap on it moves P to the gun, another back to the wheel. Then with mouse and keyboard: C to the gun and back, a click
 // at the gun and on foot (out with X) firing shots the host records; the combat plane from the map, the mouse taken;
 // the boat's chase view swung by the mouse; every aircraft from the map, the mouse taken, X
 // low in the air (no canopy fits) leaving P beside it at its height, falling; X high up putting P under a paraglider
@@ -36,6 +36,7 @@ const { SocketLink } = await imp('src/client/sim-worker-link.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { readHostData } = await imp('src/host/node.ts');
 const { vehicleOf } = await imp('src/sim/vehicles.ts');
+const { SEATS } = await imp('src/sim/seats.ts');
 const { AIRCRAFT } = await imp('src/nav/craft.ts');
 const { craftMeets, reach } = await imp('src/sim/solids.ts');
 const { CRAFT, GLIDER_HEIGHT } = await imp('src/sim/craft/craft-motion.ts'), GLIDE = CRAFT.paraglider;
@@ -66,11 +67,11 @@ const D = new MirrorSimClient(link, readHostData(dataDir).traffic, null, host.se
 frames = setInterval(() => D.update(STEP), 1000 * STEP);
 D.send({ kind: 'view', view: { focus: { x: dom.x, z: dom.y } } });
 await until(() => D.player && sim.physics, 120000);
-// (a car standing by the cathedral, with a seat beside the driver's)
+// (a car standing by the cathedral, with more than one seat beside the driver's: the seat switch has somewhere to go)
 let car = null;
 await until(() => {
   const far = (c) => { const p = sim.entities.pose({ kind: 'car', id: c.id }); return p ? Math.hypot(p.x - dom.x, p.z - dom.y) : Infinity; };
-  car = sim.traffic.cars.filter((c) => !c.bus && vehicleOf(c).id !== 'moto' && c.v < 0.1).sort((a, b) => far(a) - far(b))[0] ?? null;
+  car = sim.traffic.cars.filter((c) => !c.bus && SEATS.car[vehicleOf(c).id].length > 2 && c.v < 0.1).sort((a, b) => far(a) - far(b))[0] ?? null;
   return car;
 }, 60000);
 const ref = car && { kind: 'car', id: car.id }, pose = () => sim.entities.pose(ref);
@@ -129,9 +130,13 @@ const after = await P.evaluate(() => window.__three.nav.ride?.dyaw ?? null);
 log(`dyaw ${before} -> ${after}`);
 check(before !== null && after !== null && Math.abs(after - before) > 0.3, `a finger dragged across the screen turns P's view round the car (${before?.toFixed(2)} -> ${after?.toFixed(2)} rad)`);
 
-// the seat switch: none in a car (it has no gun); in the speedboat, from the wheel to the gun and back
+// the seat switch: in the car to the next free seat, D keeping the wheel; in the speedboat, from the wheel to the gun
+// and back
 const seatButton = () => P.evaluate(() => { const b = document.querySelector('#seat-button'); return b && getComputedStyle(b).display !== 'none' ? b.textContent : null; });
-check(aboard && await seatButton() === null, 'riding along in the car: no seat switch shown');
+const inCar = aboard && await until(async () => (await seatButton()) === 'Change seat', 10000), seat0 = await P.evaluate(() => window.__sim.seat()?.index);
+await P.tap('#seat-button').catch(() => {});
+const moved = inCar && await P.waitForFunction((was) => { const s = window.__sim.seat(); return s?.role === 'passenger' && s.index !== was && window.__three.nav.craft?.id === 'passenger'; }, seat0, { timeout: 15000 }).then(() => true, () => false);
+check(inCar && moved && D.seat()?.role === 'driver', `riding along in the car the seat switch says Change seat, a tap on it: P in another seat, D still at the wheel (${JSON.stringify(await P.evaluate(() => window.__sim.seat()))}, ${JSON.stringify(D.seat())})`);
 const BOAT = { x: 8160.5, z: 2880.5, h: 1.8 };
 await P.tap('#board-button').catch(() => {});
 await P.waitForFunction(() => window.__three.nav.onFoot, null, { timeout: 30000 }).catch(() => {});
@@ -144,11 +149,11 @@ const seatNow = () => P.evaluate(() => `${JSON.stringify(window.__sim.seat())}, 
 const atWheel = await piloting();
 const toGun = atWheel && await P.waitForFunction(() => { const b = document.querySelector('#seat-button'); return b && getComputedStyle(b).display !== 'none' && b.textContent; }, null, { timeout: 10000 })
   .then((h) => h.jsonValue(), () => null);
-check(toGun === 'To the gun', `at the speedboat's wheel the seat switch is shown: ${JSON.stringify(toGun)} (${JSON.stringify(await P.evaluate(() => window.__sim.seat()))})`);
+check(toGun === 'Change seat', `at the speedboat's wheel the seat switch is shown: ${JSON.stringify(toGun)} (${JSON.stringify(await P.evaluate(() => window.__sim.seat()))})`);
 await P.tap('#seat-button').catch(() => {});
 const gunner = await P.waitForFunction(() => window.__sim.seat()?.role === 'passenger' && window.__three.nav.craft?.id === 'passenger', null, { timeout: 15000 }).then(() => true, () => false);
-const toWheel = gunner && await until(async () => (await seatButton()) === 'To the wheel', 10000);
-check(gunner && toWheel, `a tap on it: P at the gun, the button saying To the wheel (${JSON.stringify(await P.evaluate(() => window.__sim.seat()))}, ${JSON.stringify(await seatButton())})`);
+const toWheel = gunner && await until(async () => (await seatButton()) === 'Change seat', 10000);
+check(gunner && toWheel, `a tap on it: P at the gun, the button still saying Change seat (${JSON.stringify(await P.evaluate(() => window.__sim.seat()))}, ${JSON.stringify(await seatButton())})`);
 await P.tap('#seat-button').catch(() => {});
 check(await piloting(), `another tap: P back at the wheel (${await seatNow()})`);
 

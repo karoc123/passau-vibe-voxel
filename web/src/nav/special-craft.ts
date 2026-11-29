@@ -32,10 +32,10 @@ const CONFIG = {
   helicopter: { name: 'Helicopter', back: 17 * CS, up: 6 * CS, look: 1.2 * CS, drop: 0,
     help: ['W/S nose down and up (forward, back) · A/D turn · Q/E sideways · Space climb · Shift descend · let go: it hovers · X get out (high up: under a paraglider)',
       'Left stick: forward, back and turn. Right stick: up/down to climb and descend, sideways to slide.'] },
-  // (no hover hold: its pilot flies for its door gunners, who ride along; C goes round its seats)
+  // (no hover hold: its pilot flies for its door gunners, who ride along)
   gunship: { name: 'Military helicopter', back: 22, up: 7.5, look: 1.5, drop: 0,
-    help: ['W/S nose down and up · A/D turn · Q/E sideways · Space climb · Shift descend · let go: it hovers · C: next seat (left gun, right gun, bench, controls) · X get out',
-      'Left stick: forward, back and turn. Right stick: climb, descend, slide. The seat button goes round the seats.'] },
+    help: ['W/S nose down and up · A/D turn · Q/E sideways · Space climb · Shift descend · let go: it hovers · X get out',
+      'Left stick: forward, back and turn. Right stick: climb, descend, slide.'] },
   paraglider: { name: 'Paraglider', back: 13, up: 3.5, look: 3, drop: GLIDER_HEIGHT,
     help: ['A/D steer · W dive · S brake (flare to land) · right mouse button: grappling hook at the middle of the view (again: let go) · X fold it away (falling: X opens it again)',
       'Left stick: turn, dive and brake. The hook button: grappling hook at the middle of the view (again: let go). Fold paraglider: a free fall; falling, Open paraglider.'] },

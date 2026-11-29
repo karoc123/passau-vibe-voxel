@@ -7,11 +7,11 @@ import type { SimClient } from '../client/sim-client';
 import { Trains } from './trains';
 import { Boats } from './boats';
 import { Avatars, HIPS, type Seated } from './avatars';
-import { driverPlace, pilotPlace, seatPlace, type SeatPlace } from './seats';
+import { placeOf, vehicleSeats, type SeatPlace } from '../sim/seats';
 import type { Car, Kind, Rideable } from '../sim/types';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import { VEHICLE_IDS, vehicleOf } from '../sim/vehicles';
-import type { CraftType, EntityRef, VehicleId } from '../sim/contract/ids';
+import type { EntityRef, VehicleId } from '../sim/contract/ids';
 import type { CoachPose } from '../sim/coaches';
 import { MAX_CARS, WRECK_COL } from '../sim/contract/agents';
 import { wreckSmoke } from './wreck-smoke';
@@ -372,9 +372,9 @@ export class StreetLife {
       if (kind === 'car') q.setFromEuler(e);
       out.push({ player, q, legs: p.legs, at: new THREE.Vector3(p.x, p.y - HIPS, p.z * along).applyQuaternion(q).add(pos) });
     };
-    for (const [kind, id, player, index] of C.passengers()) sit(kind, id, player, (type) => seatPlace(kind, type, index));
-    for (const [car, player] of C.drivers()) sit('car', car, player, (type) => driverPlace(type as VehicleId));
-    for (const c of C.crafts()) if (c.pilot !== null) sit('craft', c.id, c.pilot, (type) => pilotPlace(type as CraftType));
+    for (const [kind, id, player, index] of C.passengers()) sit(kind, id, player, (type) => placeOf(vehicleSeats(kind, type), { role: 'passenger', index }));
+    for (const [car, player] of C.drivers()) sit('car', car, player, (type) => placeOf(vehicleSeats('car', type), { role: 'driver', index: 0 }));
+    for (const c of C.crafts()) if (c.pilot !== null) sit('craft', c.id, c.pilot, (type) => placeOf(vehicleSeats('craft', type), { role: 'pilot', index: 0 }));
     return out;
   }
   private readonly seatedNow: Seated[] = [];

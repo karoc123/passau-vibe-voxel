@@ -38,7 +38,7 @@ import { DEFAULT_SEED, STEP, Traffic, type Focus, type Ground, type WallBox } fr
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import type { TrafficData } from './types';
 import { Entities } from './entities';
-import { inArc, mountOf, mountPoint, SEATS } from './seats';
+import { inArc, mountOf, mountPoint, SEATS, seatsAfter } from './seats';
 import { vehicleOf, VEHICLES } from './vehicles';
 import { Stands } from './stands';
 import type { Craft, CraftWorld } from './craft/craft-core';
@@ -506,6 +506,11 @@ export class WorldSim {
         this.result(p, cmd.kind, r === true, cmd.role ?? this.entities.seat(cmd.entity)?.role, typeof r === 'string' ? r : undefined);
         break;
       }
+      case 'changeSeat': {
+        const to = this.changeSeat(p);
+        this.result(p, cmd.kind, !!to, to?.role);
+        break;
+      }
       case 'seatInput': {
         const s = this.seat(p);
         if (s?.role !== cmd.role) break;
@@ -850,6 +855,18 @@ export class WorldSim {
       this.sit(player, seat);
     }
     return true;
+  }
+
+  // The seat switch, the same for every vehicle: the player to the first seat after theirs, in its seats' order, that
+  // enterSeat gives them (another's, a wreck's controls, one the mode refuses: passed over). The seat now held, or
+  // null: on foot or in none, or no other seat to give (the one held kept)
+  private changeSeat(player: PlayerId): Seat | null {
+    const held = this.seat(player);
+    if (!held || held.role === 'walker') return null;
+    for (const q of seatsAfter(this.entities.seats(held.entity), held)) {
+      if (this.enterSeat(player, { entity: held.entity, role: q.role, index: q.index }) === true) return this.seat(player);
+    }
+    return null;
   }
 
   // a passenger's seat of entity: the one player holds, else the first free (all taken: the last, so 'taken'), or null:

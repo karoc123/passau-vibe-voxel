@@ -30,6 +30,10 @@ export type SimCommand = PlayerCommand;
  *                 clamped, refused); ignored for a role not held. seq: the client's number for it (increasing per client; its session's ack: the last taken), tick: the page's
  *                 own tick it is meant for (its 30 Hz clock); a driver's or pilot's is held by the session for the host's
  *                 tick that page tick falls on (sim/server/sim-server.ts InputBuffer), a walker's applied at the next tick run
+ *   changeSeat    the seat switch: to the next seat of the vehicle the player sits in that the host can give them, in
+ *                 its seats' order from the one held (sim/seats.ts seatsAfter: the controls, each gun, the plain
+ *                 seats, round again), any vehicle with more than one; the seats others hold are passed over. Its
+ *                 outcome's role: the seat's taken; refused: on foot, or no other seat to give
  *   leaveSeat     out of the seat held: the avatar gone, the car parked where it is, the craft left where it is,
  *                 hands off (its core's neutral); with pose (a vehicle's
  *                 seat left), out on foot there in the same tick: the player's avatar put down at pose, kept within
@@ -54,6 +58,7 @@ export type PlayerCommand =
   | { kind: 'follow'; entity: EntityRef | null }
   | { kind: 'enterSeat'; entity: EntityRef; role?: Role; index?: number; choice?: VehicleId; pose?: WalkPose }
   | ({ kind: 'seatInput'; seq?: number; tick?: number } & SeatInput)
+  | { kind: 'changeSeat' }
   | { kind: 'leaveSeat'; pose?: WalkPose }
   | { kind: 'request'; request: ModeRequest }
   | { kind: 'edit'; op: WorldOp; ref?: number }
@@ -68,7 +73,7 @@ export interface View { focus: { x: number; z: number }; viewer?: { x: number; z
 /** a seat's input, by its role */
 type SeatInput = { role: 'driver'; input: CarInput } | { role: 'pilot'; input: PilotInput } | { role: 'walker'; input: WalkPose };
 
-/** what became of a command that can be refused (enterSeat, seatInput clamped, a request: by the request's kind, edit),
+/** what became of a command that can be refused (enterSeat, changeSeat, seatInput clamped, a request: by the request's kind, edit),
  * at the tick it was applied before; a seat's: its role; an edit's: its ref and the level-1 nodes it changed; a
  * refusal's reason, when it is one a client may wait out (Refusal) */
 export interface CommandResult {

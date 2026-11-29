@@ -45,7 +45,7 @@ function helicopter(group: THREE.Group, part: Part) {
     for (const z of [-0.5, 1.0]) part(group, METAL, [0.08, 0.62, 0.08], x * 0.85, -0.72, z).rotation.z = x > 0 ? -0.35 : 0.35;
   }
   // the cabin: a belly, the body round the doors' windows, the glass over the front seats, the engine on the roof.
-  // The doors' windows and the front glass are seen through, onto who rides along and the pilot (view/seats.ts)
+  // The doors' windows and the front glass are seen through, onto who rides along and the pilot (sim/seats.ts)
   part(group, WHITE, [1.4, 0.3, 3.0], 0, -0.3, 0.2);
   part(group, PAINT, [1.5, 0.475, 2.6], 0, 0.0625, -0.05);
   part(group, PAINT, [1.5, 0.075, 2.6], 0, 0.8375, -0.05);

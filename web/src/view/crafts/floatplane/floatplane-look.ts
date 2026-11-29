@@ -53,7 +53,7 @@ class FloatplaneLook implements CraftLook<'floatplane'> {
     ];
     this.body = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.15 }));
     this.body.castShadow = this.body.receiveShadow = true;
-    // the windscreen and the side windows seen through, onto the pilot (view/seats.ts)
+    // the windscreen and the side windows seen through, onto the pilot (sim/seats.ts)
     const glass = new THREE.Mesh(mergeGeometries([box(1.0, 0.55, 0.12, 0, y0 + 1.15, 1.95, GLASS, -0.5), box(1.18, 0.5, 1.85, 0, y0 + 1.0, 1.175, GLASS)]),
       new THREE.MeshStandardMaterial({ color: GLASS, roughness: 0.15, transparent: true, opacity: 0.35, depthWrite: false }));
     this.group.add(this.body, glass);

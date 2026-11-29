@@ -4,7 +4,7 @@
 // at least 8 of 10 shots aimed on the page (nav/gunner.ts aimPoint, nav/arms.ts) hit a player standing ~60 m off the
 // bow, and that player is hurt; the same shots with a direction alone miss (or the gate would prove nothing); a shot
 // aimed astern or straight up leaves within the mount's swing; the pilot's seat fires nothing; a player alone goes
-// from the wheel to the gun (C: nav/board.ts swap), fires from the mount, the boat drifting on without its pilot,
+// from the wheel to the gun (C: nav/board.ts changeSeat), fires from the mount, the boat drifting on without its pilot,
 // and back to the wheel, which steers it again.
 // usage (in web/): node tools/gunner.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
@@ -183,7 +183,7 @@ const shell = { id: 'boat', boards: ['boat'], board: (c, from) => { boarded = { 
 const nav = { sim: S.c, craft: shell, onFoot: false };
 const swapper = new Boarding(nav, () => [shell], () => {}, () => ({ ride: (ref, type, label, from) => { rode = { ref, type, from }; return true; } }));
 const v0 = craft(sid).core.motion.speed;
-check(swapper.swap(), 'C at the wheel of a boat asks for its gun');
+check(swapper.changeSeat(), 'C at the wheel of a boat asks for its gun');
 for (let i = 0; i < 8 && !rode; i++) { await tick(1); swapper.update(); }
 check(S.c.seat()?.role === 'passenger' && rode?.ref.id === sid && rode.from === shell && craft(sid).pilot === null,
   `alone, from the wheel to the gun: the gunner's shell takes over from the boat's (${JSON.stringify(S.c.seat())})`);
@@ -195,7 +195,7 @@ const ss = shotsOf('S', t2), v1 = craft(sid).core.motion.speed;
 check(ss.length === 1, `the gun fires for the player alone (${ss.length} shot)`);
 check(v1 > 0.5 && v1 < v0, `the boat drifts on without its pilot (${v0.toFixed(1)} -> ${v1.toFixed(1)} m/s)`);
 nav.craft = { id: 'passenger' };
-check(swapper.swap(), 'C at the gun asks for the free wheel');
+check(swapper.changeSeat(), 'C at the gun asks for the free wheel');
 for (let i = 0; i < 8 && !boarded; i++) { await tick(1); swapper.update(); }
 check(S.c.seat()?.role === 'pilot' && boarded?.c.id === sid && boarded.from === nav.craft && craft(sid).pilot === 'S', 'back at the wheel: the boat\'s shell takes over from the gunner\'s');
 const p0 = { ...craft(sid).core.pose };

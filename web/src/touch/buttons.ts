@@ -45,8 +45,8 @@ export const makeResetButton = (press: () => void) => situational('reset-button'
 /** riding along: the seat's view or the chase view (V) */
 export const makeViewButton = (press: () => void) => situational('view-button', '👁', 'Seat or chase view', press);
 
-/** in a craft with a gun: from the controls to the gun or back (the C key's, nav/board.ts swap); shown on a touch
- *  screen only while there is a seat to switch to */
+/** in a vehicle with more than one seat: to its next free seat (the C key's, nav/board.ts changeSeat); shown on a
+ *  touch screen only while there is a seat to change to */
 export function makeSeatButton(press: () => void) {
   const b = button('seat-button');
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(); });
