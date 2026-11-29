@@ -124,9 +124,9 @@ export function seatsAfter(seats: readonly SeatSpec[], held: { role: Role; index
   const i = seats.findIndex((q) => q.role === held.role && q.index === held.index);
   if (i < 0) return [];
   const round = [...seats.slice(i + 1), ...seats.slice(0, i)];
-  // a plain seat is as good as another: from one, on to the guns and the controls, not through the rest (a bus's
-  // driver alone came back to the wheel after 30 presses: owner 2026-11-29)
-  return plainSeat(seats[i]) ? round.filter((q) => !plainSeat(q)) : round;
+  // a plain seat is as good as another: from one, on to the guns and the controls first, the next plain seat only when
+  // they are all held (a bus's driver alone came back to the wheel after 30 presses: owner 2026-11-29)
+  return plainSeat(seats[i]) ? [...round.filter((q) => !plainSeat(q)), ...round.filter(plainSeat)] : round;
 }
 
 /** a passenger's seat with nothing to do on it (no mount) */
