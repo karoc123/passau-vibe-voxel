@@ -406,12 +406,16 @@ export class TileStreamer implements ColumnSource {
       if (!fresh || n.foliage) msg.url = undefined;
       transfer.push(...t);
     }
+    // (the base's columns sent are an edit's: what it uncovered is told against its file)
+    const was = { url: file(`1/${n.tx}_${n.ty}`), inner: this.ctx.innerPal };
+    if (n.s === 1 && !n.foliage && msg.cols) msg.was = was;
     if (n.foliage) {
       // the base tile's column data is still here: hand over a copy instead of fetching it again
-      const b = this.nodes.get(this.key(1, n.tx, n.ty))?.data;
+      const bn = this.nodes.get(this.key(1, n.tx, n.ty)), b = bn?.data;
       if (b) {
         const { c, transfer: t } = sendColumns(b);
         msg.under = c;
+        if (bn.edited) msg.was = was;
         transfer.push(...t);
       }
     }

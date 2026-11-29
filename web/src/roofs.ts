@@ -68,9 +68,12 @@ interface Region {
 
 // vol, colTop as in mesher.worker.ts (S x S columns with the apron; vol index (z + 1)); planes: the plane codes (plns);
 // rf: the node's roof caps (roofField); hidden: per voxel, its faces not to draw (bit: normal index); returns null when
-// there are no slopes. box: only its columns (apron coordinates; meshing a part of a node, sections.ts)
+// there are no slopes. box: only its columns (apron coordinates; meshing a part of a node, sections.ts). inner: the
+// interior entry of a face of entry pal at height z towards the cell at volume index ni, 0: its own (an edited
+// node, mesher.worker.ts Uncovered: a roof's side into a crater is the house's inside as the voxels' faces are)
 export function slopeRoofs(N: number, vol: Uint16Array, colTop: Uint16Array, roofPal: Uint8Array, bidAt: (x: number, y: number) => number,
-  planes: Uint16Array | null, rf: RoofField, hidden: Uint8Array, box: Box | null = null) {
+  planes: Uint16Array | null, rf: RoofField, hidden: Uint8Array, box: Box | null = null,
+  inner: ((pal: number, ni: number, z: number) => number) | null = null) {
   const S = N + 2, SS = S * S;
   const T = colTop; // the top face's height (the top voxel is at z = T - 1)
   const bx0 = box ? box.x0 : 0, bx1 = box ? box.x1 : S, by0 = box ? box.y0 : 0, by1 = box ? box.y1 : S;
@@ -485,6 +488,19 @@ export function slopeRoofs(N: number, vol: Uint16Array, colTop: Uint16Array, roo
     const nX = n % S, nY = (n - nX) / S;
     const border = nX < 1 || nY < 1 || nX > N || nY > N;
     const r = regions[reg[c]];
+    // a side facing dir towards column front, cut where what its cell there was in the file changes
+    const side = (dir: number, front: number, l0: number, l1: number, h0: number, h1: number, pal: number, lit: number, gm: number, b: number) => {
+      const zb = Math.floor(Math.min(l0, l1) / Q), zt = Math.ceil(Math.max(h0, h1) / Q);
+      if (!inner || zt <= zb) { vertical(out, e[0], dir, X, Y, e, l0, l1, h0, h1, pal, lit, gm, b, x0, y0); return; }
+      for (let z0 = zb, z = zb + 1, cur = inner(pal, front + SS * (zb + 1), zb); z <= zt; z++) {
+        const nx = z < zt ? inner(pal, front + SS * (z + 1), z) : -1;
+        if (nx === cur) continue;
+        const lo = z0 === zb ? -Infinity : z0 * Q, hi = z < zt ? z * Q : Infinity;
+        const b0 = Math.min(Math.max(l0, lo), h0), b1 = Math.min(Math.max(l1, lo), h1);
+        vertical(out, e[0], dir, X, Y, e, b0, b1, Math.max(Math.min(h0, hi), b0), Math.max(Math.min(h1, hi), b1), cur || pal, cur ? 0 : lit, gm, b, x0, y0, cur > 0);
+        z0 = z; cur = nx;
+      }
+    };
     const top = vol[c + SS * T[c]], below = T[c] >= 2 ? vol[c + SS * (T[c] - 1)] : 0;
     const wallBelow = below !== 0 && below < roofPal.length && !(roofPal[below] & PAL_ROOF) && below < 65534;
     // the face up to the slope
@@ -498,7 +514,7 @@ export function slopeRoofs(N: number, vol: Uint16Array, colTop: Uint16Array, roo
       const tp = Math.min(m, T[c]);
       if (tp > lo && (a0 < tp * Q || a1 < tp * Q)) {
         const v = vol[n + SS * tp];
-        if (v && v < 65534) vertical(out, e[0], -e[1], X, Y, e, Math.min(a0, tp * Q), Math.min(a1, tp * Q), tp * Q, tp * Q, v, 0, ground[n], bid[n], x0, y0);
+        if (v && v < 65534) side(-e[1], c, Math.min(a0, tp * Q), Math.min(a1, tp * Q), tp * Q, tp * Q, v, 0, ground[n], bid[n]);
       }
     }
     // under a higher slope beside it that does not reach down (a roof slab over nothing: a canopy, an eave over a
@@ -532,19 +548,20 @@ export function slopeRoofs(N: number, vol: Uint16Array, colTop: Uint16Array, roo
     // between the two nodes' slopes as a hairline. Where that roof is lower the skirt is the step down to it, seen, and
     // meets the edge: sunk, it left a slit under the edge, a dashed line of what lies behind)
     const k0 = skirt && cornerOf(n, c, e, 0) >= a0 ? 1 : 0, k1 = skirt && cornerOf(n, c, e, 1) >= a1 ? 1 : 0;
-    if (!up) vertical(out, e[0], e[1], X, Y, e, lo * Q, lo * Q, Math.min(a0, open * Q), Math.min(a1, open * Q), pal, lit, ground[c], bid[c], x0, y0);
-    else vertical(out, e[0], e[1], X, Y, e, lo * Q, lo * Q, a0 - k0, a1 - k1, pal, lit, ground[c], bid[c], x0, y0);
+    if (!up) side(e[1], n, lo * Q, lo * Q, Math.min(a0, open * Q), Math.min(a1, open * Q), pal, lit, ground[c], bid[c]);
+    else side(e[1], n, lo * Q, lo * Q, a0 - k0, a1 - k1, pal, lit, ground[c], bid[c]);
   }
 
   // a vertical face on cell (X, Y)'s edge e, facing (axis d, dir), from low to high at the edge's two ends
   function vertical(out: SlopeSink, d: number, dir: number, X: number, Y: number, e: readonly number[], l0: number, l1: number, h0: number, h1: number,
-    pal: number, lit: number, gm: number, b: number, x0: number, y0: number) {
+    pal: number, lit: number, gm: number, b: number, x0: number, y0: number, plain = false) {
     const ka = e[2], kb = e[3];
     const ax = X + CX[ka] - 1 + x0, ay = Y + CY[ka] - 1 + y0, bx = X + CX[kb] - 1 + x0, by = Y + CY[kb] - 1 + y0;
     const ni = d * 2 + (dir > 0 ? 1 : 0);
     const nrm = lit ? ni + 8 * ((lit - 1) >> 6) : ni, w = lit ? 1 + ((lit - 1) & 63) : 0;
     // a wall's face (a gable's triangle): its top along it, at each end (vattr.w interpolates between them)
-    const wa = !lit && wallTops ? wallTopCode(Math.floor(h0 / Q) - gm) : w, wb = !lit && wallTops ? wallTopCode(Math.floor(h1 / Q) - gm) : w;
+    const tops = !lit && wallTops && !plain; // (the inside has no windows for a wall's top to cut)
+    const wa = tops ? wallTopCode(Math.floor(h0 / Q) - gm) : w, wb = tops ? wallTopCode(Math.floor(h1 / Q) - gm) : w;
     const W = d === 0 ? [wa, wb, wb, wa] : [wa, wa, wb, wb];
     // corners in the order mesher.worker.ts's emitMerged gives them for this axis
     const P = d === 0

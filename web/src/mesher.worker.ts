@@ -7,6 +7,7 @@ import { chamferWalls, PAL_ROOF, PAL_WATER, SLANT, type ChamferMemo, type Prism,
 import { grow, meets, perSide, SEC, sectionBox, sectionOf, sectionsMeeting, union, type Box } from './sections';
 import { capField, capRamped, capSlot, cornerQ, diagonal02, edgeCorners, NONE, type CapField } from './core/surface';
 import { roofField, slopeRoofs, wallTopCode, type RoofField, type SlopeParts } from './roofs';
+import { STOREY } from './core/materials';
 import { decodeTile, type Columns, type Fields, type RawColumns } from './core/tile-data';
 import { fetchGzip } from './fetch';
 
@@ -34,6 +35,9 @@ export interface MeshRequest {
   base?: BaseRemesh | null;
   // an edited level-1 node meshed in sections (sections.ts, meshSections): only those an edit can have changed
   sections?: SectionJob | null;
+  // the base node's columns are no longer its file's (an edit): the file, and per palette entry its interior entry
+  // (tile-request.ts innerPal) -- what a crater uncovered is drawn as the house's inside (Uncovered)
+  was?: { url: string; inner: Uint16Array } | null;
 }
 
 // hot: the columns an edit changed (apron coordinates), null: every section
@@ -61,6 +65,33 @@ const post = (msg: MeshReply, transfer: Transferable[] = []) =>
 const copyColumns = (c: Columns): Columns => ({ counts: c.counts.slice(), ground: c.ground.slice(), runs: c.runs, planes: c.planes?.slice() ?? null, bld: c.bld?.slice() ?? null, rooms: c.rooms ?? null, caps: c.caps ?? null, roofCaps: c.roofCaps ?? null });
 const columnBuffers = (c: Columns) => [c.counts.buffer, c.ground.buffer, c.runs.buffer, ...(c.planes ? [c.planes.buffer] : []), ...(c.bld ? [c.bld.buffer] : []), ...(c.rooms ? [c.rooms.buffer] : []), ...(c.caps ? [c.caps.buffer] : []), ...(c.roofCaps ? [c.roofCaps.buffer] : [])];
 
+// A blown-open house shows plain blocks inside, not its facade (the shader paints windows on every upright face of a
+// wall's material): a face is uncovered when the cell before it is empty now and was solid in the node's file, and
+// takes its voxel's interior entry (inner; a floor's band every STOREY m: the next entry) without the facade's wall
+// top, wall direction and roof plane. Drawing only: every page finds it from its own files and the columns it shows.
+interface Uncovered { file: RawColumns; off: Uint32Array; inner: Uint16Array }
+// (a node's edits go to one worker, stream.ts: its file is read once, then kept here; ~0.3 MB each)
+const files = new Map<string, { file: RawColumns; off: Uint32Array }>();
+async function uncovered(was: { url: string; inner: Uint16Array }, N: number, load: (url: string) => Promise<ArrayBuffer>): Promise<Uncovered> {
+  let f = files.get(was.url);
+  files.delete(was.url);
+  if (!f) { const { counts, runs } = decodeTile(await load(was.url), N); f = { file: { counts, runs }, off: offsetsOf(counts, (N + 2) ** 2) }; }
+  files.set(was.url, f);
+  for (const k of files.keys()) if (files.size > 8) files.delete(k);
+  return { ...f, inner: was.inner };
+}
+// the interior entry of a voxel of entry a at height z whose cell before it (volume index ni, empty now) was solid in
+// the file; 0: not uncovered, or an entry that keeps its own
+function innerOf(u: Uncovered, SS: number, a: number, ni: number, z: number) {
+  if (a >= u.inner.length || u.inner[a] === 0) return 0;
+  const c = ni % SS, nz = (ni - c) / SS - 1, R = u.file.runs;
+  for (let r = u.off[c], e = u.off[c + 1]; r < e; r++) {
+    if (R[r * 3] > nz) break;
+    if (nz < R[r * 3] + R[r * 3 + 1]) return R[r * 3 + 2] !== 0 ? u.inner[a] + (z % STOREY === 0 ? 1 : 0) : 0;
+  }
+  return 0;
+}
+
 // One request's meshes: the tile's own (out), a foliage tile's base tile meshed again (base), and the column data kept
 // (keep; dataOnly: that alone, no mesh). load: a tile file, unzipped (tools/tris.mjs reads them from disk)
 // (the buildings of the columns, bld, come with the tile: every level's own; a foliage tile has none)
@@ -69,20 +100,22 @@ export async function meshJob(m: MeshRequest, load: (url: string) => Promise<Arr
   const keep = m.keep || m.dataOnly ? copyColumns({ counts, ground, runs, planes, bld, rooms, caps, roofCaps }) : null;
   if (m.dataOnly) return { keep, out: null, base: undefined, fields: null };
   const under = typeof m.under === 'string' ? decodeTile(await load(m.under), m.N) : m.under ?? null;
+  // (a foliage tile's job: the base's cover is the house's mesh)
+  const mark = m.was && m.s === 1 ? await uncovered(m.was, m.N, load) : null;
   if (m.sections && m.s === 1) {
     const ucols = m.base && under && 'ground' in under ? under as Columns : null;
     const node = m.key.split('!')[0];
     const sec = meshSections(m.N, m.x0, m.y0, { counts, ground, runs, caps, roofCaps }, m.roof ? bld : null, under, m.roof, planes, m.see ?? null, m.sections,
-      ucols && m.base ? { feet: true } : null, m.roof ? node : null);
+      ucols && m.base ? { feet: true } : null, m.roof ? node : null, m.base ? null : mark);
     const baseSec = ucols && m.base ? meshSections(m.N, m.x0, m.y0, ucols, ucols.bld ?? null, null, m.base.roof, ucols.planes ?? null, null, m.sections,
-      { fol: { counts, runs }, leaf: m.base.leaf }, `${node} cover`) : undefined;
+      { fol: { counts, runs }, leaf: m.base.leaf }, `${node} cover`, mark) : undefined;
     return { keep, out: emptyMesh(), base: undefined, fields, sec, baseSec };
   }
   // (a foliage tile: its trunks reach down to the base's caps)
   const feet = m.base && m.s === 1 && under && 'ground' in under ? capField(m.N, under as Columns, offsetsOf(under.counts, (m.N + 2) ** 2)) : null;
-  const out = meshTile(m.N, m.s, m.x0, m.y0, { counts, ground, runs, caps, roofCaps }, m.roof ? bld : null, under, m.roof, planes, null, feet?.any ? feet : null, m.see ?? null);
+  const out = meshTile(m.N, m.s, m.x0, m.y0, { counts, ground, runs, caps, roofCaps }, m.roof ? bld : null, under, m.roof, planes, null, feet?.any ? feet : null, m.see ?? null, m.base ? null : mark);
   const base = m.base && under && 'ground' in under
-    ? meshTile(m.N, m.s, m.x0, m.y0, under as Columns, (under as Columns).bld ?? null, null, m.base.roof, (under as Columns).planes ?? null, coverOf(m.N, { counts, runs }, m.base.leaf)) : undefined;
+    ? meshTile(m.N, m.s, m.x0, m.y0, under as Columns, (under as Columns).bld ?? null, null, m.base.roof, (under as Columns).planes ?? null, coverOf(m.N, { counts, runs }, m.base.leaf), null, null, mark) : undefined;
   return { keep, out, base, fields, sec: undefined, baseSec: undefined };
 }
 
@@ -171,9 +204,9 @@ function topOf(c: RawColumns, off: Uint32Array, n: number) {
 // buildings
 export function meshTile(N: number, s: number, x0: number, y0: number, cols: Columns, bldIds: Uint16Array | null, under: RawColumns | null,
   roofPal: Uint8Array | null, planes: Uint16Array | null, cover: Uint8Array | null = null, feet: CapField | null = null,
-  see: Uint8Array | null = null): MeshOut {
+  see: Uint8Array | null = null, mark: Uncovered | null = null): MeshOut {
   const out = new QuadBuffer();
-  meshInto(N, s, x0, y0, cols, bldIds, under, roofPal, planes, cover, feet, see, out, null);
+  meshInto(N, s, x0, y0, cols, bldIds, under, roofPal, planes, cover, feet, see, out, null, mark);
   return byFacing(out, !!bldIds, N, s, x0, y0);
 }
 
@@ -200,7 +233,7 @@ const secEnd = (i: number, n: number) => Math.min(n, (Math.floor(i / SEC) + 1) *
 // meshTile's work, into out -- or (win) into the sections' buffers; false: to be begun again (win.check)
 function meshInto(N: number, s: number, x0: number, y0: number, cols: Columns, bldIds: Uint16Array | null, under: RawColumns | null,
   roofPal: Uint8Array | null, planes: Uint16Array | null, cover: Uint8Array | null, feet: CapField | null,
-  see: Uint8Array | null, out: QuadBuffer, win: Win | null): boolean {
+  see: Uint8Array | null, out: QuadBuffer, win: Win | null, mark: Uncovered | null): boolean {
   const S = N + 2, SS = S * S, { ground } = cols;
   const off = offsetsOf(cols.counts, SS), uoff = under && offsetsOf(under.counts, SS);
   const zmax = Math.max(topOf(cols, off, SS), under && uoff ? topOf(under, uoff, SS) : 0);
@@ -223,7 +256,7 @@ function meshInto(N: number, s: number, x0: number, y0: number, cols: Columns, b
   // the roofs' caps (roofs.ts: the node's roof section, live in these columns), every level; none: voxel roofs
   const rf = roofPal ? roofField(N, cols, off) : null;
   return meshFaces(N, s, x0, y0, vol, sz, ground, bidAt, roofPal, planes, rf, out, cover, caps?.any ? caps : null, feet, see,
-    columnSpans(SS, cols, off, under, uoff, see, win ? rv : null), win);
+    columnSpans(SS, cols, off, under, uoff, see, win ? rv : null), win, mark);
 }
 
 // Sections of a level-1 node (sections.ts) meshed, each as meshTile meshes the node but only the faces, caps, prisms
@@ -249,7 +282,7 @@ const memos = new Map<string, SectionMemo>();
 export const sectionStats = { jobs: 0, passes: 0, read: 0, rch: 0, rs: 0, memo: 0 };
 export function meshSections(N: number, x0: number, y0: number, cols: Columns, bldIds: Uint16Array | null, under: RawColumns | Columns | null,
   roofPal: Uint8Array | null, planes: Uint16Array | null, see: Uint8Array | null, job: SectionJob,
-  extra: { feet?: boolean; fol?: RawColumns; leaf?: Uint8Array } | null = null, memo: string | null = null): SectionMeshes {
+  extra: { feet?: boolean; fol?: RawColumns; leaf?: Uint8Array } | null = null, memo: string | null = null, mark: Uncovered | null = null): SectionMeshes {
   const S = N + 2, SS = S * S, per = perSide(N), all: Box = { x0: 0, y0: 0, x1: S, y1: S };
   const was = memo !== null && job.from ? memos.get(memo) : undefined, kept = was && was.id === job.from ? was : null;
   let hot = job.hot;
@@ -314,7 +347,7 @@ export function meshSections(N: number, x0: number, y0: number, cols: Columns, b
     const feet = extra?.feet && ucols ? capField(N, ucols, offsetsOf(ucols.counts, SS)) : null;
     const cover = extra?.fol && extra.leaf ? coverOf(N, extra.fol, extra.leaf, rv) : null;
     sectionStats.read += ((rv.x1 - rv.x0) * (rv.y1 - rv.y0)) / SS; sectionStats.rch += ((r.x1 - r.x0) * (r.y1 - r.y0)) / SS; sectionStats.rs += ((rs.x1 - rs.x0) * (rs.y1 - rs.y0)) / SS;
-    if (!meshInto(N, 1, x0, y0, cols, bldIds, under, roofPal, planes, cover, feet?.any ? feet : null, see, new QuadBuffer(), win)) continue;
+    if (!meshInto(N, 1, x0, y0, cols, bldIds, under, roofPal, planes, cover, feet?.any ? feet : null, see, new QuadBuffer(), win, mark)) continue;
     if (memo !== null && job.id) {
       // (the steps of the whole node: all looked for, or the memo's and those near the edit)
       const steps = roofPal && (full || redo) ? win.found ?? [] : null;
@@ -484,7 +517,7 @@ function columnSpans(SS: number, c: RawColumns, off: Uint32Array, under: RawColu
 function meshFaces(N: number, s: number, x0: number, y0: number, vol: Uint16Array, sz: number, ground: Uint8Array,
   bidAt: (x: number, y: number) => number, roofPal: Uint8Array | null, planes: Uint16Array | null, rf: RoofField | null, out: QuadBuffer,
   cover: Uint8Array | null = null, rp: CapField | null = null, feet: CapField | null = null, see: Uint8Array | null = null,
-  spans: { top: Uint16Array; bot: Uint16Array } | null = null, win: Win | null = null): boolean {
+  spans: { top: Uint16Array; bot: Uint16Array } | null = null, win: Win | null = null, mark: Uncovered | null = null): boolean {
   const S = N + 2, sx = S, sy = S;
   // wood's faces towards leaves (see): drawn, their AO as if the leaves were not there (they are not, in winter)
   const seeLeaf = see ? (k: number) => vol[k] < see.length && see[vol[k]] === 1 : undefined;
@@ -512,7 +545,8 @@ function meshFaces(N: number, s: number, x0: number, y0: number, vol: Uint16Arra
   if (win) win.found = ch?.steps ?? null;
   if (win && !win.check(ch?.comps ?? [], ch?.changed ?? [])) return false;
   // pitched roofs as slopes (roofs.ts, from the roofs' caps): they hide the voxel faces they stand for
-  const slopes = roofPal && rf ? slopeRoofs(N, vol, colTop, roofPal, bidAt, planes, rf, ch?.hidden ?? new Uint8Array(S * S * sz), win ? win.rs : null) : null;
+  const slopes = roofPal && rf ? slopeRoofs(N, vol, colTop, roofPal, bidAt, planes, rf, ch?.hidden ?? new Uint8Array(S * S * sz), win ? win.rs : null,
+    mark ? (pal, ni, z) => (ni < vol.length && vol[ni] === 0 ? innerOf(mark, SS, pal, ni, z) : 0) : null) : null;
   if (win && slopes && !win.checkSteps(slopes.steps)) return false;
   slopes?.hide();
   const hidden = ch?.hidden ?? (slopes ? slopes.hidden : undefined);
@@ -621,13 +655,14 @@ function meshFaces(N: number, s: number, x0: number, y0: number, vol: Uint16Arra
               continue;
             }
           }
-          const rc = roofs && free && roofPal![a] & PAL_ROOF ? roofs.code(px, py, pz, d, dir) : 0;
-          const ang = rc ? 24 + rc : d < 2 && free ? wallAngle(N, px, py, pz, d, dir, cell) : 0;
+          const inner = mark && nb === 0 ? innerOf(mark, SS, a, ni, pz) : 0;
+          const rc = roofs && free && !inner && roofPal![a] & PAL_ROOF ? roofs.code(px, py, pz, d, dir) : 0;
+          const ang = rc ? 24 + rc : d < 2 && free && !inner ? wallAngle(N, px, py, pz, d, dir, cell) : 0;
           const aob = thru ? faceAO(vol, ni, su, sv, -1, null, seeLeaf) : free ? faceAO(vol, ni, su, sv, rc ? -1 : ang ? d : -1, rc ? roofPal : null) : 255;
-          const top = thru ? THRU : !free ? INNER : wallTop && d < 2 && !rc && !(roofPal![a] & PAL_ROOF) ? wallTopCode(wallTop[(px + 1) + S * (py + 1)] - gm) : 0;
+          const top = thru ? THRU : !free ? INNER : wallTop && d < 2 && !rc && !inner && !(roofPal![a] & PAL_ROOF) ? wallTopCode(wallTop[(px + 1) + S * (py + 1)] - gm) : 0;
           // (a: palette < 4096; top < 128; ang < 25 (a wall's direction) or 25 + a roof's plane < 2009; the building's
           // 16-bit id)
-          k1s[m] = a + top * 4096 + ang * 524288;
+          k1s[m] = (inner || a) + top * 4096 + ang * 524288;
           k2s[m] = gm + aob * 256 + bidAt(px, py) * 65536;
           if (i < rlo[j]) rlo[j] = i;
           rhi[j] = i;
@@ -647,7 +682,17 @@ function meshFaces(N: number, s: number, x0: number, y0: number, vol: Uint16Arra
   // (a section's prisms: those of the steps in its columns)
   if (ch) for (const p of ch.prisms) {
     const o = win ? outAt(win, p.px - (p.sx > 0 ? 1 : 0), p.py - (p.sy > 0 ? 1 : 0)) : out;
-    if (o) emitPrism(p, s, x0, y0, o, roofPal!, roofs, slopes, rp);
+    if (!o) continue;
+    if (!mark) { emitPrism(p, s, x0, y0, o, roofPal!, roofs, slopes, rp); continue; }
+    // (a staircase a crater cut: its prism by what its corner's cell was at each height, cut where that changes)
+    const ni = (p.px + (p.sx > 0 ? 0 : 1)) + S * (p.py + (p.sy > 0 ? 0 : 1)) + SS;
+    for (let z0 = p.z0, z = z0 + 1, e = innerOf(mark, SS, p.pal, ni + SS * z0, z0); z <= p.z1; z++) {
+      const n = z < p.z1 ? innerOf(mark, SS, p.pal, ni + SS * z, z) : -1;
+      if (n === e) continue;
+      emitPrism({ ...p, z0, z1: z, pal: e || p.pal, capTop: p.capTop && z === p.z1, capBottom: p.capBottom && z0 === p.z0, aoBottom: z0 === p.z0 ? p.aoBottom : 3 },
+        s, x0, y0, o, roofPal!, roofs, slopes, rp);
+      z0 = z; e = n;
+    }
   }
   const parts: SlopeParts | null = win ? { at: (X, Y) => outAt(win, X - 1, Y - 1), last: (V) => secEnd(V - 1, N) } : null;
   // (at s > 1 the slopes come out in cells: scaled to metres here, heights in 1/64 of a cell to 1/64 m)
