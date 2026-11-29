@@ -3941,7 +3941,8 @@ def landmarks_tunnels(ctx):
     for f in feats:
         if f["tags"].get("building") in ROOFY or f["tags"].get("building:part") == "roof":
             bkind[f["rr"], f["cc"]] = 2
-    bore_plan, bore_ids = tunnels.plan(osm, g)  # roads and paths through the hills (the B 12 under the Georgsberg): bored below
+    deck_lo = np.where(ctx.deck, np.round(ctx.deck_abs - BASE).astype(np.int32) - 2, -1)
+    bore_plan, bore_ids = tunnels.plan(osm, g, deck_lo, bmask)  # roads and paths through the hills (the B 12 under the Georgsberg): bored below
     rail_bed = np.zeros((D, W), bool)
     for _shape, _ in rail_beds:
         _rr, _cc = cells_of(_shape, fallback=False)
@@ -3949,7 +3950,7 @@ def landmarks_tunnels(ctx):
     walked = underpass.build(vol, g, pal, C, osm, note, is_road | rail_bed, skip=bore_ids)  # (not the bored ways)
     carriageway_sanity(road_lines, SANITY, lambda r, c: vol[g[r, c] - 1, r, c], "after the underpasses")
     RESULT["labels"] = landmarks.details(vol, g, topi, feats, pal, osm, cells_of, note)  # (labels.py finishes them: regions.py)
-    bored = tunnels.build(vol, g, pal, C, STONE, note, bore_plan)  # (after the set pieces: the curtain wall stands over the bore)
+    bored = tunnels.build(vol, g, pal, C, STONE, note, bore_plan, deck_lo)  # (after the set pieces: the curtain wall stands over the bore)
     bore_ids |= tunnels.building_passages(vol, g, osm, bmask, bored, note)  # (after the set pieces too: the Dom's over the Zengergasse)
     vars(ctx).update(bore_ids=bore_ids, bored=bored, bore_plan=bore_plan, rail_bed=rail_bed, walked=walked,
                      bkind=bkind)
@@ -4256,8 +4257,9 @@ def qa_lists(ctx):
     report["counters"]["deck_sag"] = _sg
     note("bridge ways (with a span over the terrain, their built deck SAG_M m or more under their own level):",
          _sg["ways"], _sg["sagging"], _sg["worst"][:5])
-    # the same along every tunnel=yes carriageway and railway the ground covers (tunnels.plan: a bore, a covered passage,
-    # one left solid; not one open to the sky, under a deck or a building), each metre from its floor (Bored.floor, else
+    # the same along every carriageway and railway mapped under the ground or a cover that tunnels.plan took (a bore, a
+    # covered passage of a tunnel=yes way or a roofed one, one left solid; not one open to the sky or in a building),
+    # each metre from its floor (Bored.floor, else
     # the grade between its portals or the ground under it: one left solid is blocked) to the first solid voxel (a deck
     # aside): blocked under tunnels.LOW m, low under the vehicle's clearance; and the street over a bore or a covered
     # passage whole (its surface's voxel there: holes)
@@ -4287,7 +4289,8 @@ def qa_lists(ctx):
             _hit[_m] = _solid[vol[_z[_m], _rc[_m, 0], _rc[_m, 1]]]
             _room[_hit] = _k
         _st = np.array([bored.lowered.get((r_, c_), 0) for r_, c_ in _rc])
-        _hole = (_st > 0) & (vol[np.clip(_st - 1, 0, vol.shape[0] - 1), _rc[:, 0], _rc[:, 1]] == 0)
+        # (under a deck the deck is the street: the ground at a passage's mouth under it is no street's)
+        _hole = (_st > 0) & (vol[np.clip(_st - 1, 0, vol.shape[0] - 1), _rc[:, 0], _rc[:, 1]] == 0) & ~deck[_rc[:, 0], _rc[:, 1]]
         _tu["ways"] += 1
         _tu["blocked"] += int((_room < tunnels.LOW).any())
         _tu["low"] += int((_room < _clear).any())
@@ -4295,7 +4298,7 @@ def qa_lists(ctx):
         if (_room < tunnels.LOW).any() or _hole.any():
             _tu["worst"].append([_oid, round(_mid.x) + C0, round(_mid.y) + R0, int(_room.min()), int((_room < tunnels.LOW).sum()), int(_hole.sum())])
     report["counters"]["tunnels"] = _tu
-    note("tunnel=yes carriageways and railways (ways, blocked under the least clearance, lower than the vehicle's, a hole in "
+    note("tunnels and roofed carriageways and railways (ways, blocked under the least clearance, lower than the vehicle's, a hole in "
          "the street over them):", _tu["ways"], _tu["blocked"], _tu["low"], _tu["holes"], _tu["worst"][:5])
     note("surface exports: deck cells", int(deck[CORE_SL].sum()), "roof cells with a plane", int(_rk[CORE_SL].sum()),
          "of them rounded off their top:", int((_rk & bmask & (np.round(np.nan_to_num(roof_exact)) != zt))[CORE_SL].sum()))

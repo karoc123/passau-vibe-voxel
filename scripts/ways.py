@@ -1,6 +1,7 @@
 """What the pipeline reads off an OSM way, in one place: how wide voxelize.py draws it (the defaults per highway class,
 OSM's width and lanes; shared with overrides.py, which places a street override's sidewalks, trees and lamps beside the
-carriageway), its numbers (num, layer_of, level_of), whether it is underground, and its cells on the grid (cells)."""
+carriageway), its numbers (num, layer_of, level_of), whether it is underground or roofed, and its cells on the grid
+(cells)."""
 import math
 import re
 
@@ -45,6 +46,15 @@ def underground(t):
     return t.get("tunnel") in ("yes", "building_passage", "culvert") or layer_of(t) < 0 \
         or t.get("covered") == "yes" or t.get("indoor") == "yes" or t.get("location") == "underground" \
         or level_of(t) < 0
+
+
+def roofed(t):
+    """whether the way is mapped under a cover with no tunnel: covered=yes (a road under a junction's deck, under a
+    bridge) or a layer below 0, not indoors, on a storey under the ground or a car park's aisle. Underground by
+    underground(), but at its own level between the streets it joins: tunnels.py makes its passage"""
+    return t.get("tunnel") in (None, "no") and (t.get("covered") == "yes" or layer_of(t) < 0) \
+        and t.get("indoor") != "yes" and t.get("location") not in ("underground", "indoor") and level_of(t) >= 0 \
+        and t.get("service") != "parking_aisle"
 
 
 def cells(geom, D, W, all_touched=False, fallback=False):
