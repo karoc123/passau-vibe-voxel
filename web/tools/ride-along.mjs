@@ -234,11 +234,17 @@ const footMouse = await locked();
 check(onFoot && await crosshair() && footMouse, `X: P out of the boat on foot, the crosshair shown, the mouse taken (${footMouse})`);
 check(onFoot && await firesOnClick(), 'a click on foot fires a shot the host records');
 
+// the menu open at its vehicles (folded at first: a player unfolds them)
+const vehiclesMenu = async () => {
+  await P.evaluate(() => window.__menu.menu.open());
+  const fold = P.locator('#menu summary', { hasText: /^Vehicles/ });
+  if (!(await fold.evaluate((s) => s.parentElement.open))) await fold.click({ timeout: 10000 });
+};
 // up to the map and into the combat plane by its button: flying, the mouse taken as at the gun (Nav follows any craft
 // that aims with the mouse; the plane was missed once), else the first click takes it; a click fires its MG
 await P.evaluate(() => window.__three.nav.setOrbit());
 await wait(800);
-await P.evaluate(() => window.__menu.menu.open());
+await vehiclesMenu();
 await P.locator('button', { hasText: /^Combat plane$/ }).click({ timeout: 10000 }).catch((e) => log(`combat plane button: ${e.message}`));
 const flying = await P.waitForFunction(() => window.__three.nav.craft?.mouse === true, null, { timeout: 30000 }).then(() => true, () => false);
 let planeMouse = flying && await until(locked, 5000);
@@ -290,7 +296,7 @@ const enter = async (type) => {
   // (the map's view back over the cathedral's square, where a helicopter finds land to start on, wherever the last
   // aircraft flew)
   await P.evaluate((d) => { const T = window.__three; T.controls.target.set(d.x, d.y, d.z); T.camera.position.set(d.x, d.y + 60, d.z + 60); T.camera.lookAt(T.controls.target); }, { x: dom.x, y: dom.z ?? 20, z: dom.y });
-  await P.evaluate(() => window.__menu.menu.open());
+  await vehiclesMenu();
   if (ENTER[type]) await P.locator('button', { hasText: ENTER[type] }).click({ timeout: 10000 }).catch((e) => log(`${type} button: ${e.message}`));
   const inIt = await P.waitForFunction((t) => window.__sim.craftOf()?.type === t && window.__sim.craftOf().placed && window.__three.nav.craft?.mouse === true, type, { timeout: 30000 }).then(() => true, () => false);
   // (the glide in from the map's view over)
