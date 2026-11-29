@@ -18,6 +18,20 @@ function box(w: number, h: number, l: number, x: number, y: number, z: number, h
 const merge = (...gs: THREE.BufferGeometry[]) => mergeGeometries(gs);
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.25, ...o });
 
+// A paint's faces the sun does not reach had the sky's light alone, a tenth of their sunlit level: a yellow that dark
+// reads olive green, so a bus seen from above (its roof in the sun) was yellow and the same bus from the street (its
+// sides) green. The paint takes PAINT_FILL times the sky's light: the shaded side at half its sunlit value.
+const PAINT_FILL = 3;
+const LIT = '#include <lights_fragment_end>';
+function paint() {
+  const m = std({ color: 0xffffff });
+  m.onBeforeCompile = (sh) => {
+    if (!sh.fragmentShader.includes(LIT)) throw new Error('three: the standard material without lights_fragment_end');
+    sh.fragmentShader = sh.fragmentShader.replace(LIT, `${LIT}\n\treflectedLight.indirectDiffuse *= ${PAINT_FILL.toFixed(1)};`);
+  };
+  return m;
+}
+
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, n: number, { shadow = false, color = false } = {}) {
   const m = new THREE.InstancedMesh(geo, mat, n);
   m.castShadow = shadow;
@@ -147,7 +161,7 @@ export class LifeMeshes {
   readonly headMat = new THREE.MeshBasicMaterial({ color: 0xfff3dd });
 
   constructor(scene: THREE.Scene, heads: [number, number, number, number, ...number[]][]) {
-    const mats = { body: std({ color: 0xffffff }), dark: std({ vertexColors: true, roughness: 0.15, metalness: 0.5 }), head: this.headMat, tail: new THREE.MeshBasicMaterial({ color: 0xffffff }) };
+    const mats = { body: paint(), dark: std({ vertexColors: true, roughness: 0.15, metalness: 0.5 }), head: this.headMat, tail: new THREE.MeshBasicMaterial({ color: 0xffffff }) };
     for (const id of VEHICLE_IDS) this.vehicles[id] = vehicleMeshes(closed(VEHICLES[id].model), MAX_CARS, mats);
     const pane = std({ color: PALETTE.glass, roughness: 0.15, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });
     for (const id of VEHICLE_IDS) {
