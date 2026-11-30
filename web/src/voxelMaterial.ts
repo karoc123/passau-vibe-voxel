@@ -3,7 +3,7 @@ import type { Meta } from './core/meta';
 import { dataTexture } from './util';
 import { CLOUD_GLSL, cloudUniforms } from './clouds';
 import { SLANT, SLANT_STEPS } from './chamfer';
-import { WALL_TOP } from './roofs';
+import { PAL_FOOT, WALL_FOOT_GLSL, WALL_TOP } from './roofs';
 import { FIELDS_GLSL, fieldUniforms } from './fields';
 import { FLOODLIT, floodCapsules, LIT_N } from './lamplight';
 import { MAT, GROUND, groundClass, interiorPalette } from './core/materials';
@@ -225,7 +225,7 @@ const BUILD_VERTEX = `
   // wood seen only through leaves (mesher.worker.ts THRU), while every tree is in full leaf: left out, all four corners
   // alike (a quad of no area)
   if (uWoodHid > 0.5 && vattr.w > 126.5 && vattr.w < 127.5) {
-    int wp = int(vpal + 0.5);
+    int wp = int(mod(vpal + 0.5, ${PAL_FOOT}.0));
     if ((int(texelFetch(uPalette, ivec2(wp % 64, wp / 64), 0).a * 255.0 + 0.5) & 31) == ${MAT.WOOD}) transformed = vec3(0.0);
   }`;
 
@@ -240,7 +240,7 @@ const BUILD_VERTEX = `
 // with the tiles' material against a plain one).
 const FACE_VERTEX = `{
     float kind = vattr.w > ${SLANT - 0.5} ? 2.0 : vattr.w > 0.5 && vattr.w < ${WALL_TOP - 0.5} ? 1.0 : 0.0;
-    vFace = vec4(floor(vpal + 0.5), (kind == 1.0 ? mod(vattr.x, 8.0) : vattr.x) + 256.0 * kind, vbld, vattr.z);
+    vFace = vec4(floor(mod(vpal + 0.5, ${PAL_FOOT}.0)), (kind == 1.0 ? mod(vattr.x, 8.0) : vattr.x) + 256.0 * kind, vbld, vattr.z);
   }`;
 const FACE_PARS = `
   varying vec3 vVox; varying vec4 vFace;
@@ -261,9 +261,10 @@ const FRAG_PARS = `
   uniform float uWet; uniform float uSnow; uniform float uAlbedo;
   ${FACE_PARS}
   // (AO and the wall's top do vary over a face)
-  varying vec2 vShade;
+  varying vec3 vShade;
   #define vAO vShade.x
   #define vWTop vShade.y
+  #define vWFoot vShade.z
   float hash13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
   vec3 gEmissive; float gRough; float gMetal; float gRefl;
@@ -283,6 +284,7 @@ const FRAG_PARS = `
   // how much of a pixel (x +- w/2) falls in [a, b), alone (span) or repeated every p (band): box-filtered, so facade
   // detail smaller than a pixel fades to its average instead of shimmering
   float span(float x, float w, float a, float b) { return (clamp(x + 0.5 * w, a, b) - clamp(x - 0.5 * w, a, b)) / w; }
+  ${WALL_FOOT_GLSL}
   float bandInt(float x, float p, float a, float b) { float k = floor(x / p); return k * (b - a) + clamp(x - k * p - a, 0.0, b - a); }
   float band(float x, float w, float p, float a, float b) { return (bandInt(x + 0.5 * w, p, a, b) - bandInt(x - 0.5 * w, p, a, b)) / w; }
   // whether map point q (x, row) is on the map and built (uBuilt: per ${BLOCK} m block its first rows / 128)
@@ -520,6 +522,9 @@ const SURFACE = `
       vec4 fc = facade(x, lv, dUVx, dUVy, P, SH, G);
       // no window whose top would run past the wall's end here (an eave, a gable's slope: vWTop, metres over the ground)
       if (vWTop < 900.0 && (up < 0.0 ? 2.9 : G + st * SH + 2.8) > vWTop - 0.1) fc = vec4(0.0);
+      // nor one that would begin under the wall's foot, where it stands on a roof (vWFoot)
+      float fcode = floor(vWFoot + 0.5);
+      if (fcode > 0.5 && (up < 0.0 ? 0.35 : G + st * SH + 0.75) < wallFoot(fcode, lv) - 0.05) fc = vec4(0.0);
       float win = fc.x;
       col *= 1.0 - 0.16 * span(lv, fwV, -1.0, 0.6) - 0.12 * span(lv, fwV, G - 0.3, G - 0.05);
       col = mix(col, min(col * 1.15 + 0.02, vec3(1.0)), fc.y + fc.w * 0.6);
@@ -830,7 +835,7 @@ export function makeVoxelMaterial(uniforms: VoxelUniforms, { far = false } = {})
         invariant gl_Position; // as in the depth pre-pass (makeVoxelPrepassMaterial): the same depth to the bit
         #endif
         attribute vec4 vattr; attribute float vpal; ${BUILD_PARS}
-        varying vec3 vVox; varying vec4 vFace; varying vec2 vShade; varying vec3 vLitN; ${NORMAL_FROM_IDX}`)
+        varying vec3 vVox; varying vec4 vFace; varying vec3 vShade; varying vec3 vLitN; ${NORMAL_FROM_IDX}`)
       // vattr.x = face axis (0-5) + 8 x the wall's direction in plan (mesher.worker.ts): a staircase wall is lit as its
       // plane. On a roof's staircase (vattr.w > 0: 1 + its downhill direction in 64 steps) the 8s are the plane's slope
       // in 2.5° steps, and it is lit as that plane
@@ -853,7 +858,7 @@ export function makeVoxelMaterial(uniforms: VoxelUniforms, { far = false } = {})
         .replace(SHADOW_NORMAL_FALLBACK, 'vec3 shadowWorldNormal = nAng > 0.5 || nRoof > 0.5 ? objectNormal : vec3( 0.0 );')
         .replace('directionalLightShadows[ i ].shadowNormalBias', '1.4'))
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vVox = position + vec3(0.0, ${SUB_Y}, 0.0); ${FACE_VERTEX} vShade = vec2(mod(vattr.y, 4.0) / 3.0, nTop); vLitN = transformedNormal;
+        vVox = position + vec3(0.0, ${SUB_Y}, 0.0); ${FACE_VERTEX} vShade = vec3(mod(vattr.y, 4.0) / 3.0, nTop, floor((vpal + 0.5) / ${PAL_FOOT}.0)); vLitN = transformedNormal;
         ${BUILD_VERTEX} vFace.x += 4096.0 * hideB;`);
     shader.fragmentShader = defs + shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${FRAG_PARS}\n${CLOUD_GLSL}\nvarying vec3 vLitN;`)

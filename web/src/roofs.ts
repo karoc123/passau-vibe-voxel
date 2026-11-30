@@ -49,6 +49,16 @@ const MERGE_TOL = 1;
 // plane, SLANT and up a chamfer's)
 export const WALL_TOP = 65;
 export const wallTopCode = (m: number) => (m >= 62 ? 127 : WALL_TOP + Math.max(0, m));
+// A wall standing on a roof carries where it begins, its foot, on the faces of its first FOOT_REACH metres (a row of
+// windows cut by the foot shows no higher: voxelMaterial.ts), in the bits of the palette attribute over the palette's
+// 4096 entries: 1 + the foot's metres over the ground modulo FOOT_MOD (which of them it is the face's height tells),
+// 0 for none
+export const PAL_FOOT = 4096, FOOT_MOD = 3, FOOT_REACH = 2;
+export const wallFootCode = (m: number) => 1 + (m % FOOT_MOD);
+// the foot (metres over the ground) a face's code stands for at lv metres over the ground, as the shader reads it
+// (WALL_FOOT_GLSL is this line in GLSL)
+export const wallFoot = (code: number, lv: number) => code - 1 + FOOT_MOD * Math.floor((lv + 0.5 - (code - 1)) / FOOT_MOD);
+export const WALL_FOOT_GLSL = `float wallFoot(float code, float lv) { return code - 1.0 + ${FOOT_MOD}.0 * floor((lv + 0.5 - (code - 1.0)) / ${FOOT_MOD}.0); }`;
 // corner k of a cell: (0, 0), (1, 0), (1, 1), (0, 1)
 const CX = [0, 1, 1, 0], CY = [0, 0, 1, 1];
 // the 4 edges: [axis, dir, corner a, corner b] (a before b along the edge)

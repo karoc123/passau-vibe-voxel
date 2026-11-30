@@ -3,10 +3,10 @@
 // A tile is N x N cells of s metres plus a 1-cell apron. The distance levels (2, 4 and 8 m, scripts/tiles.py
 // LOD_LEVELS) are meshed as level 1 is, in cells -- roof planes, chamfered walls, sloped roofs -- and scaled to metres
 // on the way out.
-import { chamferWalls, PAL_ROOF, PAL_WATER, SLANT, type ChamferMemo, type Prism, type Staircase } from './chamfer';
+import { chamferWalls, PAL_ROOF, PAL_WALL, PAL_WATER, SLANT, type ChamferMemo, type Prism, type Staircase } from './chamfer';
 import { grow, meets, perSide, SEC, sectionBox, sectionOf, sectionsMeeting, union, type Box } from './sections';
 import { capField, capRamped, capSlot, cornerQ, diagonal02, edgeCorners, NONE, type CapField } from './core/surface';
-import { roofField, slopeRoofs, wallTopCode, type RoofField, type SlopeParts } from './roofs';
+import { FOOT_REACH, PAL_FOOT, roofField, slopeRoofs, WALL_TOP, wallFootCode, wallTopCode, type RoofField, type SlopeParts } from './roofs';
 import { STOREY } from './core/materials';
 import { decodeTile, type Columns, type Fields, type RawColumns } from './core/tile-data';
 import { fetchGzip } from './fetch';
@@ -661,10 +661,21 @@ function meshFaces(N: number, s: number, x0: number, y0: number, vol: Uint16Arra
           const rc = roofs && free && !inner && roofPal![a] & PAL_ROOF ? roofs.code(px, py, pz, d, dir) : 0;
           const ang = rc ? 24 + rc : d < 2 && free && !inner ? wallAngle(N, px, py, pz, d, dir, cell) : 0;
           const aob = thru ? faceAO(vol, ni, su, sv, -1, null, seeLeaf) : free ? faceAO(vol, ni, su, sv, rc ? -1 : ang ? d : -1, rc ? roofPal : null) : 255;
-          const top = thru ? THRU : !free ? INNER : wallTop && d < 2 && !rc && !inner && !(roofPal![a] & PAL_ROOF) ? wallTopCode(wallTop[(px + 1) + S * (py + 1)] - gm) : 0;
-          // (a: palette < 4096; top < 128; ang < 25 (a wall's direction) or 25 + a roof's plane < 2009; the building's
-          // 16-bit id)
-          k1s[m] = (inner || a) + top * 4096 + ang * 524288;
+          // A facade's face the windows would be cut at (voxelMaterial.ts draws them by place, storey by storey): a
+          // return one cell wide (a jog of a wall a few degrees off the grid, a tooth of the cadastre) holds no window
+          // with its surround, so its wall ends at the ground for them; and a wall standing on a roof (a setback, a
+          // house over its lower neighbour) carries where it begins, for the row of windows that would start under it
+          const facade = wallTop !== null && d < 2 && free && !thru && !rc && !inner && (roofPal![a] & PAL_WALL) !== 0;
+          const top = thru ? THRU : !free ? INNER : facade && loneFace(px, py, pz, d, dir, cell, bidAt) ? WALL_TOP
+            : wallTop && d < 2 && !rc && !inner && !(roofPal![a] & PAL_ROOF) ? wallTopCode(wallTop[(px + 1) + S * (py + 1)] - gm) : 0;
+          let foot = 0;
+          if (facade) {
+            const nc = (px + 1 + (d === 0 ? dir : 0)) + S * (py + 1 + (d === 1 ? dir : 0)), tn = colTop[nc], w = vol[nc + SS * tn];
+            if (tn > gm && pz >= tn && pz < tn + FOOT_REACH && w < roofPal!.length && roofPal![w] & (PAL_ROOF | PAL_WALL)) foot = wallFootCode(tn - gm);
+          }
+          // (a: palette < 4096; top < 128; ang < 25 (a wall's direction) or 25 + a roof's plane < 2009; foot < 4; the
+          // building's 16-bit id)
+          k1s[m] = (inner || a) + top * 4096 + ang * 524288 + foot * 1073741824;
           k2s[m] = gm + aob * 256 + bidAt(px, py) * 65536;
           if (i < rlo[j]) rlo[j] = i;
           rhi[j] = i;
@@ -865,16 +876,21 @@ function emitPrism(p: Prism, s: number, x0: number, y0: number, out: QuadBuffer,
   };
   const tP = top(P), tL = top(L), tR = top(R);
   const v = (q: number[], z: number, nrm: number, ao: number, w: number) => out.vertexQ(q[0] * s + x0, z * s, q[1] * s + y0, nrm, ao, p.gm, w, p.pal, p.bid);
+  // (standing on a roof: its foot on its first metres, as a wall's face carries it, meshFaces)
+  const footPal = p.onRoof && p.z0 > p.gm && palFlags[p.pal] & PAL_WALL ? p.pal + wallFootCode(p.z0 - p.gm) * PAL_FOOT : p.pal;
   const wall = (z0: number, zL: number, zR: number, ao: number) => {
     out.reserve(4);
-    const n = axis + 8 * p.chain, w = SLANT + p.dir;
-    v(L, z0, n, ao, w); v(R, z0, n, ao, w); v(R, zR, n, 3, w); v(L, zL, n, 3, w);
+    const n = axis + 8 * p.chain, w = SLANT + p.dir, pal = z0 < (p.z0 + FOOT_REACH) * 64 ? footPal : p.pal;
+    for (const [q, z, a] of [[L, z0, ao], [R, z0, ao], [R, zR, 3], [L, zL, 3]] as const) out.vertexQ(q[0] * s + x0, z * s, q[1] * s + y0, n, a, p.gm, w, pal, p.bid);
   };
   // standing on a cap (core/surface.ts) that falls below its foot: its face goes on down to it
   const foot = rp ? capBelow(rp, Math.min(P[0], A[0], B[0]), Math.min(P[1], A[1], B[1]), Math.max(P[0], A[0], B[0]), Math.max(P[1], A[1], B[1]), p.z0 * 64) : null;
   if (foot !== null) wall(foot, p.z0 * 64, p.z0 * 64, p.aoBottom);
-  if (p.aoBottom < 3 && p.z1 - p.z0 > 1 && Math.min(tL, tR) > (p.z0 + 1) * 64) { wall(p.z0 * 64, (p.z0 + 1) * 64, (p.z0 + 1) * 64, p.aoBottom); wall((p.z0 + 1) * 64, tL, tR, 3); }
-  else wall(p.z0 * 64, tL, tR, p.aoBottom);
+  let lo = p.z0 * 64, ao = p.aoBottom;
+  for (const cut of [p.aoBottom < 3 && p.z1 - p.z0 > 1 ? p.z0 + 1 : 0, footPal !== p.pal ? p.z0 + FOOT_REACH : 0]) {
+    if (cut * 64 > lo && Math.min(tL, tR) > cut * 64) { wall(lo, cut * 64, cut * 64, ao); lo = cut * 64; ao = 3; }
+  }
+  wall(lo, tL, tR, ao);
   // Its lid against the staircase cells along its legs. Brought down to a slope it can lie under such a cell's top:
   // a voxel roof, a taller wall beside the eave, or a higher roof's slope than the one it came down to (the lowest
   // round a corner); that cell's side the prism hid is open above the lid -- a cheek closes it, from the lid up to the
@@ -936,6 +952,20 @@ function emitPrism(p: Prism, s: number, x0: number, y0: number, out: QuadBuffer,
     const [b, c] = up ? [B, A] : [A, B];
     v(P, p.z0 * 64, 4, 3, 0); v(b, p.z0 * 64, 4, 3, 0); v(c, p.z0 * 64, 4, 3, 0); v(c, p.z0 * 64, 4, 3, 0);
   }
+}
+
+// whether the wall of cell (px, py, cz) facing dir along d goes on in its plane on neither side: no building's voxel
+// beside it, or one with a building before it. (Ground before the wall beside it does not end it: where the street
+// rises along a house, the faces of its lowest metre stand alone, and a window would end at their top.)
+function loneFace(px: number, py: number, cz: number, d: number, dir: number, cell: (x: number, y: number, z: number) => number,
+  bidAt: (x: number, y: number) => number) {
+  const ax = d === 0 ? dir : 0, ay = d === 1 ? dir : 0;
+  const built = (X: number, Y: number) => { const v = cell(X, Y, cz); return v !== 0 && v !== OCC && bidAt(X, Y) !== 0; };
+  for (const sgn of [-1, 1]) {
+    const X = px + (d === 1 ? sgn : 0), Y = py + (d === 0 ? sgn : 0);
+    if (built(X, Y) && !built(X + ax, Y + ay)) return false;
+  }
+  return true;
 }
 
 // A wall at an angle to the grid is a staircase of x- and y-facing faces; it is lit as the plane it stands for. Its
@@ -1090,7 +1120,7 @@ function emitMerged(k1s: Uint32Array, k2s: Uint32Array, rlo: Int32Array, rhi: In
         h++;
       }
       for (let jj = 0; jj < h; jj++) k1s.fill(0, i + (j + jj) * nu, i + w + (j + jj) * nu);
-      const palIdx = k1 & 4095, wt = (k1 >>> 12) & 127, ang = k1 >>> 19, gm = k2 & 255, aoBits = (k2 >>> 8) & 255, bid = k2 >>> 16;
+      const palIdx = k1 & 4095, wt = (k1 >>> 12) & 127, ang = (k1 >>> 19) & 2047, palFoot = palIdx + (k1 >>> 30) * PAL_FOOT, gm = k2 & 255, aoBits = (k2 >>> 8) & 255, bid = k2 >>> 16;
       // vattr.x: face axis + 8 x (a wall's direction, or a roof plane's slope in 2.5° steps); vattr.w: 1 + the roof
       // plane's downhill direction in 64 steps, 0 for anything else
       const roof = ang > 24 ? ang - 25 : -1, nrm = normalIdx + 8 * (roof >= 0 ? roof >> 6 : ang), rw = roof >= 0 ? 1 + (roof & 63) : wt === INNER ? 0 : wt;
@@ -1113,7 +1143,7 @@ function emitMerged(k1s: Uint32Array, k2s: Uint32Array, rlo: Int32Array, rhi: In
         if (sink && Z * s > gm && Z * s < gm + s) { out.vertex(X * s + x0, gm, Y * s + y0, nrm, ao, gm, rw, palIdx, bid); continue; }
         // (a face into the solid of the next tile: its top edge 1/64 m down, under the tops it meets there)
         if (wt === INNER && d < 2 && Z === z2 && Z > z0) out.vertex(X * s + x0, Z * s - 1, Y * s + y0, nrm, ao | (63 << 2), gm, rw, palIdx, bid);
-        else out.vertex(X * s + x0, Z * s, Y * s + y0, nrm, ao, gm, rw, palIdx, bid);
+        else out.vertex(X * s + x0, Z * s, Y * s + y0, nrm, ao, gm, rw, palFoot, bid);
       }
       i += w;
     }

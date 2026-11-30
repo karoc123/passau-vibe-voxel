@@ -39,7 +39,7 @@ const has = (f) => fs.existsSync(path.join(dir, 'tiles', `${f}.bin`));
 const noLoad = async () => { throw new Error('no file'); };
 // (the node's file, for what an edit uncovered: file(k) is k)
 const load = async (k) => raw(k);
-const MA = await imp('src/core/materials.ts');
+const MA = await imp('src/core/materials.ts'), { PAL_FOOT } = await imp('src/roofs.ts');
 const offs = (c) => { const o = new Uint32Array(S * S + 1); for (let i = 0; i < S * S; i++) o[i + 1] = o[i] + c.counts[i]; return o; };
 // the palette entry at column c, height z (0: empty)
 const cellOf = (c, o, col, z) => { for (let k = o[col]; k < o[col + 1]; k++) if (z >= c.runs[k * 3] && z < c.runs[k * 3] + c.runs[k * 3 + 1]) return c.runs[k * 3 + 2]; return 0; };
@@ -50,7 +50,7 @@ const nPal = meta.palette.length, seen = { inner: 0, own: 0, sites: 0 };
 function inside(name, m, now, was, tx, ty, own = false) {
   const no = offs(now), wo = offs(was), P = m.pos, A = m.attr, x0 = tx * N, y0 = ty * N, n = { inner: 0, own: 0 };
   for (let q = 0; q < m.quads; q++) {
-    const pal = m.pal[q * 4];
+    const pal = m.pal[q * 4] % PAL_FOOT; // (less a wall's foot, roofs.ts)
     if (own) { if (pal >= nPal) return fail(`${name}: a face of entry ${pal}, not the build's`); continue; }
     const g = A[q * 16] % 8, d = g >> 1, dir = g & 1 ? 1 : -1;
     if (g > 5 || A[q * 16 + 3] >= 128) { if (pal >= nPal) n.inner++; continue; }
