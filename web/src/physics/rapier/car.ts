@@ -131,10 +131,17 @@ export class RapierCar {
     if (!this.tank.power) engine = 0;
     // (parked is the engine off)
     else if (input !== PARK) this.tank.burn(Math.abs(engine) / B.engine, dt);
+    let rearSide: number | undefined;
+    if (T?.powerOversteer) {
+      // As the top-speed limiter cuts in, taper the reduction so rear grip does not jump in and out each step.
+      const power = Math.max(0, engine) / B.engine * Math.max(0, Math.min(1, (B.top - v) / 3));
+      rearSide = rideOf(B, 'side', this.rideTuning) * (1 - T.powerOversteer * power);
+    }
     for (let i = 0, n = c.numWheels(); i < n; i++) {
       const front = B.wheels[i].front;
       c.setWheelSteering(i, front ? this.steer : 0);
       c.setWheelEngineForce(i, front ? 0 : engine);
+      if (!front && rearSide !== undefined) c.setWheelSideFrictionStiffness(i, rearSide);
       c.setWheelBrake(i, input.handbrake && !front ? BRAKE * 2 : brake);
     }
     // (the velocity before the springs' impulses: a landing's speed into the ground)

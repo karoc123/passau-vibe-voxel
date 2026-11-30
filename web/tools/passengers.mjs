@@ -425,7 +425,7 @@ const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type]) => {
 }
 
 // These cabins must keep their occupants visible, including when a player uses the menu to change the type.
-for (const [id, vt, X, type = vt] of [[9003, 'van', 340], [9004, 'camper', 380], [9005, 'offroad', 420, 'car'], [9006, 'city', 455, 'car']]) {
+for (const [id, vt, X, type = vt] of [[9003, 'van', 340], [9004, 'camper', 380], [9005, 'offroad', 420, 'car'], [9006, 'city', 455, 'car'], [9007, 'classic', 484, 'car']]) {
   const Z = 200, H = Math.PI / 2, choice = type !== vt ? vt : undefined;
   const car = { kind: 'car', id, vt: type, e: 0, lane: 0, s: 0, ds: 0, off: 0, dOff: 0, prev: -1, prevOff: 0, next: -1, len: VEHICLES[type].len, bus: false,
     col: '#888888', brake: 0, v: 0, wait: 0, why: 'free', by: null, block: null, geo: { px: 0, py: 0, cx: X, cy: Z, z: G, fx: 0, fy: 1 },

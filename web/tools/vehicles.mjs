@@ -36,7 +36,7 @@ const RAPIER = (await import('@dimforge/rapier3d-compat')).default;
 await RAPIER.init();
 
 // km/h: the top speed each type should reach on the flat
-const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150] };
+const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], classic: [122, 132], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150] };
 const r2 = (x) => Math.round(x * 100) / 100;
 const out = [];
 const check = (name, pass, detail) => out.push({ name, pass, detail });
@@ -125,6 +125,28 @@ for (const [id, t] of Object.entries(VEHICLES)) {
     const tight = circle(b, 10), standard = circle(VEHICLES.car.build, 10);
     check('city turning_circle', tight.r < 3.4 && tight.r < standard.r * 0.65 && tight.up > 0.99,
       { radius: r2(tight.r), carRadius: r2(standard.r), minUp: tight.up });
+  }
+  if (id === 'classic') {
+    // The drift angle is the difference between where the car points and where it is going.
+    const slip = (f) => Math.atan2(f.vx * Math.cos(f.heading) - f.vz * Math.sin(f.heading),
+      f.vx * Math.sin(f.heading) + f.vz * Math.cos(f.heading));
+    const probe = (build, gas, countersteer = false) => {
+      const q = new sc.Sim(flat, { x: 256, z: 100 }, 0, 33 / 3.6, build);
+      q.run(0.6, { ...GAS, gas: 0, steer: 0.7 });
+      const entry = slip(q.log.at(-1)), at = q.t;
+      q.run(1.25, { ...GAS, gas, steer: 0.7 });
+      const peak = Math.max(...q.log.filter((f) => f.t > at).map(slip)), exit = q.t;
+      q.run(1.25, (v) => ({ ...GAS, gas: countersteer ? 0.35 : 0, steer: countersteer ? (v.t - exit < 0.25 ? -0.4 : 0) : 0.7 }));
+      const after = Math.abs(slip(q.log.at(-1))), up = minUp(q.log);
+      q.dispose();
+      return { entry, peak, after, up };
+    };
+    const full = probe(b, 1), coast = probe(b, 0), standard = probe(VEHICLES.car.build, 1), counter = probe(b, 1, true);
+    const deg = (angle) => r2(angle * 180 / Math.PI);
+    check('classic power_slide', Math.abs(full.entry) < 0.14 && full.peak > 0.26 && full.peak < 0.85 && full.peak > coast.peak + 0.16
+      && full.peak > standard.peak + 0.16 && full.after < full.peak * 0.5 && counter.after < 0.09 && Math.min(full.up, counter.up) > 0.95,
+      { entryDeg: deg(full.entry), throttleDeg: deg(full.peak), coastDeg: deg(coast.peak), standardDeg: deg(standard.peak),
+        liftDeg: deg(full.after), countersteerDeg: deg(counter.after), up: full.up });
   }
   if (id === 'offroad') {
     // At crawling speed the wheels stay on either side of the ridge. Its top is too high for the standard chassis.

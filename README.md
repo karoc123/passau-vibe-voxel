@@ -496,8 +496,9 @@ Choose **Take the wheel** among the menu's **Vehicles** to drive the car you're 
 W/S (or the up/down arrows) accelerate, brake and reverse. A/D or the left/right arrows steer. Space applies the handbrake and
 loosens lateral grip. A standard gamepad uses the left stick, RT/LT, and the bottom face button. **Park car** leaves
 the same car where you stop, T puts it back on the road, and the menu's **Back to orbit mode** (**Esc**) takes you back to the map. **Vehicle: …** beside
-**Take the wheel** (or V) picks what the car taken becomes: as it is (any), car, city car, coupé, van, pickup, off-roader, bus, motorbike or camper van
-(`web/src/sim/vehicles.ts`). The city car turns tighter at parking speed. The off-roader has more clearance over dirt ridges and more body roll in turns.
+**Take the wheel** (or V) picks what the car taken becomes: as it is (any), car, city car, coupé, classic RWD, van, pickup, off-roader, bus, motorbike or camper van
+(`web/src/sim/vehicles.ts`). The city car turns tighter at parking speed. The classic RWD can slide in a turn under throttle.
+The off-roader has more clearance over dirt ridges and more body roll in turns.
 
 The car is a rigid body on four ray-cast wheels with suspension (Rapier, `web/src/physics/rapier/`: `life-phys.ts`,
 `car.ts`), over colliders built from the same 1 m voxel data near the car (`terrain.ts`), including bridge decks;

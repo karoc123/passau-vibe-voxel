@@ -23,7 +23,7 @@ export interface CarBuild {
 }
 export interface Tune {
   stiffness?: number; compression?: number; relaxation?: number; downforce?: number; gripFront?: number; gripRear?: number;
-  side?: number; com?: number; rollLever?: number; steer?: number; steerFall?: number; latG?: number; steerRamp?: number;
+  side?: number; powerOversteer?: number; com?: number; rollLever?: number; steer?: number; steerFall?: number; latG?: number; steerRamp?: number;
 }
 
 // The ride (physics/rapier/vehicle.ts, car.ts). Rapier's raycast wheels have no mass of their own: each pushes the chassis with
@@ -36,6 +36,7 @@ export interface Tune {
 // - downforce: pressed onto its wheels' ground (along its own down) by this many g at 50 km/h, with the speed squared
 //   (at most twice that), while a wheel touches: more grip and a body that stays on the road over crests at speed
 // - gripFront, gripRear: the tyres' frictionSlip (the most force per load); side: their lateral stiffness
+// - powerOversteer: share of the rear lateral stiffness lost under full engine power
 // - com: the centre of mass' drop under the body's origin (m)
 // - rollLever: added leverage for lateral load transfer in a turn (m)
 // - patch: the dampers take the ground's slope over this many m either side of a wheel's contact (0: the facet's, as
@@ -142,6 +143,23 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       [0.08, 0.2, 0.08, -0.6, 0.82, -2.02, 'trim'], [0.08, 0.2, 0.08, 0.6, 0.82, -2.02, 'trim'],
       ...tyres(0.82, 1.42, -1.38, 0.32, 0.62, 0.72),
       ...lamps('head', 0.62, 0.58, 2.22, 0.44, 0.12), ...lamps('tail', 0.62, 0.62, -2.22, 0.5, 0.12),
+    ],
+  },
+  classic: {
+    id: 'classic', name: 'Classic RWD', len: 4.77,
+    chase: { back: 9.6, up: 3.5 },
+    build: {
+      half: { x: 0.89, y: 0.54, z: 2.27 }, mass: 1300, wheels: wheels4(0.82, 1.56, -1.32),
+      engine: 4200, brake: 55, top: 35, ride: 0.84,
+      tune: { stiffness: 32, gripFront: 1.85, gripRear: 1.9, powerOversteer: 0.932, downforce: 0.15, steer: 0.65, steerFall: 19, latG: 1.05 },
+    },
+    model: [
+      [1.84, 0.55, 4.48, 0, 0.34, 0.02, 'paint'], [1.64, 0.23, 1.43, 0, 0.78, 1.34, 'paint'],
+      [1.58, 0.53, 1.99, 0, 0.91, -0.58, 'paint'], [1.63, 0.4, 2.05, 0, 0.99, -0.58, 'glass'],
+      [1.64, 0.11, 1.86, 0, 1.39, -0.6, 'paint'], [1.77, 0.15, 0.17, 0, 0.43, 2.28, 'steel'],
+      [1.8, 0.15, 0.18, 0, 0.43, -2.29, 'steel'], [1.18, 0.16, 0.05, 0, 0.6, 2.277, 'trim'],
+      ...tyres(0.82, 1.56, -1.32, 0.29, 0.69, 0.71),
+      ...lamps('head', 0.68, 0.66, 2.29, 0.23, 0.21), ...lamps('tail', 0.66, 0.63, -2.26, 0.32, 0.18),
     ],
   },
   // a transporter: heavy, slow, soft
