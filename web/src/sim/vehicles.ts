@@ -16,7 +16,7 @@ import { FIGURE_SCALE } from './figure';
 // turns the bars from straight to full lock over this long, back twice as fast, instead of at once). bike: a
 // two-wheeler (car.ts: kept upright on its wheels, drawn leaning into its turns; its four wheels hidden, two drawn).
 export interface CarBuild {
-  half: { x: number; y: number; z: number }; mass: number; wheels: { x: number; z: number; front: boolean }[];
+  half: { x: number; y: number; z: number }; mass: number; wheels: { x: number; z: number; front: boolean; radius?: number }[];
   engine: number; brake: number; top: number; ride: number;
   suspension?: { radius: number; rest: number; travel: number }; // m, for the raycast wheels
   tune?: Tune; bike?: boolean;
@@ -100,6 +100,7 @@ export const busBuild = (len: number): CarBuild => ({
 
 // (VehicleId, the types' names: contract/ids.ts)
 
+const TRACTOR_FRONT_R = 0.39, TRACTOR_REAR_R = 0.79;
 export const POLICE_LAMPS = { side: 0.39, y: 1.77, z: 0.32, width: 0.27, height: 0.12, depth: 0.26 };
 
 export const VEHICLES: Record<VehicleId, VehicleType> = {
@@ -220,6 +221,32 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       [0.27, 0.13, 0.27, 0, 3.055, -0.86, 'steel'],
       ...tyres(1.02, 2.45, -2.04, 0.37, 0.94, 0.91),
       ...lamps('head', 0.77, 0.78, 3.56, 0.38, 0.25), ...lamps('tail', 0.9, 0.96, -3.57, 0.19, 0.41),
+    ],
+  },
+  tractor: {
+    id: 'tractor', name: 'Tractor', len: 4.12, paint: '#578337',
+    chase: { back: 9.5, up: 4.3 },
+    build: {
+      half: { x: 0.94, y: 1.03, z: 1.98 }, mass: 3400,
+      wheels: wheels4(0.82, 1.41, -1.02).map((w) => ({ ...w, radius: w.front ? TRACTOR_FRONT_R : TRACTOR_REAR_R })),
+      engine: 13100, brake: 110, top: 7, ride: 1.12,
+      suspension: { radius: 0.49, rest: 0.53, travel: 0.45 },
+      tune: { stiffness: 28, compression: 3.8, relaxation: 5.3, gripFront: 1.8, gripRear: 2.45, downforce: 0, steer: 0.57 },
+    },
+    model: [
+      [1.32, 0.52, 3.71, 0, 0.64, -0.02, 'trim'], [1.14, 0.53, 2.22, 0, 1.08, 0.88, 'paint'],
+      [1.05, 0.43, 0.04, 0, 1.14, 2.01, 'trim'], [0.82, 0.13, 0.92, 0, 1.16, -0.72, 'steel'],
+      [0.46, 0.14, 0.46, 0, 1.43, -1.05, 'trim'], [0.43, 0.34, 0.1, 0, 1.48, -1.26, 'trim'],
+      [0.1, 0.72, 0.11, 0.42, 1.55, 1.14, 'trim'], [0.14, 0.04, 0.15, 0.42, 2.27, 1.14, 'steel'],
+      [1.62, 0.1, 1.28, 0, 2.62, -0.77, 'paint'], [1.35, 0.16, 0.08, 0, 0.81, -1.92, 'steel'],
+      ...[-1, 1].flatMap((side): Part[] => [
+        [0.25, 2 * TRACTOR_FRONT_R, 0.7, side * 0.82, 0, 1.41, 'tyre'],
+        [0.46, 2 * TRACTOR_REAR_R, 1.39, side * 0.82, 0, -1.02, 'tyre'],
+        [0.055, 0.36, 0.36, side * 0.947, 0.21, 1.41, 'steel'], [0.06, 0.69, 0.64, side * 1.052, 0.45, -1.02, 'steel'],
+        [0.47, 0.12, 1.51, side * 0.81, 1.59, -1.02, 'paint'],
+        [0.08, 1.17, 0.08, side * 0.57, 1.46, -1.21, 'trim'], [0.07, 0.98, 0.07, side * 0.56, 1.66, -0.26, 'trim'],
+      ]),
+      ...lamps('head', 0.4, 1.29, 2.02, 0.21, 0.18), ...lamps('tail', 0.82, 1.62, -1.81, 0.2, 0.13),
     ],
   },
   // a transporter: heavy, slow, soft

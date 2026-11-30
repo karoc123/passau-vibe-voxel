@@ -94,6 +94,7 @@ export const SEATS: {
     police: seats('driver', at(0.42, 0.59, 0.15), [at(-0.42, 0.59, 0.15), at(0.42, 0.59, -0.85), at(-0.42, 0.59, -0.85)]),
     electric: seats('driver', at(0.41, 0.44, 0.2), [at(-0.41, 0.44, 0.2), at(0.41, 0.44, -0.87), at(-0.41, 0.44, -0.87)]),
     fireEngine: seats('driver', at(0.52, 1.35, 2.51), [{ mount: WATER_CANNON, legs: 1.15 }, at(-0.52, 1.35, 2.51)]),
+    tractor: seats('driver', at(0, 1.44, -0.92)),
     van: seats('driver', at(0.55, 0.9, 1.4), [at(0, 0.9, 1.4), at(-0.55, 0.9, 1.4)]),
     pickup: seats('driver', at(0.4, 0.6, 0.6), [at(-0.4, 0.6, 0.6)]),
     offroad: seats('driver', at(0.42, 0.83, 0.22), [at(-0.42, 0.83, 0.22), at(0.42, 0.83, -0.99), at(-0.42, 0.83, -0.99)]),

@@ -4,6 +4,7 @@
 //   curve   -- half lock at 50 km/h (a bus 30) for 4 s: turned, upright
 //   fast    -- a third of the lock at 80 % of its top speed (at most 120 km/h) for 4 s: upright, still on the road
 //   steep   -- a paved street rising 1 m every 5 m (20 %, voxel stairs under caps) for 40 m from rest: up it, upright
+//   pasture -- the tractor climbs a raw 33 % voxel slope at a crawl, where a standard car bogs down
 // the motorbike also:
 //   bike_rest   -- 5 s standing, no input: upright
 //   bike_lean   -- the fast curve both ways at half lock: upright (the body), drawn leaning into the turn (car.ts lean)
@@ -37,7 +38,7 @@ const RAPIER = (await import('@dimforge/rapier3d-compat')).default;
 await RAPIER.init();
 
 // km/h: the top speed each type should reach on the flat
-const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], classic: [122, 132], police: [137, 147], electric: [185, 196], fireEngine: [96, 106], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150] };
+const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], classic: [122, 132], police: [137, 147], electric: [185, 196], fireEngine: [96, 106], tractor: [24, 31], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150] };
 const r2 = (x) => Math.round(x * 100) / 100;
 const out = [];
 const check = (name, pass, detail) => out.push({ name, pass, detail });
@@ -68,10 +69,10 @@ for (const [id, t] of Object.entries(VEHICLES)) {
   let s = new sc.Sim(flat, { x: 20, z: 20 }, 0, 0, b), t50 = null;
   s.run(40, (sim) => { if (t50 === null && sim.car.kmh >= 50) t50 = sim.t; return GAS; });
   const G = s.log.filter((l) => l.wheels >= 2 && l.z < 1000), top = Math.max(...G.map((l) => l.kmh));
-  check(`${id} top`, top >= TOP[id][0] && top <= TOP[id][1] && minUp(G) > 0.95, { kmh: r2(top), range: TOP[id].join('-'), t0to50: r2(t50 ?? NaN), minUp: minUp(G) });
+  check(`${id} top`, top >= TOP[id][0] && top <= TOP[id][1] && minUp(G) > 0.95, { kmh: r2(top), range: TOP[id].join('-'), t0to50: t50 === null ? 'n/a' : r2(t50), minUp: minUp(G) });
   s.dispose();
   // curve
-  const k0 = id === 'bus' ? 30 : 50;
+  const k0 = Math.min(id === 'bus' ? 30 : 50, b.top * 3.6 * 0.9);
   s = new sc.Sim(flat, { x: 256, z: 100 }, 0, k0 / 3.6, b);
   s.run(4, (sim) => ({ ...sc.cruise(k0)(sim), steer: 0.5 }));
   let L = s.log, turn = Math.abs(L[L.length - 1].heading) * 180 / Math.PI;
@@ -113,7 +114,7 @@ for (const [id, t] of Object.entries(VEHICLES)) {
   }
   s.dispose();
   // steep
-  const k2 = id === 'bus' ? 25 : 40;
+  const k2 = Math.min(id === 'bus' ? 25 : 40, b.top * 3.6);
   s = new sc.Sim(steep, { x: 64, z: 15 }, 0, 0, b);
   s.run(14, sc.cruise(k2));
   // (up to the top's flat, 18 m past the climb: further on it runs off the map)
@@ -169,6 +170,24 @@ for (const [id, t] of Object.entries(VEHICLES)) {
     check('electric lift', lifted.kmh < 35 && coast.kmh - lifted.kmh > 10 && lifted.kmh > 15 && lifted.charge > LEVELS / 2 && lifted.regenerative
       && stopped.charge === LEVELS / 2 && !stopped.regenerative,
       { liftEndsKmh: r2(lifted.kmh), coastEndsKmh: r2(coast.kmh), stepsRecovered: lifted.charge - LEVELS / 2, noPedalAtRest: stopped.charge });
+  }
+  if (id === 'tractor') {
+    const pasture = sc.synthMap(2, (_x, z) => ({ g: 10 + Math.max(0, Math.min(7, Math.floor((z - 34) / 3))) }));
+    const climb = (build) => {
+      const q = new sc.Sim(pasture, { x: 64, z: 31 }, 0, 0, build);
+      const clearance = q.car.chassis.translation().y - q.car.chassis.shape.halfExtents.y - 10;
+      const frontRadius = q.car.controller.wheelRadius(0), rearRadius = q.car.controller.wheelRadius(2);
+      q.run(19, sc.cruise(6));
+      const { z, y } = q.log.at(-1), maxSpeed = Math.max(...q.log.map((f) => f.kmh)), up = minUp(q.log);
+      const result = { z, y, maxSpeed, up, clearance, frontRadius, rearRadius };
+      q.dispose();
+      return result;
+    };
+    const field = climb(b), car = climb(VEHICLES.car.build);
+    check('tractor pasture', field.y > 17 && field.z > 56 && field.up > 0.85 && field.z > car.z + 4
+      && field.clearance > car.clearance + 0.2 && field.maxSpeed < 11 && field.rearRadius > field.frontRadius * 1.85,
+      { z: r2(field.z), carZ: r2(car.z), y: r2(field.y), carY: r2(car.y), fastestKmh: r2(field.maxSpeed), up: field.up,
+        clearance: r2(field.clearance), carClearance: r2(car.clearance), rearRadius: r2(field.rearRadius), frontRadius: r2(field.frontRadius) });
   }
   if (id === 'offroad') {
     // At crawling speed the wheels stay on either side of the ridge. Its top is too high for the standard chassis.

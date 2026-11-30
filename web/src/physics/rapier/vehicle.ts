@@ -18,9 +18,8 @@ export { RIDE, type RideTuning } from '../../sim/vehicles';
 export const rideOf = (build: CarBuild, k: 'stiffness' | 'compression' | 'relaxation' | 'downforce' | 'gripFront' | 'gripRear' | 'side' | 'com', ride: RideTuning = RIDE) =>
   build.tune?.[k] ?? ride[k];
 
-// The chassis (a box, its bottom 0.25 m over the wheels' axles; its centre of mass low, under the floor: it rolls
-// less) and the wheels of `build` at `at` (physics coordinates), rotated q. walls: no friction or bounce against the
-// world (it glances along a wall: car.ts tuning.walls), else a little friction. ride: the ride's numbers (default RIDE)
+// The wheels and chassis at `at` (physics coordinates), rotated q. The chassis's low centre of mass limits roll.
+// With walls, it glances along a wall instead of sticking or bouncing. The ride defaults to RIDE.
 export function createVehicle(R: typeof RAPIER, world: RAPIER.World, at: { x: number; y: number; z: number }, q: { x: number; y: number; z: number; w: number },
   build: CarBuild, walls: boolean, ride: RideTuning = RIDE) {
   const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(at.x, at.y, at.z).setRotation(q)
@@ -43,7 +42,9 @@ export function createWheels(world: RAPIER.World, body: RAPIER.RigidBody, build:
   c.setIndexForwardAxis = 2;
   const { radius, rest, travel } = build.suspension ?? SUSPENSION;
   for (const w of build.wheels) {
-    c.addWheel({ x: w.x, y: -MOUNT, z: w.z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, rest, radius);
+    const wheelRadius = w.radius ?? radius;
+    // Moving the hub up with a taller tire keeps its contact patch level with the other axle.
+    c.addWheel({ x: w.x, y: wheelRadius - radius - MOUNT, z: w.z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, rest, wheelRadius);
     const i = c.numWheels() - 1;
     c.setWheelSuspensionStiffness(i, rideOf(build, 'stiffness', ride));
     c.setWheelSuspensionCompression(i, rideOf(build, 'compression', ride));
