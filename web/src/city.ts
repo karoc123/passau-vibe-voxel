@@ -409,7 +409,10 @@ export async function installCity({ streamer: S, uniforms: U, meta, scene, focus
   const pages = new FieldPages(U, d.nx, d.ny, lamps);
   const depthMat = makeBuildDepthMaterial(U), folMat = makeVoxelMaterial(U), farMat = makeVoxelMaterial(U, { far: true });
   prepass?.add(farMat, makeVoxelPrepassMaterial(U));
-  folMat.polygonOffset = true; folMat.polygonOffsetFactor = -1; folMat.polygonOffsetUnits = -2; // grass wins over the base's bare earth
+  // grass wins over the base's bare earth. The same offset for every face of it, none by a face's slope: that one is
+  // largest for a face seen edge-on, and drew the grass's faces into the next tile's solid (mesher.worker.ts INNER),
+  // which lie 1/64 m under the tops meeting there, over those tops -- a line along the tiles' seam
+  folMat.polygonOffset = true; folMat.polygonOffsetFactor = 0; folMat.polygonOffsetUnits = -2;
   prepass?.add(folMat, makeVoxelPrepassMaterial(U));
   // Per tile: shown (inTile: some node shown over it), with its foliage (folTile). Kept up to date where something
   // changed (dirty: the tiles of a node shown or hidden, of a foliage tile counted or freed), not over the map
