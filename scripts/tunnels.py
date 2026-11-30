@@ -457,6 +457,11 @@ def _cover(vol, g, C, note, covered, lining, masonry, res, deck_lo=None):
                                            zf[bed].tolist(), top[bed].tolist(), ceil[bed].tolist()):
             # (a roofed way's side where the ground leaves under LOW m is the bank beside its cover, cut open: a slab
             # there was a lip over a 1 m slot along the B 12 under the Schanzlbrücke)
+            # (two passages meeting under a deck overlap round their joint, and their grades round to different
+            # metres there: the one carved first keeps its floor where it is the lower -- the later one paved its own a
+            # metre up across the first's bed, a sill in the Obere Donaulände under the Schanzlbrücke's junction)
+            if res.floor[r, c] >= 0:
+                z = min(z, int(res.floor[r, c]))
             if a <= s_ <= b and not (over and c_ - z < LOW):  # under the street: a 1 m slab over the passage
                 h = min(clear, c_ - z)
                 if h > 0:
@@ -553,7 +558,8 @@ def _test():
     """A junction on a deck the terrain model holds as ground (9 m over the streets), synthetic: a street mapped
     covered=yes passes under it, a service road joins it under the deck, a ramp off that one ends in the ground, a
     covered way runs through a house, one lies at grade with nothing over it, and one passes under a bridge's deck
-    where the terrain model spans the gap with 4 m of ground."""
+    where the terrain model spans the gap with 4 m of ground; and under another deck a street with a service road
+    joining it from a street a metre higher (their floors round to different metres round the joint)."""
     import types
 
     from shapely.geometry import LineString
@@ -563,6 +569,8 @@ def _test():
     g[140:160, 30:50] = LOWER + 4
     deck_lo = np.full((D, W), -1)
     deck_lo[140:160, 25:55] = LOWER + 5
+    deck_lo[8:24, 98:152] = LOWER + 5
+    g[24:45, 115:135] = LOWER + 1
     street, cov = {"highway": "residential"}, {"highway": "residential", "covered": "yes", "lanes": "2"}
     lines = [
         (1, cov, LineString([(40, 60), (70, 60)])), (2, cov, LineString([(70, 60), (120, 60)])),
@@ -575,6 +583,10 @@ def _test():
         (12, street, LineString([(72, 100), (72, 130)])), (13, street, LineString([(5, 120), (20, 120)])),
         (14, street, LineString([(50, 120), (80, 120)])), (15, street, LineString([(110, 120), (150, 120)])),
         (16, {"highway": "primary", "bridge": "yes", "layer": "1"}, LineString([(80, 20), (80, 100)])),
+        (30, cov, LineString([(100, 15), (125, 15)])), (31, cov, LineString([(125, 15), (150, 15)])),
+        (32, {"highway": "service", "covered": "yes", "layer": "-1"}, LineString([(125, 15), (125, 27)])),
+        (33, street, LineString([(92, 15), (100, 15)])), (34, street, LineString([(150, 15), (158, 15)])),
+        (35, street, LineString([(125, 27), (125, 40)])),
     ]
     osm = types.SimpleNamespace(lines=lines)
     house = np.zeros((D, W), bool)
@@ -594,11 +606,11 @@ def _test():
         print(f"{'PASS' if cond else 'FAIL'} {name}{': ' + str(detail) if not cond else ''}")
 
     check("the street under the deck, the road joining it there and the way at grade are passages; the ramp into the "
-          "ground and the way through the house are not", ids == {1, 2, 3, 5, 7}, sorted(ids))
+          "ground and the way through the house are not", ids == {1, 2, 3, 5, 7, 30, 31, 32}, sorted(ids))
     low = []  # (way, metre): less than LOW m free over the floor, or no paved floor
     lost = []  # (way, metre): the deck's street gone over the passage
     for oid, _, line in lines:
-        if oid not in (1, 2, 3, 7):
+        if oid not in (1, 2, 3, 7, 30, 31, 32):
             continue
         for s in np.arange(0.5, line.length, 1.0):
             p = line.interpolate(s)

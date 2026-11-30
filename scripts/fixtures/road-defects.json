@@ -1,4 +1,13 @@
 {
+  "altstadt": [
+    {
+      "name": "Car park under the Schanzlbrücke's junction flat under its deck, no ramp of the terrain model's from the abutment's top",
+      "patches": [
+        {"kind": "dry", "box": [1228, 622, 1262, 646], "max_m": 9},
+        {"kind": "bridge", "box": [1236, 628, 1256, 644], "min_m": 17, "max_m": 18}
+      ]
+    }
+  ],
   "b85": [
     {
       "name": "B 85 junction over the tunnel ramp",
@@ -42,6 +51,12 @@
       "name": "B 8 viaduct approach",
       "patches": [
         {"kind": "road", "box": [913, 706, 917, 709], "min_m": 11}
+      ]
+    },
+    {
+      "name": "B 85 outer carriageway level across its width at the embankment's edge",
+      "patches": [
+        {"kind": "road", "box": [618, 549, 630, 551], "min_m": 12, "max_m": 12}
       ]
     },
     {
