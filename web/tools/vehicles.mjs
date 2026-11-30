@@ -36,7 +36,7 @@ const RAPIER = (await import('@dimforge/rapier3d-compat')).default;
 await RAPIER.init();
 
 // km/h: the top speed each type should reach on the flat
-const TOP = { car: [70, 85], coupe: [160, 185], van: [85, 100], camper: [65, 78], pickup: [95, 115], bus: [55, 65], moto: [130, 150] };
+const TOP = { car: [70, 85], coupe: [160, 185], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150] };
 const r2 = (x) => Math.round(x * 100) / 100;
 const out = [];
 const check = (name, pass, detail) => out.push({ name, pass, detail });
@@ -111,6 +111,35 @@ for (const [id, t] of Object.entries(VEHICLES)) {
   const end = L[L.length - 1], climb = L.filter((l) => l.z > 40 && l.z < 70);
   check(`${id} steep`, top_ >= 0 && end.y > 18 && minUp(L) > 0.8, { kmh: k2, reachedTop: top_ >= 0, yTop: r2(end.y), sTop: r2(end.t), minKmhClimbing: r2(Math.min(...climb.map((l) => l.kmh))), minUp: minUp(L) });
   s.dispose();
+  if (id === 'offroad') {
+    // At crawling speed the wheels stay on either side of the ridge. Its top is too high for the standard chassis.
+    const ridge = sc.synthMap(2, (x, z) => x === 64 && z >= 48 && z < 58 ? { g: 11, mat: sc.STREET } : { g: 10 }, () => 10.54);
+    const cross = (build) => {
+      const q = new sc.Sim(ridge, { x: 64.5, z: 40 }, 0, 0, build);
+      const belly = q.car.chassis.translation().y - q.car.chassis.shape.halfExtents.y - 10;
+      q.run(12, sc.cruise(8));
+      const { z, kmh } = q.log.at(-1), up = minUp(q.log);
+      const lift = Math.max(...q.log.filter((v) => v.z > 46 && v.z < 60).map((v) => v.y)) - q.log[0].y;
+      q.dispose();
+      return { z, kmh, up, belly, lift };
+    };
+    const rough = cross(b), car = cross(VEHICLES.car.build);
+    check('offroad ridge', rough.z > 61 && rough.up > 0.95 && rough.belly > car.belly + 0.2 && rough.lift + 0.1 < car.lift,
+      { offroadZ: r2(rough.z), offroadClearance: r2(rough.belly), carClearance: r2(car.belly), lifted: r2(rough.lift), carLifted: r2(car.lift), kmh: r2(rough.kmh), up: rough.up });
+
+    const cornerRoll = (build, turn) => {
+      const q = new sc.Sim(flat, { x: 256, z: 100 }, 0, 50 / 3.6, build);
+      q.run(3, (v) => ({ ...sc.cruise(50)(v), steer: turn * 0.5 }));
+      const roll = q.log.at(-1).roll, contact = Math.min(...q.log.map((f) => f.wheels));
+      q.dispose();
+      return { roll, contact };
+    };
+    const left = cornerRoll(b, -1), right = cornerRoll(b, 1), standard = cornerRoll(VEHICLES.car.build, 1);
+    check('offroad body_roll', left.roll > 0.06 && right.roll < -0.06 && Math.abs(right.roll) > Math.abs(standard.roll) * 1.5
+      && left.contact >= 2 && right.contact >= 2,
+      { leftDeg: r2(left.roll * 180 / Math.PI), rightDeg: r2(right.roll * 180 / Math.PI), carDeg: r2(standard.roll * 180 / Math.PI),
+        minWheels: Math.min(left.contact, right.contact) });
+  }
   if (!b.bike) continue;
   // full lock held at 10, 30, 60 km/h: the circle's radius (speed over yaw rate, its last 2 s), the yaw rate's 90 %
   // reached (s after the key), upright; 0-50 km/h against the car's; stopping from 50 km/h

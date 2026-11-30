@@ -9,8 +9,8 @@ import { busBuild, RIDE, VEHICLES, type CarBuild, type RideTuning } from '../../
 export type { CarBuild } from '../../sim/vehicles';
 export const CAR: CarBuild = VEHICLES.car.build;
 export const bus = busBuild;
-export const WHEEL_R = 0.36;
-export const REST = 0.35;
+export const SUSPENSION: Readonly<NonNullable<CarBuild['suspension']>> = { radius: 0.36, rest: 0.35, travel: 0.35 };
+const MOUNT = 0.2;
 export const MAX_SUSPENSION_FORCE = 60000; // N a wheel
 // The ride (sim/vehicles.ts RIDE, read-only): what the bodies get unless they are given one (Tuning.ride, sim/tuning.ts)
 export { RIDE, type RideTuning } from '../../sim/vehicles';
@@ -41,18 +41,31 @@ export function createWheels(world: RAPIER.World, body: RAPIER.RigidBody, build:
   const c = world.createVehicleController(body);
   c.indexUpAxis = 1;
   c.setIndexForwardAxis = 2;
+  const { radius, rest, travel } = build.suspension ?? SUSPENSION;
   for (const w of build.wheels) {
-    c.addWheel({ x: w.x, y: -0.2, z: w.z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, REST, WHEEL_R);
+    c.addWheel({ x: w.x, y: -MOUNT, z: w.z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, rest, radius);
     const i = c.numWheels() - 1;
     c.setWheelSuspensionStiffness(i, rideOf(build, 'stiffness', ride));
     c.setWheelSuspensionCompression(i, rideOf(build, 'compression', ride));
     c.setWheelSuspensionRelaxation(i, rideOf(build, 'relaxation', ride));
-    c.setWheelMaxSuspensionTravel(i, 0.35);
+    c.setWheelMaxSuspensionTravel(i, travel);
     c.setWheelMaxSuspensionForce(i, MAX_SUSPENSION_FORCE);
     c.setWheelFrictionSlip(i, rideOf(build, w.front ? 'gripFront' : 'gripRear', ride));
     c.setWheelSideFrictionStiffness(i, rideOf(build, 'side', ride));
   }
   return c;
+}
+
+// Use the same height when a body changes between a loose car and a driven one.
+export function rideHeight(c: RAPIER.DynamicRayCastVehicleController, build: CarBuild) {
+  const { radius, rest } = build.suspension ?? SUSPENSION;
+  let n = 0, length = 0;
+  for (let i = 0, wheels = c.numWheels(); i < wheels; i++) {
+    if (!c.wheelIsInContact(i)) continue;
+    n++;
+    length += c.wheelSuspensionLength(i) ?? rest;
+  }
+  return n ? MOUNT + length / n + radius : build.ride;
 }
 
 // The first step of a world with voxels in it costs ~100 ms (and more in a busy page) once, whatever is in it: taken
@@ -68,7 +81,7 @@ export function warmUp() {
   const k = w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(6, 1.5, 6));
   w.createCollider(RAPIER.ColliderDesc.cuboid(0.9, 0.7, 2), k);
   const c = w.createVehicleController(b);
-  c.addWheel({ x: 0, y: -0.2, z: 0 }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, 0.35, 0.36);
+  c.addWheel({ x: 0, y: -0.2, z: 0 }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, SUSPENSION.rest, SUSPENSION.radius);
   for (let i = 0; i < 3; i++) {
     c.updateVehicle(1 / 60);
     w.castShape(b.translation(), b.rotation(), { x: 1, y: 0, z: 0 }, col.shape, 0.02, 2, false, undefined, undefined, col);

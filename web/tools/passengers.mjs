@@ -424,11 +424,10 @@ const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type]) => {
     `the driver's own page draws them in the car seen from behind (${chase ?? 'seen'}), not from their own eyes (${eyes.own ? 'drawn' : 'not drawn'}), the passenger there either way (${eyes.passenger ?? 'seen'})`);
 }
 
-// the van and the camper van the same: their load space and living box no wall in the way from behind, the van's
-// windscreen none from ahead (the camper's front passenger sits in its cab, the whole box behind them)
-for (const [vt, len, X] of [['van', 5.4, 340], ['camper', 6.6, 380]]) {
-  const Z = 200, H = Math.PI / 2, id = vt === 'van' ? 9003 : 9004;
-  const car = { kind: 'car', id, vt, e: 0, lane: 0, s: 0, ds: 0, off: 0, dOff: 0, prev: -1, prevOff: 0, next: -1, len, bus: false,
+// The taller cabins must keep their occupants visible. The off-roader is selected using the same vehicle choice as the menu.
+for (const [id, vt, X] of [[9003, 'van', 340], [9004, 'camper', 380], [9005, 'offroad', 420]]) {
+  const Z = 200, H = Math.PI / 2, choice = vt === 'offroad' ? vt : undefined, type = choice ? 'car' : vt;
+  const car = { kind: 'car', id, vt: type, e: 0, lane: 0, s: 0, ds: 0, off: 0, dOff: 0, prev: -1, prevOff: 0, next: -1, len: VEHICLES[type].len, bus: false,
     col: '#888888', brake: 0, v: 0, wait: 0, why: 'free', by: null, block: null, geo: { px: 0, py: 0, cx: X, cy: Z, z: G, fx: 0, fy: 1 },
     detachedPose: { x: X, y: G, z: Z, h: H, pitch: 0, roll: 0 } };
   host.sim.traffic.detachedCars.push(car);
@@ -438,11 +437,12 @@ for (const [vt, len, X] of [['van', 5.4, 340], ['camper', 6.6, 380]]) {
   walk(V, X + 6, Z - 8);
   await tick(5);
   await host.sim.loadPhysics({ x: X, z: Z });
-  D.c.send({ kind: 'enterSeat', entity: { kind: 'car', id }, role: 'driver' });
+  D.c.send({ kind: 'enterSeat', entity: { kind: 'car', id }, role: 'driver', ...(choice && { choice }) });
   await tick(5);
   E.c.send({ kind: 'enterSeat', entity: { kind: 'car', id }, role: 'passenger' });
   await tick(10);
-  const seen = { seated: seatOf(D)?.role === 'driver' && seatOf(E)?.role === 'passenger' ? null : 'not seated',
+  const seen = { type: V.c.traffic.detachedCars.find((c) => c.id === id)?.vt === vt ? null : 'wrong vehicle type',
+    seated: seatOf(D)?.role === 'driver' && seatOf(E)?.role === 'passenger' ? null : 'not seated',
     side: [seesHead(W, e, [-1, 0, 0], 4), seesHead(W, d, [1, 0, 0], 4)].find(Boolean) ?? null,
     behind: seesHead(W, e, [0, 0, -1], 9), ahead: seesHead(W, d, [0, 0, 1], 9) };
   check(Object.values(seen).every((l) => l === null), `a page sees who sits in a ${vt} through its side windows, from behind through its rear window and from ahead through its windscreen (${JSON.stringify(seen)})`);

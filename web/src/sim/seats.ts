@@ -89,6 +89,7 @@ export const SEATS: {
     coupe: seats('driver', at(0.38, 0.25, -0.5), [at(-0.38, 0.25, -0.5)]),
     van: seats('driver', at(0.55, 0.9, 1.4), [at(0, 0.9, 1.4), at(-0.55, 0.9, 1.4)]),
     pickup: seats('driver', at(0.4, 0.6, 0.6), [at(-0.4, 0.6, 0.6)]),
+    offroad: seats('driver', at(0.42, 0.83, 0.22), [at(-0.42, 0.83, 0.22), at(0.42, 0.83, -0.99), at(-0.42, 0.83, -0.99)]),
     bus: seats('driver', at(0.75, 1.0, 5.0), rows(30, [0.85, 0.4, -0.4, -0.85], 1.0, 3.6, 1.15)),
     // (the hips on its saddle, not lifted)
     moto: seats('driver', null, [Object.freeze({ x: 0, y: 0.88, z: -0.6, legs: 0.45 })]),

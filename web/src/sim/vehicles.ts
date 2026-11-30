@@ -18,11 +18,12 @@ import { FIGURE_SCALE } from './figure';
 export interface CarBuild {
   half: { x: number; y: number; z: number }; mass: number; wheels: { x: number; z: number; front: boolean }[];
   engine: number; brake: number; top: number; ride: number;
+  suspension?: { radius: number; rest: number; travel: number }; // m, for the raycast wheels
   tune?: Tune; bike?: boolean;
 }
 export interface Tune {
   stiffness?: number; compression?: number; relaxation?: number; downforce?: number; gripFront?: number; gripRear?: number;
-  side?: number; com?: number; steer?: number; steerFall?: number; latG?: number; steerRamp?: number;
+  side?: number; com?: number; rollLever?: number; steer?: number; steerFall?: number; latG?: number; steerRamp?: number;
 }
 
 // The ride (physics/rapier/vehicle.ts, car.ts). Rapier's raycast wheels have no mass of their own: each pushes the chassis with
@@ -36,6 +37,7 @@ export interface Tune {
 //   (at most twice that), while a wheel touches: more grip and a body that stays on the road over crests at speed
 // - gripFront, gripRear: the tyres' frictionSlip (the most force per load); side: their lateral stiffness
 // - com: the centre of mass' drop under the body's origin (m)
+// - rollLever: added leverage for lateral load transfer in a turn (m)
 // - patch: the dampers take the ground's slope over this many m either side of a wheel's contact (0: the facet's, as
 //   Rapier), kinkMax: ... where it differs from the facet's by less than this (normals' distance; see car.ts dampers())
 // Read-only (DEFAULT_TUNING.ride, sim/tuning.ts); tools/rapier-car.mjs --set key=value,... runs the scenarios with a
@@ -172,6 +174,24 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       [1.7, 0.02, 2.1, 0, 1.15, -1.55, 'trim'],
       ...tyres(0.86, 1.7, -1.6, 0.32, 0.7, 0.76),
       ...lamps('head', 0.66, 0.85, 2.62, 0.4, 0.18), ...lamps('tail', 0.86, 1.1, -2.62, 0.16, 0.36),
+    ],
+  },
+  offroad: {
+    id: 'offroad', name: 'Off-roader', len: 4.65,
+    chase: { back: 10, up: 4.3 },
+    build: {
+      half: { x: 1.02, y: 0.75, z: 2.2 }, mass: 2100, wheels: wheels4(0.94, 1.46, -1.42),
+      engine: 5100, brake: 82, top: 28, ride: 1.09,
+      suspension: { radius: 0.53, rest: 0.56, travel: 0.45 },
+      tune: { stiffness: 14, compression: 2.8, relaxation: 4, com: 0.24, rollLever: 0.9, downforce: 0.13, gripFront: 1.8, gripRear: 1.74, steer: 0.52, latG: 0.7 },
+    },
+    model: [
+      [1.97, 0.63, 4.24, 0, 0.53, 0.08, 'paint'], [1.88, 1.02, 2.8, 0, 1.1, -0.5, 'paint'],
+      [1.93, 0.65, 2.85, 0, 1.23, -0.5, 'glass'], [2, 0.13, 2.98, 0, 2.01, -0.49, 'paint'],
+      [2.05, 0.17, 0.24, 0, 0.56, 2.2, 'trim'], [2.04, 0.17, 0.24, 0, 0.55, -2.04, 'trim'],
+      [0.74, 0.74, 0.25, 0, 0.76, -2.11, 'tyre'], [0.35, 0.35, 0.04, 0, 0.955, -2.24, 'steel'],
+      ...tyres(0.94, 1.46, -1.42, 0.42, 1.06, 1.02),
+      ...lamps('head', 0.69, 0.81, 2.23, 0.28, 0.24), ...lamps('tail', 0.83, 0.79, -2.09, 0.15, 0.27),
     ],
   },
   // the traffic's bus (12 m)
