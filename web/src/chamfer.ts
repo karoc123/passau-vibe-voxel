@@ -39,6 +39,7 @@ export interface Prism {
   chain: number; // its staircase's, 1 + 24 steps: its windows
   roof: number; // > 0: roof-material layers at the top of the run (the eave)
   capTop: boolean; capBottom: boolean; aoBottom: number;
+  onRoof: boolean; // it stands on a building's roof or wall: the wall has its foot there (roofs.ts wallFootCode)
   cx: number; cy: number; // the cell its material is taken from
 }
 
@@ -201,18 +202,19 @@ export function chamferWalls(N: number, vol: Uint16Array, sz: number, ground: Ui
       if (prev && prev.pal === t.pal && prev.z1 === z) { prev.z1 = z + 1; if (t.roof) prev.roof++; next.set(t.key, prev); open.delete(t.key); }
       else {
         if (prev) { prev.capTop = false; prisms.push(prev); open.delete(t.key); }
-        let aoBottom = 3, capBottom = !prev;
+        let aoBottom = 3, capBottom = !prev, onRoof = false;
         if (!prev) {
           // standing on something: no floor under it, and its foot is shaded like a wall's
-          let solid = 0, cells = 0;
+          let solid = 0, cells = 0, built = 0;
           for (let k = 0; k < Math.max(t.a, t.b); k++) {
             const X = t.a > 1 ? t.X - k * t.sx : t.X, Y = t.b > 1 ? t.Y - k * t.sy : t.Y;
             cells++; if (z === 0 || vol[at(X, Y, z - 1)] !== 0) solid++;
+            if (z > 0 && kind(X, Y, z - 1) % 3 !== 0) built++;
           }
-          if (solid === cells) { capBottom = false; aoBottom = 2; }
+          if (solid === cells) { capBottom = false; aoBottom = 2; onRoof = built === cells; }
         }
         next.set(t.key, { px: t.X + (t.sx > 0 ? 1 : 0), py: t.Y + (t.sy > 0 ? 1 : 0), sx: t.sx, sy: t.sy, a: t.a, b: t.b, z0: z, z1: z + 1,
-          pal: t.pal, bid: t.bid, gm: t.gm, dir: direction(t), chain: chain(t), roof: t.roof ? 1 : 0, capTop: true, capBottom, aoBottom, cx: t.cx, cy: t.cy });
+          pal: t.pal, bid: t.bid, gm: t.gm, dir: direction(t), chain: chain(t), roof: t.roof ? 1 : 0, capTop: true, capBottom, aoBottom, onRoof, cx: t.cx, cy: t.cy });
       }
       // the step's own faces are inside the prism
       for (let k = 0; k < t.a; k++) { const X = t.X - k * t.sx, Y = t.Y + t.sy; if (X >= 0 && X < N && Y >= 0 && Y < N) hidden[at(X, Y, z)] |= 1 << (2 + (t.sy < 0 ? 1 : 0)); }
