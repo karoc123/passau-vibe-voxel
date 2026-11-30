@@ -13,7 +13,9 @@ const { meta } = await makeWorld({
   size: [128, 128],
   ground: (_x, z) => z < 40 ? 5 : 6,
   surface: (_x, z) => z < 40 ? 'water' : 'road',
-  boxes: [{ x0: 8, x1: 108, z0: 90, z1: 92, y0: 6, y1: 19, mat: 'wall' }],
+  // (the wall; in the hovercraft's lane at x 30: a voxel of kerb under its right side only, then a step two voxels high)
+  boxes: [{ x0: 8, x1: 108, z0: 90, z1: 92, y0: 6, y1: 19, mat: 'wall' },
+    { x0: 31, x1: 33, z0: 54, z1: 55, y0: 6, y1: 7, mat: 'wall' }, { x0: 20, x1: 40, z0: 66, z1: 72, y0: 6, y1: 8, mat: 'wall' }],
 });
 
 const out = [];
@@ -47,7 +49,24 @@ check('hovercraft crosses a low bank from water to land', hover.motion.p.z > 45 
 run(hover, 16, { drive: -1 });
 check('hovercraft crosses from land back to water', hover.motion.p.z < 39 && hover.motion.p.y < 5 + SPAWN_HEIGHT.hovercraft + 0.12);
 hover.motion.reset({ x: 64, y: 6 + SPAWN_HEIGHT.hovercraft, z: 75 }, 0);
-check('hovercraft stops at a wall', run(hover, 3, { drive: 1 }) === 'blocked' && hover.motion.p.z < 88.1);
+check('hovercraft stops at a wall, not lifted in front of it', run(hover, 3, { drive: 1 }) === 'blocked' && hover.motion.p.z < 88.1 && hover.motion.p.y < 6 + SPAWN_HEIGHT.hovercraft + 0.05);
+{
+  // along x 30 from the bank: over the kerb under its side, up the step two voxels high and down again
+  const m = hover.motion, at = (z) => 6 + SPAWN_HEIGHT.hovercraft + (z >= 66 && z < 72 ? 2 : 0);
+  m.reset({ x: 30, y: at(46), z: 46 }, 0, 8);
+  let blocked = 0, jump = 0, kerb = Infinity, top = 0, low = Infinity;
+  for (let i = 0; i < 12 * 60 && m.p.z < 82; i++) {
+    const y = m.p.y, r = m.step({ ...neutral, drive: 0.6 }, dt, hover.world);
+    if (r === 'blocked') blocked++;
+    jump = Math.max(jump, Math.abs(m.p.y - y));
+    if (m.p.z > 47 && m.p.z < 62) kerb = Math.min(kerb, m.speed);
+    if (m.p.z > 66 && m.p.z < 72) { top = Math.max(top, m.p.y); low = Math.min(low, m.p.y - at(m.p.z)); }
+  }
+  check(`hovercraft passes over a voxel of kerb under its side (slowest ${kerb.toFixed(1)} m/s, blocked ${blocked})`, kerb > 7 && blocked === 0);
+  check(`hovercraft climbs a step two voxels high and comes down behind it (to ${top.toFixed(2)}, least ${low.toFixed(2)} over its hover there, at z ${m.p.z.toFixed(0)}, y ${m.p.y.toFixed(2)})`,
+    m.p.z >= 82 && blocked === 0 && low > -0.03 && Math.abs(m.p.y - at(82)) < 0.1);
+  check(`hovercraft rises and sinks without a jump (the most in a step ${(jump * 100).toFixed(0)} cm)`, jump < 0.15);
+}
 hover.motion.reset({ x: 64, y: 5 + SPAWN_HEIGHT.hovercraft, z: 8 }, 0, 20);
 run(hover, 1, { drive: 1, turn: 1 });
 {

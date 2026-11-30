@@ -10,7 +10,8 @@ export type CraftKind = 'hovercraft' | 'helicopter' | 'gunship' | 'paraglider';
 export const rotorcraft = (kind: CraftKind): kind is 'helicopter' | 'gunship' => kind === 'helicopter' || kind === 'gunship';
 // (its input, CraftInput: contract/inputs.ts)
 export interface CraftMotionWorld {
-  surface(x: number, z: number): { height: number; water: boolean } | null;
+  /** the ground's top (or the water's) at x, z; under: or that of the highest solid thing ending at or below it */
+  surface(x: number, z: number, under?: number): { height: number; water: boolean } | null;
   sweep(p: Vec3, d: Vec3, fromHeading: number, toHeading: number): Sweep;
   landing(p: Vec3): Sweep;
 }
@@ -21,9 +22,14 @@ export interface CraftMotionWorld {
 // the hub 3.7 m up). The hovercraft is written in metres (a 20-seat passenger craft, 12.8 x 5.8 m on its skirt, fit
 // for the rivers and the wider streets). The motion's laws (m/s, m/s²) stay as they are.
 export const CRAFT_SCALE = frozen({ helicopter: 1.2, paraglider: 1 });
-export const HOVER_HEIGHT = 1.0; // the origin over the surface: the skirt's foot
+// The origin over the surface, the skirt's foot. Its probes' undersides are 0.8 m below the origin: at 2 m the cushion
+// passes over a voxel of kerb, wall or rubble anywhere under the skirt (owner 2026-11-30: at 1 m it cleared 0.2 m and
+// stopped at every block not dead ahead).
+export const HOVER_HEIGHT = 2.0;
 export const GLIDER_HEIGHT = 0.48;
-const WALKABLE_STEP = 1.15;
+// what the hovercraft climbs: a step of two voxels under its middle or its bow; higher is a wall. It rises RISE m/s
+// from as far ahead as that takes at its speed, so a step is a ramp and not a jump of the whole hull in one frame.
+const HOVER_STEP = 2.15, RISE = 6;
 const G = 9.81;
 
 // All the numbers, in one place. Arcade laws, not simulators: each craft has momentum, and what it does when the
@@ -197,13 +203,26 @@ export class CraftMotion {
     // The skirt follows land and water. Raise it before crossing a small step, with an upward sweep for headroom.
     const dx = v.x * dt, dz = v.z * dt;
     const reach = Math.sign(vf) * 6.9; // the skirt's end (the probes', CRAFT_RADIUS) and a little
-    const ahead = world.surface(this.p.x + dx + s * reach, this.p.z + dz + c * reach);
-    const next = world.surface(this.p.x + dx, this.p.z + dz);
-    if (!ahead || !next) return 'loading';
-    const floor = Math.min(Math.max(next.height, ahead.height), next.height + WALKABLE_STEP);
-    const rise = floor + HOVER_HEIGHT - this.p.y;
+    // (what it rides on: the ground and whatever solid ends within a step of its foot, a kerb, a low wall, rubble)
+    const within = this.p.y - HOVER_HEIGHT + HOVER_STEP;
+    const ahead = world.surface(this.p.x + dx + s * reach, this.p.z + dz + c * reach, within);
+    const next = world.surface(this.p.x + dx, this.p.z + dz, within);
+    const far = reach + vf * HOVER_STEP / RISE, lead = world.surface(this.p.x + dx + s * far, this.p.z + dz + c * far, within);
+    if (!ahead || !next || !lead) return 'loading';
+    // (ground it cannot climb is a wall: no rising in front of a cliff)
+    const top = (h: number) => (h <= next.height + HOVER_STEP ? h : next.height);
+    // (and what is under the hull's length: over a wall shorter than the hull it would sink between its bow and its
+    // middle and be thrown up again)
+    let high = Math.max(next.height, top(ahead.height));
+    for (let a = -6; a <= 6; a++) {
+      const q = a ? world.surface(this.p.x + dx + s * a, this.p.z + dz + c * a, within) : next;
+      if (!q) return 'loading';
+      high = Math.max(high, top(q.height));
+    }
+    const floor = high + HOVER_HEIGHT - this.p.y;
+    const rise = Math.max(floor, Math.min(Math.max(floor, top(lead.height) + HOVER_HEIGHT - this.p.y), RISE * dt));
     let start: Vec3 = this.p, drop = 0;
-    if (rise > 0 && rise <= WALKABLE_STEP) {
+    if (rise > 0 && rise <= HOVER_STEP) {
       const lift = world.sweep(this.p, set(this.raised, 0, rise, 0), this.heading, this.heading);
       if (lift === 'loading') return lift;
       start = set(this.raised, this.p.x, this.p.y + rise * (lift.hit ? Math.max(0, lift.fraction - 0.01) : 1), this.p.z);
