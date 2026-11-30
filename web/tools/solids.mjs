@@ -215,6 +215,8 @@ check(atSide < 60 - HZ && up && across > HZ - 0.5 && foot.pos.x > 60 + HZ && Mat
 // back up onto it, standing on its middle; the car then driven off with the walker on top: 30 m/s for 2 s turning 0.3 rad
 // a second (faster than any walk the host takes), then stopped
 foot.yaw = -Math.PI / 2;
+// (up to its end first: a jump from standing carries no run)
+for (let i = 0; i < 1 / STEP; i++) fframe([1, 0]);
 foot.jump();
 for (let i = 0; i < 0.5 / STEP; i++) fframe([1, 0]);
 for (let i = 0; i < 40 && Math.abs(foot.pos.x - 60) > 0.3; i++) fframe([Math.sign(foot.pos.x - 60), 0]);

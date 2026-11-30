@@ -21,6 +21,9 @@ export const canopyOpens = (w: Pick<World, 'support'>, x: number, z: number, fee
 const BUOY = 14, DAMP = 5, DRAG = 1.4;
 // m/s afloat (no running in the water), and the most a wade slows to (waist deep) of the walk's
 const SWIM = 1.8, WADE = 0.45;
+// In the air the body goes on as it took off (owner 2026-11-30: no sprint in the air). The stride steers it at
+// AIR_STEER m/s², and speeds it up only to AIR_PACE m/s: enough from a standing jump to reach a ledge beside it
+const AIR_STEER = 10, AIR_PACE = 3;
 
 /** what a walker stands on: the voxels, the water read from them where there are any */
 export type WalkWorld = Ground & Partial<Pick<World, 'waterColumn'>>;
@@ -34,8 +37,11 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
   yaw = 0;
   feet = 0;
   vy = 0;
-  /** m/s across, carried through the air (a fall from a craft); gone on landing or a wall */
+  /** m/s across, carried through the air (the run it took off with, a fall from a craft, the hook's fling); gone on
+   * landing or a wall */
   readonly carry = { x: 0, z: 0 };
+  // m/s across the last stride on the ground made: what a take-off carries into the air
+  private readonly run = { x: 0, z: 0 };
   /** afloat in water too deep to stand in (others see the walker swim: the pose's swim) */
   swimming = false;
   /** the eyes under the water's top */
@@ -72,7 +78,7 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
     this.hook = { x: feet.x, y: feet.y, z: feet.z };
     this.reelT = this.stall = 0;
     this.reelV.x = this.reelV.y = this.reelV.z = 0;
-    this.vy = this.carry.x = this.carry.z = 0;
+    this.vy = this.carry.x = this.carry.z = this.run.x = this.run.z = 0;
     this.on = null;
   }
 
@@ -94,6 +100,7 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
     this.hook = null;
     this.vy = Math.max(v.y, -TERMINAL);
     this.carry.x = v.x; this.carry.z = v.z;
+    this.run.x = this.run.z = 0;
     this.yaw = yaw;
   }
 
@@ -110,17 +117,40 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
     return s && s.id !== undefined ? roofSpot(s as Solid & { id: string }, this.pos, this.feet) : null;
   }
 
+  /** off the ground and not afloat: jumped, fallen or flung (not on the hook's line) */
+  get airborne() { return this.vy !== 0 && !this.swimming; }
+
   /** a frame of dt s among the solid things near: carried by what it stands on, the stride want asks for at speed
-   * (m/s on land; in water slower), the speed carried through the air, then stood on what is under the feet */
+   * (m/s on land; in water slower; in the air it only steers what the body took off with), the speed carried through
+   * the air, then stood on what is under the feet */
   move(dt: number, near: readonly Solid[], speed: number, want: Want) {
     this.near = near;
     if (this.hook) { this.reel(dt); return; }
     this.ride(dt);
     const pace = this.wade(speed) * dt;
-    this.stepBy(want(this.yaw, pace));
+    if (this.airborne) this.steer(dt, want(this.yaw, pace));
+    else {
+      const P = this.pos, x = P.x, z = P.z;
+      this.stepBy(want(this.yaw, pace));
+      this.run.x = (P.x - x) / dt; this.run.z = (P.z - z) / dt;
+    }
     this.drift(dt);
     this.stand(dt);
     this.landed();
+  }
+
+  // in the air: the last stride's speed taken along (once), then turned towards where the stride `to` (this frame's,
+  // m) wants to go, no faster for it than it is already (or the stride's own pace, up to AIR_PACE)
+  private steer(dt: number, to: { x: number; z: number } | null) {
+    const C = this.carry, R = this.run;
+    C.x += R.x; C.z += R.z;
+    R.x = R.z = 0;
+    const l = to ? Math.hypot(to.x, to.z) : 0;
+    if (!to || !l) return;
+    const most = Math.max(Math.hypot(C.x, C.z), Math.min(AIR_PACE, l / dt)), k = AIR_STEER * dt / l;
+    C.x += to.x * k; C.z += to.z * k;
+    const v = Math.hypot(C.x, C.z);
+    if (v > most) { C.x *= most / v; C.z *= most / v; }
   }
 
   // On the hook's line: the feet straight at its point in steps short enough for the walk's own checks (a long one

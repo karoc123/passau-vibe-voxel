@@ -3,7 +3,8 @@
 // door under a low lintel, a diagonal wall, a parked car, a car's roof jumped onto and ridden, a basin waded, swum and
 // climbed out of, a fall into it), every frame's state hashed and compared bit for bit with checks/walk-trace.json,
 // recorded from the walk as it was (nav/walk.ts, nav/swim.ts, nav/foot.ts before the move). A changed walk fails
-// here: record again only when the walk is meant to change (--record), and say so in the commit.
+// here: record again only when the walk is meant to change (--record), and say so in the commit. Then jumps on the
+// flat: the speed in the air is the take-off's, Shift there changes nothing, a jump from standing is only steered.
 // usage (in web/): node tools/walk-same.mjs [--record]; prints PASS lines, or FAIL and exit 1
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -106,6 +107,28 @@ foot.fallAt({ x: 60, y: G + 20, z: 60 }, { x: 6, y: 2, z: -3 }, 1);
 hold([], 3);
 
 const got = { frames, hash: hash.digest('hex'), samples: state };
+
+// In the air the body goes as it took off, whatever Shift does there: a jump of `air` s after `run` s of W on the
+// flat, Shift as told on the ground and in the air; how far the jump went, and how fast it was at its end
+const jumped = (run, ground, air) => {
+  foot.fallAt({ x: 195, y: G, z: 128 }, { x: 0, y: 0, z: 0 }, Math.PI / 2);
+  const step = (shift) => { K.clear(); K.add(MoveKeys.of('KeyW')); K.shift = shift; foot.updateWalk(DT, null); };
+  for (let i = 0; i < 0.3 / DT; i++) foot.updateWalk(DT, null);
+  for (let i = 0; i < run / DT; i++) step(ground);
+  const x0 = foot.pos.x;
+  foot.jump();
+  let x1 = x0, n = 0;
+  do { x1 = foot.pos.x; step(air); n++; } while (foot.airborne && n < 600);
+  K.clear(); K.shift = false;
+  return { far: foot.pos.x - x0, v: (foot.pos.x - x1) / DT, s: n * DT };
+};
+const walked = jumped(1, false, false), pressed = jumped(1, false, true), ran = jumped(1, true, true), letGo = jumped(1, true, false), stood = jumped(0, true, true);
+check(Math.abs(pressed.far - walked.far) < 0.01 && walked.far > 3 && walked.far < 6 * walked.s + 0.2,
+  `a jump from a walk goes ${walked.far.toFixed(2)} m, with Shift pressed in the air ${pressed.far.toFixed(2)} m: no sprint in the air`);
+check(Math.abs(letGo.far - ran.far) < 0.01 && ran.far > 2.5 * walked.far,
+  `a jump from a run goes ${ran.far.toFixed(2)} m, with Shift let go in the air ${letGo.far.toFixed(2)} m: the speed is the take-off's`);
+check(stood.far > 0.3 && stood.v <= 3.01 && stood.far < 0.5 * walked.far,
+  `a jump from standing with W and Shift held gets ${stood.far.toFixed(2)} m at up to ${stood.v.toFixed(2)} m/s: steered, not run`);
 console.log(`${frames} frames; highest feet ${top.toFixed(2)} (stairs) / ${most.feet.toFixed(2)}, ${most.swam} afloat, ${most.rode} on a roof`);
 if (record) {
   fs.writeFileSync(TRACE, JSON.stringify(got) + '\n');

@@ -577,7 +577,7 @@ cars' scale) one package per craft in `web/src/view/crafts/<type>/`. **Esc**, th
 ## Walking
 
 Choose **Walk here** in the menu to start on foot, in first person, at the current view or beside the vehicle you're
-following. W/S walk, A/D step sideways, the left/right arrows turn, Q/E look up and down, Shift runs and Space jumps;
+following. W/S walk, A/D step sideways, the left/right arrows turn, Q/E look up and down, Shift runs and Space jumps (in the air you keep the speed you took off with and only steer: Shift does nothing there);
 the mouse looks around (a click takes it back after a tab switch). On touch screens the left thumb walks, the right
 thumb looks. Wheel and pinch zoom in orbit mode only. **Esc** releases the mouse and opens the menu; its **Back to orbit mode** returns to the map. Cars, train coaches, other players
 on foot and the crafts standing about (hovercraft, helicopter, boat) are solid: you walk round them, and a car driven
