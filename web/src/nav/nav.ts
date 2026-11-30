@@ -21,7 +21,7 @@ import { HEAD } from '../sim/walk';
 import { BAIL_DROP, bailSpots, besideSolids, craftMeets, type Solid } from '../sim/solids';
 import { letGo } from '../sim/walk-bounds';
 import { FootTouch } from '../touch/foot';
-import { HookLine } from './hook-line';
+import { HookLine } from '../view/hook-line';
 
 // Orbit, walk and ride share one set of keys (W/S forward and back, A/D turn or on foot step sideways, Q/E nose up and
 // down, Shift faster; arrows forward, back, turn: move-keys.ts) and one gesture language for mouse, trackpad and touch:
@@ -710,8 +710,9 @@ export class Nav {
     if (this.held) this.foot.unhook();
     if (this.onFoot && !this.held) this.foot.updateWalk(dt, this.footTouch.move);
     else if (this.onMap) this.orbit.update(dt);
-    if (!this.craftView) this.hookLine.show(this.onFoot && (this.foot.hook || this.hookLine.flying) ? this.hand() : null, this.foot.hook && this.foot.anchor, dt);
-    if (this.onFoot) this.walkBody();
+    const hand = this.onFoot && !this.held && (this.foot.hook || this.hookLine.flying) ? this.hand() : null;
+    if (!this.craftView) this.hookLine.show(hand, this.foot.hook && this.foot.anchor, dt);
+    if (this.onFoot) this.walkBody(hand);
     this.dom.classList.toggle('underwater', this.onFoot && this.foot.under);
     this.followCraftMouse();
     // (after the walk's pose: the host fires from where it has just put the body)
@@ -738,12 +739,13 @@ export class Nav {
   // On foot the player is a body the world knows (an avatar: the others see it walk), moved by this walk: put down
   // when the walk starts, again after a jump of the walk (a landing elsewhere) or with a new session (the host
   // reconnected), then the walk's pose every frame; the walk stays this page's own, so it answers at once
-  private walkBody() {
+  private walkBody(hand: THREE.Vector3 | null) {
     const sim = this.sim;
     if (!sim) return;
     sim.results('walk');
     const f = this.foot, B = this.body, x = f.pos.x, z = f.pos.z;
-    const pose = { x, y: f.feet, z, h: f.yaw, moving: !!B && Math.hypot(x - B.x, z - B.z) > 1e-3, arm: this.arms.slot, ...(f.swimming ? { swim: true } : {}), ...(f.hook ? { hook: f.hook } : {}) };
+    const line = hand && this.hookLine.sample(hand, f.hook && f.anchor, f.hookHold);
+    const pose = { x, y: f.feet, z, h: f.yaw, moving: !!B && Math.hypot(x - B.x, z - B.z) > 1e-3, arm: this.arms.slot, ...(f.swimming ? { swim: true } : {}), ...(f.hook ? { hook: f.hook } : {}), ...(line && { line }) };
     if (!B || B.player !== sim.player || Math.hypot(x - B.x, z - B.z) > 5) sim.send({ kind: 'request', request: { kind: 'walk', pose } });
     else {
       const roof = f.roof();

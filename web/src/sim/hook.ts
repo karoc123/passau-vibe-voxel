@@ -1,5 +1,8 @@
 import { frozen } from '../core/frozen';
 import type { Vec3 } from '../core/vec';
+import type { HookHold, HookLineSample } from './contract/pose';
+
+export type { HookHold } from './contract/pose';
 
 // The grappling hook: a line shot at the voxel or the vehicle aimed at, which reels its player there. The pull runs where the motion
 // does: on foot in the walk (sim/walker.ts, the page's), under the paraglider in its motion (sim/craft/craft-motion.ts,
@@ -63,9 +66,20 @@ export function reelTo(p: Vec3, hook: Vec3 | null | undefined) {
 // a solid thing as a line meets it (sim/solids.ts Solid, which imports the crafts' motion and so this file)
 interface Solid { x: number; y: number; z: number; h: number; hx: number; hz: number; top: number; id?: string }
 
-/** a line's hold on a vehicle: the solid thing's id and the point hit, across (v) and along (u) from its middle and
- * y over its foot, so the hold moves and turns with it */
-export interface HookHold { id: string; v: number; u: number; y: number }
+// The rendered line can start in a hand above the feet, and the sender saw its target a round trip ago.
+export function lineInReach(from: Vec3, at: Vec3) {
+  return [at.x, at.y, at.z].every(Number.isFinite) &&
+    Math.hypot(at.x - from.x, at.y - from.y, at.z - from.z) <= HOOK.range + HOOK.slack + 2;
+}
+
+export function boundedLine(from: Vec3, line?: HookLineSample): HookLineSample | undefined {
+  const at = line?.at;
+  if (!at || !lineInReach(from, at)) return;
+  const { x, y, z } = at, h = line.hold;
+  const hold = h && typeof h.id === 'string' && h.id.length <= 40 && [h.v, h.u, h.y].every(Number.isFinite) && Math.hypot(h.v, h.u, h.y) <= HOOK.range
+    ? { id: h.id, v: h.v, u: h.u, y: h.y } : undefined;
+  return { at: { x, y, z }, ...(hold && { hold }) };
+}
 
 // how far along the ray from o (unit d) solid box s is entered; Infinity: missed (0: o is in it)
 function raySolid(s: Solid, o: Vec3, d: Vec3) {

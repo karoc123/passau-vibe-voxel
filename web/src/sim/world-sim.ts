@@ -49,12 +49,12 @@ import { CEILING, VoxelCollision } from './craft/voxel-collision';
 import type { CommandResult, CraftSpot, PlayerCommand, Refusal, View } from './contract/commands';
 import type { CraftEventOf } from './contract/crafts';
 import type { CraftId, CraftType, EntityRef, PlayerId, Role, Seat, VehicleId, WeaponId } from './contract/ids';
-import { MAX_DT, PARK, type FrameTime } from './contract/inputs';
+import { MAX_DT, PARK, type CraftInput, type FrameTime } from './contract/inputs';
 import { EVENT_TICKS, type SimEvent } from './contract/events';
 import type { DriverSnapshot, TimeOfDay } from './contract/snapshot';
-import type { WalkPose } from './contract/pose';
+import type { HookLineSample, WalkPose } from './contract/pose';
 import { besideBox, boundWalk, reaches, type Box } from './walk-bounds';
-import { HOOK, reelTo } from './hook';
+import { boundedLine, HOOK, reelTo } from './hook';
 import { craftBox } from './solids';
 import { seatKey } from './seat-reads';
 import type { GameMode, ModeWorld } from './mode';
@@ -91,6 +91,7 @@ export interface Walk { pose: WalkPose; at: number; from: WalkPose; fromAt: numb
   on?: Solid | null; fromOn?: Solid | null;
   /** on the grappling hook's line at the last pose taken (no fall counted) */
   hooked?: boolean;
+  line?: HookLineSample;
   /** a descent under way: the height it began at, its ticks so far, the ticks since the walker last went down */
   fall?: { top: number; ticks: number; quiet: number } }
 
@@ -988,7 +989,7 @@ export class WorldSim {
     const W = this.players.get(player)?.walk;
     if (!W) return true;
     if (W.at !== this.clock) { W.from = W.pose; W.fromAt = W.at; W.fromOn = W.on; }
-    const near = this.walkSolids(asked.x, asked.z), { roof: spot, hook, ...pose } = asked;
+    const near = this.walkSolids(asked.x, asked.z), { roof: spot, hook, line, ...pose } = asked;
     // (on a roof: its page saw the thing a round trip late; the spot put on it as it is now, so others see the walker
     // where its page has it on the roof, not that far back along it)
     const r = spot && typeof spot.id === 'string' ? near.find((q) => q.id === spot.id) : undefined, at = r && onRoof(r, spot!);
@@ -1010,6 +1011,7 @@ export class WorldSim {
     const on = roofUnder(near, taken.x, taken.z, taken.y + 0.5, 4);
     W.on = on && on.y + on.top > taken.y - 0.5 ? on : null;
     W.pose = { ...taken };
+    W.line = boundedLine(taken, line);
     W.at = this.clock;
     if (dt > 0) { W.vx = (taken.x - S.x) / dt; W.vz = (taken.z - S.z) / dt; W.sent = { x: taken.x, z: taken.z, at: this.clock }; }
     else { S.x = taken.x; S.z = taken.z; }
@@ -1063,15 +1065,18 @@ export class WorldSim {
   private walk(player: PlayerId, asked: WalkPose) {
     const s = this.seat(player), W = this.players.get(player)?.walk;
     if (!finitePose(asked)) return false;
-    const pose = this.inHeight(asked);
+    const { line, ...requested } = asked, pose = this.inHeight(requested);
     if (s?.entity.kind === 'avatar' && W) {
       const at = { ...pose }, t = this.clock - STEP;
-      Object.assign(W, { pose: at, at: t, from: at, fromAt: t, prev: at, vx: 0, vz: 0, sent: { x: at.x, z: at.z, at: t }, fall: undefined });
+      Object.assign(W, { pose: at, at: t, from: at, fromAt: t, prev: at, vx: 0, vz: 0, sent: { x: at.x, z: at.z, at: t }, line: boundedLine(at, line), fall: undefined });
       return true;
     }
     const id = this.nextAvatar++, avatars = this.avatars as Map<number, PlayerId>;
     avatars.set(id, player);
-    if (this.enterSeat(player, { entity: { kind: 'avatar', id }, role: 'walker', pose }) === true) return true;
+    if (this.enterSeat(player, { entity: { kind: 'avatar', id }, role: 'walker', pose }) === true) {
+      this.players.get(player)!.walk!.line = boundedLine(pose, line);
+      return true;
+    }
     avatars.delete(id);
     return false;
   }
@@ -1520,6 +1525,12 @@ export class WorldSim {
   craftOf(player: PlayerId): Craft | null {
     const s = this.seat(player);
     return s?.role === 'pilot' ? this.crafts.get(s.entity.id) ?? null : null;
+  }
+
+  /** The line a wing pilot last sent. Leaving the controls clears the input along with the pull. */
+  wingLine(id: CraftId): HookLineSample | undefined {
+    const c = this.craft(id);
+    return c?.type === 'paraglider' && c.pilot !== null ? boundedLine(c.core.pose, (c.input as CraftInput)?.line) : undefined;
   }
 
   private craft(id: CraftId) { return (this.crafts as Map<CraftId, CraftState>).get(id); }

@@ -28,6 +28,7 @@ export class Foot extends Walker<THREE.Vector3> {
   anchor: { x: number; y: number; z: number } | null = null;
   // the vehicle the line holds and where on it (null: the voxels)
   private hold: HookHold | null = null;
+  get hookHold() { return this.hold; }
 
   constructor(private readonly camera: THREE.PerspectiveCamera, private readonly controls: OrbitControls,
     private readonly keys: MoveKeys, private readonly glide: Glide, world: () => World | null,

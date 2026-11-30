@@ -32,7 +32,7 @@ import type { CraftEventOf } from '../sim/contract/crafts';
 import type { CraftId, CraftType, PlayerId, Role, Seat } from '../sim/contract/ids';
 import type { FrameTime } from '../sim/contract/inputs';
 import { EVENT_TICKS, type DriveNote, type SimEvent } from '../sim/contract/events';
-import type { Ack, AvatarState, DriverSnapshot, EditNote, PlayerReads, Snapshot, TimeOfDay } from '../sim/contract/snapshot';
+import type { Ack, AvatarState, DriverSnapshot, EditNote, PlayerReads, SeenHook, Snapshot, TimeOfDay } from '../sim/contract/snapshot';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import type { BodyDraw, BoatView, CarState, Person, PersonState } from '../sim/contract/agents';
 import { AgentRead, reckon, type Sampled } from '../sim/agent-wire';
@@ -110,6 +110,7 @@ export interface SimClient {
   passengers(): readonly [kind: 'car' | 'craft', id: number, player: PlayerId, seat: number][];
   /** the crafts put down in the world, piloted or left (any player may enter one left: enterSeat) */
   crafts(): readonly CraftView[];
+  hooks(): readonly SeenHook[];
   /** what happened to the player's craft since the last call, oldest first (the craft events of it) */
   craftEvents(): CraftEventOf[];
   /** an edit command of the player's whose answer is the level-1 nodes it changed, once applied (in the first tick
@@ -537,6 +538,7 @@ export class MirrorSimClient implements SimClient {
     return p ? { ...c!, core: p } : c;
   }
   crafts(): readonly CraftView[] { return [...this.craftList.values()]; }
+  hooks(): readonly SeenHook[] { return this.drawn?.hooks ?? []; }
   drivers(): readonly [number, PlayerId][] { return this.last?.drivers ?? []; }
   passengers() { return this.last?.passengers ?? []; }
   // (the craft run ahead tells its own a round trip before the host's word on them: those then not told again)

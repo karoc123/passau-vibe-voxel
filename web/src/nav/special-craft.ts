@@ -237,6 +237,7 @@ class SpecialCraft implements PlayerCraft {
   private input(): CraftInput {
     const { keys, touch } = this, pad = gamepad();
     const left = touch.axes('left'), right = touch.axes('right');
+    const line = this.id === 'paraglider' && this.ctx.nav.hookLine.sample(this.model.group.position, this.hook, this.hold);
     return {
       drive: clamp(keys.any('KeyW', 'ArrowUp') - keys.any('KeyS', 'ArrowDown') - padAxis(pad?.axes[1]) +
         (left?.y ?? 0), -1, 1),
@@ -247,6 +248,7 @@ class SpecialCraft implements PlayerCraft {
       side: clamp(keys.any('KeyE') - keys.any('KeyQ') + padAxis(pad?.axes[2]) +
         (right?.x ?? 0), -1, 1),
       ...(this.hook ? { hook: this.hook } : {}),
+      ...(line && { line }),
     };
   }
 

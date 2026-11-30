@@ -9,7 +9,7 @@ import type { CommandResult } from './commands';
 import type { CraftStates, PowerState } from './crafts';
 import type { SimEvent } from './events';
 import type { CraftId, CraftType, PlayerId, Seat } from './ids';
-import type { RoadPose, WalkPose } from './pose';
+import type { HookLineSample, RoadPose, WalkPose } from './pose';
 
 /** a craft put down: what its shell or the page's drawing reads (core: its core's state, of its type: contract/crafts.ts,
  * sim/craft/craft-core.ts save) */
@@ -85,6 +85,8 @@ export interface TimeOfDay { hour: number; day: number }
  * tick it was applied in: the state here is that of tick, after it) */
 export interface PlayerReads { id: PlayerId; seat: Seat | null; driver: DriverSnapshot | null; results: CommandResult[]; ack: Ack | null }
 
+export interface SeenHook extends HookLineSample { player: PlayerId; craft?: CraftId }
+
 /** a session's world after a tick: the traffic's cars, people, trains and boats, the cars out of the traffic, the
  * bodies and the avatars as what changed for the session since its last snapshot (sim/agent-wire.ts: the client
  * keeps the rest; gone: those it holds no more), the rest whole. Its cars, people, bodies, avatars, crafts and events
@@ -118,6 +120,8 @@ export interface Snapshot {
   /** the players riding along in a car or a craft sent, by the passenger's seat they hold (its free seats, its riders
    * drawn in their seats and not on foot, map markers) */
   passengers: [kind: 'car' | 'craft', id: number, player: PlayerId, seat: number][];
+  /** Lines currently out on visible players. Absence means all lines are in. */
+  hooks?: SeenHook[];
   /** the crafts put down, piloted or left, that changed */
   crafts: CraftState[];
   /** the events of the ticks after the last snapshot's */

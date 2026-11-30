@@ -16,6 +16,8 @@ import type { CoachPose } from '../sim/coaches';
 import { MAX_CARS, WRECK_COL } from '../sim/contract/agents';
 import { wreckSmoke } from './wreck-smoke';
 import { CHEST, FIGURE_SCALE as S, FIGURE_TOP, RIDE_SIT, RIDE_UP } from '../sim/figure';
+import { HookLine } from './hook-line';
+import { HOOK, holdAt, lineInReach } from '../sim/hook';
 import { AVATAR_SHAPE, carShape, COACH_SHAPE, craftSolids, solidAt, vesselShape, type Solid } from '../sim/solids';
 
 // The street life's presentation: the world sim's traffic (sim/world-sim.ts, headless, on its fixed tick; read through
@@ -88,6 +90,8 @@ export class StreetLife {
   private readonly drawnPeople = new Map<number, Drawn>();
   /** the other players on foot, a figure each (never the crowd's) */
   readonly avatars = new Avatars();
+  private readonly lines = new Map<string, HookLine>();
+  private readonly lineOrigin = new THREE.Vector3();
   /** the camera at the player's own eyes in their seat (a car's dashcam, a passenger's seat view): their own figure not
    * drawn, the others in the vehicle are; elsewhere (a chase view) the player is drawn in their seat too */
   ownEyes = false;
@@ -194,9 +198,37 @@ export class StreetLife {
     for (const c of C.crafts()) if (c.pilot !== null) seated.add(c.pilot);
     for (const [, , p] of C.passengers()) seated.add(p);
     this.avatars.update(this.traffic.avatars, C.player, seated, lead / STEP, dt, (av, a, out) => this.traffic.avatarPose(av, a, out), this.sitting());
+    this.drawHooks(seated);
     setCount(n + this.drawFallen(dt, n), this.M.legs, this.M.torso);
     this.drawSignals();
     for (const m of [this.drawnCars, this.drawnPeople]) for (const [id, d] of m) if (d.frame !== this.frame) m.delete(id);
+  }
+
+  private drawHooks(seated: ReadonlySet<string>) {
+    const hooks = this.client.hooks();
+    if (!hooks.length && !this.lines.size) return;
+    const seen = new Set<string>();
+    for (const hook of hooks) {
+      if (hook.craft === undefined ? seated.has(hook.player)
+        : !this.client.crafts().some((c) => c.id === hook.craft && c.pilot === hook.player)) continue;
+      const figure = this.avatars.figure(hook.player);
+      if (!figure) continue;
+      const from = figure.hand.getWorldPosition(this.lineOrigin);
+      const moving = hook.hold && holdAt(this.solids(from, HOOK.range + HOOK.slack, true), hook.hold)?.anchor;
+      const to = moving && lineInReach(from, moving) ? moving : hook.at;
+      let line = this.lines.get(hook.player);
+      if (!line) {
+        this.lines.set(hook.player, line = new HookLine());
+        this.group.add(line.mesh);
+      }
+      line.show(from, to);
+      seen.add(hook.player);
+    }
+    for (const [player, line] of this.lines) {
+      if (seen.has(player)) continue;
+      this.group.remove(line.mesh);
+      this.lines.delete(player);
+    }
   }
 
   // agent id's entry in m, marked drawn this frame (a new one at x, y, z if it has none)
@@ -565,7 +597,7 @@ export class StreetLife {
   /** the solid things within r m of near as drawn this frame (the walker meets what it sees; sim/solids.ts): the
    * cars, the train coaches, the other players on foot, the crafts standing about but the local player's own. The
    * crowd is not solid: people walk the footways in thousands and step round nobody, so they would wall the walker in */
-  solids(near: { x: number; z: number }, r = 25): Solid[] {
+  solids(near: { x: number; z: number }, r = 25, includeOwnCraft = false): Solid[] {
     const out: Solid[] = [], by = (x: number, z: number) => Math.abs(x - near.x) < r && Math.abs(z - near.z) < r;
     for (const c of this.traffic.roadVehicles()) {
       const d = this.drawnCars.get(c.id);
@@ -581,10 +613,11 @@ export class StreetLife {
       const q = B!.previous.find((o) => o.kind === p.kind && o.id === p.id) ?? p;
       out.push(solidAt(vesselShape(p), { x: lerp(p.x, q.x, back), y: lerp(p.y, q.y, back), z: lerp(p.z, q.z, back), h: p.heading + wrapAngle(q.heading - p.heading) * back }, `${p.kind}${p.id}`));
     }
-    const me = this.client.player;
+    const me = this.client.player, own = includeOwnCraft ? this.client.craftOf() : null;
     for (const c of this.client.crafts()) {
-      const p = c.core.pose;
-      if (c.placed && (c.pilot === null || c.pilot !== me) && by(p.x, p.z)) craftSolids(c.type, p, out, `craft${c.id}`);
+      if (!c.placed || (!includeOwnCraft && c.pilot !== null && c.pilot === me)) continue;
+      const p = (own?.id === c.id ? own : c).core.pose;
+      if (by(p.x, p.z)) craftSolids(c.type, p, out, `craft${c.id}`);
     }
     return out;
   }

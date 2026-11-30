@@ -15,7 +15,7 @@ import type { BodyWire, CarState, CarWire, PersonWire } from '../contract/agents
 import { AgentWire, round, wireBody, wireCarBody, wireCore, wirePose } from '../agent-wire';
 import type { CommandResult } from '../contract/commands';
 import type { PlayerId } from '../contract/ids';
-import type { Ack, AvatarWire, CraftState, DetachedWire, EditNote, NpcWire, Snapshot } from '../contract/snapshot';
+import type { Ack, AvatarWire, CraftState, DetachedWire, EditNote, NpcWire, SeenHook, Snapshot } from '../contract/snapshot';
 import type { WorldSim } from '../world-sim';
 import type { Sight } from './interest';
 import { lifeKey } from '../health';
@@ -77,10 +77,13 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     const d = B.drawState(c), w = d && wire.body(c.id, wireBody(d), tick);
     if (w) bodies.push([c.id, w]);
   }
-  const avatars: AvatarWire[] = [];
-  for (const [id, player] of sim.avatars) {
-    const w = sim.players.get(player)?.walk, a = w && (!S || S.sees('avatar', id, w.pose.x, w.pose.z)) && wire.avatar({ id, player, pose: w.pose, prev: w.prev });
+  const avatars: AvatarWire[] = [], hooks: SeenHook[] = [];
+  for (const [id, owner] of sim.avatars) {
+    const w = sim.players.get(owner)?.walk;
+    if (!w || (S && !S.sees('avatar', id, w.pose.x, w.pose.z))) continue;
+    const a = wire.avatar({ id, player: owner, pose: w.pose, prev: w.prev });
     if (a) avatars.push(a);
+    if (owner !== player && w.line && !sim.lives.down.has(owner)) hooks.push({ player: owner, ...w.line });
   }
   const npcs: NpcWire[] = [];
   for (const [id, n] of sim.npcs.all) {
@@ -97,6 +100,10 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     if (!c.placed || (S && !S.sees('craft', c.id, c.core.pose.x, c.core.pose.z))) continue;
     const s = states.get(c.id)!, w = wire.craft(s.state, s.key);
     if (w) crafts.push(w);
+    if (c.type === 'paraglider' && c.pilot !== null && c.pilot !== player) {
+      const line = sim.wingLine(c.id);
+      if (line) hooks.push({ player: c.pilot, craft: c.id, ...line });
+    }
   }
   const gone = wire.done();
   const passengers: [kind: 'car' | 'craft', id: number, player: PlayerId, seat: number][] = [];
@@ -125,6 +132,7 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     bodies,
     boats,
     avatars, ...(npcs.length ? { npcs } : {}), drivers, passengers, crafts, events,
+    ...(hooks.length ? { hooks } : {}),
     ...(health.length ? { health } : {}),
     player: wire.player({ id: player, seat: sim.seat(player), driver, results, ack: ack && { ...ack } }),
     edits,
