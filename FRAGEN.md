@@ -19,6 +19,11 @@ Erledigte Fragen werden gestrichen bzw. entfernt.
     - Wiederholte Klicks auf dieselbe Kachel sind schneller als der erste.
     - An den 16-m-Linien keine Risse, keine fehlenden Flächen und keine Helligkeitssprünge, vor allem an schrägen Fassaden, Dachkanten und Rampen.
 
+6. **Straßen im Winter:** Asphaltstraßen haben jetzt eine gleichmäßige Schneematsch-Decke statt Flecken. Die
+   Pflasterstraßen der Altstadt behalten das fleckige Schneebild der Gehwege und Plätze, weil die Seite Pflaster auf
+   Straße und Platz nicht unterscheiden kann. Sollen sie auch gleichmäßig werden (dann bekommen Pflaster-Fahrbahnen
+   eine eigene Farbe in der Palette), oder passt das so?
+
 ## Vision (Server-Welt, GTA-artig)
 
 7. **Spielerbauten:** Darf ein Spieler überall bauen, oder nur auf eigenen Grundstücken? Dürfen Spieler bestehende (importierte) Gebäude umbauen oder abreißen, dauerhaft?

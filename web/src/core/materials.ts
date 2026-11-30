@@ -34,6 +34,11 @@ export function groundClass(p: PaletteEntry) {
   return 0;
 }
 
+// A carriageway's face (scripts/constants.py CLS_ROAD, the same ids: tools/tile-roundtrip.mjs): asphalt, a road's setts
+// and the markings on them. The shader keeps it one face through the seasons (voxelMaterial.ts road).
+export const ROAD_GROUND: readonly number[] = [GROUND.ASPHALT, GROUND.ROADSETT];
+export const roadFace = (p: PaletteEntry) => p[3] === MAT.MARK || ROAD_GROUND.includes(groundClass(p));
+
 // Paved ground (scripts/constants.py GROUND_CLASSES in CLS_PAVED, the same ids: tools/tile-roundtrip.mjs): what is walked and driven on -- the paved classes above (not the
 // railway's ballast), kerbs (level with the street in the voxels) and the markings on them. Not steps (#a8a296), the
 // quays' and retaining walls' stone, lawns (their grass is the foliage tile's) or earth.

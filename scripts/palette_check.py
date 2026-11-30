@@ -45,19 +45,21 @@ def check(rev="HEAD"):
     return not errs
 
 
-def paved_ids():
-    """the registry's ids whose ground voxelize.py calls paved (constants.GROUND_CLASSES in CLS_PAVED, each in its
-    colour as voxelize.Palette quantises it, plain M_SOLID; every marking): what web/src/core/semantics.ts calls PAVED
-    by colour (web/tools/tile-roundtrip.mjs compares them)"""
+def class_ids(classes):
+    """the registry's ids whose ground voxelize.py gives one of classes (constants.GROUND_CLASSES, each in its colour
+    as voxelize.Palette quantises it, plain M_SOLID) and every marking's. Of CLS_PAVED: what
+    web/src/core/semantics.ts calls PAVED by colour; of CLS_ROAD: what web/src/core/materials.ts calls a carriageway's
+    face (web/tools/tile-roundtrip.mjs compares both)"""
     import constants as K
     pal = [tuple(e) for e in json.loads((HERE / "palette.json").read_text())["palette"]]
     q = lambda h: tuple(min(255, int(round(int(h[i:i + 2], 16) / 4)) * 4) for i in (1, 3, 5))  # noqa: E731
-    paved = {q(getattr(K, k.upper())) + (K.M_SOLID,) for k, c in K.GROUND_CLASSES.items() if c in K.CLS_PAVED}
-    return [i for i, e in enumerate(pal) if e[3] == K.M_MARK or e in paved]
+    own = {q(getattr(K, k.upper())) + (K.M_SOLID,) for k, c in K.GROUND_CLASSES.items() if c in classes}
+    return [i for i, e in enumerate(pal) if e[3] == K.M_MARK or e in own]
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--paved-ids"]:
-        print(json.dumps(paved_ids()))
+    if sys.argv[1:2] in (["--paved-ids"], ["--road-ids"]):
+        import constants
+        print(json.dumps(class_ids(constants.CLS_PAVED if sys.argv[1] == "--paved-ids" else constants.CLS_ROAD)))
         sys.exit(0)
     sys.exit(0 if check(*sys.argv[1:2]) else 1)

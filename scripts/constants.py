@@ -23,6 +23,9 @@ KERB, STEPS, DECK = "#cfc7b8", "#a8a296", "#a7a49d"  # a kerb (paved), a flight 
  CLS_STEPS, CLS_DECK) = range(12)
 # paved: what is walked and driven on, capped on a slope (caps.py) -- not the railway's ballast, not steps
 CLS_PAVED = (CLS_SETT, CLS_SLAB, CLS_ASPHALT, CLS_ROADSETT, CLS_GRAVEL, CLS_CONCRETE, CLS_KERB, CLS_MARK)
+# a carriageway's face: asphalt, a road's setts, the markings on them (web/src/voxelMaterial.ts `road`: the page keeps
+# these even through the seasons, no patches of snow or leaves)
+CLS_ROAD = (CLS_ASPHALT, CLS_ROADSETT, CLS_MARK)
 # the class of the ground where its top voxel is voxelize.C[key] (each key painted in its colour above, KEY.upper(),
 # plain M_SOLID but the deck's M_CONCRETE); every M_MARK entry is CLS_MARK, any other CLS_NONE
 GROUND_CLASSES = {"sett": CLS_SETT, "road_paving": CLS_ROADSETT, "paving": CLS_SLAB, "paving2": CLS_SLAB,
