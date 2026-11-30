@@ -291,9 +291,22 @@ addEventListener('keydown', (e) => {
     const text = nav.spotText();
     if (!text) return;
     e.preventDefault();
-    navigator.clipboard.writeText(text).then(() => toast('Copied: ' + text.split('  ')[0]), () => toast('Copy failed'));
+    copyText(text).then(() => toast('Copied: ' + text.split('  ')[0]), () => toast('Copy failed'));
   }
 });
+// navigator.clipboard exists only in a secure context: the page as ./voxel start links it (http on the LAN address)
+// has none, so the old copy command, which still works within the key press
+function copyText(text: string): Promise<void> {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text);
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  ta.remove();
+  return ok ? Promise.resolve() : Promise.reject(new Error('copy refused'));
+}
 tamePinch(renderer.domElement);
 // A lost WebGL context (a GPU reset; on WSL also under load) is restored by three, but what lived only on the GPU is
 // gone: the tiles are meshed again (stream.ts remeshLost), the sky's light and the shadows drawn again
