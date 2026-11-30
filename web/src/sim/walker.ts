@@ -12,9 +12,9 @@ const GRAV = 16;
 const TERMINAL = 55, AIR_DRAG = GRAV / TERMINAL;
 /** m over what is under the feet from which a canopy opens: any time in the air (owner 2026-11-30: after a jump too),
  * but for the moment of leaving the ground and of landing, where its pilot would hang in it */
-export const CANOPY_DROP = 0.5;
+const CANOPY_DROP = 0.5;
 /** feet at (x, feet, z) high enough over what is under them for a canopy to open (CANOPY_DROP) */
-export const canopyOpens = (w: Pick<World, 'support'>, x: number, z: number, feet: number) => feet - w.support(x, z, feet) >= CANOPY_DROP;
+const canopyOpens = (w: Pick<World, 'support'>, x: number, z: number, feet: number) => feet - w.support(x, z, feet) >= CANOPY_DROP;
 // Afloat the water holds the body at FLOAT (a spring of BUOY per s², damped by DAMP per s) and brakes a fall into it
 // as the square of its speed (DRAG per m): from a paraglider's 55 m/s it is down to a swimmer's in about 2 m, the eyes
 // a little under, and back up in a second or two
@@ -80,6 +80,12 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
     this.reelV.x = this.reelV.y = this.reelV.z = 0;
     this.vy = this.carry.x = this.carry.z = this.run.x = this.run.z = 0;
     this.on = null;
+  }
+
+  /** the point the feet are reeled to has moved (the vehicle the line holds did) */
+  hookMoved(feet: { x: number; y: number; z: number }) {
+    const H = this.hook;
+    if (H) { H.x = feet.x; H.y = feet.y; H.z = feet.z; }
   }
 
   /** the line let go: in flight the body flies on with the reel's speed (HOOK.fling), hanging it falls */
@@ -175,6 +181,8 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
   // wall, up onto a ledge within a step). There, or making no way: let go where the ground is near, else hanging
   private reel(dt: number) {
     const H = this.hook!, P = this.pos, w = withRoofs(this.wet, this.near), x0 = P.x, y0 = this.feet, z0 = P.z;
+    // (what the line holds has driven or flown out of its reach: it lets go)
+    if (Math.hypot(H.x - x0, H.y - y0, H.z - z0) > HOOK.range + HOOK.slack) { this.unhook(); return; }
     this.step = STEP; this.top = Infinity;
     this.swimming = false;
     this.reelT += dt;

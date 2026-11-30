@@ -28,8 +28,9 @@ The words the owner and the code use for the same thing. One name per thing; use
   standing on the ground X gets out onto foot. Not "eject" or "deploy".
 - **Open**, **fold away**: what X does with the paraglider: opened over a player in the air on foot (a jump, a
   fall, on the grappling hook's line), folded away from under it into a fall on foot. Not "release", "canopy button" or "let go".
-- **Grappling hook**: a line fired at a voxel in range that reels the player there, on foot or under the paraglider;
-  **reel**: the pull; **hang**: held on the line high on a wall. Not "grapple" or "rope".
+- **Grappling hook**: a line fired at a voxel or a vehicle in range that reels the player there (onto a vehicle's
+  roof), on foot or under the paraglider; **reel**: the pull; **hang**: held on the line high on a wall; **hold**: the
+  spot on a vehicle the line follows. Not "grapple" or "rope".
 - **Mouse look**: in every vehicle the player sits in, the mouse is taken and swings the chase or seat view as a
   drag does (a pilot's swings back behind after a moment); at a gun it aims.
 - **Menu**: what Esc (or ☰, top left) opens in every mode: the game's part (Resume, Map, Walk here, Settings, Graphics, Help, Back to orbit mode, Full screen, Start menu,

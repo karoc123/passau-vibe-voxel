@@ -2,10 +2,12 @@
 // per player over a CloneLink): on foot (the page's walk, nav/foot.ts, on the World the viewer builds) a hook at a
 // wall reels the player there and they land standing, one under a roof's edge pulls them up onto the roof, one high on
 // a wall leaves them hanging until a jump, one down from the roof lands them unhurt; beyond the range and at the sky
-// nothing happens; a point behind a thin wall never takes the body through it, at a slow frame rate either. Under the
-// paraglider (its core on the host, the pilot's input carrying the point) a hook reels the wing up and on, and let go
-// it glides again; a point beyond the range does nothing. Every frame the body and the wing are out of the voxels,
-// and the host takes every pose unclamped.
+// the line flies out and comes back and the player stays; a point behind a thin wall never takes the body through it,
+// at a slow frame rate either. A hook at a car driving past reels the player onto its roof, the line following it,
+// and they ride on; one at a helicopter in the air puts them on it; a vehicle that outruns the line is let go. Under
+// the paraglider (its core on the host, the pilot's input carrying the point) a hook reels the wing up and on, and
+// let go it glides again; a point beyond the range does nothing; one on a helicopter flying off reels the wing after it.
+// Every frame the body and the wing are out of the voxels, and the host takes every pose unclamped.
 // usage (in web/): node tools/hook.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink } from './lib.mjs';
@@ -23,7 +25,9 @@ const { STEP } = await imp('src/sim/road-net.ts');
 const { CraftLink } = await imp('src/nav/craft.ts');
 const { Foot } = await imp('src/nav/foot.ts');
 const { HEAD } = await imp('src/sim/walk.ts');
-const { HOOK } = await imp('src/sim/hook.ts');
+const { HOOK, hookAim, holdAt } = await imp('src/sim/hook.ts');
+const { HookLine } = await imp('src/nav/hook-line.ts');
+const { craftSolids } = await imp('src/sim/solids.ts');
 const { CRAFT } = await imp('src/sim/craft/craft-motion.ts');
 const { Glide } = await imp('src/nav/glide.ts');
 const { MoveKeys } = await imp('src/nav/move-keys.ts');
@@ -57,7 +61,9 @@ const tick = (dt = STEP) => { for (const p of all) p.c.update(dt); server.update
 tick();
 
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
-const foot = new Foot(camera, { target: new THREE.Vector3() }, new MoveKeys(), new Glide(camera), () => world, () => []);
+// the vehicles about, as the page has them this frame (view/life.ts solids: each frame's its own objects)
+let things = [];
+const foot = new Foot(camera, { target: new THREE.Vector3() }, new MoveKeys(), new Glide(camera), () => world, () => things);
 
 // A's frame as the page's (nav.ts update, walkBody): the walk, its pose to the host with the hook's point, the host's
 // tick. Counted: a frame with the body in a voxel, a pose the host took otherwise than sent
@@ -116,15 +122,73 @@ foot.jump();
 run(3);
 check(!foot.hook && foot.feet === G, 'a jump lets go: fallen to the street');
 
-// 5: beyond the range, and at the sky: nothing
+// 5: beyond the range, and at the sky: fired all the same, the line out to its range and back, the player not pulled
 put(110 + HOOK.range + 5, G, 65, WEST, 0);
-foot.hookShot(world);
-const far = !foot.hook;
+const far = foot.hookShot(world) && !foot.hook;
 foot.pitch = 1.2;
+const miss = foot.hookShot(world), x5 = foot.pos.x, line = new HookLine(), hand = new THREE.Vector3(x5, G + 1.3, 65);
+line.cast(miss ?? { x: 0, y: 1, z: 0 });
+let reach = 0, upTo = 0, outFor = 0;
+for (let i = 0; i < 3 / STEP; i++) {
+  frame();
+  line.show(hand, null, STEP);
+  if (!line.mesh.visible) break;
+  outFor += STEP;
+  reach = Math.max(reach, line.mesh.scale.y);
+  upTo = Math.max(upTo, line.mesh.position.y * 2 - hand.y);
+}
+check(far && !!miss && !foot.hook && foot.pos.x === x5 && foot.feet === G, `a wall ${HOOK.range + 5} m off (the range: ${HOOK.range}) and the sky: fired, nothing held, the player stays`);
+check(reach > HOOK.range - 6 && reach <= HOOK.range && upTo > G + 60 && outFor > 0.5 && outFor < 1.5 && !line.flying,
+  `fired at the sky the line flies out ${reach.toFixed(0)} m (to ${upTo.toFixed(0)} m up) and is back after ${outFor.toFixed(2)} s`);
+
+// 7: a car driving past 20 m off at 12 m/s (the page's solid thing; under the host's walk bound, so no pose is
+// clamped): the hook at its side reels the player onto its roof, the line's end staying on the car, and they ride on
+const CAR = { y: G, h: 0, hx: 0.95, hz: 2.3, top: 1.5, id: 'car1' };
+const drive = (x, z0, v, t) => { things = [{ ...CAR, x, z: z0 + v * t }]; };
+const aim = (to) => { const dx = to.x - foot.pos.x, dy = to.y - foot.pos.y, dz = to.z - foot.pos.z; foot.yaw = Math.atan2(dx, dz); foot.pitch = Math.atan2(dy, Math.hypot(dx, dz)); };
+put(200, G, 100, 0, 0);
+let ct = 0;
+drive(220, 90, 12, ct);
+aim({ x: 220, y: G + 0.8, z: 90 });
 foot.hookShot(world);
-const x5 = foot.pos.x;
+const held7 = !!foot.hook, off7 = foot.anchor ? { x: foot.anchor.x - 220, z: foot.anchor.z - 90 } : null;
+let lineOff = 0, reeled7 = 0;
+while (foot.hook && reeled7 < 4) {
+  ct += STEP; reeled7 += STEP;
+  drive(220, 90, 12, ct);
+  frame();
+  if (foot.hook) lineOff = Math.max(lineOff, Math.hypot(foot.anchor.x - 220 - off7.x, foot.anchor.z - (90 + 12 * ct) - off7.z));
+}
+const on7 = foot.roof()?.id, z7 = foot.pos.z - (90 + 12 * ct);
+for (let i = 0; i < 1.5 / STEP; i++) { ct += STEP; drive(220, 90, 12, ct); frame(); }
+const carZ = 90 + 12 * ct;
+check(held7 && Math.abs(off7.x + CAR.hx) < 0.01 && lineOff < 1e-6 && reeled7 < 2 && on7 === 'car1',
+  `a hook at a car driving past at 12 m/s holds its side, the line's end staying on it (${lineOff.toFixed(3)} m off), and reels the player onto its roof in ${reeled7.toFixed(2)} s`);
+check(foot.roof()?.id === 'car1' && foot.feet === G + CAR.top && foot.vy === 0 && Math.abs(foot.pos.z - carZ - z7) < 0.05 && Math.abs(foot.pos.x - 220) < CAR.hx,
+  `let go there they stand on it and ride along (${(12 * 1.5).toFixed(0)} m on, ${Math.abs(foot.pos.z - carZ - z7).toFixed(2)} m along its roof)`);
+
+// 8: a helicopter hovering 30 m up: the hook at its cabin puts the player on it; one flying off low at 60 m/s
+// outruns the line, which lets go beyond its reach
+const heli = (x, y, z) => { things = craftSolids('helicopter', { x, y, z, h: 0 }, [], 'craft9'); };
+put(200, G, 180, 0, 0);
+heli(200, G + 30, 210);
+aim({ x: things[0].x, y: things[0].y + things[0].top / 2, z: things[0].z });
+foot.hookShot(world);
+const held8 = !!foot.hook;
+t = run(4, () => !foot.hook);
 run(0.5);
-check(far && !foot.hook && foot.pos.x === x5 && foot.feet === G, `a wall ${HOOK.range + 5} m off (the range: ${HOOK.range}) and the sky: no line, the player stays`);
+check(held8 && foot.roof()?.id === 'craft9' && foot.feet === things[0].y + things[0].top && foot.vy === 0,
+  `a hook at a helicopter hovering 30 m up: on its cabin in ${t.toFixed(2)} s (feet ${(foot.feet - G).toFixed(1)} m over the street)`);
+put(200, G, 40, 0, 0);
+heli(200, G + 4, 70);
+aim({ x: things[0].x, y: things[0].y + things[0].top / 2, z: things[0].z });
+foot.hookShot(world);
+let gone = 0, most8 = 0;
+for (; foot.hook && gone < 6; gone += STEP) { heli(200, G + 4, 70 + 60 * (gone + STEP)); frame(); if (foot.hook) most8 = Math.max(most8, Math.hypot(foot.hook.x - foot.pos.x, foot.hook.y - foot.feet, foot.hook.z - foot.pos.z)); }
+things = [];
+run(4);
+check(gone > 0.5 && gone < 4 && most8 <= HOOK.range + HOOK.slack && !foot.hook && foot.feet === G && foot.vy === 0,
+  `a helicopter flying off low at 60 m/s outruns the line: let go after ${gone.toFixed(2)} s, ${most8.toFixed(0)} m out at most, the player back on the street`);
 
 // 6: a point behind a thin wall (an edit put the wall there, or a page lied): never through it, at 10 frames a second too
 let through = 0;
@@ -163,6 +227,25 @@ check(A.c.seat()?.role === 'pilot' && motion().p.x > 82, `A flies the paraglider
 for (let i = 0; i < 30; i++) fly({ x: 150, y: G + 190, z: 128 });
 check(motion().speed < CRAFT.paraglider.trim + 0.5 && motion().velocity.y < 0, `a point beyond the range: the wing glides on (${motion().speed.toFixed(1)} m/s, ${motion().velocity.y.toFixed(1)} m/s up)`);
 
+// a helicopter 40 m off and higher, flying away at 8 m/s: the hook's point is on it as it goes (the shell puts it there each
+// frame, nav/special-craft.ts), and the wing is reeled after it until it is there
+const p0 = { ...motion().p };
+const heliAt = (s) => craftSolids('helicopter', { x: p0.x + 10, y: p0.y + 10, z: p0.z - 40 - 8 * s, h: Math.PI }, [], 'craft9');
+const b0 = heliAt(0)[0], to0 = { x: b0.x, y: b0.y + b0.top / 2, z: b0.z }, d0 = Math.hypot(to0.x - p0.x, to0.y - p0.y, to0.z - p0.z);
+const shot = hookAim(world, heliAt(0), p0, { x: (to0.x - p0.x) / d0, y: (to0.y - p0.y) / d0, z: (to0.z - p0.z) / d0 });
+let chased = 0, near = Infinity;
+for (; shot?.hold && chased < 8; chased += STEP) {
+  const point = holdAt(heliAt(chased), shot.hold).anchor, p = motion().p;
+  near = Math.hypot(point.x - p.x, point.y - p.y, point.z - p.z);
+  if (near < HOOK.near || glider.craft.core.result !== 'moving') break;
+  fly(point);
+}
+check(shot?.hold?.id === 'craft9' && d0 > 40 && d0 < HOOK.range && near < HOOK.near && chased > 1 && wingIn === 0,
+  `under the wing a hook at a helicopter ${d0.toFixed(0)} m off flying away at 8 m/s: reeled after it, ${near.toFixed(1)} m from it after ${chased.toFixed(1)} s`);
+// (back where it was, for the tower)
+glider.place({ x: 80, y: G + 50, z: 128, h: Math.PI / 2, speed: CRAFT.paraglider.trim });
+for (let i = 0; i < 5; i++) fly();
+
 // the hook high on the tower's face: reeled up and on, let go near it (as the shell does), the glide back
 const at = { x: 150, y: 88, z: 128 }, y0 = motion().p.y;
 let top = 0, reeled = 0;
@@ -188,7 +271,8 @@ const m = motion();
 check(!glider.craft.core.ended && m.speed < CRAFT.paraglider.trim + 2 && m.velocity.y < 0 && m.velocity.y > -4 && A.c.seat()?.role === 'pilot',
   `let go: the wing glides again (${m.speed.toFixed(1)} m/s, sinking ${(-m.velocity.y).toFixed(1)} m/s; carried ${(peak - yHook).toFixed(1)} m higher first)`);
 check(wingIn === 0, `the wing never in a voxel, the tower's among them (${wingIn} frames)`);
-check(B.c.crafts().some((c) => c.type === 'paraglider' && Math.abs(c.core.pose.y - m.p.y) < 3), 'B sees the wing where A flies it');
+
+check(B.c.crafts().some((c) => c.type === 'paraglider' && Math.abs(c.core.pose.y - motion().p.y) < 3), 'B sees the wing where A flies it');
 
 if (fail.length) { console.log(`${fail.length} failed`); process.exit(1); }
 process.exit(0);

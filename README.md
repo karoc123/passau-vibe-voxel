@@ -595,7 +595,8 @@ Players in orbit mode cannot board.
 On foot you carry two weapon slots: **1** the machine gun, **2** the grenade launcher; 1/2 or the wheel switch.
 The left button fires (held: the MG about 10 shots a second, the launcher one grenade each 1.5 s),
 the right button fires the grappling hook at what you look at (up to 80 m: you
-are reeled there; again at the sky or jump to let go; under the paraglider the same). On a touch screen the right thumb fires: a tap is one shot, held still it fires on
+are reeled there; a vehicle, moving or not, holds it too and you are put on its roof, riding along; at nothing the
+line flies out and comes back; again at the sky or jump to let go; under the paraglider the same). On a touch screen the right thumb fires: a tap is one shot, held still it fires on
 (and may then drag to sweep), a drag only looks, at a mounted gun as on foot; a tap on the weapon name at the bottom takes the next slot and the buttons over
 the thumbs fire the grappling hook (under the paraglider too). At a wheel or in a plane the menu's Back to a safe spot is **T**. In an aircraft the pilot's view stays behind it: the mouse
 does not turn it. A tap on the left half picks whom to follow. The host decides each shot and each

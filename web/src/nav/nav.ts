@@ -122,7 +122,7 @@ export class Nav {
       world: () => this.world, hitAt: (cx, cy) => this.hitAt(cx, cy), flyTo: (v) => this.flyTo(v), land: (opts) => { this.setWalk(opts); },
     });
     dom.style.cursor = 'grab';
-    this.foot = new Foot(camera, controls, this.keys, this.glide, () => this.world, (near) => this.life?.solids(near) ?? []);
+    this.foot = new Foot(camera, controls, this.keys, this.glide, () => this.world, (near, r) => this.life?.solids(near, r) ?? []);
     this.rider = new Rider({
       camera, controls, glide: this.glide, life: () => this.life, sim: () => this.sim, world: () => this.world,
     });
@@ -148,7 +148,8 @@ export class Nav {
 
   /** the grappling hook fired on foot (the right button, the touch button) */
   hookShot() {
-    if (this.onFoot && !this.held && this.world) this.foot.hookShot(this.world);
+    const miss = this.onFoot && !this.held && this.world ? this.foot.hookShot(this.world) : null;
+    if (miss) this.hookLine.cast(miss);
   }
 
 
@@ -709,7 +710,7 @@ export class Nav {
     if (this.held) this.foot.unhook();
     if (this.onFoot && !this.held) this.foot.updateWalk(dt, this.footTouch.move);
     else if (this.onMap) this.orbit.update(dt);
-    if (!this.craftView) this.hookLine.show(this.onFoot && this.foot.hook ? this.hand() : null, this.foot.anchor);
+    if (!this.craftView) this.hookLine.show(this.onFoot && (this.foot.hook || this.hookLine.flying) ? this.hand() : null, this.foot.hook && this.foot.anchor, dt);
     if (this.onFoot) this.walkBody();
     this.dom.classList.toggle('underwater', this.onFoot && this.foot.under);
     this.followCraftMouse();
