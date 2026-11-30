@@ -7,6 +7,7 @@ import { hostStart } from './start';
 import { clock, handle } from './sim.worker';
 import { STEP } from '../sim/road-net';
 import { Overload } from './overload';
+import { Recorder } from './recorder';
 import type { FromWorker, ToWorker } from '../sim/contract/worker';
 import type { Session } from '../sim/server/sim-server';
 import type { PlayerId } from '../sim/contract/ids';
@@ -59,6 +60,8 @@ export function serve(o: ServeOptions) {
   const server = nodeHost(o.dir, { ...start, world: 'tiles', offThread: true });
   server.trackEdits();
   const conns = new Set<Conn>();
+  const rec = new Recorder();
+  server.sim.lap = rec.lap;
   // the tokens a page may come back with, each its player's (one use each: the hello gives a new one); the players
   // held for their coming back, until the tick n they are let go at
   const tokens = new Map<string, PlayerId>(), away = new Map<PlayerId, { until: number; token: string }>();
@@ -104,6 +107,7 @@ export function serve(o: ServeOptions) {
     let c: Conn | null = null, gone = false;
     const timer = setTimeout(() => { if (!c && !gone) c = join(ws, req, null); }, JOIN_MS);
     ws.on('message', (data) => {
+      const t0 = performance.now();
       let m: ToWorker;
       try { m = JSON.parse(data.toString()) as ToWorker; } catch { return; }
       // (answered at once, outside the tick's batch: the round trip the page shows is the network's, not the tick's)
@@ -113,6 +117,7 @@ export function serve(o: ServeOptions) {
         c = join(ws, req, m?.kind === 'join' && typeof m.token === 'string' ? m.token : null);
       }
       take(c, m);
+      rec.message(performance.now() - t0, m?.kind === 'commands' && Array.isArray(m.commands) && m.commands.some((x) => x?.kind === 'fire'));
     });
     ws.on('error', () => {});
     ws.on('close', () => { gone = true; clearTimeout(timer); if (c) lost(c); });
@@ -126,13 +131,20 @@ export function serve(o: ServeOptions) {
     || (server.sim.seat(c.s.player)?.role ?? 'walker') !== 'walker';
   const stop = (o.clock ?? clock)(() => {
     const t0 = performance.now();
+    rec.begin(t0);
     for (const [p, a] of away) if (n >= a.until) { away.delete(p); tokens.delete(a.token); server.free(p); o.log(`${p} left`); }
     server.update(STEP);
+    rec.lap('server');
     const ms = performance.now() - t0;
     ticks++;
     // (ms to 0.1: its 15 digits were ~0.7 kB/s a player)
     const ms10 = Math.round(ms * 10) / 10;
-    if (++n % every === 0) for (const c of conns) if (!c.away && c.ws.bufferedAmount < BACKLOG && full(c)) c.out.push({ kind: 'snapshot', snapshot: c.s.snapshot(), ms: ms10 });
+    let snapshots = 0, bytes = 0, backlog = 0;
+    for (const c of conns) backlog = Math.max(backlog, c.ws.bufferedAmount);
+    if (++n % every === 0) {
+      for (const c of conns) if (!c.away && c.ws.bufferedAmount < BACKLOG && full(c)) { c.out.push({ kind: 'snapshot', snapshot: c.s.snapshot(), ms: ms10 }); snapshots++; }
+    }
+    rec.lap('snapshots');
     if (n % flush === 0) {
       for (const c of conns) {
         if (!c.out.length) continue;
@@ -140,8 +152,11 @@ export function serve(o: ServeOptions) {
         c.out = [];
         c.ws.send(text);
         c.bytes += text.length;
+        bytes += text.length;
       }
     }
+    rec.lap('send');
+    rec.end({ players: conns.size, sent: snapshots, bytes, backlogKB: backlog / 1024, crowd: load.levels.crowd, cars: load.levels.cars, every: load.every });
     tickMs += ms;
     sendMs += performance.now() - t0 - ms;
     load.tick(performance.now() - t0);
@@ -155,6 +170,8 @@ export function serve(o: ServeOptions) {
     port,
     /** how it gives way over its tick (its levels; a tool sets its budget to force or end an overload) */
     load,
+    /** the last ticks, where their time went and what they did (Recorder.ticks: ./voxel dump) */
+    ticks: () => rec.ticks(),
     /** since the last call: the ms per tick (the sim's, the snapshots' and their sending), the bytes sent per player
      * (before the socket's deflate), the bytes the socket wrote per player (deflated, the frames' headers too); now:
      * the levels given way to (Overload levels) */
@@ -167,6 +184,7 @@ export function serve(o: ServeOptions) {
     },
     close() {
       stop();
+      rec.close();
       for (const c of conns) c.ws.close();
       wss.close();
       server.dispose();

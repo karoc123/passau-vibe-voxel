@@ -5,7 +5,9 @@
 #   ./voxel restart   stop, then start (after a git pull)
 #   ./voxel status    what runs, and the link to open
 #   ./voxel logs      both logs, followed
+#   ./voxel dump      the host's last two minutes of ticks to web/.run/dumps/, and what they say (lags: give the file)
 #   ./voxel run       both in the foreground; Ctrl-C stops them
+# The host logs only who comes and goes (an SD card is not worn by a line every few seconds).
 # Ports: PAGE_PORT (default 8080), HOST_PORT (default 5300). The host's options (tools/serve.mjs) go after start/run,
 # e.g. ./voxel start 'dig=1'. Development stays with tools/wt.sh in web/.
 set -euo pipefail
@@ -79,5 +81,15 @@ case "$cmd" in
     page_cmd & host_cmd "$@" &
     sleep 2; echo "open $(link)"
     wait ;;
-  *) sed -n '2,10p' "$0" | sed 's/^# //'; exit 1 ;;
+ dump)
+    alive host || { echo "the host is not running (./voxel start)"; exit 1; }
+    before="$(ls "$web/.run/dumps"/*.json 2>/dev/null | tail -n 1 || true)"
+    kill -USR2 "$(cat "$run/host.pid")"
+    for _ in $(seq 50); do
+      f="$(ls "$web/.run/dumps"/*.json 2>/dev/null | tail -n 1 || true)"
+      if [ -n "$f" ] && [ "$f" != "$before" ]; then cd "$web"; sleep 0.2; node tools/host-dump.mjs "$f"; exit 0; fi
+      sleep 0.1
+    done
+    echo "no dump came; see ./voxel logs"; exit 1 ;;
+  *) sed -n '2,12p' "$0" | sed 's/^# //'; exit 1 ;;
 esac

@@ -73,6 +73,10 @@ import { besideSolids, bodyClear, carried, carShape, COACH_SHAPE, craftSolids, h
 import { WRECK_COL, type BoatPose } from './contract/agents';
 import { aimDir, REACH, Trigger, type Body, type MapBox, type Projectile, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
 
+/** the parts of an update, in order (WorldSim.lap) */
+export const TICK_PARTS = ['frame', 'commands', 'settle', 'shots', 'walks', 'voxels', 'keeper', 'stands', 'enemies', 'crafts', 'traffic', 'npcs', 'harm', 'events'] as const;
+export type TickPart = typeof TICK_PARTS[number];
+
 /** what the sim keeps of a player: where they look (view: the focus simulated round them, the viewer), the entity
  * followed (kept in the sim wherever it goes, no rights over it), the seat held, and, walking as a person, the walk's
  * poses taken (the walk itself is the client's, sent as poses) */
@@ -130,6 +134,8 @@ export class WorldSim {
   /** called at each tick's start with that tick, before its commands are taken: the host sends then what it held
    * for it (sim/server/sim-server.ts, the seat inputs by tick) */
   beforeTick: ((tick: number) => void) | null = null;
+  /** told as each part of an update ends (the network host's recorder: where a slow tick's time went) */
+  lap: ((part: TickPart) => void) | null = null;
   // the views sent since the last update, by player (the latest: taken at the update's start)
   private views = new Map<PlayerId, View | null>();
   // the world's time of day and day of the year (setTime)
@@ -396,6 +402,7 @@ export class WorldSim {
     const views: Focus[] = [];
     for (const [id, P] of this.players) if (P.view) views.push({ id, focus: P.view.focus, viewer: P.view.viewer });
     const density = T.frame(hour, views);
+    this.lap?.('frame');
     T.acc += dt;
     while (T.acc >= STEP) {
       this.runTick(() => T.tick(density, hour));
@@ -414,30 +421,42 @@ export class WorldSim {
     this.queue = [];
     for (const P of this.players.values()) if (P.walk) P.walk.prev = P.walk.pose;
     for (const cmd of q) this.apply(cmd);
+    this.lap?.('commands');
     if (this.carved.length) this.settle();
     if (this.landing.length) this.landing = this.landing.filter((l) => l.tick > t0 || (this.damaged.push(l), false));
+    this.lap?.('settle');
     this.fly();
+    this.lap?.('shots');
     for (const P of this.players.values()) {
       const W = P.walk;
       // (one on a roof is carried with it after the step instead)
       if (W && !W.on && W.at !== this.clock && W.pose.moving && this.clock - W.at <= GUESS_S + 1e-9) this.guess(W);
     }
     const now = t0 * STEP, foci = this.foci();
+    this.lap?.('walks');
     this.holdVoxels();
+    this.lap?.('voxels');
     this.keeper.update(now, foci);
     this.dropLeft(now, foci);
+    this.lap?.('keeper');
     this.stands?.update(now, foci);
+    this.lap?.('stands');
     this.manCamps(now);
     if (this.enemies.size) this.pilots();
+    this.lap?.('enemies');
     this.stepCrafts();
+    this.lap?.('crafts');
     T.walkers = [...this.players.values()].flatMap((P) => (P.walk ? [P.walk.pose] : []));
     const crafts: Solid[] = [];
     for (const c of this.crafts.values()) if (c.placed) craftSolids(c.type, c.core.pose, crafts);
     T.crafts = crafts;
     traffic();
     for (const P of this.players.values()) if (P.walk?.on) this.carryOn(P.walk);
+    this.lap?.('traffic');
     if (this.npcs.all.size) { this.minds(); this.npcs.tick(STEP, (x, z) => this.walkSolids(x, z)); }
+    this.lap?.('npcs');
     this.harm();
+    this.lap?.('harm');
     const fresh: SimEvent[] = [];
     if (this.due.length) { for (const e of this.due) fresh.push({ tick: t0 + 1, ...e }); this.due = []; }
     if (T.dropped.length || T.struck.length) {
@@ -458,6 +477,7 @@ export class WorldSim {
     const old = this.tick - EVENT_TICKS;
     if (this.events.length && this.events[0].tick <= old) this.events = this.events.filter((e) => e.tick > old);
     if (this.outcomes.length && this.outcomes[0].at <= old) this.outcomes = this.outcomes.filter((o) => o.at > old);
+    this.lap?.('events');
   }
 
   /** the events of the ticks after tick (a reader keeps the tick it read up to: WorldSim.tick), oldest first */

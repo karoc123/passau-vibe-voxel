@@ -75,6 +75,13 @@ only); meadows and roofs are never smoothed; the world ticks at 30 Hz.
   there anyway), not before a real phone shows hitches.
 - E20: a headless probe mode (no city, players placed, an item, a round end), once E15/E16 exist.
 - M7–M10: wire compaction, lag compensation for hits (with the first weapon).
+- Host lags, once a dump (`./voxel dump`) points at the host and not at what part: a CPU profile on demand
+  (`./voxel profile S`, Node's own inspector, no package); bots that walk, drive and fire against a remote host (the
+  `load` gate's clients, aimed at a URL). Measured with 4 players firing by the cathedral: placed vehicles stocked
+  round players who just came (`stands`) take up to ~25 ms of a tick.
+- Gates: 66 fast (~14 min one after another), many guarding `src/sim/**`, so a sim change starts 30+ of them, the
+  browser ones the slowest (`ride-along` 150 s). Merge those guarding the same, narrow the paths, drop what no longer
+  guards what a player notices.
 
 ## On hold until the game is decided (owner 2026-11-24)
 
