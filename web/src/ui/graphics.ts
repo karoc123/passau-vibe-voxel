@@ -20,7 +20,9 @@ export class Graphics {
     });
     this.sync.push(() => quality.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === s.preset)));
 
-    const adv = el('details', 'adv', '<summary>Advanced</summary>', box);
+    const fold = el('details', 'adv', '<summary>Advanced</summary>', box), adv = el('div', 'adv-grid', '', fold);
+    // (unfolded where the menu has the room for all of it: beside its tabs, style.css)
+    fold.open = matchMedia('(min-width: 641px) and (min-height: 501px)').matches;
     const pick = <K extends keyof Gfx>(key: K, label: string, opts: [Gfx[K], string][], cls = '') => {
       const row = choices(`pick ${cls}`, label, opts.map(([v, n]) => [String(v), n]), adv);
       row.dataset.key = key;

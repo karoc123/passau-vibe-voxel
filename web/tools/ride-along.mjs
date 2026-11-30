@@ -235,11 +235,10 @@ const footMouse = await locked();
 check(onFoot && await crosshair() && footMouse, `X: P out of the boat on foot, the crosshair shown, the mouse taken (${footMouse})`);
 check(onFoot && await firesOnClick(), 'a click on foot fires a shot the host records');
 
-// the menu open at its vehicles (folded at first: a player unfolds them)
+// the menu open at its vehicles (a tab of their own)
 const vehiclesMenu = async () => {
   await P.evaluate(() => window.__menu.menu.open());
-  const fold = P.locator('#menu summary', { hasText: /^Vehicles/ });
-  if (!(await fold.evaluate((s) => s.parentElement.open))) await fold.click({ timeout: 10000 });
+  await P.locator('#menu [role=tab]', { hasText: /^Vehicles/ }).click({ timeout: 10000 });
 };
 // up to the map and into the combat plane by its button: flying, the mouse taken as at the gun (Nav follows any craft
 // that aims with the mouse; the plane was missed once), else the first click takes it; a click fires its MG

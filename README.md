@@ -20,14 +20,16 @@ distance and direction at the top of the screen); clicking it again, its distanc
 host both maps show the other players near you, labelled with the name they chose (else their id), on foot or in what
 they drive or fly; the name is shown over them too.
 
-**Esc** or the ☰ button at the top left opens the menu in every mode and lets go of the mouse:
-the game's part, **Resume**, **Map** and the minimap's switch, **Walk here**, **Settings** (a name for the others to see, optional, and a frame-rate cap: 30, 60 or unlimited; 60 by
-default, 30 on a phone; both kept in the browser), **Graphics** (a quality preset, under Advanced each setting; kept in
-the browser), **Help**, **Back to orbit mode** (on foot, riding, in a craft), **Full
-screen** (not on an iPhone: its Safari has none for a page), **Start menu** and **Credits & licences**; then under **Sandbox** what is granted for trying things out: **Vehicles**
-(every vehicle there is, put down near the view with you in it), **Time & weather** (the day, the hour, the weather;
-kept in the URL only: on a server the day and hour are the world's, changed for everyone where its game mode allows
-it) and **Debug** (NPCs, the enemy plane, the frame rate). Top left beside ☰ are the search and,
+**Esc** or the ☰ button at the top left opens the menu in every mode and lets go of the mouse: **Resume** and a tab
+for each of its sections (beside the section shown on a wide screen, over it on a phone). **Play**, the tab it opens
+at: **Map** and the minimap's and the labels' switches, **Walk here**, **Back to orbit mode** (on foot, riding, in a
+craft), **Full screen** (not on an iPhone: its Safari has none for a page), **Start menu**, the player's settings (a
+name for the others to see, optional, and a frame-rate cap: 30, 60 or unlimited; 60 by default, 30 on a phone; both
+kept in the browser) and the **Help**. **Graphics** (a quality preset, under Advanced each setting; kept in the
+browser); then under **Sandbox** what is granted for trying things out: **Vehicles** (every vehicle there is, put down
+near the view with you in it), **Time & weather** (the day, the hour, the weather; kept in the URL only: on a server
+the day and hour are the world's, changed for everyone where its game mode allows it) and **Debug** (NPCs, the enemy
+plane, the frame rate); last **Credits & licences**. Top left beside ☰ are the search and,
 in a vehicle, its status (speed, height, what it has to say); on a phone the search is the map's alone. The frame rate, the triangles drawn
 and the ping are a line under Debug, and on the screen if switched on there: on a desktop at the top right, on a phone
 (where it is on at first) the rate and the ping alone under ☰. An open map or panel closes first.

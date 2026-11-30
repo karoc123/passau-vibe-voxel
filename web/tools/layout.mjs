@@ -5,8 +5,8 @@
 //   - every control shown (CONTROLS) lies on the screen and is what a tap at its middle meets (elementFromPoint), and
 //     no control or read-out (DISPLAYS) lies over another;
 //   - the hovercraft and the military helicopter are got into as a player does, by ☰ and the menu's entry;
-//   - a real tap (a click with the mouse) on ☰ opens the menu, whose own controls are checked the same way, and one
-//     on Resume closes it;
+//   - a real tap (a click with the mouse) on ☰ opens the menu, whose own controls are checked the same way in each
+//     of its tabs, none of which runs on for screens, and one on Resume closes it;
 //   - in play the player's own health is a bar to be seen, at a tank its fuel too; the menu offers Back to a safe
 //     spot at the controls of what has one, and nowhere else;
 //   - on the touch page every control of play is at least 44 px either way; a tap on the weapon's name takes the
@@ -144,7 +144,8 @@ const MEASURE = ({ CONTROLS, DISPLAYS, TOUCH_BUTTONS, scope, thumb }) => {
   // the health's rows on (ui/health.ts): what shows of each bar
   const health = [...document.querySelectorAll('#health .row:not([hidden])')].map((row) => {
     const b = row.querySelector('.bar'), r = b.getBoundingClientRect();
-    return { name: row.querySelector('.name').textContent, w: shown(b) ? Math.round(r.width) : 0, h: shown(b) ? Math.round(r.height) : 0 };
+    const icon = row.querySelector('svg'), i = icon && shown(icon) ? icon.getBoundingClientRect() : null;
+    return { name: row.getAttribute('aria-label'), w: shown(b) ? Math.round(r.width) : 0, h: shown(b) ? Math.round(r.height) : 0, icon: i ? Math.round(Math.min(i.width, i.height)) : 0 };
   });
   const at = (sel) => { const e = document.querySelector(sel); if (!e || !shown(e)) return null; const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; };
   const help = (sel) => { const e = document.querySelector(sel); return e ? { on: e.dataset.situation ?? '', text: e.textContent ?? '', shown: shown(e) } : null; };
@@ -174,9 +175,9 @@ const fromMenu = (label, shell, type) => async (P, touch) => {
   await toMap(P);
   const b = await centre(P, '#menu-button'), entry = P.locator('#menu button.menu-entry', { hasText: new RegExp(`^${label}$`) });
   await (touch ? P.touchscreen.tap(b.x, b.y) : P.mouse.click(b.x, b.y));
-  // (the vehicles' section folded: unfolded first, as a player does)
-  const fold = P.locator('#menu summary', { hasText: /^Vehicles/ });
-  if (!(await fold.evaluate((s) => s.parentElement.open))) await (touch ? fold.tap({ timeout: 10000 }) : fold.click({ timeout: 10000 }));
+  // (the vehicles in a tab of their own: chosen first, as a player does)
+  const tab = P.locator('#menu [role=tab]', { hasText: /^Vehicles/ });
+  await (touch ? tab.tap({ timeout: 10000 }) : tab.click({ timeout: 10000 }));
   await (touch ? entry.tap({ timeout: 10000 }) : entry.click({ timeout: 10000 }));
   return (await inCraft(P, shell, type ?? shell)) && !(await P.evaluate(() => window.__menu.menu.isOpen()));
 };
@@ -350,9 +351,10 @@ async function run(kind) {
       const m = await measure(S.scope);
       log(`${kind} ${S.name} at ${size}: ${m.n} controls, touch buttons ${m.touch.join(' ') || 'none'}, health ${JSON.stringify(m.health)}, help ${JSON.stringify(m.help)}`);
       bad.push(...m.issues.map((i) => `${size}: ${i}`));
-      // the health's bars: the player's own in play, the tank's where there is one, each big enough to read
+      // the health's bars: the player's own in play, the tank's where there is one, each big enough to read and
+      // behind the icon of what it is of
       if (!S.scope) {
-        const rows = m.health.filter((r) => r.w >= 30 && r.h >= 4).map((r) => r.name);
+        const rows = m.health.filter((r) => r.w >= 30 && r.h >= 4 && r.icon >= 10).map((r) => r.name);
         const want = S.health === false ? [] : ['You', ...(S.fuel ? ['Fuel'] : [])];
         if (S.health === false ? m.health.some((r) => r.w) : rows.length < m.health.length || want.some((n) => !rows.includes(n)))
           bad.push(`${size}: the health's bars to be seen are ${JSON.stringify(m.health)}, not ${want.join(', ') || 'none'}`);
@@ -373,6 +375,17 @@ async function run(kind) {
       if (!open) { bad.push(`${size}: ☰ (a ${touch ? 'tap' : 'click, or Esc with the mouse taken'}) does not open the menu`); continue; }
       const inMenu = await measure('#menu');
       if (S.menu) bad.push(...inMenu.issues.map((i) => `${size}, the menu: ${i}`));
+      // every tab of the menu, chosen by a real tap: its controls as the page's, and none of them screens long (with
+      // a mouse none scrolls at all, on a phone none runs past a screen and a half)
+      for (const title of S.menu ? await P.evaluate(() => [...document.querySelectorAll('#menu [role=tab]')].map((t) => t.textContent.trim())) : []) {
+        const tab = (t) => [...document.querySelectorAll('#menu [role=tab]')].find((e) => e.textContent.trim() === t);
+        await press(await P.evaluate(`(() => { const r = (${tab})(${JSON.stringify(title)}).getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; })()`));
+        await frames(P, 2);
+        const on = await P.evaluate(`(() => { const b = document.querySelector('#menu .menu-body'); return { chosen: (${tab})(${JSON.stringify(title)}).getAttribute('aria-selected') === 'true', panels: [...b.children].filter((p) => !p.hidden).length, h: b.scrollHeight, box: b.clientHeight, screen: innerHeight }; })()`);
+        if (!on.chosen || on.panels !== 1) { bad.push(`${size}, the menu: a ${touch ? 'tap' : 'click'} on the tab ${title} does not show its section alone (${JSON.stringify(on)})`); continue; }
+        if (touch ? on.h > 1.5 * on.screen : on.h > on.box + 1) bad.push(`${size}, the menu's ${title}: ${on.h} px to scroll through in ${on.box} px (the screen ${on.screen} px high)`);
+        bad.push(...(await measure('#menu')).issues.map((i) => `${size}, the menu's ${title}: ${i}`));
+      }
       if (inMenu.reset !== !!S.reset) bad.push(`${size}: the menu ${inMenu.reset ? 'offers' : 'does not offer'} Back to a safe spot`);
       // the menu's Help: the situation's, the keys or what the thumbs do
       const mh = inMenu.menuHelp;

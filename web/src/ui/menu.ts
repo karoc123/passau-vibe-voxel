@@ -1,8 +1,8 @@
 import { cleanName, NAME_MAX } from '../sim/player-name';
 import { el } from '../util';
 
-// The player's own settings (not the graphics: settings.ts), the Esc menu that holds them and the graphics, the day and
-// the weather (sections of their own), and the start menu.
+// The player's own settings (not the graphics: settings.ts), the Esc menu that holds them and the sections given it
+// (the graphics, the day and the weather, ...), and the start menu.
 
 /** the frame-rate caps offered (0: none, the display's own rate) */
 const FPS_CAPS = [30, 60, 0] as const;
@@ -72,20 +72,22 @@ export interface MenuActions {
   changed(p: Prefs): void;
 }
 
-/** where in the menu a thing goes: quick (entries under Resume), game (the sections after Settings), last (after the
- * Start menu), sandbox (what is granted for trying things out) */
-type Part = 'quick' | 'game' | 'last' | 'sandbox';
+/** where a section goes: play (under a heading in the first tab, no tab of its own), or a tab among the game's (after
+ * Play), the sandbox's (what is granted for trying things out, under its own heading) or the last ones */
+type Part = 'play' | 'game' | 'sandbox' | 'last';
 
-/** the menu Esc and the ☰ button open. The game's part: Resume, the entries given (entry), the settings and the sections
- * given (section), back to orbit mode, full screen, the start menu (the page loaded again without its server). Then,
- * under its own heading, the sandbox's: what is granted for trying things out */
+/** the menu Esc and the ☰ button open: Resume and a tab for each section beside (a wide screen) or over (a phone) the
+ * one section shown, so no section lies screens below another. The first tab, Play, has the entries that close the
+ * menu and run (entry), the player's settings and the sections given for it; the other tabs are given (section) */
 export function makeMenu(prefs: Prefs, a: MenuActions) {
   const box = el('div', 'menu', '');
   box.id = 'menu';
   box.hidden = true;
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-label', 'Menu');
-  const card = el('div', 'menu-card', '<h2>Menu</h2>', box);
+  const card = el('div', 'menu-card tabbed', '', box);
+  const rail = el('div', 'menu-rail', '', card), body = el('div', 'menu-body', '', card);
+  rail.setAttribute('role', 'tablist');
   // what an open menu shows anew: the entries' labels, which of them are offered
   const fresh: (() => void)[] = [];
   const button = (label: string | (() => string), run: (e: MouseEvent) => void, into: HTMLElement, shown?: () => boolean) => {
@@ -96,29 +98,57 @@ export function makeMenu(prefs: Prefs, a: MenuActions) {
     if (shown) fresh.push(() => { b.hidden = !shown(); });
     return b;
   };
-  const resume = button('Resume', (e) => { close(); a.resumed(e.detail > 0 && !(e instanceof PointerEvent && e.pointerType !== 'mouse')); }, card);
-  const parts = {} as Record<Part, HTMLElement>;
-  const part = (p: Part) => { parts[p] = el('div', `menu-part ${p}`, '', card); };
-  part('quick');
-  const settings = el('details', 'menu-more', '<summary>Settings</summary>', card);
-  const showSettings = settingsFields(prefs, settings, a.changed);
-  part('game');
-  /** a section that folds (open: unfolded at first): its body, and a mark beside its title */
-  const section = (title: string, where: Part = 'game', open = false) => {
-    const d = el('details', 'menu-more', `<summary>${title} <span class="mark"></span></summary>`, parts[where]);
-    d.open = open;
-    return { box: el('div', 'menu-section', '', d), mark: d.querySelector<HTMLElement>('.mark')! };
+  const resume = button('Resume', (e) => { close(); a.resumed(e.detail > 0 && !(e instanceof PointerEvent && e.pointerType !== 'mouse')); }, rail);
+  resume.classList.add('resume');
+
+  const tabs: { tab: HTMLButtonElement; panel: HTMLElement }[] = [];
+  const pick = (tab: HTMLElement) => {
+    for (const t of tabs) {
+      t.tab.setAttribute('aria-selected', String(t.tab === tab));
+      t.panel.hidden = t.tab !== tab;
+    }
+    body.scrollTop = 0;
   };
-  /** an entry that closes the menu and runs; label: fixed, or what it says when the menu opens; shown: offered or not */
-  const entry = (label: string | (() => string), run: () => void, where: Part = 'quick', shown?: () => boolean) =>
-    button(label, () => { close(); run(); }, parts[where], shown);
-  button('Back to orbit mode', () => { close(); a.toOrbit(); }, card, a.canOrbit);
-  const fs = button('', () => { toggleFullscreen(); }, card);
-  const fsNote = el('div', 'menu-note', 'Full screen: not offered by this browser (on an iPhone, Safari has none for a page).', card);
-  button('Start menu', () => { location.assign(startUrl()); }, card);
-  part('last');
-  el('h3', 'menu-head', 'Sandbox', card);
+  /** a tab in the rail (into) and its panel: a mark beside its title */
+  const tab = (title: string, into: HTMLElement) => {
+    const t = el('button', 'menu-tab', `${title} <span class="mark"></span>`, into), panel = el('div', 'menu-panel', '', body);
+    t.type = 'button';
+    t.setAttribute('role', 'tab');
+    panel.setAttribute('role', 'tabpanel');
+    panel.hidden = tabs.length > 0;
+    t.setAttribute('aria-selected', String(!tabs.length));
+    t.addEventListener('click', () => pick(t));
+    tabs.push({ tab: t, panel });
+    return { panel, mark: t.querySelector<HTMLElement>('.mark')! };
+  };
+  const play = tab('Play', rail).panel;
+  play.classList.add('menu-play');
+  const parts = {} as Record<Exclude<Part, 'play'>, HTMLElement>;
+  const part = (p: keyof typeof parts) => { parts[p] = el('div', `menu-part ${p}`, '', rail); };
+  part('game');
+  el('h3', 'menu-head', 'Sandbox', rail);
   part('sandbox');
+  part('last');
+
+  const actions = el('div', 'menu-section tiles', '', play), quick = el('div', 'menu-part', '', actions);
+  /** a section: its body, and a mark beside its title */
+  const section = (title: string, where: Part = 'game') => {
+    if (where === 'play') {
+      const b = el('div', 'menu-block wide', `<h3 class="menu-head">${title} <span class="mark"></span></h3>`, play);
+      return { box: el('div', 'menu-section', '', b), mark: b.querySelector<HTMLElement>('.mark')! };
+    }
+    const t = tab(title, parts[where]);
+    return { box: el('div', 'menu-section', '', t.panel), mark: t.mark };
+  };
+  /** an entry of Play that closes the menu and runs; label: fixed, or what it says when the menu opens; shown: offered
+   * or not */
+  const entry = (label: string | (() => string), run: () => void, shown?: () => boolean) => button(label, () => { close(); run(); }, quick, shown);
+  button('Back to orbit mode', () => { close(); a.toOrbit(); }, actions, a.canOrbit);
+  const fs = button('', () => { toggleFullscreen(); }, actions);
+  button('Start menu', () => { location.assign(startUrl()); }, actions);
+  const fsNote = el('div', 'menu-note', 'Full screen: not offered by this browser (on an iPhone, Safari has none for a page).', actions);
+  const player = el('div', 'menu-block', '<h3 class="menu-head">Player</h3>', play);
+  const showSettings = settingsFields(prefs, player, a.changed);
 
   const burger = el('button', '', '<span aria-hidden="true">☰</span>');
   burger.id = 'menu-button';
@@ -140,8 +170,8 @@ export function makeMenu(prefs: Prefs, a: MenuActions) {
     showFs();
     showSettings();
     box.hidden = false;
-    // (from its top, wherever it was scrolled to when it closed)
-    card.scrollTop = 0;
+    // (at Play, from its top: whichever tab it closed on, the entries are what it opens for)
+    pick(tabs[0].tab);
     if (document.pointerLockElement) document.exitPointerLock();
     a.paused(true);
     resume.focus({ preventScroll: true });
