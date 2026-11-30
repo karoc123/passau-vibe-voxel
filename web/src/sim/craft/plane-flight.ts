@@ -75,7 +75,8 @@ export const PLANE = frozen({
   WING_Y: 1.35,
   WING_Z: 0.9,
   WING_R: 0.3,
-  // a top face met sinking slower than SKIM_SINK: a bounce (path at least SKIM_PITCH up, speed x SKIM_KEEP), else a crash
+  // a top face met sinking slower than SKIM_SINK and no slower than it stalls: a bounce (path at least SKIM_PITCH up,
+  // speed x SKIM_KEEP), else a crash (a bounce is back into flight: a wreck gliding down slowly skimmed on for ever)
   SKIM_SINK: 6,
   SKIM_PITCH: 6 * D,
   SKIM_KEEP: 0.85,
@@ -384,7 +385,7 @@ export class PlaneFlight {
     if (s.hit === 'city edge') return true;
     if (s.hit === 'ceiling') { this.gamma = Math.min(this.gamma, 0); this.syncFrame(); return true; }
     const sink = -v * Math.sin(this.gamma);
-    if (s.axis === 2 && sink < c.SKIM_SINK) {
+    if (s.axis === 2 && sink < c.SKIM_SINK && v >= c.V_STALL) {
       this.gamma = Math.max(this.gamma, c.SKIM_PITCH);
       this.syncFrame();
       this.v *= c.SKIM_KEEP;
