@@ -3,8 +3,10 @@ import { trace, type Projectile, type ShotWorld, type Weapon } from '../weapon';
 
 // A grenade lobbed, not shot: slow enough to be seen arcing across a square, ~90 m at 45 degrees.
 const SPEED = 30, GRAVITY = 9.81;
-// (a grenade that meets nothing, fired into the sky, bursts in the air: no crater)
-export const FUSE = 6;
+// A grenade that meets nothing bursts in the air (no crater). The fuse is the flat lob's flight (4.3 s at 45
+// degrees) and a little: each tick aloft costs the host a trace, and one fired off a roof or steeply up flew on long
+// after anyone followed it (owner 2026-11-30, at 6 s)
+export const FUSE = 4.5;
 const BLAST_R = 3;
 
 /** where a grenade that left at `at` with velocity v is t s later (the host's flight and the view's alike) */
@@ -34,6 +36,6 @@ function grenade(from: Vec3, dir: Vec3): Projectile {
 /** the grenade launcher: a grenade every 1.5 s that bursts where it lands and leaves a crater; it harms twice as far
  * as the crater reaches (one at its rim is hurt, not killed) */
 export const launcher: Weapon = {
-  id: 'launcher', slot: 2, name: 'Launcher', rate: 1 / 1.5, damage: { kind: 'blast', points: 120, reach: 2 * BLAST_R },
+  id: 'launcher', slot: 2, name: 'Launcher', rate: 1 / 1.5, range: SPEED * FUSE, damage: { kind: 'blast', points: 120, reach: 2 * BLAST_R },
   fire: (_world, from, dir) => grenade(from, dir),
 };

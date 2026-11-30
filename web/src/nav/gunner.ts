@@ -3,7 +3,8 @@ import type { Vec3 } from '../core/vec';
 import type { Pose } from '../sim/contract/pose';
 import { BODY_HEAD, BODY_R } from '../sim/figure';
 import { inArc, type Mount } from '../sim/seats';
-import { REACH, trace, type Body, type VoxelRay } from '../sim/weapons/weapon';
+import { REACH } from '../sim/weapons';
+import { trace, type Body, type VoxelRay } from '../sim/weapons/weapon';
 
 // The gunner's page sends the point under its crosshair, not only a direction: it sees its vehicle a ping late, and the
 // host aims from the mount where it has it now (sim/world-sim.ts aim).

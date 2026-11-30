@@ -68,7 +68,9 @@ only); meadows and roofs are never smoothed; the world ticks at 30 Hz.
   craters (a node's whole op list), a phone on 4G. Binary only after a Pi measurement.
 - Host tick under sustained fire (16 launchers by the cathedral, 150 s): p50 ~6, p95 ~13, p99 ~16 ms. What is left
   of it is the shots' flight and traces (~2 ms a tick) and deflating the snapshots (~6 s of the 150); measured on a
-  shared machine, p99 10–35 between runs.
+  shared machine, p99 10–35 between runs. A trace costs ~75 µs whatever its length (it asks every car and person of
+  the traffic whether they are near its track; a grenade traces once each tick aloft): an index of them by place
+  would cut it, a shorter range does not.
 - The page under a volley (`volley`, phone 4x CPU): a node's crater ~4 ms on its main thread (its columns made again
   ~1.5, sent to the mesher ~1), 16 shooters ~30 ms/s and no frame held up by them, 32 ~60 ms/s with the worst frame's
   edits 26–50 ms. Next if it shows: the columns made in the mesher worker instead of on the page (they are copied

@@ -58,7 +58,7 @@ import { HOOK, reelTo } from './hook';
 import { craftBox } from './solids';
 import { seatKey } from './seat-reads';
 import type { GameMode, ModeWorld } from './mode';
-import { weaponById, weaponIn } from './weapons';
+import { REACH, weaponById, weaponIn } from './weapons';
 import { Npcs } from './npcs';
 import { BODY_HEAD, BODY_R, CHEST, EYE, RIDER_TOP } from './figure';
 import { aimFrom, cue, newMind, think, type Duty, type Senses } from './npc-mind';
@@ -71,7 +71,7 @@ import { FLOAT } from './swim';
 import { lifeKey, Lives, type DamageKind, type Life, type Toughness } from './health';
 import { besideSolids, bodyClear, carried, carShape, COACH_SHAPE, craftSolids, headroom, lightSolids, meetShapes, meetSolids, onRoof, overlap, pushOut, roofSpot, roofUnder, solidAt, vesselShape, WALKER_R, WALKER_STEP, type Shape, type Solid, type Walls } from './solids';
 import { WRECK_COL, type BoatPose } from './contract/agents';
-import { aimDir, REACH, Trigger, type Body, type MapBox, type Projectile, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
+import { aimDir, Trigger, type Body, type MapBox, type Projectile, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
 
 /** the parts of an update, in order (WorldSim.lap) */
 export const TICK_PARTS = ['frame', 'commands', 'settle', 'shots', 'walks', 'voxels', 'keeper', 'stands', 'enemies', 'crafts', 'traffic', 'npcs', 'harm', 'events'] as const;
@@ -241,6 +241,9 @@ export class WorldSim {
     this.traffic = new Traffic(data, opts.seed ?? DEFAULT_SEED, opts.activeR);
     this.seed = (opts.seed ?? DEFAULT_SEED) >>> 0;
     this.tuning = opts.tuning ?? DEFAULT_TUNING;
+    // (every enemy fires the MG: one that saw or fired further than it reaches would fire shots that end in the air)
+    const far = Math.max(this.tuning.npc.sight, this.tuning.lookout.sight, this.tuning.pilot.fireFrom), mg = weaponById('mg')!.range;
+    if (far > mg) throw new Error(`an enemy's sight or fire (${far} m) is past the MG's range (${mg} m)`);
     this.keeper = new EditKeeper(this.tuning.presence);
     this.left = new Presence(this.tuning.presence);
     const T = this.traffic, at = { x: 0, y: 0, z: 0, h: 0, pitch: 0 }, ahead = { x: 0, y: 0, z: 0 };
@@ -610,7 +613,7 @@ export class WorldSim {
         // (a ray into a node not loaded meets nothing: the shot waits for its nodes, a few ticks at most)
         const a = this.aim(p, cmd), V = this.voxels;
         if (!a) break;
-        if ((q.waited ?? 0) >= FIRE_WAIT || !V?.ready || V.ready(a.from, a.dir, REACH)) this.fire(p, a);
+        if ((q.waited ?? 0) >= FIRE_WAIT || !V?.ready || V.ready(a.from, a.dir, a.w.range)) this.fire(p, a);
         else this.queue.push({ ...q, waited: (q.waited ?? 0) + 1 });
         break;
       }

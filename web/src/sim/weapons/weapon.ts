@@ -7,11 +7,6 @@ import type { DamageKind } from '../health';
 /** the slots a player holds weapons in, numbered from 1 (keys 1, 2) */
 export const SLOTS = 2;
 
-
-/** how far (m) round a player on foot the host keeps the voxels loaded: a ray into a node not loaded meets nothing,
- * so this is at least the longest ray a weapon casts */
-export const REACH = 300;
-
 /** the world's voxels as a ray sees them: the distance along unit d from o to the first solid voxel (Infinity: none
  * within max); hold: the voxels within r m of these points (map x, z) kept loaded, those of the call before let go */
 export interface VoxelRay {
@@ -57,6 +52,9 @@ export interface Weapon {
   name: string;
   /** shots a second at most: the host's limit and a held trigger's pace */
   rate: number;
+  /** how far (m, on the map) its shot gets from where it left at most: there it ends, having hit nothing. A shot
+   * without an end costs the host its whole flight, and the voxels kept loaded round every shooter reach this far */
+  range: number;
   /** what it does to what it hits: points of a kind (a blast's at its middle, none at reach m from it) */
   damage: { kind: DamageKind; points: number; reach?: number };
   /** fired from `from` along unit `dir`: a shot at once, or a projectile let go */
