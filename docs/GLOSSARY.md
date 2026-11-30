@@ -22,7 +22,7 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Passenger**: riding along in a car or craft another player drives or flies; steers nothing.
 - **Opened car**: a car drawn with someone in it: its windows see-through (**panes**), its cabin hollowed. Every other
   car keeps a solid cabin with dark glass in the same places.
-- **Boarding**: getting into a vehicle from foot beside it; a car may be rolling, up to running speed.
+- **Boarding**: getting into a vehicle from foot beside it; a vehicle may be moving, at any speed.
 - **Bail out**: getting out (X) of an aircraft high in the air, pilot or passenger: the player hangs under an open
   paraglider beside it, clear of it, and the aircraft flies on empty (a helicopter keeps its speed and sinks). Where no paraglider opens the player starts beside the aircraft and falls;
   standing on the ground X gets out onto foot. Not "eject" or "deploy".

@@ -796,18 +796,15 @@ export class WorldSim {
 
   // whether player may ask for a seat of entity with role from where they are (true), else why not: on foot (their
   // avatar), a vehicle only within Tuning.walk.board of where the host has the walker, not where the page says (a seat
-  // the mode gives, a craft made, is the mode's to place), and a car (of the traffic or another's) only while it
-  // goes no faster than Tuning.walk.boardSpeed, moving or not; a passenger's only from foot or from another seat of the same vehicle (a player alone
-  // goes from the wheel to its gun), not from the map
+  // the mode gives, a craft made, is the mode's to place), however fast the vehicle goes; a passenger's only from foot
+  // or from another seat of the same vehicle (a player alone goes from the wheel to its gun), not from the map
   private mayBoard(player: PlayerId, entity: EntityRef, role?: Role): boolean | Refusal {
     const held = this.seat(player), W = this.players.get(player)?.walk;
     if (role === 'passenger' && held && held.entity.kind === entity.kind && held.entity.id === entity.id) return true;
     if (role === 'passenger' && (held?.entity.kind !== 'avatar' || !W)) return false;
     if (held?.entity.kind !== 'avatar' || !W || (role ?? this.entities.seat(entity)?.role) === 'walker' || !this.entities.exists(entity)) return true;
     const box = this.boxOf(entity);
-    if (!box || !reaches(W.pose, box, this.tuning.walk.board)) return 'far';
-    const car = entity.kind === 'car' ? this.carById(entity.id) : null;
-    return car && Math.abs(car.v) > this.tuning.walk.boardSpeed ? 'moving' : true;
+    return box && reaches(W.pose, box, this.tuning.walk.board) ? true : 'far';
   }
 
   private carById(id: number) { return this.traffic.cars.find((c) => c.id === id) ?? this.traffic.detachedCars.find((c) => c.id === id); }
