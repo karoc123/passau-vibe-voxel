@@ -13,7 +13,7 @@ import { gameKey, gamepad, HeldKeys, inFocus, onFocusLoss, padAxis, PAUSED } fro
 import { ModePanel } from './mode-panel';
 import { TouchSticks } from '../touch/sticks';
 import './special-craft.css';
-import { HOOK, hookPoint } from '../sim/hook';
+import { HOOK, hookAim, holdAt, type HookHold } from '../sim/hook';
 
 // The helicopters, the hovercraft and the paraglider: crafts of the world sim's (CraftLink: their core,
 // sim/craft/special-core.ts, stepped on the world's clock with its collision), the local player in the pilot's seat.
@@ -64,6 +64,8 @@ class SpecialCraft implements PlayerCraft {
   private readonly mouseLook = new MouseLook();
   /** the point the grappling hook holds (the paraglider's), sent with the input while the wing is reeled there */
   protected hook: { x: number; y: number; z: number } | null = null;
+  /** the vehicle that point is on and where (null: the voxels): the point follows it */
+  protected hold: HookHold | null = null;
 
   constructor(protected readonly ctx: CraftContext, readonly id: CraftKind) {
     const { canvas, host, camera, nav } = ctx, cfg = CONFIG[id];
@@ -161,9 +163,12 @@ class SpecialCraft implements PlayerCraft {
       this.ctx.nav.flyUp();
     }
     if (this.phase === 'on') {
-      // (the line let go once the wing is there, or stopped at what is between)
+      // (the line let go once the wing is there, or stopped at what is between; on a vehicle the point is where
+      // the vehicle is now, let go once it is out of sight or of the line's reach)
       const m = this.hook && this.craft?.core, to = m ? m.motion.p : null;
-      if (to && (Math.hypot(this.hook!.x - to.x, this.hook!.y - to.y, this.hook!.z - to.z) < HOOK.near || m!.result === 'blocked')) this.hook = null;
+      if (to && this.hold) this.hook = holdAt(this.ctx.nav.life?.solids(to, HOOK.range + HOOK.slack) ?? [], this.hold)?.anchor ?? null;
+      const l = to && this.hook ? Math.hypot(this.hook.x - to.x, this.hook.y - to.y, this.hook.z - to.z) : 0;
+      if (to && (l < HOOK.near || l > HOOK.range + HOOK.slack || m!.result === 'blocked')) this.hook = null;
       this.link.input(inFocus() ? this.input() : NO_CRAFT_INPUT);
       this.link.frame();
       // landed on the ground or on the water: on foot there, in the water swimming (owner 2026-11-28)
@@ -256,7 +261,8 @@ class SpecialCraft implements PlayerCraft {
     this.look.copy(group.position);
     this.look.y += cfg.look;
     const cam = this.rig.place(eye, this.rig.look(eye, this.look), 58, dt);
-    this.ctx.nav.hookLine.show(this.hook ? group.position : null, this.hook);
+    const line = this.ctx.nav.hookLine;
+    line.show(this.hook || line.flying ? group.position : null, this.hook, dt);
     this.ctx.target.copy(cam.position).addScaledVector(cam.getWorldDirection(this.look), 10);
   }
 
@@ -302,16 +308,18 @@ export class ParagliderMode extends SpecialCraft {
   }
 
   // The right button, the touch button: the hook fired along the middle of the view from beside the pilot (the camera is behind them:
-  // what stands between the two is not aimed at) at a voxel within the line's range of the pilot; with the line out,
-  // or at nothing, it lets go
+  // what stands between the two is not aimed at) at a voxel or a vehicle within the line's range of the pilot; with
+  // the line out it lets go; at nothing the line flies out and comes back
   hookShot() {
     if (!this.on) return;
-    const c = this.link.craft, w = this.ctx.nav.world;
+    const nav = this.ctx.nav, c = this.link.craft, w = nav.world;
     if (this.hook || !c || !w) { this.hook = null; return; }
     const cam = this.ctx.camera, d = cam.getWorldDirection(new THREE.Vector3()), p = c.core.motion.p;
     const from = cam.position.clone().addScaledVector(d, Math.max(0, d.dot(new THREE.Vector3(p.x - cam.position.x, p.y - cam.position.y, p.z - cam.position.z))));
-    const at = hookPoint(w, from, d, HOOK.range + from.distanceTo(p as THREE.Vector3));
-    if (at && Math.hypot(at.x - p.x, at.y - p.y, at.z - p.z) <= HOOK.range) this.hook = { x: at.x, y: at.y, z: at.z };
+    const hit = hookAim(w, nav.life?.solids(p, HOOK.range) ?? [], from, d, HOOK.range + from.distanceTo(p as THREE.Vector3)), at = hit?.at;
+    if (!at || Math.hypot(at.x - p.x, at.y - p.y, at.z - p.z) > HOOK.range) { nav.hookLine.cast(d); return; }
+    this.hook = { x: at.x, y: at.y, z: at.z };
+    this.hold = hit.hold;
   }
 
   /** over the player at feet `at` (their middle that much higher), flying on heading h at speed m/s; from: the

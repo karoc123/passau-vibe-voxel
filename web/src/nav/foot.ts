@@ -6,9 +6,9 @@ import type { Glide } from './glide';
 import type { MoveKeys } from './move-keys';
 import { EYE } from '../sim/figure';
 import { backOff } from './spots';
-import type { Solid } from '../sim/solids';
+import { roofUnder, type Solid } from '../sim/solids';
 import { HEAD, stride } from '../sim/walk';
-import { HOOK, hookFeet, hookPoint } from '../sim/hook';
+import { HOOK, hookAim, hookFeet, holdAt, type HookHold } from '../sim/hook';
 import { Walker } from '../sim/walker';
 
 const WALK_FOV = 65;
@@ -26,10 +26,12 @@ export class Foot extends Walker<THREE.Vector3> {
   pitch = 0;
   /** where the hook holds while its line is out (Walker.hook is where the feet are reeled to) */
   anchor: { x: number; y: number; z: number } | null = null;
+  // the vehicle the line holds and where on it (null: the voxels)
+  private hold: HookHold | null = null;
 
   constructor(private readonly camera: THREE.PerspectiveCamera, private readonly controls: OrbitControls,
     private readonly keys: MoveKeys, private readonly glide: Glide, world: () => World | null,
-    private readonly solids: (near: { x: number; z: number }) => readonly Solid[]) {
+    private readonly solids: (near: { x: number; z: number }, r?: number) => readonly Solid[]) {
     super(new THREE.Vector3(), world);
   }
 
@@ -38,14 +40,33 @@ export class Foot extends Walker<THREE.Vector3> {
     this.pitch = clamp(this.pitch + dpitch, -1.4, 1.45);
   }
 
-  /** the grappling hook fired from the eyes at what is looked at: a voxel within its range holds it and the walk
-   * reels there. With the line out: onto a new point, or let go (nothing aimed at, or the point held again) */
+  /** the grappling hook fired from the eyes at what is looked at: a voxel or a vehicle within its range holds it and
+   * the walk reels there (a vehicle: onto its roof, following it). With the line out: onto a new point, or let go
+   * (nothing aimed at, or the point held again). Fired at nothing with no line out: the way it flies out and comes
+   * back (drawn only), else null */
   hookShot(w: World) {
     const c = Math.cos(this.pitch), dir = { x: Math.sin(this.yaw) * c, y: Math.sin(this.pitch), z: Math.cos(this.yaw) * c };
-    const at = hookPoint(w, this.pos, dir), A = this.hook && this.anchor;
-    if (!at || (A && Math.hypot(at.x - A.x, at.y - A.y, at.z - A.z) < HOOK.min)) { this.unhook(); return; }
-    this.anchor = at;
-    this.hookTo(hookFeet(w, at, dir, HEAD));
+    const solids = this.solids(this.pos, HOOK.range), hit = hookAim(w, solids, this.pos, dir), A = this.hook && this.anchor;
+    if (!hit || (A && Math.hypot(hit.at.x - A.x, hit.at.y - A.y, hit.at.z - A.z) < HOOK.min)) {
+      const out = !!this.hook;
+      this.unhook();
+      return out || hit ? null : dir;
+    }
+    this.anchor = hit.at;
+    this.hold = hit.hold;
+    this.hookTo(hit.hold ? holdAt(solids, hit.hold)!.feet : hookFeet(w, hit.at, dir, HEAD));
+    return null;
+  }
+
+  // the line on a vehicle: its hold and the place on its roof put where the vehicle is now (gone from sight: let
+  // go). The vehicle, while the line holds it
+  private followHold() {
+    if (!this.hook || !this.hold) return null;
+    const at = holdAt(this.solids(this.pos, HOOK.range + HOOK.slack), this.hold);
+    if (!at) { this.unhook(); return null; }
+    this.anchor = at.anchor;
+    this.hookMoved(at.feet);
+    return at.solid;
   }
 
   // down at t (exact: there; else the street spot, backed off a wall), facing f, the nose up by pitch
@@ -78,12 +99,16 @@ export class Foot extends Walker<THREE.Vector3> {
   updateWalk(dt: number, stick: Stick) {
     const K = this.keys, { go, side, turn } = footKeys(K), tp = K.axis('tu', 'td');
     if (turn || tp) this.look(-turn * (K.shift ? 2.6 : 1.8) * dt, tp * dt);
+    const held = this.followHold();
     this.move(dt, this.solids(this.pos), K.shift ? 20 : 6, (yaw, pace) => {
       if (go || side) return stride(yaw, go, side, pace);
       if (!stick) return null;
       const [f, r] = stick;
       return { x: (Math.sin(yaw) * f - Math.cos(yaw) * r) * pace, z: (Math.cos(yaw) * f + Math.sin(yaw) * r) * pace };
     });
+    // (reeled onto its roof and let go there: on it from this frame, or the vehicle drives on from under the feet
+    // before the walk has found what it stands on)
+    if (held && !this.hook && roofUnder([held], this.pos.x, this.pos.z, this.feet + 0.02)) this.on = held;
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch, this.yaw + Math.PI, 0, 'YXZ'));
     this.glide.place(this.pos, q, WALK_FOV, false, dt);
     const look = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));

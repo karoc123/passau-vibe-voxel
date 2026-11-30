@@ -558,8 +558,8 @@ core as the floatplane's, `AEROBATIC` flight law), the model `web/src/view/craft
 
 ## Paraglider, hovercraft and helicopter
 
-- **X** is the paraglider's one key (or the button that says so). In the air on foot, more than 4 m over what is
-  under you (a fall, a jump off a roof or a cliff), X opens a paraglider over you. Out of a helicopter, plane or jet
+- **X** is the paraglider's one key (or the button that says so). In the air on foot (a jump, a fall, while the
+  grappling hook reels you: the line is let go), X opens a paraglider over you, flying on with the speed you had. Out of a helicopter, plane or jet
   high in the air, as pilot or passenger, X leaves you under one; the empty aircraft flies on unpiloted. Where none
   opens (too low, a wall or roof in its way, the drone) X leaves you beside the vehicle at its height, falling from
   there. Under it X folds it away: you fall, and X opens it again.
@@ -579,14 +579,14 @@ cars' scale) one package per craft in `web/src/view/crafts/<type>/`. **Esc**, th
 ## Walking
 
 Choose **Walk here** in the menu to start on foot, in first person, at the current view or beside the vehicle you're
-following. W/S walk, A/D step sideways, the left/right arrows turn, Q/E look up and down, Shift runs and Space jumps;
+following. W/S walk, A/D step sideways, the left/right arrows turn, Q/E look up and down, Shift runs and Space jumps (in the air you keep the speed you took off with and only steer: Shift does nothing there);
 the mouse looks around (a click takes it back after a tab switch). On touch screens the left thumb walks, the right
 thumb looks. Wheel and pinch zoom in orbit mode only. **Esc** releases the mouse and opens the menu; its **Back to orbit mode** returns to the map. Cars, train coaches, other players
 on foot and the crafts standing about (hovercraft, helicopter, boat) are solid: you walk round them, and a car driven
 into you shoves you along. The crowd is not: you pass through people.
 
-Walk up to a car or a craft standing about and press **E** (or the button) to get in; a car must be stopped or
-creeping (no faster than a walk). E or the button gets out again onto foot beside it; **X** does too, in anything
+Walk up to a car or a craft standing about and press **E** (or the button) to get in; a car may be moving,
+however fast (it keeps its speed). E or the button gets out again onto foot beside it; **X** does too, in anything
 (in the helicopter, hovercraft and drone, whose own keys use E, X is the key). Beside a
 car or craft another player drives or flies the prompt is **ride along**: a free seat (a hovercraft has 20, a
 helicopter 3, a car up to 3, a bus 30) where the driver's or pilot's steering carries you. Drag looks around,
@@ -597,7 +597,8 @@ Players in orbit mode cannot board.
 On foot you carry two weapon slots: **1** the machine gun, **2** the grenade launcher; 1/2 or the wheel switch.
 The left button fires (held: the MG about 10 shots a second, the launcher one grenade each 1.5 s),
 the right button fires the grappling hook at what you look at (up to 80 m: you
-are reeled there; again at the sky or jump to let go; under the paraglider the same). On a touch screen the right thumb fires: a tap is one shot, held still it fires on
+are reeled there; a vehicle, moving or not, holds it too and you are put on its roof, riding along; at nothing the
+line flies out and comes back; again at the sky or jump to let go; under the paraglider the same). On a touch screen the right thumb fires: a tap is one shot, held still it fires on
 (and may then drag to sweep), a drag only looks, at a mounted gun as on foot; a tap on the weapon name at the bottom takes the next slot and the buttons over
 the thumbs fire the grappling hook (under the paraglider too). At a wheel or in a plane the menu's Back to a safe spot is **T**. In an aircraft the pilot's view stays behind it: the mouse
 does not turn it. A tap on the left half picks whom to follow. The host decides each shot and each

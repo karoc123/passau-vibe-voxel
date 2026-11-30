@@ -10,17 +10,20 @@ const GRAV = 16;
 // A body's free fall (off the paraglider): a skydiver's belly-down terminal speed, under the host's walk bound (80 m/s,
 // sim/walk-bounds.ts) so a long fall is not clamped; the air takes the speed across at that rate
 const TERMINAL = 55, AIR_DRAG = GRAV / TERMINAL;
-/** m over what is under the feet from which a canopy may open again: higher than a jump goes */
-export const CANOPY_DROP = 4;
-/** feet at (x, feet, z) high enough over what is under them for a canopy to open (CANOPY_DROP): falling on foot, and
- * getting out of an aircraft in the air */
-export const canopyOpens = (w: Pick<World, 'support'>, x: number, z: number, feet: number) => feet - w.support(x, z, feet) >= CANOPY_DROP;
+/** m over what is under the feet from which a canopy opens: any time in the air (owner 2026-11-30: after a jump too),
+ * but for the moment of leaving the ground and of landing, where its pilot would hang in it */
+const CANOPY_DROP = 0.5;
+/** feet at (x, feet, z) high enough over what is under them for a canopy to open (CANOPY_DROP) */
+const canopyOpens = (w: Pick<World, 'support'>, x: number, z: number, feet: number) => feet - w.support(x, z, feet) >= CANOPY_DROP;
 // Afloat the water holds the body at FLOAT (a spring of BUOY per s², damped by DAMP per s) and brakes a fall into it
 // as the square of its speed (DRAG per m): from a paraglider's 55 m/s it is down to a swimmer's in about 2 m, the eyes
 // a little under, and back up in a second or two
 const BUOY = 14, DAMP = 5, DRAG = 1.4;
 // m/s afloat (no running in the water), and the most a wade slows to (waist deep) of the walk's
 const SWIM = 1.8, WADE = 0.45;
+// In the air the body goes on as it took off (owner 2026-11-30: no sprint in the air). The stride steers it at
+// AIR_STEER m/s², and speeds it up only to AIR_PACE m/s: enough from a standing jump to reach a ledge beside it
+const AIR_STEER = 10, AIR_PACE = 3;
 
 /** what a walker stands on: the voxels, the water read from them where there are any */
 export type WalkWorld = Ground & Partial<Pick<World, 'waterColumn'>>;
@@ -34,8 +37,11 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
   yaw = 0;
   feet = 0;
   vy = 0;
-  /** m/s across, carried through the air (a fall from a craft); gone on landing or a wall */
+  /** m/s across, carried through the air (the run it took off with, a fall from a craft, the hook's fling); gone on
+   * landing or a wall */
   readonly carry = { x: 0, z: 0 };
+  // m/s across the last stride on the ground made: what a take-off carries into the air
+  private readonly run = { x: 0, z: 0 };
   /** afloat in water too deep to stand in (others see the walker swim: the pose's swim) */
   swimming = false;
   /** the eyes under the water's top */
@@ -72,18 +78,32 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
     this.hook = { x: feet.x, y: feet.y, z: feet.z };
     this.reelT = this.stall = 0;
     this.reelV.x = this.reelV.y = this.reelV.z = 0;
-    this.vy = this.carry.x = this.carry.z = 0;
+    this.vy = this.carry.x = this.carry.z = this.run.x = this.run.z = 0;
     this.on = null;
+  }
+
+  /** the point the feet are reeled to has moved (the vehicle the line holds did) */
+  hookMoved(feet: { x: number; y: number; z: number }) {
+    const H = this.hook;
+    if (H) { H.x = feet.x; H.y = feet.y; H.z = feet.z; }
   }
 
   /** the line let go: in flight the body flies on with the reel's speed (HOOK.fling), hanging it falls */
   unhook() {
     if (!this.hook) return;
-    const v = this.reelV, across = Math.hypot(v.x, v.z), k = across > HOOK.fling ? HOOK.fling / across : 1;
+    const v = this.flight;
     this.hook = null;
-    this.carry.x = v.x * k; this.carry.z = v.z * k;
+    this.carry.x = v.x; this.carry.z = v.z;
     // (never 0 in the air: 0 is standing)
-    this.vy = Math.min(v.y, HOOK.flingUp) || -0.01;
+    this.vy = v.y || -0.01;
+  }
+
+  /** m/s the body goes at in the air; on the hook's line: what it flies on with let go now */
+  get flight() {
+    const v = this.reelV, C = this.carry, R = this.run;
+    if (!this.hook) return { x: C.x + R.x, y: this.vy, z: C.z + R.z };
+    const across = Math.hypot(v.x, v.z), k = across > HOOK.fling ? HOOK.fling / across : 1;
+    return { x: v.x * k, y: Math.min(v.y, HOOK.flingUp), z: v.z * k };
   }
 
   /** falling from the feet at (x, y, z) with velocity v, facing yaw (out of a craft in the air; put down: v 0) */
@@ -94,13 +114,23 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
     this.hook = null;
     this.vy = Math.max(v.y, -TERMINAL);
     this.carry.x = v.x; this.carry.z = v.z;
+    this.run.x = this.run.z = 0;
     this.yaw = yaw;
   }
 
-  /** in the air high enough over what is under the feet for a canopy (CANOPY_DROP) */
+  /** in the air (jumped, falling, on the hook's line) high enough over what is under the feet for a canopy
+   * (CANOPY_DROP) */
   get canOpen() {
     const w = this.world();
-    return !!w && canopyOpens(w, this.pos.x, this.pos.z, this.feet);
+    return !!w && !this.swimming && canopyOpens(withRoofs(w, this.near), this.pos.x, this.pos.z, this.feet);
+  }
+
+  /** where a canopy opens over the body now (the feet's place) and how it flies off: the way the body goes across at
+   * that speed, standing in the air the way it faces; null: not in the air (canOpen) */
+  canopySpot() {
+    if (!this.canOpen) return null;
+    const v = this.flight, speed = Math.hypot(v.x, v.z);
+    return { x: this.pos.x, y: this.feet, z: this.pos.z, h: speed > 1 ? Math.atan2(v.x, v.z) : this.yaw, speed };
   }
 
   /** the spot on the roof of the solid thing the feet stand on (the host puts the walker there on the thing as it has
@@ -110,17 +140,40 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
     return s && s.id !== undefined ? roofSpot(s as Solid & { id: string }, this.pos, this.feet) : null;
   }
 
+  /** off the ground and not afloat: jumped, fallen or flung (not on the hook's line) */
+  get airborne() { return this.vy !== 0 && !this.swimming; }
+
   /** a frame of dt s among the solid things near: carried by what it stands on, the stride want asks for at speed
-   * (m/s on land; in water slower), the speed carried through the air, then stood on what is under the feet */
+   * (m/s on land; in water slower; in the air it only steers what the body took off with), the speed carried through
+   * the air, then stood on what is under the feet */
   move(dt: number, near: readonly Solid[], speed: number, want: Want) {
     this.near = near;
     if (this.hook) { this.reel(dt); return; }
     this.ride(dt);
     const pace = this.wade(speed) * dt;
-    this.stepBy(want(this.yaw, pace));
+    if (this.airborne) this.steer(dt, want(this.yaw, pace));
+    else {
+      const P = this.pos, x = P.x, z = P.z;
+      this.stepBy(want(this.yaw, pace));
+      this.run.x = (P.x - x) / dt; this.run.z = (P.z - z) / dt;
+    }
     this.drift(dt);
     this.stand(dt);
     this.landed();
+  }
+
+  // in the air: the last stride's speed taken along (once), then turned towards where the stride `to` (this frame's,
+  // m) wants to go, no faster for it than it is already (or the stride's own pace, up to AIR_PACE)
+  private steer(dt: number, to: { x: number; z: number } | null) {
+    const C = this.carry, R = this.run;
+    C.x += R.x; C.z += R.z;
+    R.x = R.z = 0;
+    const l = to ? Math.hypot(to.x, to.z) : 0;
+    if (!to || !l) return;
+    const most = Math.max(Math.hypot(C.x, C.z), Math.min(AIR_PACE, l / dt)), k = AIR_STEER * dt / l;
+    C.x += to.x * k; C.z += to.z * k;
+    const v = Math.hypot(C.x, C.z);
+    if (v > most) { C.x *= most / v; C.z *= most / v; }
   }
 
   // On the hook's line: the feet straight at its point in steps short enough for the walk's own checks (a long one
@@ -128,6 +181,8 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
   // wall, up onto a ledge within a step). There, or making no way: let go where the ground is near, else hanging
   private reel(dt: number) {
     const H = this.hook!, P = this.pos, w = withRoofs(this.wet, this.near), x0 = P.x, y0 = this.feet, z0 = P.z;
+    // (what the line holds has driven or flown out of its reach: it lets go)
+    if (Math.hypot(H.x - x0, H.y - y0, H.z - z0) > HOOK.range + HOOK.slack) { this.unhook(); return; }
     this.step = STEP; this.top = Infinity;
     this.swimming = false;
     this.reelT += dt;

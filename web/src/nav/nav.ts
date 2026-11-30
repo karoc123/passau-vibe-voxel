@@ -122,7 +122,7 @@ export class Nav {
       world: () => this.world, hitAt: (cx, cy) => this.hitAt(cx, cy), flyTo: (v) => this.flyTo(v), land: (opts) => { this.setWalk(opts); },
     });
     dom.style.cursor = 'grab';
-    this.foot = new Foot(camera, controls, this.keys, this.glide, () => this.world, (near) => this.life?.solids(near) ?? []);
+    this.foot = new Foot(camera, controls, this.keys, this.glide, () => this.world, (near, r) => this.life?.solids(near, r) ?? []);
     this.rider = new Rider({
       camera, controls, glide: this.glide, life: () => this.life, sim: () => this.sim, world: () => this.world,
     });
@@ -148,7 +148,8 @@ export class Nav {
 
   /** the grappling hook fired on foot (the right button, the touch button) */
   hookShot() {
-    if (this.onFoot && !this.held && this.world) this.foot.hookShot(this.world);
+    const miss = this.onFoot && !this.held && this.world ? this.foot.hookShot(this.world) : null;
+    if (miss) this.hookLine.cast(miss);
   }
 
 
@@ -477,7 +478,7 @@ export class Nav {
     return true;
   }
 
-  /** falling on foot high enough to open a canopy (Foot.canOpen) */
+  /** in the air on foot, a canopy may open (Foot.canOpen) */
   get canOpen() { return this.onFoot && this.foot.canOpen; }
   /** on foot afloat in deep water */
   get swimming() { return this.onFoot && this.foot.swimming; }
@@ -492,12 +493,14 @@ export class Nav {
     return true;
   }
 
-  /** in the air on foot high enough (canOpen: a fall, a long jump off something high): the paraglider opened over
-   * the body, flying the way the body went across (the opening takes the fall's speed down); false: not now */
+  /** in the air on foot (canOpen: a jump, a fall, on the hook's line): the paraglider opened over the body, flying
+   * the way the body went across (the opening takes the fall's speed down), the hook's line let go; false: not now
+   * (the line then still holds) */
   openWing() {
-    if (!this.canOpen) return false;
-    const f = this.foot, speed = Math.hypot(f.carry.x, f.carry.z);
-    return !!this.wing?.open({ x: f.pos.x, y: f.feet, z: f.pos.z, h: speed > 1 ? Math.atan2(f.carry.x, f.carry.z) : f.yaw, speed });
+    const at = this.onFoot ? this.foot.canopySpot() : null;
+    if (!at || !this.wing?.open(at)) return false;
+    this.foot.unhook();
+    return true;
   }
 
   // Out of the vehicle sat in (the paraglider let go, an aircraft left) into a free fall on foot from feet at `at` with velocity v,
@@ -707,7 +710,7 @@ export class Nav {
     if (this.held) this.foot.unhook();
     if (this.onFoot && !this.held) this.foot.updateWalk(dt, this.footTouch.move);
     else if (this.onMap) this.orbit.update(dt);
-    if (!this.craftView) this.hookLine.show(this.onFoot && this.foot.hook ? this.hand() : null, this.foot.anchor);
+    if (!this.craftView) this.hookLine.show(this.onFoot && (this.foot.hook || this.hookLine.flying) ? this.hand() : null, this.foot.hook && this.foot.anchor, dt);
     if (this.onFoot) this.walkBody();
     this.dom.classList.toggle('underwater', this.onFoot && this.foot.under);
     this.followCraftMouse();

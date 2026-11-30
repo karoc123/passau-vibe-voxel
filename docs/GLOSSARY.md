@@ -22,14 +22,15 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Passenger**: riding along in a car or craft another player drives or flies; steers nothing.
 - **Opened car**: a car drawn with someone in it: its windows see-through (**panes**), its cabin hollowed. Every other
   car keeps a solid cabin with dark glass in the same places.
-- **Boarding**: getting into a vehicle from foot beside it; a car may be rolling, up to running speed.
+- **Boarding**: getting into a vehicle from foot beside it; a vehicle may be moving, at any speed.
 - **Bail out**: getting out (X) of an aircraft high in the air, pilot or passenger: the player hangs under an open
   paraglider beside it, clear of it, and the aircraft flies on empty (a helicopter keeps its speed and sinks). Where no paraglider opens the player starts beside the aircraft and falls;
   standing on the ground X gets out onto foot. Not "eject" or "deploy".
-- **Open**, **fold away**: what X does with the paraglider: opened over a player in the air on foot (a fall, a jump
-  from high up), folded away from under it into a fall on foot. Not "release", "canopy button" or "let go".
-- **Grappling hook**: a line fired at a voxel in range that reels the player there, on foot or under the paraglider;
-  **reel**: the pull; **hang**: held on the line high on a wall. Not "grapple" or "rope".
+- **Open**, **fold away**: what X does with the paraglider: opened over a player in the air on foot (a jump, a
+  fall, on the grappling hook's line), folded away from under it into a fall on foot. Not "release", "canopy button" or "let go".
+- **Grappling hook**: a line fired at a voxel or a vehicle in range that reels the player there (onto a vehicle's
+  roof), on foot or under the paraglider; **reel**: the pull; **hang**: held on the line high on a wall; **hold**: the
+  spot on a vehicle the line follows. Not "grapple" or "rope".
 - **Mouse look**: in every vehicle the player sits in, the mouse is taken and swings the chase or seat view as a
   drag does (a pilot's swings back behind after a moment); at a gun it aims.
 - **Menu**: what Esc (or ☰, top left) opens in every mode: Resume and its **tabs**, one section shown at a time: Play
