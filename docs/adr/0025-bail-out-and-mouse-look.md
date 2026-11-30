@@ -27,8 +27,7 @@ Status: accepted (2026-11-27, the owner's; the pilot's fixed view and the fall b
 
 - One key that always gets out is easier than a second key that only works in some aircraft. Set down on the ground
   under the aircraft, the player was moved somewhere they had not been: leaving a vehicle means being outside it,
-  nothing more. Two keys for one paraglider were mixed up. A height to open one at kept it out of a jump and off the
-  hook's line, where the owner wants it (hook, then glide).
+  nothing more. Two keys for one paraglider were mixed up. A height to open at kept it out of a hook-then-glide.
 - The controls a pilot sent last are for the seat they sat in: taken by the next craft, a plane's left the paraglider
   out of it hanging still in the air.
 - A vehicle that leaves the mouse free read as broken, and a turned view is the use a mouse has where there is no gun.
