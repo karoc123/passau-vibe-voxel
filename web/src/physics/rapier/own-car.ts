@@ -82,7 +82,7 @@ export class OwnCar {
   }
 
   /** the rear wheels' offset along the car (a wheelie lifts it by it) */
-  get wheelZ() { return this.car!.build.wheels[2].z; }
+  get wheelZ() { return this.car!.rearAxle; }
 
   /** the car gone (its body; the terrain kept for the next) */
   drop() {

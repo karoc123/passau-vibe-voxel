@@ -69,6 +69,9 @@ export class RapierCar {
   private steer = 0;
   private bars = 0; // the steering input as the bars follow it (CarBuild tune steerRamp)
   private readonly base: number; // m: the wheelbase
+  readonly frontAxle: number;
+  readonly rearAxle: number;
+  private readonly halfTrack: number;
   private readonly wedges: Wedge[] = [];
   private readonly shape: RAPIER.Shape;
   private prevV = { x: 0, y: 0, z: 0 };
@@ -92,7 +95,10 @@ export class RapierCar {
     this.half = build.half;
     this.ride = build.ride;
     const zs = build.wheels.map((w) => w.z);
-    this.base = Math.max(...zs) - Math.min(...zs);
+    this.frontAxle = Math.max(...zs);
+    this.rearAxle = Math.min(...zs);
+    this.base = this.frontAxle - this.rearAxle;
+    this.halfTrack = Math.max(...build.wheels.map((w) => Math.abs(w.x)));
     this.shape = this.chassis.shape;
   }
 
@@ -325,7 +331,7 @@ export class RapierCar {
     const d = Math.hypot(dx, dz);
     dx /= d; dz /= d;
     // (moving: far enough that the wedge is there before the front wheels reach its foot)
-    const reach = hs ? WEDGE_LEN - (this.half.z - this.build.wheels[0].z) + 0.3 + Math.min(hs, 25) * dt * 3 : 1;
+    const reach = hs ? WEDGE_LEN - (this.half.z - this.frontAxle) + 0.3 + Math.min(hs, 25) * dt * 3 : 1;
     // the ground under the car: its lowest wheel contact
     let low = Infinity;
     for (let i = 0, n = this.controller.numWheels(); i < n; i++) if (this.controller.wheelIsInContact(i)) low = Math.min(low, this.controller.wheelContactPoint(i)!.y);
@@ -360,7 +366,7 @@ export class RapierCar {
 
   private stepDown(p: RAPIER.Vector, dx: number, dz: number, reach: number, low: number) {
     const terrain = this.terrain!, o = terrain.origin;
-    const len = this.half.z + reach, sx = -dz, sz = dx, wx = this.build.wheels[0].x;
+    const len = this.half.z + reach, sx = -dz, sz = dx, wx = this.halfTrack;
     for (const side of [0, -wx, wx]) {
       let x = p.x + o.x + sx * side, z = p.z + o.z + sz * side;
       let g = terrain.groundAt(x, z, low + 0.4);

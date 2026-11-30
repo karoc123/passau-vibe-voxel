@@ -249,6 +249,30 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       ...lamps('head', 0.4, 1.29, 2.02, 0.21, 0.18), ...lamps('tail', 0.82, 1.62, -1.81, 0.2, 0.13),
     ],
   },
+  ape: {
+    id: 'ape', name: 'Ape', len: 3.17,
+    chase: { back: 7.6, up: 3.15 },
+    build: {
+      half: { x: 0.64, y: 0.71, z: 1.53 }, mass: 530,
+      wheels: [{ x: 0, z: 1.04, front: true, radius: 0.28 },
+        { x: 0.53, z: -0.88, front: false }, { x: -0.53, z: -0.88, front: false }],
+      engine: 1450, brake: 27, top: 9.5, ride: 0.75,
+      suspension: { radius: 0.31, rest: 0.37, travel: 0.35 },
+      tune: { stiffness: 32, compression: 3.9, relaxation: 5.4, com: 0.29, rollLever: 0.46, downforce: 0.08,
+        gripFront: 1.65, gripRear: 1.6, steer: 0.64, latG: 0.86 },
+    },
+    model: [
+      [0.98, 0.26, 2.67, 0, 0.36, -0.1, 'trim'], [1.01, 1.14, 1.27, 0, 0.57, 0.73, 'paint'],
+      [1.05, 0.53, 1.32, 0, 1.06, 0.73, 'glass'], [1.05, 0.11, 1.38, 0, 1.65, 0.73, 'paint'],
+      [0.79, 0.31, 0.26, 0, 0.68, 1.37, 'paint'], [0.43, 0.18, 0.66, 0, 0.51, 1.07, 'paint'],
+      [0.33, 0.18, 0.07, 0, 0.75, 1.54, 'head'],
+      [1.31, 0.19, 1.66, 0, 0.62, -0.74, 'paint'], [1.18, 0.025, 1.51, 0, 0.81, -0.75, 'steel'],
+      [1.29, 0.31, 0.08, 0, 0.812, -1.542, 'paint'], [0.07, 0.31, 1.59, 0.62, 0.815, -0.743, 'paint'],
+      [0.07, 0.31, 1.59, -0.62, 0.815, -0.743, 'paint'],
+      [0.19, 0.56, 0.55, 0, 0, 1.04, 'tyre'], [0.22, 0.62, 0.6, 0.53, 0, -0.88, 'tyre'], [0.22, 0.62, 0.6, -0.53, 0, -0.88, 'tyre'],
+      ...lamps('tail', 0.52, 0.68, -1.53, 0.16, 0.12),
+    ],
+  },
   // a transporter: heavy, slow, soft
   van: {
     id: 'van', name: 'Van', len: 5.4,

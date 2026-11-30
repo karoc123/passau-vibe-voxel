@@ -495,7 +495,7 @@ export class LifePhysics implements TrafficBodies {
     const moving = !!b && b.state !== 'rest' && b.state !== 'path';
     const fall = b?.driver?.fallUntil ? { side: b.driver.fallSide, until: b.driver.fallUntil, tick: this.tickNumber } : null;
     return { owns: !!b && b.state !== 'path', body: !!b, p0: moving ? this.mapPose(b.prev) : null, p1: moving ? this.mapPose(b.cur) : null,
-      drive: moving && b.drive ? { wheelZ: b.build.wheels[2].z, fall } : null, fade: f ? { ...f } : null };
+      drive: moving && b.drive ? { wheelZ: b.drive.rearAxle, fall } : null, fade: f ? { ...f } : null };
   }
 
   // a body pose in map metres (the physics world's origin added)

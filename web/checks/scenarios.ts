@@ -80,7 +80,7 @@ export class Sim {
     const lx = ix * qw + iw * -qx + iy * -qz - iz * -qy, lz = iz * qw + iw * -qz + ix * -qy - iy * -qx;
     // (the road under the front and rear axles, straight down from over the body's origin: a car glued to its road
     // would be at their mean)
-    const B = this.car.build, sh = Math.hypot(fx, fz) || 1;
+    const sh = Math.hypot(fx, fz) || 1;
     const road = (dz: number) => {
       const x = pp.x + fx / sh * dz, z = pp.z + fz / sh * dz;
       const hit = this.world.castRay(new RAPIER.Ray({ x, y: pp.y + 1, z }, { x: 0, y: -1, z: 0 }), 4, true, undefined, WHEEL_GROUPS, undefined, b);
@@ -92,7 +92,7 @@ export class Sim {
     this.log.push({
       t: this.t, x: pp.x, y: pp.y, z: pp.z, vx: vv.x, vy: vv.y, vz: vv.z, kmh: this.car.kmh, up, heading: Math.atan2(fx, fz),
       pitch: Math.asin(Math.max(-1, Math.min(1, 2 * (q.y * q.z - q.w * q.x)))), roll: Math.asin(Math.max(-1, Math.min(1, 2 * (q.x * q.y + q.w * q.z)))),
-      wheels: this.car.wheelsInContact(), pr: lx, rr: lz, yr: w.y, road: (road(B.wheels[0].z) + road(B.wheels[2].z)) / 2,
+      wheels: this.car.wheelsInContact(), pr: lx, rr: lz, yr: w.y, road: (road(this.car.frontAxle) + road(this.car.rearAxle)) / 2,
       load: load / (b.mass() * 9.81 * this.car.rideTuning.gravity), steer: c.wheelSteering(0) ?? 0, stepMs: ms,
     });
   }
