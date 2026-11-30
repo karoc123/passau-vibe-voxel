@@ -6,7 +6,7 @@ import { SLANT, SLANT_STEPS } from './chamfer';
 import { PAL_FOOT, WALL_FOOT_GLSL, WALL_TOP } from './roofs';
 import { FIELDS_GLSL, fieldUniforms } from './fields';
 import { FLOODLIT, floodCapsules, LIT_N } from './lamplight';
-import { MAT, GROUND, groundClass, interiorPalette } from './core/materials';
+import { MAT, GROUND, ROAD_GROUND, groundClass, interiorPalette } from './core/materials';
 import { BLOCK } from './core/built';
 
 // what mirrors marks itself in the scene's alpha at up to this (post.ts Reflections)
@@ -272,6 +272,9 @@ const FRAG_PARS = `
   // the facade's warm plaster in the panes read as brass), only a hint of the wall's colour in it (the room behind,
   // the frame's shade). Smooth, so the sky (scene.environment) shows in it, by Fresnel: little head-on, more at a glance.
   const float GLASS_ROUGH = 0.1;
+  // how much of a driven carriageway is slush under full snow, and of a marking on it: the asphalt still tells, a
+  // white line (twice the slush's brightness) no longer stripes the street
+  const float ROAD_SNOW = 0.55, MARK_SNOW = 0.9;
   vec3 glassCol(vec3 base, float h) { return mix(vec3(0.026, 0.032, 0.04), base * 0.12, 0.25) * (0.85 + 0.3 * h); }
   // ... and the sky in it, by day: the environment's reflection off a dielectric is a few per cent and the panes read as
   // holes; a sheen of the sky's colour (the ground's, darker, looking down into it) by Fresnel, stronger at a glance
@@ -694,7 +697,12 @@ const SURFACE = `
   vec2 gw = fwidth(vVox.xz); // (out here, where every fragment takes it)
   if ((pa >> 5) > 0 && vN.y > 0.5 && vRoof < 0.5) groundDetail(pa >> 5, vP.xz, gw, col);
   #endif
-  if (uFolOn > 0.5 && !indoor && vN.y > 0.5 && lvl < 0.5 && m != ${MAT.WATER} && m != ${MAT.LEAF} && m != ${MAT.MARK}) {
+  // A carriageway (asphalt or a road's setts by its ground class, the markings on them; on a deck too) keeps one face
+  // whatever the season: traffic clears it. Snow and fallen leaves, scattered cell by cell as on a pavement, made every
+  // street a patchwork -- 3 m squares of two covers, white on the markings and the paler surfaces, grey slush on the
+  // asphalt, plain white on a bridge's deck
+  bool road = vN.y > 0.5 && vRoof < 0.5 && (${ROAD_GROUND.map((c) => `(pa >> 5) == ${c}`).join(' || ')} || m == ${MAT.MARK});
+  if (uFolOn > 0.5 && !indoor && !road && vN.y > 0.5 && lvl < 0.5 && m != ${MAT.WATER} && m != ${MAT.LEAF} && m != ${MAT.MARK}) {
     vec2 ff = foliageCell(cell);
     float lit = litter(ff) * (m == ${MAT.GRASS} || m == ${MAT.SOIL} ? 0.9 : 0.35);
     if (hash13(cell * 3.1 + 0.7) < lit) {
@@ -709,6 +717,8 @@ const SURFACE = `
     float cover = smoothstep(0.0, 0.6, uSnow - 0.35 * hash13(cell + 0.5)) * mix(1.0, 0.35 + 0.4 * step(0.5, hash12(floor(cell.xz / 3.0))), street);
     vec3 snowCol = mix(vec3(0.86, 0.88, 0.92), vec3(0.42, 0.42, 0.43), street * smoothstep(0.25, 0.05, lum)) * (0.96 + 0.06 * h);
     cover = clamp(cover + street * 1.5 * gJoint * smoothstep(0.0, 0.5, uSnow), 0.0, 1.0); // (in the joints first)
+    // driven slush, even; a marking shows faintly through it
+    if (road) { cover = (m == ${MAT.MARK} ? MARK_SNOW : ROAD_SNOW) * smoothstep(0.0, 0.6, uSnow); snowCol = vec3(0.42, 0.42, 0.43); }
     col = mix(col, snowCol, cover);
     gBump *= 1.0 - cover;
     gRough = mix(gRough, 0.8, cover); gMetal *= 1.0 - cover; gEmissive *= 1.0 - cover;

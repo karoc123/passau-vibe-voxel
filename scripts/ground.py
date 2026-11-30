@@ -19,6 +19,10 @@ lower. So all four stay.
 
 None of them lifts in the corridor a railway or a carriageway keeps under a bridge (under_bridge, the first after the
 terrain's own two: ctx.corridor). Which pass changed which cell: data/debug/ground_passes.npz (changed_bits).
+
+Two passes are not lifts: under_deck takes the terrain model's guess out from under a mapped bridge (before the lifts:
+they read the ground beside a deck), and grade, the last on the terrain, makes each carriageway's voxels one surface
+along its line (after the lifts: its profile is the ground they left under the line).
 """
 import numpy as np
 from scipy import ndimage
@@ -52,6 +56,12 @@ T = dict(
     # along the way each side of it; the line's ends ub_end (m) past it; a deck at least ub_gap (m) over the ground at
     # the crossing; cells up to ub_move (m) over the line lowered to it; the vehicle's clearance (m) over the line
     ub_deck=1.5, ub_reach=60, ub_end=3, ub_gap=2, ub_move=6, ub_clear=dict(rail=5, road=4),
+    # under a deck: the ground the laser saw within ud_reach (m), the ud_k nearest of it; a bridge with air under this
+    # share of it; lowered from ud_seed (m) too high, with what is ud_min (m) or more too high round that
+    ud_reach=64, ud_k=16, ud_air=0.5, ud_seed=3, ud_min=1,
+    # grade: a carriageway's line smoothed over gr_med (a median) and gr_mean (a mean) samples a metre apart; its cells
+    # moved by gr_max (m) at most
+    gr_med=5, gr_mean=9, gr_max=3,
 )
 RAILS = ("rail", "light_rail", "tram", "narrow_gauge", "subway")
 
@@ -471,6 +481,148 @@ def under_bridge(ctx):
     return g
 
 
+def bridge_mask(ctx):
+    """the cells of the bridges as OSM draws them: the bridge ways' width and a metre each side, the bridges' outlines"""
+    m = np.zeros((ctx.D, ctx.W), np.uint8)
+    ctx.burn(m, [(l_.buffer(max(way_width(t_), 2) / 2 + 1, cap_style="flat"), 1) for _, t_, l_ in ctx.osm.lines
+                 if t_.get("bridge") not in (None, "no") and (t_.get("highway") or t_.get("railway"))]
+             + [(a_, 1) for _, _, t_, a_ in ctx.osm.areas if t_.get("man_made") == "bridge"])
+    return m > 0
+
+
+def under_deck(ctx):
+    """The ground under a bridge is what the laser saw round it, not the terrain model's guess. The laser does not
+    reach under a deck, and the terrain model fills the gap between whatever it has at the rim: at a wide deck's end
+    it ran a ramp from the abutment's top (the street at the deck's level) down to the ground at the far rim -- a hill
+    under the Schanzlbrücke's junction (1257, 627) where a car park lies flat, 9 m high at the abutment. Each cell of
+    a mapped bridge with no ground return takes the level of the nearest ground the laser saw (ud_k cells within
+    ud_reach m, weighted by 1 / d^2) that lies ub_gap m or more under the deck over the cell: the abutment's top and the
+    street on it are not under the bridge. Lowered only (a river's bed, a road dipping under the bridge stay), where the
+    terrain stands ud_seed m or more over that level and round it down to ud_min m; never in a corridor (under_bridge
+    set its line), nor to the rivers' level or from it (a bank, a bed, a weir under its walkway: the water takes its
+    level from that ground). A bridge is one with air under it in the terrain model as it is (ub_gap m under the deck, over
+    ud_air of its cells): a dam's crest or a causeway mapped as a bridge keeps its body. ctx.lowered: the cells
+    lowered, for the decks over them (voxelize.py)"""
+    from scipy.spatial import cKDTree
+    g, D, W, ng = ctx.g, ctx.D, ctx.W, ctx.n_ground
+    ctx.lowered = np.zeros((D, W), bool)
+    if ng is None:
+        ctx.note("no data/laser.npz: the ground under the bridges left as the terrain model has it")
+        return g
+    under = bridge_mask(ctx) & (ng == 0)
+    lo3 = ctx.dsm_low(3, "median")
+    gap, R = T["ub_gap"], T["ud_reach"]
+    lab, n = ndimage.label(under, np.ones((3, 3), bool))
+    if n:
+        air = ndimage.mean((lo3 - g >= gap).astype(np.float64), lab, np.arange(1, n + 1))
+        under &= np.isin(lab, 1 + np.nonzero(air >= T["ud_air"])[0])
+    seen = (ng > 0) & ~under & ndimage.binary_dilation(under, iterations=R)
+    sr, sc = np.nonzero(seen)
+    ur, uc = np.nonzero(under)
+    fill = np.full((D, W), np.inf)
+    if len(sr) and len(ur):
+        sg = g[sr, sc]
+        lv = np.floor(lo3[ur, uc] - gap).astype(np.int64)  # (the highest ground that is under the deck over the cell)
+        for L in np.unique(lv):
+            s_ = np.nonzero(sg <= L)[0]
+            u_ = np.nonzero(lv == L)[0]
+            if not len(s_):
+                continue
+            # (ties by the cells' order and distances to a micrometre, as voxelize._knn: cKDTree's own order among
+            # equal distances and a distance's last bits follow the region)
+            k = min(T["ud_k"] + 6, len(s_))
+            d_, i_ = cKDTree(np.column_stack([sc[s_], sr[s_]])).query(np.column_stack([uc[u_], ur[u_]]), k=k,
+                                                                     distance_upper_bound=R)
+            d_, i_ = np.round(d_.reshape(len(u_), k), 6), i_.reshape(len(u_), k)
+            o = np.lexsort((i_, d_), axis=-1)[:, :T["ud_k"]]
+            d_, i_ = np.take_along_axis(d_, o, -1), np.minimum(np.take_along_axis(i_, o, -1), len(s_) - 1)
+            w_ = np.where(np.isfinite(d_), 1 / np.maximum(d_, 0.5) ** 2, 0.0)
+            ok = w_.sum(1) > 0
+            fill[ur[u_[ok]], uc[u_[ok]]] = (sg[s_][i_[ok]] * w_[ok]).sum(1) / w_[ok].sum(1)
+    riv = ctx.river_level(np.arange(D)[:, None], np.arange(W)[None, :]) - ctx.BASE
+    to = np.where(np.isfinite(fill), np.maximum(np.round(fill), np.ceil(riv + 2)), g).astype(g.dtype)
+    high = under & ~ctx.corridor & (g > riv + 1) & (g - to >= T["ud_min"])
+    low = ndimage.binary_propagation(high & (g - to >= T["ud_seed"]), structure=np.ones((3, 3), bool), mask=high)
+    # not a slit: the bridge's outline a cell into the abutment's face was a trench 1 m wide up the embankment (what the
+    # opening shaves off a piece's rim comes back)
+    wide = ndimage.binary_opening(low, np.ones((3, 3), bool))
+    low &= ndimage.binary_dilation(wide, np.ones((3, 3), bool))
+    ctx.lowered = low
+    ctx.note("ground under bridges the laser did not see: cells of mapped bridges with no ground return", int(under.sum()),
+             "; lowered to the ground seen round them", int(low.sum()),
+             f"(by {int((g - to)[low].max()) if low.any() else 0} m at most)")
+    return np.where(low, to, g).astype(g.dtype)
+
+
+def grade(ctx):
+    """A carriageway is one made surface: level across its width, smooth along its line. Drawn at its width along
+    OSM's line it took the terrain model cell by cell -- where the line runs a metre or two beside the road, or the
+    road is narrower than drawn, its outer cells stood on the embankment's slope or in the bank (the B 85 at 627, 550:
+    the outer lane 3 m down the slope in stairs along the road), and a scar or a dent of the model was a pit in the
+    road. Each carriageway on the ground (carriageway_mask's ways) takes its line's profile: the ground under the line
+    every metre (as the passes before left it, to the centimetre where the terrain model over 3 x 3 m rounds to it), a
+    median over gr_med and a mean over gr_mean of them (the windows shrink towards a way's ends, so two ways meet at
+    their node's own level); a cell of its width takes the profile at the nearest point of the nearest line. Left as it
+    is: a cell more than gr_max m off the profile (something the line does not know: a wall the drawn width hangs over,
+    a road beside it on another level), one two lines give levels a metre apart (carriageways crossing or side by side
+    at two levels), one in a building, in a bridge's outline or a corridor under one, within sag_portal m of a
+    tunnel's portal (the mouth of a passage under the street, in the street's drawn width) or at the rivers' level.
+    The voxels only: the caps' source stays the terrain model, a moved cell past it a node relaxed between its
+    neighbours (caps.py)"""
+    import shapely
+    osm, g, D, W = ctx.osm, ctx.g, ctx.D, ctx.W
+    # (a way's end takes its node's sample as it is: where the passes set the ground off the terrain model -- a wall's
+    # foot snapped to its level -- the model's own height there moved a tunnel's portal a metre)
+    h0 = np.where(np.isfinite(ctx.src), ctx.src, np.where(np.abs(g - (ctx.dtm_s - ctx.BASE)) <= 0.5, ctx.dtm_s - ctx.BASE, g))
+    best = np.full((D, W), np.inf)
+    to, lo, hi = np.full((D, W), np.nan), np.full((D, W), np.inf), np.full((D, W), -np.inf)
+
+    def smooth(h, size, fn):
+        out = h.copy()
+        for i in range(len(h)):
+            k = min(size // 2, i, len(h) - 1 - i)
+            out[i] = fn(h[i - k:i + k + 1])
+        return out
+
+    for _, t_, l_ in sorted(((o_, t_, l_) for o_, t_, l_ in osm.lines), key=lambda w_: w_[0]):
+        if not (t_.get("highway") in ROADS and t_.get("tunnel") in (None, "no") and t_.get("covered") in (None, "no")
+                and t_.get("bridge") in (None, "no") and layer_of(t_) >= 0 and way_width(t_)) or l_.length < 2:
+            continue
+        rr_, cc_ = ctx.cells_of(l_.buffer(way_width(t_) / 2, cap_style="flat"), fallback=False)
+        if not len(rr_):
+            continue
+        n = int(np.ceil(l_.length)) + 1
+        s = np.linspace(0, l_.length, n)
+        q = shapely.get_coordinates(shapely.line_interpolate_point(l_, s))
+        inside = (q[:, 0] >= 0) & (q[:, 0] < W) & (q[:, 1] >= 0) & (q[:, 1] < D)
+        if inside.sum() < 2:
+            continue
+        # (a way running off the map and back: each stretch on it smoothed on its own)
+        h = np.full(n, np.nan)
+        cut = np.flatnonzero(np.diff(np.concatenate([[False], inside, [False]]).astype(np.int8)))
+        for i0, i1 in zip(cut[::2], cut[1::2]):
+            h[i0:i1] = smooth(smooth(h0[q[i0:i1, 1].astype(int), q[i0:i1, 0].astype(int)], T["gr_med"], np.median),
+                              T["gr_mean"], lambda a_: a_.sum() / len(a_))
+        p = shapely.points(cc_ + 0.5, rr_ + 0.5)
+        d = np.round(shapely.distance(l_, p), 6)
+        v = np.interp(shapely.line_locate_point(l_, p), s[inside], h[inside])
+        lo[rr_, cc_], hi[rr_, cc_] = np.minimum(lo[rr_, cc_], v), np.maximum(hi[rr_, cc_], v)
+        k = d < best[rr_, cc_]
+        best[rr_[k], cc_[k]], to[rr_[k], cc_[k]] = d[k], v[k]
+    keep = np.zeros((D, W), np.uint8)
+    ctx.burn(keep, [(a_, 1) for _, _, t_, a_ in osm.areas if t_.get("building") or t_.get("building:part")]
+             + [(Point(p_).buffer(T["sag_portal"]), 1) for p_ in sorted(way_ends(
+                 osm, lambda t_: t_.get("tunnel") not in (None, "no") and t_.get("highway")))])
+    riv = ctx.river_level(np.arange(D)[:, None], np.arange(W)[None, :]) - ctx.BASE
+    with np.errstate(invalid="ignore"):
+        ok = np.isfinite(to) & (keep == 0) & ~bridge_mask(ctx) & ~ctx.corridor & (g > riv + 1) & (hi - lo <= 1) \
+            & (np.abs(np.round(to) - g) <= T["gr_max"])
+    out = np.where(ok, np.round(np.where(ok, to, 0)), g).astype(g.dtype)
+    ctx.note("carriageways graded to their lines' profiles:", int(ok.sum()), "cells, of them moved", int((out != g).sum()),
+             "; left as they are:", int((np.isfinite(to) & ~ok).sum()))
+    return out
+
+
 # ---------------------------------------------------------------- phase "decks"
 
 def bridgehead(ctx):
@@ -510,6 +662,8 @@ def bridgehead(ctx):
     # nor the corridor a way keeps under a bridge (under_bridge): the test above is the way's, not the crossing's -- a
     # way that comes off some other bridge far away (the Rottalbahn, off its bridge east of the B 12) had no protection
     under[ctx.corridor] = 1
+    # nor the ground under a deck (under_deck): the surface model over it is the deck's
+    under[ctx.lowered] = 1
     cand = ~deck & ~ctx.bmask & ~near_water & ~ctx.veg & flat & (dmin - g >= T["bh_depth"]) & (under == 0)
     # (and the ground lifted to the surface model already, ctx.src: still part of the piece it lies in -- else the
     # piece round it shrank under the opening and the size below and fell back to the trench, 3 m under the road)
@@ -557,10 +711,12 @@ GROUND_PASSES = [
     ("walls", "terrain", walls),
     ("pits", "terrain", pits),
     ("under_bridge", "terrain", under_bridge),
+    ("under_deck", "terrain", under_deck),
     ("tunnel", "terrain", tunnel),
     ("passage", "terrain", passage),
     ("sag", "terrain", sag),
     ("open_cut", "terrain", open_cut),
+    ("grade", "terrain", grade),
     ("bridgehead", "decks", bridgehead),
     ("bridge_way", "decks", bridge_way),
 ]
@@ -591,3 +747,126 @@ def changed_bits(ctx):
         if name in ctx.changed:
             bits |= ctx.changed[name].astype(np.uint16) << k
     return bits
+
+
+def _test():
+    """under_deck and grade on synthetic ground (BASE 0): a wide deck whose abutment's top the terrain model ran down
+    under it as a ramp; a dam's crest mapped as a bridge; a viaduct along a hillside; a bridge over a river's bed; a
+    road drawn over an embankment's edge, with a pit in it and a house on its edge; a road down a slope that falls
+    across it too, in two ways."""
+    import types
+
+    import rasterio.features
+    from affine import Affine
+    from shapely.geometry import LineString, box
+
+    from ways import cells
+
+    def ctx_of(dtm, top, ng, lines=(), areas=()):
+        D, W = dtm.shape
+
+        def burn(target, shapes):
+            shapes = [(s_, int(v_)) for s_, v_ in shapes if not s_.is_empty]
+            if shapes:
+                m = rasterio.features.rasterize(shapes, out_shape=(D, W), transform=Affine.identity(), fill=0, dtype=np.uint16)
+                target[m > 0] = m[m > 0]
+        c = Ctx(D=D, W=W, BASE=0, dtm=dtm, dtm_s=dtm, d4=np.repeat(np.repeat(top, 2, 0), 2, 1).reshape(D, 2, W, 2), n_ground=ng,
+                osm=types.SimpleNamespace(lines=list(lines), areas=list(areas)), note=lambda *a: None, burn=burn,
+                cells_of=lambda geom, all_touched=False, fallback=True: cells(geom, D, W, all_touched, fallback),
+                river_level=lambda r, c_: np.full((D, W), -100.0), src=np.full((D, W), np.nan, np.float32),
+                corridor=np.zeros((D, W), bool))
+        c.g = np.round(dtm).astype(np.int32)
+        return c
+
+    ok = True
+
+    def check(name, cond, detail=""):
+        nonlocal ok
+        ok &= bool(cond)
+        print(f"{'PASS' if cond else 'FAIL'} {name}{': ' + str(detail) if not cond else ''}")
+
+    bridge = lambda x0, y0, x1, y1: (1, "way", {"man_made": "bridge"}, box(x0, y0, x1, y1))  # noqa: E731
+    rows = np.arange(200, dtype=np.float64)[:, None] * np.ones((1, 200))
+
+    # the deck 17 m up from row 40 to its abutment at row 100 (60 m wide, the abutment's top 40 m of it), over ground
+    # at 8 m; the terrain model: a ramp under the deck from the abutment's top down to the ground 40 m on
+    dtm = np.full((200, 200), 8.0)
+    dtm[100:140, 60:100] = 17
+    dtm[60:100, 60:100] = np.clip(8 + 9 * (rows[60:100, 60:100] - 60) / 40, 8, 17)
+    deck = np.zeros((200, 200), bool)
+    deck[40:100, 50:110] = True
+    c = ctx_of(dtm, np.where(deck, 17.0, dtm), np.where(deck, 0, 5), areas=[bridge(50, 40, 110, 100)])
+    g = under_deck(c)
+    check("the ramp the terrain model ran under a deck from its abutment's top is gone: the ground the laser saw round it",
+          g[deck].max() <= 9 and c.lowered[90, 80], (int(g[deck].max()), int(g[90, 80])))
+    check("the abutment and the street on it stand", (g[100:140, 60:100] == 17).all() and not c.lowered[~deck].any())
+
+    # a dam: its crest mapped as a bridge, no ground return on it, no air under it
+    dtm = np.full((200, 200), 8.0)
+    dtm[90:100, 20:180] = 15
+    deck = np.zeros((200, 200), bool)
+    deck[90:100, 20:180] = True
+    c = ctx_of(dtm, dtm, np.where(deck, 0, 5), areas=[bridge(20, 90, 180, 100)])
+    check("a dam's crest mapped as a bridge keeps its body", (under_deck(c) == c.g).all())
+
+    # a viaduct 10 m wide up a hillside of 15 %, its deck from 11 m over the ground to 2 m
+    dtm = 8 + 0.15 * np.clip(rows - 60, 0, 60)
+    deck = np.zeros((200, 200), bool)
+    deck[60:120, 95:105] = True
+    c = ctx_of(dtm, np.where(deck, 19.0, dtm), np.where(deck, 0, 5), areas=[bridge(95, 60, 105, 120)])
+    check("a hillside under a viaduct stays the hillside", (under_deck(c) == c.g).all(),
+          int((c.g - under_deck(c)).max()))
+
+    # a bridge over a river: the bed at 2 m between banks at 8 m, no ground return on the water either
+    dtm = np.full((200, 200), 8.0)
+    dtm[70:130] = 2
+    deck = np.zeros((200, 200), bool)
+    deck[60:140, 95:105] = True
+    c = ctx_of(dtm, np.where(deck, 14.0, dtm), np.where(deck | (dtm < 5), 0, 5), areas=[bridge(95, 60, 105, 140)])
+    check("a river's bed under its bridge stays", (under_deck(c) == c.g).all())
+
+    # a road along an embankment's edge: level at 12 m to row 60, then down 1 m per metre to 4 m; drawn 6.2 m wide
+    # along y = 59.5, its outer cells on the slope; a pit in it; a house on its edge
+    dtm = np.clip(12 - (rows - 59), 4, 12)
+    dtm[58, 100] = 10
+    road = {"highway": "primary", "lanes": "2"}
+    c = ctx_of(dtm, dtm, np.full((200, 200), 5), lines=[(1, road, LineString([(10, 59.5), (190, 59.5)]))],
+               areas=[(2, "way", {"building": "yes"}, box(150, 60, 160, 66))])
+    g0, g = c.g.copy(), grade(c)
+    check("a carriageway drawn over an embankment's edge is level across its width, a pit in it gone",
+          (g[57:63, 12:148] == 12).all(), np.unique(g[57:63, 12:148]).tolist())
+    check("the slope beside it and the house on its edge stay as they were",
+          (g[63:] == g0[63:]).all() and (g[60:66, 150:160] == g0[60:66, 150:160]).all())
+
+    # a road down a slope of 10 % that falls 20 % across it too, in two ways meeting at row 100
+    cols = np.arange(200, dtype=np.float64)[None, :] * np.ones((200, 1))
+    dtm = 40 - 0.1 * rows + 0.2 * (cols - 100)
+    c = ctx_of(dtm, dtm, np.full((200, 200), 5), lines=[(1, road, LineString([(100.5, 10), (100.5, 100)])),
+                                                         (2, road, LineString([(100.5, 100), (100.5, 190)]))])
+    g = grade(c)
+    way = g[12:188, 98:104]
+    check("a carriageway on a slope falling across it is level across",
+          (way == way[:, :1]).all(), int((way.max(1) - way.min(1)).max()))
+    check("... and keeps its grade along its line, through the node its two ways meet at",
+          np.abs(way[:, 0] - dtm[12:188, 100]).max() <= 0.6, float(np.abs(way[:, 0] - dtm[12:188, 100]).max()))
+
+    # two carriageways side by side on two levels, a wall between them under both drawn widths; and a tunnel's portal in
+    # a street's width
+    dtm = np.where(cols < 101, 16.0, 14.0)
+    dtm[:, 110:] = 13
+    c = ctx_of(dtm, dtm, np.full((200, 200), 5), lines=[
+        (1, road, LineString([(98, 10), (98, 190)])), (2, road, LineString([(102, 10), (102, 190)])),
+        (3, road, LineString([(108.5, 10), (108.5, 190)])),
+        (4, {"highway": "service", "tunnel": "yes"}, LineString([(112, 100), (140, 100)]))])
+    g = grade(c)
+    check("carriageways side by side on two levels keep the wall between them", (g[12:188, :106] == c.g[12:188, :106]).all())
+    check("a carriageway hanging over a drop a metre deep takes it up, but not at a tunnel's portal in its width",
+          (g[12:80, 110] == 14).all() and (g[95:105, 110] == 13).all(), (int(g[50, 110]), int(g[100, 110])))
+    return ok
+
+
+if __name__ == "__main__":
+    import sys
+    if "--test" in sys.argv:
+        sys.exit(0 if _test() else 1)
+    print(__doc__)

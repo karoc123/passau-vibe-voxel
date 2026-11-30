@@ -3340,7 +3340,8 @@ def bridges(ctx):
         burn(deck_lay, [(p_, l + 1) for p_, c_, l in bridge_shapes if l == layer])
     near_way = ndimage.binary_dilation(deck_col > 0, iterations=3)
     deck_col = np.where((deck_col == 0) & (bridge_area > 0) & near_way, C["deck"], deck_col)
-    deck = (deck_col > 0) & (nd_mean > 2)
+    # (GCTX.lowered: the ground under a deck that the terrain model had run up to it, ground.under_deck)
+    deck = (deck_col > 0) & ((nd_mean > 2) | GCTX.lowered)
     deck = ndimage.binary_closing(deck, iterations=2)  # no slits of sky between the carriageways
     deck_col = np.where(deck & (deck_col == 0), C["deck"], deck_col)
     # the deck's height: a profile along each bridge way -- the DSM (0.5 m) sampled across the way every metre, its 30th

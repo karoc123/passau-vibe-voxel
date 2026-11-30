@@ -4,6 +4,7 @@
 #   overrides   scripts/overrides.py check: every per-object override valid (needs data/raw/osm.json; stale ones are
 #               printed, not failed)
 #   interiors   scripts/interiors.py --test: the synthetic checks of carving rooms
+#   ground      scripts/ground.py --test: the synthetic checks of the ground under a deck and of a carriageway graded
 #   tunnels     scripts/tunnels.py --test: the synthetic checks of the passages under a junction's deck
 #   lanes       scripts/traffic.py --lane-check: the lane spacing the same in traffic.py and web/src/sim/road-net.ts
 #   water       scripts/water_steps.py: no step in the water's top across open water, over the whole map (needs the
@@ -37,6 +38,7 @@ gate() {
 gate palette uv run python scripts/palette_check.py
 gate overrides uv run python scripts/overrides.py check
 gate interiors uv run python scripts/interiors.py --test
+gate ground uv run python scripts/ground.py --test
 gate tunnels uv run python scripts/tunnels.py --test
 gate lanes uv run python scripts/traffic.py --lane-check
 gate water uv run python scripts/water_steps.py --max 0

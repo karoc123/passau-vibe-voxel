@@ -347,6 +347,29 @@ def surface(ws, fx):
     return out
 
 
+def road_cells(ws):
+    """the carriageways on the ground (data/qa_roadmask.bin.gz 1; no building, water or deck over the cell) of a built
+    workspace: (pairs of 4-neighbours among them, those whose ground (data/surface.npz gt) differs by a metre or more,
+    cells, those whose top voxel is a carriageway's face (data/ground.npz cls in constants.CLS_ROAD: printed, the old
+    town's streets are setts))"""
+    import gzip
+
+    from constants import CLS_ROAD
+    data = ws / "data"
+    with np.load(data / "surface.npz") as s:
+        gt, deck = s["gt"].astype(np.int32), s["deck"]
+    with np.load(data / "ground.npz") as g:
+        water, bld, cls = g["water"], g["b"] > 0, g["cls"]
+    road = np.frombuffer(gzip.decompress((data / "qa_roadmask.bin.gz").read_bytes()), np.uint8).reshape(gt.shape) == 1
+    road &= ~bld & ~water & ~np.isfinite(deck)
+    pairs = steps = 0
+    for ax in (0, 1):
+        both = road[1:] & road[:-1] if ax == 0 else road[:, 1:] & road[:, :-1]
+        pairs += int(both.sum())
+        steps += int((both & (np.abs(np.diff(gt, axis=ax)) >= 1)).sum())
+    return pairs, steps, int(road.sum()), int((road & np.isin(cls, CLS_ROAD)).sum())
+
+
 def defect_checks(ws, fx):
     """Check patches from fixtures/road-defects.json and the fixtures' documented fixes on the built map.
 
@@ -480,6 +503,13 @@ def verify(fx, jobs, ws=None):
             print(f"  surface {k}: {res['metres']} m walked, {name} {m} m ({share:.4f}, at most {lim}); worst (x, y, m): {worst[:3]}")
             if share > lim:
                 bad.append(f"{k} {name}: {share:.4f} of the metres walked (more than {lim}), worst (x, y, m): {worst}")
+    pairs, steps, cells, faced = road_cells(ws)
+    share = steps / max(pairs, 1)
+    # (listed, no threshold: the share follows the fixture's grades -- altstadt 0.026, before ground.grade 0.047,
+    # hals on its hillsides 0.047 with it; the grade's guards are ground.py --test, the patches of road-defects.json
+    # and road-drive's tilt)
+    print(f"  carriageways: {steps} of {pairs} neighbouring cells a metre or more apart ({share:.4f}); asphalt, a road's "
+          f"setts or markings: {faced / max(cells, 1):.3f} of {cells} cells")
     import caps
     rep = caps.report(ws, note=lambda *a: None)
     if not rep or not rep.get("nodes_with_caps"):

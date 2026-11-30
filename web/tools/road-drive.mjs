@@ -6,6 +6,8 @@
 //   bump   the body's vertical acceleration (its height: the four wheels' mean; the second difference over 2 m) past
 //          BUMP: a dip or a crest a player feels, or one the car leaves the ground on
 //   edge   a wheel's track bends by EDGE or more within a metre (a riser, a kerb or a pit under the carriageway, a seam)
+//   tilt   the left wheels stand TILT or more over the right ones or under them (the carriageway falls away to a side:
+//          its outer cells down an embankment's slope or up a bank)
 //   steep  the grade over 10 m past STEEP
 //   tight  the line's curve over 10 m past TIGHT lateral acceleration
 // A spot: flagged samples of one kind within 15 m of each other; printed worst first with voxel x, z as ?cam= takes
@@ -24,11 +26,13 @@ const CHECK = process.argv.includes('--check');
 // leaves the ground)
 const BUMP = 4;
 const EDGE = 0.12; // m
+// m over the 1.6 m track: 10 %, past any road's camber or superelevation (8 % at most)
+const TILT = 0.16;
 const STEEP = 0.12;
 // m/s^2 sideways at the road's speed: 0.5 g, where a car on the road's speed limit starts to slide
 const TIGHT = 5;
 // spots of each kind on the map as built, a few over (the committed tiles): lower them when a rebuild takes some away
-const BUDGET = { bump: 72, edge: 79, steep: 102, tight: 300 };
+const BUDGET = { bump: 72, edge: 79, tilt: 490, steep: 102, tight: 300 };
 const KINDS = Object.keys(BUDGET);
 
 const N = readMeta().tiles.N, roads = await trafficRoads(), { prepPath, at } = await load('sim/path.ts');
@@ -59,7 +63,7 @@ const mean = (a, h) => a.map((_, k) => {
   for (let j = Math.max(0, k - h); j <= Math.min(a.length - 1, k + h); j++) { s += a[j]; m++; }
   return s / m;
 });
-const hits = { bump: [], edge: [], steep: [], tight: [] };
+const hits = { bump: [], edge: [], tilt: [], steep: [], tight: [] };
 let km = 0;
 const acc = []; // the body's |vertical acceleration| at every sample
 const P = { x: 0, y: 0, z: 0 }, Q = { x: 0, y: 0, z: 0 };
@@ -153,6 +157,8 @@ for (const [i, r] of roads.entries()) {
     let ed = 0;
     for (const w of W) ed = Math.max(ed, Math.abs(w[k + e1] - 2 * w[k] + w[k - e1]));
     if (within(1 + WB) && ed >= EDGE) flag('edge', k, +ed.toFixed(2));
+    const tl = (W[0][k] + W[2][k] - W[1][k] - W[3][k]) / 2;
+    if (within(WB) && Math.abs(tl) >= TILT) flag('tilt', k, +tl.toFixed(2));
     const gr = (H[k + s5] - H[k - s5]) / 10;
     if (within(5 + WB) && Math.abs(gr) > STEEP) flag('steep', k, +gr.toFixed(3));
     if (d >= 5 && d <= own.L - 5) {
@@ -180,7 +186,7 @@ console.log(`main roads: ${km.toFixed(1)} km of lane driven at their speed (0.5 
 acc.sort((a, b) => a - b);
 const pct = (p) => acc[Math.min(acc.length - 1, Math.floor(p * acc.length))]?.toFixed(2);
 console.log(`body's vertical acceleration (m/s^2): p50 ${pct(0.5)}, p99 ${pct(0.99)}, p99.9 ${pct(0.999)}; over 2: ${acc.filter((a) => a > 2).length * STEP} m`);
-const what = { bump: `body over ${BUMP} m/s^2 up or down`, edge: `a wheel's track bent ${EDGE} m or more`, steep: `grade over ${STEEP * 100} %`, tight: `over ${TIGHT} m/s^2 sideways` };
+const what = { bump: `body over ${BUMP} m/s^2 up or down`, edge: `a wheel's track bent ${EDGE} m or more`, tilt: `the left wheels ${TILT} m or more over or under the right`, steep: `grade over ${STEEP * 100} %`, tight: `over ${TIGHT} m/s^2 sideways` };
 for (const kind of KINDS) {
   const s = spots[kind];
   console.log(`${kind}: ${s.length} spots, ${(hits[kind].length * STEP).toFixed(0)} m (${what[kind]})`);

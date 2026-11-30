@@ -124,9 +124,19 @@ for (const [file, withRooms, withExtra] of [['tile.bin', true, false], ['tile_no
   if (JSON.stringify(py) !== JSON.stringify(ts)) fail(`paved ids: palette_check.py ${py.length} (${py.slice(0, 8)}...), semantics.ts ${ts.length} (${ts.slice(0, 8)}...)`);
 }
 
+// and the carriageways' faces: the ids scripts/check.py counts as a carriageway's (constants.CLS_ROAD) are those the
+// shader keeps one face through the seasons (core/materials.ts roadFace)
+{
+  const MT = await imp('src/core/materials.ts');
+  const pal = JSON.parse(fs.readFileSync(path.join(repo, 'scripts/palette.json'), 'utf8')).palette;
+  const py = JSON.parse(execFileSync('uv', ['run', '--quiet', 'python', 'scripts/palette_check.py', '--road-ids'], { cwd: repo }).toString());
+  const ts = pal.flatMap((p, i) => (MT.roadFace(p) ? [i] : []));
+  if (!py.length || JSON.stringify(py) !== JSON.stringify(ts)) fail(`road ids: palette_check.py ${py.length} (${py.slice(0, 8)}...), materials.ts ${ts.length} (${ts.slice(0, 8)}...)`);
+}
+
 if (bad.length) {
   console.log(`tile round trip: ${bad.length} mismatches (files kept in ${dir})`);
   process.exit(1);
 }
 fs.rmSync(dir, { recursive: true, force: true });
-console.log(`tile round trip: ok (${S * S} columns, ${nruns} runs, ${exp.rooms.length / 4} room spans; without the room section; written before rivr; with extra sections ${Object.keys(exp.extra).sort().join(' ')}; caps and their liveness; roof; registries agree; paved ids agree)`);
+console.log(`tile round trip: ok (${S * S} columns, ${nruns} runs, ${exp.rooms.length / 4} room spans; without the room section; written before rivr; with extra sections ${Object.keys(exp.extra).sort().join(' ')}; caps and their liveness; roof; registries agree; paved and road ids agree)`);
