@@ -164,6 +164,17 @@ const n = of(A.c, t0, 'launch').length, most = Math.floor(9 / 1.5) + 1;
 check(n >= most - 2 && n <= most, `a held trigger launches ${n} grenades in 9 s (at most ${most})`);
 check(weaponIn(2)?.id === 'launcher', 'the launcher is in slot 2');
 
+// steeply up, meeting nothing: it bursts in the air when its flight is its range long, not when it comes down again
+// (the held trigger's last grenades have landed first)
+await tick(150);
+t0 = server.sim.tick;
+fire(1.4, 0);
+const RANGE = weaponIn(2).range, aloft = RANGE / 30 / STEP;
+await tick(Math.ceil(aloft) + 5);
+const up = of(A.c, t0, 'blast'), upL = of(A.c, t0, 'launch')[0];
+check(up.length === 1 && up[0].at.y > G + 20 && Math.abs(up[0].tick - upL.tick - aloft) <= 1 && Math.hypot(up[0].at.x - upL.at.x, up[0].at.z - upL.at.z) <= RANGE,
+  `a grenade fired up bursts in the air (${up[0]?.at.y.toFixed(0)} m up) after ${up[0]?.tick - upL?.tick} ticks, its range of ${RANGE} m flown`);
+
 // (many ops on the same nodes: each client applies them in the order the host did)
 const opsOn = () => Math.max(...nodesOf().map(([tx, ty]) => live.get(tx, ty).ops.length));
 await settle(() => all.every((p) => same(p.c)));

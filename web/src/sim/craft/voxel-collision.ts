@@ -159,6 +159,23 @@ export class VoxelCollision {
     return this.tileAt(ix, iz)?.ground[this.column(ix, iz)] ?? null;
   }
 
+  /** the top of the highest solid thing in the column that ends at or below y, the ground's at least (what a craft
+   * that climbs steps rides on: a kerb, a low wall, rubble; a house is none, its top is over y); null: not loaded */
+  solidTop(x: number, z: number, y: number) {
+    const ix = Math.floor(x), iz = Math.floor(z);
+    const tile = this.built.at(ix, iz) ? this.tileAt(ix, iz) : undefined;
+    if (!tile) return null;
+    const i = this.column(ix, iz);
+    let top = tile.ground[i];
+    for (const { offsets, data } of [tile.base, tile.foliage]) {
+      for (let j = offsets[i]; j < offsets[i + 1]; j += 3) {
+        const t = data[j] + data[j + 1];
+        if (t > top && t <= y && !this.passable[data[j + 2]]) top = t;
+      }
+    }
+    return top;
+  }
+
   surface(x: number, z: number) {
     const ix = Math.floor(x), iz = Math.floor(z);
     const tile = this.built.at(ix, iz) ? this.tileAt(ix, iz) : undefined; // (not built: as off the map)

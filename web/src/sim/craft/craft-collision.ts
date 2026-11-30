@@ -51,9 +51,9 @@ export function canopyFits(col: VoxelCollision, at: { x: number; y: number; z: n
 export function craftWorld(kind: CraftKind, col: VoxelCollision): CraftMotionWorld {
   const R = CRAFT_RADIUS[kind];
   return {
-    surface(x, z) {
+    surface(x, z, under) {
       if (x < 0 || z < 0 || x >= col.width || z >= col.depth) return { height: 0, water: false };
-      const ground = col.voxelGround(x, z), wet = waterTop(col, x, z);
+      const ground = under === undefined ? col.voxelGround(x, z) : col.solidTop(x, z, under), wet = waterTop(col, x, z);
       if (ground === null || wet === null) return null;
       const water = wet >= 0;
       return { height: water ? Math.max(ground, wet) : ground, water };

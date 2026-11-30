@@ -6,6 +6,10 @@ import type { Weapon } from './weapon';
 
 const WEAPONS: readonly Weapon[] = [mg, launcher];
 
+/** how far (m) round a shooter the host keeps the voxels loaded: a ray into a node not loaded meets nothing, so the
+ * longest any weapon's shot gets */
+export const REACH = Math.max(...WEAPONS.map((w) => w.range));
+
 /** the weapon in slot (1..SLOTS), or null: an empty slot */
 export const weaponIn = (slot: number): Weapon | null => WEAPONS.find((w) => w.slot === slot) ?? null;
 

@@ -1,6 +1,6 @@
 # 0015 One health model, decided by the host
 
-Status: accepted (2026-11-27; a crash's wreck and those in it 2026-11-29, the owner's). The first game building
+Status: accepted (2026-11-27; a crash's wreck 2026-11-29 and free bumps 2026-11-30, the owner's). The first game building
 block; builds on [ADR 0008](0008-server-vision.md).
 
 ## Decision
@@ -29,7 +29,8 @@ co-op game against NPCs fair over the network. Sending changes only keeps a stan
 
 ## Consequences
 
-- Hard driving and flying now cost health: a crash that used to be a shake can wreck the vehicle.
+- Hard driving and flying cost health, a bump does not (the owner's, 2026-11-30): what a vehicle loses at once below a
+  town's speed limit, a traffic car brushed in passing and a landing its own flight law takes are free.
 - A fall on foot is measured from poses that arrive unevenly; a long stall mid-air splits it into two smaller falls.
 - A plane shot to a wreck glides down with its controls dead and its pilot in it, until it crashes.
 - Put back in the air at a safe point, a crashed plane's pilot was somewhere they had not flown to (often the water

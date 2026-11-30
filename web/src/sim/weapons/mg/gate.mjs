@@ -70,13 +70,13 @@ tick();
 s = shots(B.c, t0);
 check(s.length === 1 && s[0].hit?.kind === 'avatar' && Math.hypot(s[0].to.x - 5, s[0].to.z - 6) < 0.6, `a shot at B's body hits it (${JSON.stringify(s[0]?.hit)})`);
 
-// up into the sky: nothing, 300 m out (after a pause: two shots spent the trigger's burst)
+// up into the sky: nothing, its range out (after a pause: two shots spent the trigger's burst)
 for (let i = 0; i < 5; i++) tick();
 t0 = sim.tick;
 A.c.send({ kind: 'fire', slot: 1, h: 0, pitch: 1 });
 tick();
 s = shots(A.c, t0);
-check(s.length === 1 && s[0].hit === null && Math.abs(Math.hypot(s[0].to.x - s[0].at.x, s[0].to.y - s[0].at.y, s[0].to.z - s[0].at.z) - 300) < 0.01, `a shot into the sky goes 300 m and hits nothing (${JSON.stringify(s[0])})`);
+check(s.length === 1 && s[0].hit === null && Math.abs(Math.hypot(s[0].to.x - s[0].at.x, s[0].to.y - s[0].at.y, s[0].to.z - s[0].at.z) - weaponIn(1).range) < 0.01, `a shot into the sky ends ${weaponIn(1).range} m out and hits nothing (${JSON.stringify(s[0])})`);
 
 // held for 3 s, a command every frame (60 a second, bunched two to a tick): at most the MG's rate
 for (let i = 0; i < 30; i++) tick(); // (the trigger full again)

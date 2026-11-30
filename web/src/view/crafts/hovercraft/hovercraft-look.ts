@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CraftView } from '../../../client/sim-client';
 import type { CoreOf } from '../../../sim/craft/cores';
+import { HOVER_HEIGHT } from '../../../sim/craft/craft-motion';
 import { box, parts, placeYXZ, Spin, type CraftFrame, type CraftLook } from '../craft-look';
 
 // A passenger hovercraft (Griffon 2000 class, about 20 seats), small enough for the Danube, the Inn and the wider
 // streets: 12.8 x 5.8 m on its skirt, the cabin 6.6 m long with a window to every row, 4.1 m to the fan ducts' top over
 // the skirt's foot. Two ducted fans at the stern with rudder vanes behind them. Written in metres, nose +z, left +x;
-// the origin HOVER_HEIGHT (1 m) over the surface it rides on, as its probes and its solid shape are.
+// the origin HOVER_HEIGHT over the surface it rides on, as its probes and its solid shape are.
 
 const SKIRT = 0x272b2e, SEAM = 0x16191b, HULL = 0xebe8e1, LIVERY = 0x1f4e8c, STRIPE = 0xc8372d, GLASS = 0x22384a;
 const ROOF = 0xc6cacc, DECK = 0x6b7175, DUCT = 0x3d464c, METAL = 0x9aa2a6, DARK = 0x15191b, ORANGE = 0xe8742a;
@@ -18,9 +19,11 @@ const RED = new THREE.Color(1, 0.08, 0.05), GREEN = new THREE.Color(0.05, 1, 0.2
 function body() {
   const g: THREE.BufferGeometry[] = [];
   // the skirt: a rubber bag from the surface to the hull, stepped round the bow, its fingers' seams down the sides
-  g.push(box(5.8, 1.1, 10.6, 0, -0.45, -0.7, SKIRT), box(5.2, 1.0, 1.0, 0, -0.5, 5.1, SKIRT), box(4.0, 0.9, 0.8, 0, -0.55, 6.0, SKIRT),
-    box(5.2, 1.0, 0.4, 0, -0.5, -6.2, SKIRT), box(5.9, 0.12, 10.7, 0, 0.04, -0.7, SEAM));
-  for (let z = -5.6; z < 4.6; z += 0.8) for (const x of [-2.91, 2.91]) g.push(box(0.03, 0.95, 0.07, x, -0.5, z, SEAM));
+  // (down to the surface however high the craft hovers: a hull over a gap of air read as flying)
+  const H = HOVER_HEIGHT;
+  g.push(box(5.8, H + 0.1, 10.6, 0, (0.1 - H) / 2, -0.7, SKIRT), box(5.2, H, 1.0, 0, -H / 2, 5.1, SKIRT), box(4.0, H - 0.1, 0.8, 0, -(H + 0.1) / 2, 6.0, SKIRT),
+    box(5.2, H, 0.4, 0, -H / 2, -6.2, SKIRT), box(5.9, 0.12, 10.7, 0, 0.04, -0.7, SEAM));
+  for (let z = -5.6; z < 4.6; z += 0.8) for (const x of [-2.91, 2.91]) g.push(box(0.03, H - 0.05, 0.07, x, -H / 2, z, SEAM));
   // the buoyancy hull with a red rubbing strake, the decks' non-slip grey
   g.push(box(5.2, 0.4, 11.6, 0, 0.3, -0.4, HULL), box(4.0, 0.4, 0.7, 0, 0.3, 5.75, HULL), box(5.3, 0.14, 11.7, 0, 0.17, -0.4, STRIPE),
     box(4.6, 0.02, 1.8, 0, 0.51, 4.9, DECK), box(5.0, 0.02, 3.6, 0, 0.51, -4.4, DECK));

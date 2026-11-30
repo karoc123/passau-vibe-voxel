@@ -75,16 +75,17 @@ export const PLANE = frozen({
   WING_Y: 1.35,
   WING_Z: 0.9,
   WING_R: 0.3,
-  // a top face met sinking slower than SKIM_SINK: a bounce (path at least SKIM_PITCH up, speed x SKIM_KEEP), else a crash
-  SKIM_SINK: 4,
+  // a top face met sinking slower than SKIM_SINK and no slower than it stalls: a bounce (path at least SKIM_PITCH up,
+  // speed x SKIM_KEEP), else a crash (a bounce is back into flight: a wreck gliding down slowly skimmed on for ever)
+  SKIM_SINK: 6,
   SKIM_PITCH: 6 * D,
   SKIM_KEEP: 0.85,
   // water: the floats' bottom FLOAT_H under the centre. Touched sinking at most WATER_SINK, at most WATER_SPEED fast and
   // banked at most WATER_BANK: it floats (speed x WATER_KEEP), else a crash
   FLOAT_H: 1.6,
-  WATER_SINK: 3,
+  WATER_SINK: 5,
   WATER_SPEED: 36, // m/s (130 km/h)
-  WATER_BANK: 15 * D,
+  WATER_BANK: 25 * D,
   WATER_KEEP: 0.9,
   // afloat: drag WATER_DRAG2 v^2 + WATER_DRAG1 v + WATER_DRAG0 (on top of the air's); top ~32 m/s at full throttle
   WATER_DRAG2: 0.002,
@@ -92,7 +93,7 @@ export const PLANE = frozen({
   WATER_DRAG0: 0.3,
   TAXI_TURN: 35 * D, // rad/s, at 4..12 m/s
   V_TAKEOFF: 27, // m/s (97 km/h): with the stick pulled (pitch > 0.2) it lifts off
-  BUMP_SPEED: 8, // m/s: afloat, into a bank slower than this stops it; faster, a crash
+  BUMP_SPEED: 12, // m/s: afloat, into a bank slower than this stops it; faster, a crash
   WATER_LIFT: 1.2, // m: afloat, the sweep is made this much higher (a 1 m step in the river's voxels is no wall)
   // T: back at a safe pose
   SAFE_EVERY: 0.5, // s: a safe pose recorded this often while SAFE_AGL over the column's top (or afloat, slow)
@@ -139,7 +140,7 @@ export const JET: PlaneConfig = frozen({
   WING_Z: -0.9, // (swept back)
   WING_R: 0.35,
   HORIZON: 3, // s; VoxelCollision fetches along the path, so ~375 m ahead at the top speed leaves no gap
-  SKIM_SINK: 3,
+  SKIM_SINK: 5,
   FLOAT_H: 1.3, // (no floats: the belly; over RADIUS, so that water is met before the ground under it)
   WATER_SPEED: 0, // any touch of water is a crash
   RESPAWN_AGL: 120,
@@ -384,7 +385,7 @@ export class PlaneFlight {
     if (s.hit === 'city edge') return true;
     if (s.hit === 'ceiling') { this.gamma = Math.min(this.gamma, 0); this.syncFrame(); return true; }
     const sink = -v * Math.sin(this.gamma);
-    if (s.axis === 2 && sink < c.SKIM_SINK) {
+    if (s.axis === 2 && sink < c.SKIM_SINK && v >= c.V_STALL) {
       this.gamma = Math.max(this.gamma, c.SKIM_PITCH);
       this.syncFrame();
       this.v *= c.SKIM_KEEP;

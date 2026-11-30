@@ -53,7 +53,7 @@ export interface NpcTuning {
   readonly spread: number; readonly spreadPerM: number; readonly leash: number; readonly hear: number;
 }
 // (a body 0.6 m wide at 20 m is ±0.015 rad: about one shot in three meets it. A leash keeps a camp a place: without, a
-// player draws its squad across the map. The MG reaches 300 m: one firing past the sight is heard)
+// player draws its squad across the map. The MG reaches 250 m: one firing past the sight is heard)
 const NPC: NpcTuning = frozen({ sight: 60, react: 0.6, burst: 3, pause: 0.9, spread: 0.01, spreadPerM: 0.0016, leash: 120, hear: 150 });
 // A lookout is air defence's first step (owner 2026-11-27): an NPC with a long sight and a steady aim at a high place.
 // (The NPC's spread misses a helicopter at 150 m nearly always; this one strays up to ~2.7 m there, so about half its
@@ -91,7 +91,7 @@ export interface PilotTuning {
 // (1050 m) so no page sees it pop in. (Its stray is up to ~1.4 m at 200 m: a man in the open takes two to four hits
 // a pass)
 const PILOT: PilotTuning = frozen({ sight: 900, leash: 900, appear: 1100, circle: 400, cruise: 150, runIn: 110, setup: 650,
-  fireFrom: 300, fireFor: 3, breakAt: 120, climb: 0.3, climbFor: 7, clear: 40, attackClear: 12, lost: 20, leaveAfter: 60,
+  fireFrom: 250, fireFor: 3, breakAt: 120, climb: 0.3, climbFor: 7, clear: 40, attackClear: 12, lost: 20, leaveAfter: 60,
   fuelLeave: 0.25, spread: 0.005, spreadPerM: 0.00001 });
 
 export interface Tuning {
