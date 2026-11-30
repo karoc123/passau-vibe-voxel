@@ -10,10 +10,10 @@ const GRAV = 16;
 // A body's free fall (off the paraglider): a skydiver's belly-down terminal speed, under the host's walk bound (80 m/s,
 // sim/walk-bounds.ts) so a long fall is not clamped; the air takes the speed across at that rate
 const TERMINAL = 55, AIR_DRAG = GRAV / TERMINAL;
-/** m over what is under the feet from which a canopy may open again: higher than a jump goes */
-export const CANOPY_DROP = 4;
-/** feet at (x, feet, z) high enough over what is under them for a canopy to open (CANOPY_DROP): falling on foot, and
- * getting out of an aircraft in the air */
+/** m over what is under the feet from which a canopy opens: any time in the air (owner 2026-11-30: after a jump too),
+ * but for the moment of leaving the ground and of landing, where its pilot would hang in it */
+export const CANOPY_DROP = 0.5;
+/** feet at (x, feet, z) high enough over what is under them for a canopy to open (CANOPY_DROP) */
 export const canopyOpens = (w: Pick<World, 'support'>, x: number, z: number, feet: number) => feet - w.support(x, z, feet) >= CANOPY_DROP;
 // Afloat the water holds the body at FLOAT (a spring of BUOY per s², damped by DAMP per s) and brakes a fall into it
 // as the square of its speed (DRAG per m): from a paraglider's 55 m/s it is down to a swimmer's in about 2 m, the eyes
@@ -85,11 +85,19 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
   /** the line let go: in flight the body flies on with the reel's speed (HOOK.fling), hanging it falls */
   unhook() {
     if (!this.hook) return;
-    const v = this.reelV, across = Math.hypot(v.x, v.z), k = across > HOOK.fling ? HOOK.fling / across : 1;
+    const v = this.flight;
     this.hook = null;
-    this.carry.x = v.x * k; this.carry.z = v.z * k;
+    this.carry.x = v.x; this.carry.z = v.z;
     // (never 0 in the air: 0 is standing)
-    this.vy = Math.min(v.y, HOOK.flingUp) || -0.01;
+    this.vy = v.y || -0.01;
+  }
+
+  /** m/s the body goes at in the air; on the hook's line: what it flies on with let go now */
+  get flight() {
+    const v = this.reelV, C = this.carry, R = this.run;
+    if (!this.hook) return { x: C.x + R.x, y: this.vy, z: C.z + R.z };
+    const across = Math.hypot(v.x, v.z), k = across > HOOK.fling ? HOOK.fling / across : 1;
+    return { x: v.x * k, y: Math.min(v.y, HOOK.flingUp), z: v.z * k };
   }
 
   /** falling from the feet at (x, y, z) with velocity v, facing yaw (out of a craft in the air; put down: v 0) */
@@ -104,10 +112,19 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
     this.yaw = yaw;
   }
 
-  /** in the air high enough over what is under the feet for a canopy (CANOPY_DROP) */
+  /** in the air (jumped, falling, on the hook's line) high enough over what is under the feet for a canopy
+   * (CANOPY_DROP) */
   get canOpen() {
     const w = this.world();
-    return !!w && canopyOpens(w, this.pos.x, this.pos.z, this.feet);
+    return !!w && !this.swimming && canopyOpens(withRoofs(w, this.near), this.pos.x, this.pos.z, this.feet);
+  }
+
+  /** where a canopy opens over the body now (the feet's place) and how it flies off: the way the body goes across at
+   * that speed, standing in the air the way it faces; null: not in the air (canOpen) */
+  canopySpot() {
+    if (!this.canOpen) return null;
+    const v = this.flight, speed = Math.hypot(v.x, v.z);
+    return { x: this.pos.x, y: this.feet, z: this.pos.z, h: speed > 1 ? Math.atan2(v.x, v.z) : this.yaw, speed };
   }
 
   /** the spot on the roof of the solid thing the feet stand on (the host puts the walker there on the thing as it has

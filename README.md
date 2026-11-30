@@ -556,8 +556,8 @@ core as the floatplane's, `AEROBATIC` flight law), the model `web/src/view/craft
 
 ## Paraglider, hovercraft and helicopter
 
-- **X** is the paraglider's one key (or the button that says so). In the air on foot, more than 4 m over what is
-  under you (a fall, a jump off a roof or a cliff), X opens a paraglider over you. Out of a helicopter, plane or jet
+- **X** is the paraglider's one key (or the button that says so). In the air on foot (a jump, a fall, while the
+  grappling hook reels you: the line is let go), X opens a paraglider over you, flying on with the speed you had. Out of a helicopter, plane or jet
   high in the air, as pilot or passenger, X leaves you under one; the empty aircraft flies on unpiloted. Where none
   opens (too low, a wall or roof in its way, the drone) X leaves you beside the vehicle at its height, falling from
   there. Under it X folds it away: you fall, and X opens it again.

@@ -477,7 +477,7 @@ export class Nav {
     return true;
   }
 
-  /** falling on foot high enough to open a canopy (Foot.canOpen) */
+  /** in the air on foot, a canopy may open (Foot.canOpen) */
   get canOpen() { return this.onFoot && this.foot.canOpen; }
   /** on foot afloat in deep water */
   get swimming() { return this.onFoot && this.foot.swimming; }
@@ -492,12 +492,14 @@ export class Nav {
     return true;
   }
 
-  /** in the air on foot high enough (canOpen: a fall, a long jump off something high): the paraglider opened over
-   * the body, flying the way the body went across (the opening takes the fall's speed down); false: not now */
+  /** in the air on foot (canOpen: a jump, a fall, on the hook's line): the paraglider opened over the body, flying
+   * the way the body went across (the opening takes the fall's speed down), the hook's line let go; false: not now
+   * (the line then still holds) */
   openWing() {
-    if (!this.canOpen) return false;
-    const f = this.foot, speed = Math.hypot(f.carry.x, f.carry.z);
-    return !!this.wing?.open({ x: f.pos.x, y: f.feet, z: f.pos.z, h: speed > 1 ? Math.atan2(f.carry.x, f.carry.z) : f.yaw, speed });
+    const at = this.onFoot ? this.foot.canopySpot() : null;
+    if (!at || !this.wing?.open(at)) return false;
+    this.foot.unhook();
+    return true;
   }
 
   // Out of the vehicle sat in (the paraglider let go, an aircraft left) into a free fall on foot from feet at `at` with velocity v,

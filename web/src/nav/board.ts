@@ -17,7 +17,8 @@ import type { Nav } from './nav';
 // walker, and that the seat is free); only once it is taken does the vehicle's shell take over, asking again for the
 // seat it now holds (a no-op). E gets in, and gets out of a vehicle onto foot beside it (Nav.getOut) where its own
 // keys leave E free; X gets out of any (the one key no vehicle's own keys have, so a craft flying on E is left too).
-// X is the paraglider's one key as well (owner 2026-11-28: no second key to mix up): in the air on foot it opens one,
+// X is the paraglider's one key as well (owner 2026-11-28: no second key to mix up): in the air on foot (a jump, a
+// fall, on the hook's line) it opens one,
 // under it folds it away, and out of an aircraft high up is under one (Nav.getOut).
 // C changes seats in any vehicle with more than one, to the next free one in its seats' order (sim/seats.ts: the
 // controls, then each gun, then the plain seats, round again), so one player alone can man the controls and a gun; on

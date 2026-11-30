@@ -2,8 +2,8 @@
 // (WorldSim, SimServer, a client per player over a CloneLink) player A flies a paraglider (its shell's CraftLink), lets
 // go of it into a free fall on foot (nav/foot.ts fallAt, its poses sent as the page's walk sends them), opens a canopy
 // again while falling, and does so many times; B, near, sees the wing vanish and the body fall, then the wing again.
-// The fall keeps the wing's velocity, stays within the host's walk bound (no pose clamped), and lands; on the ground (or
-// a jump high) no canopy opens. Out of every aircraft and the drone low in the air, where none opens, the body starts
+// The fall keeps the wing's velocity, stays within the host's walk bound (no pose clamped), and lands; on the ground
+// no canopy opens, in a jump from a run one does and flies on at the run's speed. Out of every aircraft and the drone low in the air, where none opens, the body starts
 // beside the craft's boxes at its height and falls from there, the host taking that start as it is. Beside a wall a
 // canopy is refused, in the open it fits.
 // usage (in web/): node tools/canopy.mjs; prints PASS lines, or FAIL and exit 1
@@ -26,7 +26,6 @@ const { CraftLink, AIRCRAFT } = await imp('src/nav/craft.ts');
 const { canopyFits } = await imp('src/sim/craft/craft-collision.ts');
 const { besideSolids, craftMeets, reach, meetShapes, bailSpots, bailClear, craftReach, BAIL_DROP } = await imp('src/sim/solids.ts');
 const { Foot } = await imp('src/nav/foot.ts');
-const { CANOPY_DROP, canopyOpens } = await imp('src/sim/walker.ts');
 const { Glide } = await imp('src/nav/glide.ts');
 const { MoveKeys } = await imp('src/nav/move-keys.ts');
 
@@ -79,16 +78,38 @@ const release = () => {
   body = false; last = null;
   return vel;
 };
-// as X on foot opens one (nav.ts openWing): refused unless falling high enough
+// as X on foot opens one (nav.ts openWing): refused unless in the air
 const reopen = () => {
-  if (!foot.canOpen) return false;
-  const speed = Math.hypot(foot.carry.x, foot.carry.z), h = speed > 1 ? Math.atan2(foot.carry.x, foot.carry.z) : foot.yaw;
+  const at = foot.canopySpot();
+  if (!at) return false;
   glider.open();
-  glider.spawn({ x: foot.pos.x, y: foot.feet + GLIDER_HEIGHT, z: foot.pos.z, h, speed });
+  glider.spawn({ ...at, y: at.y + GLIDER_HEIGHT });
   return true;
 };
 const bCrafts = () => B.c.crafts().filter((c) => c.type === 'paraglider');
 const bAvatars = () => B.c.traffic.avatars.filter((a) => a.player === 'a');
+
+// a jump from a run: the canopy opens in it (X in the air), flies on the way of the run at its speed and lands
+const keys = foot.keys, run = (n) => { keys.add(MoveKeys.of('KeyW')); keys.shift = true; for (let i = 0; i < n; i++) walkFrame(); keys.clear(); keys.shift = false; };
+foot.fallAt({ x: 60, y: G, z: 100 }, { x: 0, y: 0, z: 0 }, Math.PI / 2);
+for (let i = 0; i < 5; i++) walkFrame();
+run(20);
+const ranAt = foot.flight;
+foot.jump();
+run(8);
+const jumpAt = { x: foot.pos.x, up: foot.feet - G }, inJump = reopen();
+// (its tiles load meanwhile: held still until they are in)
+for (let i = 0; i < 400 && !(glider.craft?.core.motion.p.x > jumpAt.x + 0.5); i++) { flyFrame(); await new Promise((r) => setTimeout(r, 2)); }
+const j = glider.craft?.core.motion, jv = j?.velocity.x;
+let flew = 0;
+for (; flew < 30 / STEP && !glider.craft?.core.ended; flew++) flyFrame();
+check(ranAt.x > 15 && jumpAt.up > 0.5 && jumpAt.up < 1 && inJump && A.c.seat()?.role === 'pilot' && jv > 0.7 * ranAt.x,
+  `in a jump from a run (${ranAt.x.toFixed(1)} m/s, ${jumpAt.up.toFixed(2)} m up) a canopy opens, flying on at ${jv?.toFixed(1)} m/s`);
+check(!!glider.craft?.core.ended && j.p.x > jumpAt.x + 2, `and lands ${(j.p.x - jumpAt.x).toFixed(1)} m on after ${(flew * STEP).toFixed(1)} s`);
+glider.close(true);
+// (the landed wing gone before the next is asked for)
+for (let i = 0; i < 3; i++) tick();
+body = false; last = null;
 
 // a wing 300 m up, flying at 16 m/s along +x; its tiles loaded before the steps
 glider.open();
@@ -313,9 +334,5 @@ check(foot.feet === G && foot.vy === 0 && foot.carry.x === 0 && foot.carry.z ===
   `the fall lands on the ground and stands (falling at most ${fastest.toFixed(1)} m/s)`);
 check(clamped === 0 && fastest < WALK_BOUNDS.fall, `no pose of the fall clamped by the host's walk bound (${clamped}, top ${fastest.toFixed(1)} < ${WALK_BOUNDS.fall} m/s)`);
 check(!reopen() && A.c.seat()?.role === 'walker' && sim.crafts.size === 0, 'on the ground no canopy opens (refused, A stays on foot)');
-foot.jump();
-let opened = false;
-for (let i = 0; i < 60; i++) { walkFrame(); opened ||= foot.canOpen; }
-check(!opened && foot.feet - G < CANOPY_DROP, 'nor at the top of a jump');
 
 if (fail.length) process.exit(1);
