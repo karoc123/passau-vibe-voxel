@@ -410,8 +410,9 @@ await P.evaluate(() => { const f = window.__three.nav.foot; f.pitch = -0.5; f.an
 await frames2();
 const shownAfoot = await hookButton();
 await P.tap('#hook-button').catch((e) => log(`hook button: ${e.message}`));
-const anchor = await P.waitForFunction(() => window.__three.nav.foot.anchor, null, { timeout: 5000 }).then((h) => h.jsonValue(), () => null);
-check(afoot && shownAfoot && !!anchor, `on foot the button is shown (${shownAfoot}), a tap on it fires a hook that holds (${anchor ? `at ${anchor.x.toFixed(1)}, ${anchor.y.toFixed(1)}, ${anchor.z.toFixed(1)}` : 'none'})`);
+// (a line that holds, or, aimed at ground nearer than a hold is taken, the line flying out at nothing)
+const anchor = await P.waitForFunction(() => { const n = window.__three.nav; return n.foot.anchor ?? (n.hookLine.flying ? { cast: true } : null); }, null, { timeout: 5000, polling: 'raf' }).then((h) => h.jsonValue(), () => null);
+check(afoot && shownAfoot && !!anchor, `on foot the button is shown (${shownAfoot}), a tap on it fires the hook (${anchor ? (anchor.cast ? 'cast at nothing' : `holds at ${anchor.x.toFixed(1)}, ${anchor.y.toFixed(1)}, ${anchor.z.toFixed(1)}`) : 'none'})`);
 
 await browser.close();
 link.close?.();
