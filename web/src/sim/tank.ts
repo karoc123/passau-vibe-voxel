@@ -32,7 +32,7 @@ export const LEVELS = 200;
 export class Tank {
   /** what is left, in steps of a full tank (LEVELS) */
   level = LEVELS;
-  /** the part of a step burnt since level last went down (the host's and each copy's own: a copy starts from 0 at
+  /** the fraction of a step used or recovered (the host's and each copy's own: a copy starts from 0 at
    * each word of the host's, so stepping again never burns twice) */
   burnt = 0;
   /** cut by a wreck (the host's word) */
@@ -50,11 +50,20 @@ export class Tank {
   burn(load: number, dt: number) {
     const c = this.cfg;
     if (!c || this.level <= 0) return;
-    this.burnt += dt * LEVELS * (c.idle + (1 - c.idle) * Math.min(1, Math.max(0, load))) / c.full;
-    if (this.burnt < 1) return;
-    const n = Math.floor(this.burnt);
-    this.level = Math.max(0, this.level - n);
-    this.burnt -= n;
+    this.spend(dt * LEVELS * (c.idle + (1 - c.idle) * Math.min(1, Math.max(0, load))) / c.full);
+  }
+
+  /** Return power from the wheels, up to a full battery. */
+  recover(load: number, dt: number) {
+    if (this.cfg && !this.wrecked) this.spend(-dt * LEVELS * load / this.cfg.full);
+  }
+
+  private spend(steps: number) {
+    this.burnt += steps;
+    const whole = Math.trunc(this.burnt);
+    this.level = Math.max(0, Math.min(LEVELS, this.level - whole));
+    this.burnt -= whole;
+    if ((this.level === 0 && this.burnt > 0) || (this.level === LEVELS && this.burnt < 0)) this.burnt = 0;
   }
 
   save(): PowerState {

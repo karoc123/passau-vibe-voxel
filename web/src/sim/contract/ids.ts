@@ -27,7 +27,7 @@ export type Role = 'driver' | 'pilot' | 'walker' | 'passenger';
 export interface Seat { entity: EntityRef; role: Role; index: number }
 
 /** a road vehicle's type (sim/vehicles.ts VEHICLES: its build, its look) */
-export type VehicleId = 'car' | 'city' | 'coupe' | 'classic' | 'police' | 'van' | 'pickup' | 'offroad' | 'bus' | 'moto' | 'camper';
+export type VehicleId = 'car' | 'city' | 'coupe' | 'classic' | 'police' | 'electric' | 'van' | 'pickup' | 'offroad' | 'bus' | 'moto' | 'camper';
 
 /** a player craft's type (sim/craft/cores.ts CORES: the core WorldSim makes for it) */
 export type CraftType = 'boat' | 'hovercraft' | 'helicopter' | 'paraglider' | 'drone' | 'floatplane' | 'jet' | 'fighter' | 'gunship';

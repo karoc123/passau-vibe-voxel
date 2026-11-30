@@ -8,6 +8,7 @@ import type { Nav, Ride } from './nav';
 import type { CraftContext, PlayerCraft } from './craft';
 import { makeSirenButton } from '../touch/buttons';
 import { TouchSticks } from '../touch/sticks';
+import { LEVELS } from '../sim/tank';
 import { VEHICLE_IDS, VEHICLES, vehicleOf } from '../sim/vehicles';
 import type { VehicleId } from '../sim/contract/ids';
 import { gameKey, gamepad, HeldKeys, inFocus, onFocusLoss, padAxis, PAUSED } from './input';
@@ -241,7 +242,9 @@ export class DriveMode implements PlayerCraft {
     if (active) {
       const kmh = Math.round(Math.abs(this.snapshot?.kmh ?? 0));
       const signal = police ? ` · Siren ${police.siren ? 'on' : 'off'}` : '';
-      ModePanel.text(this.speed, `${kmh} km/h${signal}`);
+      const fuel = this.snapshot?.body?.fuel;
+      const charge = driven?.kind === 'car' && driven.vt === 'electric' && fuel !== undefined ? ` · Charge ${Math.round(100 * fuel / LEVELS)}%` : '';
+      ModePanel.text(this.speed, `${kmh} km/h${signal}${charge}`);
     }
   }
 }

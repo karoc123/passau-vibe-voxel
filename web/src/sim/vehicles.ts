@@ -23,7 +23,7 @@ export interface CarBuild {
 }
 export interface Tune {
   stiffness?: number; compression?: number; relaxation?: number; downforce?: number; gripFront?: number; gripRear?: number;
-  side?: number; powerOversteer?: number; com?: number; rollLever?: number; steer?: number; steerFall?: number; latG?: number; steerRamp?: number;
+  regen?: number; side?: number; powerOversteer?: number; com?: number; rollLever?: number; steer?: number; steerFall?: number; latG?: number; steerRamp?: number;
 }
 
 // The ride (physics/rapier/vehicle.ts, car.ts). Rapier's raycast wheels have no mass of their own: each pushes the chassis with
@@ -36,6 +36,7 @@ export interface Tune {
 // - downforce: pressed onto its wheels' ground (along its own down) by this many g at 50 km/h, with the speed squared
 //   (at most twice that), while a wheel touches: more grip and a body that stays on the road over crests at speed
 // - gripFront, gripRear: the tyres' frictionSlip (the most force per load); side: their lateral stiffness
+// - regen: share of full braking when an electric car's pedals are released
 // - powerOversteer: share of the rear lateral stiffness lost under full engine power
 // - com: the centre of mass' drop under the body's origin (m)
 // - rollLever: added leverage for lateral load transfer in a turn (m)
@@ -180,6 +181,23 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       ...[-1, 1].map((s): Part => [POLICE_LAMPS.width, POLICE_LAMPS.height, POLICE_LAMPS.depth, s * POLICE_LAMPS.side, POLICE_LAMPS.y, POLICE_LAMPS.z, 'beaconBlue']),
       ...tyres(0.85, 1.48, -1.52, 0.32, 0.68, 0.71),
       ...lamps('head', 0.63, 0.68, 2.37, 0.35, 0.16), ...lamps('tail', 0.67, 0.66, -2.38, 0.31, 0.18),
+    ],
+  },
+  electric: {
+    id: 'electric', name: 'Electric sport sedan', len: 4.9,
+    chase: { back: 9.5, up: 3.5 },
+    build: {
+      half: { x: 0.95, y: 0.52, z: 2.39 }, mass: 1950, wheels: wheels4(0.86, 1.52, -1.5),
+      engine: 10800, brake: 82, top: 52, ride: 0.84,
+      tune: { stiffness: 43, compression: 4.6, relaxation: 6.1, com: 0.56, gripFront: 2.15, gripRear: 2.3, downforce: 0.36, steer: 0.57, latG: 1.1, regen: 0.28 },
+    },
+    model: [
+      [1.92, 0.52, 4.77, 0, 0.28, 0, 'paint'], [1.85, 0.15, 4.65, 0, 0.7, 0.04, 'paint'],
+      [1.62, 0.63, 2.79, 0, 0.82, -0.22, 'paint'], [1.69, 0.4, 2.86, 0, 0.97, -0.22, 'glass'],
+      [1.55, 0.11, 2.5, 0, 1.38, -0.34, 'trim'], [1.8, 0.13, 0.07, 0, 0.34, 2.4, 'trim'],
+      [1.8, 0.13, 0.07, 0, 0.34, -2.4, 'trim'],
+      ...tyres(0.86, 1.52, -1.5, 0.32, 0.72, 0.72),
+      ...lamps('head', 0.65, 0.68, 2.4, 0.37, 0.075), [1.66, 0.075, 0.09, 0, 0.69, -2.399, 'tail'],
     ],
   },
   // a transporter: heavy, slow, soft

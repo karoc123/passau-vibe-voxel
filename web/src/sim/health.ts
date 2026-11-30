@@ -49,7 +49,7 @@ export const HEALTH: HealthTuning = frozen({
     car: tough(150, 0.4, 1, 1, 0.25, 11), city: tough(125, 0.4, 1, 1, 0.25, 11), coupe: tough(130, 0.4, 1, 1, 0.25, 11),
     classic: tough(145, 0.4, 1, 1, 0.25, 11), van: tough(180, 0.4, 1, 1, 0.25, 11),
     pickup: tough(180, 0.4, 1, 1, 0.25, 11), bus: tough(300, 0.3, 0.8, 0.8, 0.15, 11), moto: tough(60, 0.8, 1, 1, 0.8, 10),
-    police: tough(175, 0.4, 1, 1, 0.25, 11), camper: tough(200, 0.4, 1, 1, 0.25, 11), offroad: tough(190, 0.4, 1, 1, 0.25, 11),
+    police: tough(175, 0.4, 1, 1, 0.25, 11), electric: tough(165, 0.4, 1, 1, 0.25, 11), camper: tough(200, 0.4, 1, 1, 0.25, 11), offroad: tough(190, 0.4, 1, 1, 0.25, 11),
   }),
   craft: frozen({
     boat: tough(120, 0.5, 1, 1, 0.4, 10), hovercraft: tough(150, 0.5, 1, 1, 0.3, 11), helicopter: tough(150, 0.5, 1, 1, 0.3, 10),

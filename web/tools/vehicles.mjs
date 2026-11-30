@@ -32,11 +32,12 @@ const sc = await imp('checks/scenarios.ts');
 const ds = await imp('checks/drive-scenarios.ts');
 const { VEHICLES } = await load('sim/vehicles.ts');
 const { FALL_MS } = await load('sim/contract/snapshot.ts');
+const { LEVELS, Tank } = await load('sim/tank.ts');
 const RAPIER = (await import('@dimforge/rapier3d-compat')).default;
 await RAPIER.init();
 
 // km/h: the top speed each type should reach on the flat
-const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], classic: [122, 132], police: [137, 147], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150] };
+const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], classic: [122, 132], police: [137, 147], electric: [185, 196], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150] };
 const r2 = (x) => Math.round(x * 100) / 100;
 const out = [];
 const check = (name, pass, detail) => out.push({ name, pass, detail });
@@ -147,6 +148,27 @@ for (const [id, t] of Object.entries(VEHICLES)) {
       && full.peak > standard.peak + 0.16 && full.after < full.peak * 0.5 && counter.after < 0.09 && Math.min(full.up, counter.up) > 0.95,
       { entryDeg: deg(full.entry), throttleDeg: deg(full.peak), coastDeg: deg(coast.peak), standardDeg: deg(standard.peak),
         liftDeg: deg(full.after), countersteerDeg: deg(counter.after), up: full.up });
+  }
+  if (id === 'electric') {
+    const run = (build, start, input, seconds) => {
+      const q = new sc.Sim(flat, { x: 256, z: 128 }, 0, start / 3.6, build);
+      q.car.tank = new Tank({ full: 8, idle: 0.1 });
+      q.car.tank.level = LEVELS / 2;
+      q.run(seconds, input);
+      const accelerating = q.log.find((f) => f.kmh >= 50);
+      const result = { to50: accelerating?.t ?? Infinity, kmh: q.log.at(-1).kmh, charge: q.car.tank.level,
+        regenerative: q.car.regenerating, up: minUp(q.log) };
+      q.dispose();
+      return result;
+    };
+    const sport = VEHICLES.coupe.build, handsOff = { ...GAS, gas: 0 };
+    const launch = run(b, 0, GAS, 2), coupe = run(sport, 0, GAS, 2);
+    check('electric launch', launch.to50 < 1.5 && launch.to50 < 0.8 * coupe.to50 && launch.up > 0.98,
+      { zeroTo50: r2(launch.to50), coupeTo50: r2(coupe.to50), minUp: launch.up });
+    const lifted = run(b, 50, handsOff, 2), coast = run(sport, 50, handsOff, 2), stopped = run(b, 0, handsOff, 1);
+    check('electric lift', lifted.kmh < 35 && coast.kmh - lifted.kmh > 10 && lifted.kmh > 15 && lifted.charge > LEVELS / 2 && lifted.regenerative
+      && stopped.charge === LEVELS / 2 && !stopped.regenerative,
+      { liftEndsKmh: r2(lifted.kmh), coastEndsKmh: r2(coast.kmh), stepsRecovered: lifted.charge - LEVELS / 2, noPedalAtRest: stopped.charge });
   }
   if (id === 'offroad') {
     // At crawling speed the wheels stay on either side of the ridge. Its top is too high for the standard chassis.

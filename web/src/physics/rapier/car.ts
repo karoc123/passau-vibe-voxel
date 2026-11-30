@@ -62,6 +62,7 @@ export class RapierCar {
   readonly chassis: RAPIER.Collider;
   readonly controller: RAPIER.DynamicRayCastVehicleController;
   status: CarStatus = 'ok';
+  regenerating = false;
   /** its power (the driven car's own, LifePhysics; none: it never runs dry) */
   tank = new Tank();
   airTime = 0;
@@ -127,10 +128,16 @@ export class RapierCar {
       else engine = -input.brake * B.engine * 0.6 * (v > -8 ? 1 : 0); // reverse
     }
     if (input.gas > 0 && v < -0.5) brake = input.gas * BRAKE;
-    if (!input.gas && !input.brake) brake = BRAKE * 0.027; // rolling resistance
+    let regen = 0;
+    const speed = Math.abs(v);
+    if (!input.gas && !input.brake) {
+      // Fade the lift-off braking at walking pace so the car can still creep into a parking space.
+      if (!input.handbrake && !this.tank.wrecked && T?.regen && speed > 0.5) regen = T.regen * Math.min(1, (speed - 0.5) / 4.5);
+      brake = BRAKE * (0.027 + regen);
+    }
     if (!this.tank.power) engine = 0;
     // (parked is the engine off)
-    else if (input !== PARK) this.tank.burn(Math.abs(engine) / B.engine, dt);
+    else if (input !== PARK && (!T?.regen || engine !== 0)) this.tank.burn(Math.abs(engine) / B.engine, dt);
     let rearSide: number | undefined;
     if (T?.powerOversteer) {
       // As the top-speed limiter cuts in, taper the reduction so rear grip does not jump in and out each step.
@@ -148,6 +155,9 @@ export class RapierCar {
     const lv = b.linvel(), av = b.angvel(), com = b.worldCom();
     this.prevV = { x: lv.x, y: lv.y, z: lv.z };
     c.updateVehicle(dt, undefined, WHEEL_GROUPS);
+    this.regenerating = regen > 0 && this.wheelsInContact() > 0;
+    // The generator's power falls with wheel speed even at the same braking force.
+    if (this.regenerating) this.tank.recover(regen * Math.min(1, speed / 16) * 0.6, dt);
     if (this.rideTuning.patch > 0 && this.terrain) this.dampers(lv, av, com, dt);
     if (T?.rollLever && this.wheelsInContact() >= 2) {
       // The raycast wheels absorb most of the turn's roll. A high body transfers more load to the outside wheels.

@@ -434,7 +434,7 @@ export class LifePhysics implements TrafficBodies {
           const input = driver ? (driver.held(now) ? NO_INPUT : driver.input) : PARK;
           b.drive.step(input, STEP);
           if (driver) {
-            b.car.brake = input.brake > 0 || input.handbrake ? 1 : 0;
+            b.car.brake = input.brake > 0 || input.handbrake || b.drive.regenerating ? 1 : 0;
             this.hitPeople(b, T);
             this.feelWalkers(b, T);
           }
