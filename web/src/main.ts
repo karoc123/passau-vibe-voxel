@@ -126,9 +126,9 @@ const menu = makeMenu(prefs, {
   toOrbit: () => nav.flyUp(),
   changed: (p) => sim?.setName(p.name),
 });
-// the vehicles of the sandbox: each craft's buttons (nav/mode-panel.ts), in the menu, folded (unfolded the menu ran
-// on for screens: owner 2026-11-29)
+// the vehicles of the sandbox: each craft's buttons (nav/mode-panel.ts), in a tab of the menu
 const vehicles = menu.section('Vehicles', 'sandbox').box;
+vehicles.classList.add('tiles');
 const offer = (label: string, run: () => void, cls = '') => {
   const b = el('button', `menu-entry ${cls}`, label, vehicles);
   b.type = 'button';
@@ -140,7 +140,7 @@ const gfxSection = menu.section('Graphics');
 const dayWeather = makeDayWeather({ box: menu.section('Time &amp; weather', 'sandbox').box, days: DAYS, daylight, ask: (h, d) => pageTime?.ask(h, d) });
 void serverChoice.then((s) => { dayWeather.online = s !== null; });
 // the one help (ui/help.ts): the craft's the player is in, else the mode's
-const help = makeHelp(menu.section('Help').box, () => {
+const help = makeHelp(menu.section('Help', 'play').box, () => {
   if (nav.craft) return boarding.seatLabel() ? withSeatSwitch(nav.craft.help) : nav.craft.help;
   if (nav.mode !== 'ride') return nav.mode === 'walk' ? WALK_HELP : MAP_HELP;
   const ride = nav.ride, agent = ride && life?.agent(ride.ref);
@@ -162,6 +162,7 @@ function toggleLabels() {
 menu.entry(() => (labelsOn ? 'Hide the labels' : 'Show the labels'), toggleLabels);
 // the menu's Debug: what the sandbox grants for trying things out; an NPC enemy goes a few metres ahead of the walker
 const debugBox = menu.section('Debug', 'sandbox').box;
+debugBox.classList.add('tiles');
 const perf = new Perf(el('div', 'menu-perf', '', debugBox),
   el('label', 'menu-check perf-check', '<input type="checkbox"> Frame rate and ping on the screen', debugBox).querySelector('input')!);
 for (const duty of ['guard', 'patrol', 'lookout'] as const) {
@@ -222,7 +223,7 @@ const modeTools = el('div', 'mode-tools', '', bar.el);
 menu.entry(() => (nav.enteringWalk ? 'Entering walk…' : 'Walk here'), () => {
   nav.leaveCraft(); // (the car driven parks; you step out beside it)
   void nav.toggleWalk(!coarsePointer());
-}, 'quick', () => !!world && !nav.onFoot && !nav.craftView);
+}, () => !!world && !nav.onFoot && !nav.craftView);
 const maxShadow = renderer.capabilities.maxTextureSize;
 const gfxPanel = new Graphics(gfxSection.box, gfxSection.mark, gfx, applyGfx, maxShadow);
 gfx.writeUrl();
@@ -252,7 +253,7 @@ const boarding = new Boarding(nav, () => crafts, (s) => toast(s), () => crafts.f
 const boardButton = makeBoardButton(() => boarding.press());
 const seatButton = makeSeatButton(() => boarding.changeSeat());
 // (a phone has no T; only what can get stuck or lost has it)
-menu.entry('Back to a safe spot', () => nav.craft?.reset?.(), 'quick', () => !!nav.craft?.reset);
+menu.entry('Back to a safe spot', () => nav.craft?.reset?.(), () => !!nav.craft?.reset);
 const viewButton = makeViewButton(() => crafts.find((c): c is PassengerMode => c.id === 'passenger')?.swapView());
 makeHookButtons(() => { if (nav.onFoot) nav.hookShot(); else nav.wing?.hookShot(); });
 if (qs.get('ui') === '0') document.body.classList.add('noui');
@@ -542,7 +543,7 @@ function feelHealth(now: number) {
   // (the host's word, not the copy run ahead: the gauge reads as the host's tank)
   const body = s?.role === 'driver' ? S.driver()?.body : null, tank = s?.role === 'pilot' ? craft?.core.tank.share ?? null
     : body ? (body.fuel ?? LEVELS) / LEVELS : null;
-  const k = healthHud.set(own, e ? { key, name: type[0].toUpperCase() + type.slice(1), h: S.health(key) } : null, tank, now);
+  const k = healthHud.set(own, e ? { key, type, h: S.health(key) } : null, tank, now);
   if (k > 0 && !nav.onMap) {
     shaken.copy(camera.position);
     shake(camera.position, 0.12 * k, now);

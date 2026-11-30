@@ -32,8 +32,9 @@ The words the owner and the code use for the same thing. One name per thing; use
   **reel**: the pull; **hang**: held on the line high on a wall. Not "grapple" or "rope".
 - **Mouse look**: in every vehicle the player sits in, the mouse is taken and swings the chase or seat view as a
   drag does (a pilot's swings back behind after a moment); at a gun it aims.
-- **Menu**: what Esc (or ☰, top left) opens in every mode: the game's part (Resume, Map, Walk here, Settings, Graphics, Help, Back to orbit mode, Full screen, Start menu,
-  Credits), then the sandbox's (Vehicles, Time & weather, Debug).
+- **Menu**: what Esc (or ☰, top left) opens in every mode: Resume and its **tabs**, one section shown at a time: Play
+  (Map, Walk here, Back to orbit mode, Full screen, Start menu, the player's settings, the Help), Graphics, the
+  sandbox's (Vehicles, Time & weather, Debug), Credits.
   Not "pause menu": the world goes on.
 - **Help**: the keys of the situation the player is in (the map, on foot, each vehicle, at a gun, riding along), or on
   a touch screen what the thumbs do. **Key strip**: its first keys at the bottom left of a desktop. Not "legend".

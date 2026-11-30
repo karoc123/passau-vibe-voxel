@@ -96,10 +96,30 @@ body:is([data-mode=plane], [data-mode=fpv]:has(.fpv-mode.flying)) #bar .mode-act
 .menu-entry:is(:hover, :focus-visible), .menu-entry.preselected { background: #3b5f8a; border-color: #6d9bd1; }
 .menu-entry[hidden], .menu-note[hidden] { display: none; }
 .menu-note { color: rgba(255,255,255,.62); font-size: 12px; }
-.menu-more summary { padding: 8px 12px; cursor: pointer; border-radius: 6px; background: #2d3036; }
+/* the Esc menu: Resume and a tab for each section in a rail at the left, the one section shown beside it, laid out in
+   as many columns as it has room for (one long column left most of a wide screen empty and ran on for screens). The
+   card as high for every tab: it does not jump from one to the next */
+.menu-card.tabbed { flex-direction: row; gap: 0; width: min(1100px, 100%); height: min(540px, 100%); padding: 0; overflow: hidden; }
+.menu-rail { flex: none; width: 190px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; background: #1a1c1f; border-right: 1px solid rgba(255,255,255,.12);
+  padding: calc(14px + var(--st)) 10px calc(14px + var(--sb)) calc(10px + var(--sl)); }
+.menu-body { flex: 1 1 0; min-width: 0; min-height: 0; overflow-y: auto; padding: calc(18px + var(--st)) calc(20px + var(--sr)) calc(18px + var(--sb)) 20px; }
+.menu-panel[hidden] { display: none; }
+.menu-tab { flex: none; min-height: 36px; padding: 6px 12px; border: 1px solid transparent; border-radius: 6px; background: none; color: rgba(255,255,255,.8);
+  font: inherit; text-align: left; cursor: pointer; }
+.menu-tab:is(:hover, :focus-visible) { background: #2d3036; color: #fff; }
+.menu-tab[aria-selected=true] { background: #3b5f8a; border-color: #6d9bd1; color: #fff; }
+.menu-tab .mark { margin-left: 4px; font-size: 12px; opacity: .7; }
+.menu-entry.resume { flex: none; margin-bottom: 8px; font-weight: 600; }
+.menu-rail .menu-head { margin: 10px 12px 2px; }
+/* Play: what closes the menu and runs, as tiles, the player's settings beside them, the help under both */
+.menu-play { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 18px 28px; align-items: start; }
+.menu-block.wide { grid-column: 1 / -1; }
+.menu-block .menu-head { margin: 0 0 6px; }
+.menu-block .menu-settings { padding: 0; }
 .menu-settings { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 0; }
-/* the menu's Help: the situation's keys one under the other, or what the thumbs do */
-.menu-help { display: flex; flex-direction: column; gap: 3px; line-height: 1.45; }
+/* the menu's Help: the situation's keys in columns, or what the thumbs do */
+.menu-help { columns: 230px 3; column-gap: 24px; line-height: 1.45; }
+.menu-help > * { display: block; break-inside: avoid; margin-bottom: 3px; }
 .menu-help b { font-weight: 600; }
 .menu-check { display: flex; align-items: center; gap: 8px; color: rgba(255,255,255,.8); cursor: pointer; }
 .menu-check[hidden] { display: none; }
@@ -108,9 +128,14 @@ body:is([data-mode=plane], [data-mode=fpv]:has(.fpv-mode.flying)) #bar .mode-act
 .menu input, .menu select { min-width: 0; flex: 1 1 auto; max-width: 190px; padding: 6px 8px; border: 1px solid rgba(255,255,255,.22);
   border-radius: 4px; background: #15171a; color: #fff; font: inherit; }
 .menu .menu-addr { max-width: none; }
-/* the menu's sections (Graphics, Time & weather): each value over its slider or its buttons, big enough for a thumb */
-.menu-more summary .mark { color: rgba(255,255,255,.62); margin-left: 4px; }
-.menu-section { display: flex; flex-direction: column; gap: 6px; padding: 8px 2px 0; font-variant-numeric: tabular-nums; }
+/* the menu's sections: each value over its slider or its buttons, big enough for a thumb, side by side while they
+   fit; tiles: a section of buttons, narrower columns; what is text runs the section's whole width */
+.menu-section { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 20px; align-content: start; align-items: start; font-variant-numeric: tabular-nums; }
+.menu-section.tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.menu-section > :is(.menu-note, .menu-help, .credits, .menu-check, .menu-perf, .adv, .quality), .adv-grid > .menu-note { grid-column: 1 / -1; }
+/* Graphics' settings: a slider or a choice of many two columns wide, an on/off one (a phone: two side by side) */
+.adv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; padding-top: 6px; }
+.adv-grid > :is(label.row, .row:has(.choices button:nth-child(3))) { grid-column: span 2; }
 .menu-section .row { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
 .menu-section .val { color: #fff; font-weight: 500; }
 .menu-section .val .mark { color: rgba(255,255,255,.62); margin-left: 4px; font-weight: 400; }
@@ -118,22 +143,33 @@ body:is([data-mode=plane], [data-mode=fpv]:has(.fpv-mode.flying)) #bar .mode-act
 .menu .menu-section input[type=range] { width: 100%; max-width: none; margin: 0; padding: 0; border: 0; background: none; accent-color: #6d9bd1; height: 32px; cursor: pointer; }
 .menu .menu-section input[type=range]:disabled { opacity: .35; cursor: default; }
 .menu-section .choices { display: flex; flex-wrap: wrap; gap: 6px; }
-.menu-section .choices button { min-height: 32px; padding: 4px 10px; border: 1px solid rgba(255,255,255,.18); border-radius: 6px; background: #2d3036; color: rgba(255,255,255,.8); font: inherit; cursor: pointer; }
+.menu-section .choices button { min-height: 32px; min-width: 44px; padding: 4px 10px; border: 1px solid rgba(255,255,255,.18); border-radius: 6px; background: #2d3036; color: rgba(255,255,255,.8); font: inherit; cursor: pointer; }
 .menu-section .choices button:hover { background: #3a3d44; }
 .menu-section .choices button.on { background: #3b5f8a; border-color: #6d9bd1; color: #fff; }
 .menu-section .sky button:disabled { display: none; }
 .menu-section .dev .val { color: rgba(255,255,255,.62); }
 .menu-section .adv summary { padding: 6px 0; cursor: pointer; color: rgba(255,255,255,.8); }
-.menu-section .adv { display: flex; flex-direction: column; gap: 6px; }
-.menu-section .adv[open] > :not(summary) { margin-bottom: 6px; }
 @media (pointer: coarse) { .menu-section .choices button { min-height: 40px; padding: 6px 12px; } .menu-section .track, .menu .menu-section input[type=range] { height: 40px; } }
 
+/* a narrow or a low screen (a phone, upright or across): Resume and the tabs in rows over the section */
+@media (max-width: 640px), (max-height: 500px) {
+  .menu-card.tabbed { flex-direction: column; }
+  .menu-rail { width: auto; flex-direction: row; flex-wrap: wrap; overflow: visible; border-right: 0; border-bottom: 1px solid rgba(255,255,255,.12);
+    padding: calc(8px + var(--st)) calc(10px + var(--sr)) 8px calc(10px + var(--sl)); }
+  .menu-rail :is(.menu-entry, .menu-tab) { flex: 1 1 auto; justify-content: center; text-align: center; margin: 0; padding: 6px 8px; }
+  .menu-rail .menu-head, .menu-tab .mark { display: none; }
+  .menu-body { padding: 12px calc(14px + var(--sr)) calc(12px + var(--sb)) calc(14px + var(--sl)); }
+}
+@media (max-width: 640px) { .menu-play { grid-template-columns: minmax(0, 1fr); } }
 /* on a touch screen the menu is a sheet over the whole screen, each entry tall enough for a thumb */
 @media (pointer: coarse) {
   .menu { padding: 0; }
   .menu-card { width: 100%; height: 100%; border: 0; border-radius: 0; padding: calc(12px + var(--st)) calc(16px + var(--sr)) calc(16px + var(--sb)) calc(16px + var(--sl)); }
-  .menu-entry, .menu-more summary { min-height: 48px; display: flex; align-items: center; }
+  .menu-card.tabbed { width: 100%; height: 100%; padding: 0; }
+  .menu-entry { min-height: 48px; display: flex; align-items: center; }
+  .menu-tab { min-height: 44px; display: flex; align-items: center; }
   .menu-check { min-height: 44px; }
+  .menu-help { columns: auto; }
   .menu input:not([type=range], [type=checkbox]), .menu select { min-height: 44px; }
 }
 /* a low screen held across: the status one line */
@@ -203,10 +239,11 @@ body:is([data-mode=plane], [data-mode=fpv]:has(.fpv-mode.flying)) #bar .mode-act
 .menu-perf { color: rgba(255,255,255,.8); font-variant-numeric: tabular-nums; }
 .menu-perf .mark { color: rgba(255,255,255,.62); margin-left: 6px; }
 .menu-part { display: contents; }
-/* over what the sandbox grants, apart from the game's own entries */
+/* over what the sandbox grants, apart from the game's own tabs */
 .menu-head { margin: 10px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: rgba(255,255,255,.62); }
-.menu .credits { display: flex; flex-direction: column; gap: 8px; font-size: 12px; line-height: 1.5; }
-.menu .credits a { color: #fff; text-underline-offset: 2px; }
+.menu .credits { display: flex; flex-direction: column; gap: 8px; max-width: 640px; font-size: 12px; line-height: 1.5; }
+/* (each link a box of its own: one broken over two lines lay over its neighbours, its middle another's) */
+.menu .credits a { display: inline-block; color: #fff; text-underline-offset: 2px; }
 .noui #perf { display: none; }
 .caption { position: fixed; left: var(--bar-left); top: calc(14px + var(--st)); z-index: 5; pointer-events: none; display: flex; flex-direction: column; gap: 5px;
   width: 340px; max-width: calc(100vw - 16px - var(--sl) - var(--sr)); color: #fff; font: 11px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0,0,0,.7), 0 0 2px rgba(0,0,0,.5); transition: opacity .8s; }
@@ -262,28 +299,30 @@ body.gun-stop #arms .crosshair { mix-blend-mode: normal; opacity: .5; filter: gr
 #health { position: fixed; left: 50%; bottom: calc(44px + var(--sb)); transform: translateX(-50%); z-index: 3; pointer-events: none;
   display: grid; gap: 3px; font: 600 11px Inter, system-ui, sans-serif; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
 body[data-nav=orbit] #health, body.noui #health { display: none; }
-#health .row { display: grid; grid-template-columns: 84px 90px 24px; align-items: center; gap: 6px; }
+#health .row { display: grid; grid-template-columns: 14px 90px 24px; align-items: center; gap: 6px; }
 #health .row[hidden] { display: none; }
-#health .name { text-align: right; opacity: .8; }
+#health .name { display: grid; }
+#health svg { width: 14px; height: 14px; fill: currentColor; filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); }
+#health .n { white-space: nowrap; }
 #health .bar { height: 5px; border-radius: 3px; background: rgba(16,17,20,.5); overflow: hidden; }
 #health .bar i { display: block; height: 100%; width: 100%; background: #e8ece9; }
 #health .row.low .bar i { background: #e0533f; }
 #health .row.fuel .bar i { background: #d9b45a; }
-#health.down .row:first-child .name::after { content: ' · down'; color: #e0533f; }
-/* on a touch screen three short bars side by side, told apart by colour, no names or numbers: over Get in/out, under
-   the weapon's name (the bar a block: an inline one has no height, and the three were not to be seen) */
+#health.down .row:first-child .name { color: #e0533f; }
+#health.down .row:first-child .n::after { content: ' · down'; color: #e0533f; }
+/* on a touch screen three short bars side by side, each behind its icon, no numbers: over Get in/out, under the
+   weapon's name (the bar with a width of its own: an inline one has no height, and the three were not to be seen) */
 @media (pointer: coarse) {
   #health { display: flex; gap: 6px; bottom: calc(60px + var(--sb)); }
-  #health .row { display: block; width: 46px; }
-  #health .bar { display: block; height: 6px; box-shadow: 0 0 0 1px rgba(16,17,20,.55); }
-  #health :is(.name, .n) { display: none; }
+  #health .row { display: flex; gap: 2px; width: 46px; }
+  #health svg { width: 12px; height: 12px; }
+  #health .bar { flex: 1 1 0; height: 6px; box-shadow: 0 0 0 1px rgba(16,17,20,.55); }
+  #health .n { display: none; }
   #health .row:nth-child(2) .bar i { background: #8fc1e8; }
 }
 /* with a mouse: at the bottom left, the key strip over it; the bottom's middle is the weapon's and Get in/out's */
 @media not (pointer: coarse) {
   #health { left: calc(14px + var(--sl)); bottom: calc(14px + var(--sb)); transform: none; }
-  #health .row { grid-template-columns: 62px 90px 24px; }
-  #health .name { text-align: left; }
   body:not([data-nav=orbit]) #help { bottom: calc(76px + var(--sb)); }
 }
 /* where fire comes from (ui/incoming.ts): arcs of a ring round the middle, each turned towards its shooter */

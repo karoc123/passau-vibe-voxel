@@ -221,14 +221,15 @@ check(h1.tick - h0.tick <= 1 && h2.tick - h1.tick >= 15 && h2.tick - h1.tick <= 
 // over a fresh load of the same link (the browser's storage, not the URL); the hour set there moves the sun
 await C.keyboard.press('Escape');
 await C.waitForSelector('#menu:not([hidden])');
-const heads = await C.evaluate(() => [...document.querySelectorAll('#menu details > summary')].map((s) => s.textContent.trim()));
+const heads = await C.evaluate(() => [...document.querySelectorAll('#menu [role=tab]')].map((s) => s.textContent.trim()));
 check(heads.some((t) => t.startsWith('Graphics')) && heads.some((t) => t.startsWith('Time & weather')), `the menu shows Graphics and Time & weather: ${JSON.stringify(heads)}`);
-await C.click('#menu summary:has-text("Graphics")');
-await C.click('#menu .adv summary');
+await C.click('#menu [role=tab]:has-text("Graphics")');
+// (Advanced: unfolded where the menu has the room, folded on a phone)
+if (!(await C.evaluate(() => document.querySelector('#menu .adv').open))) await C.click('#menu .adv summary');
 const g0 = await C.evaluate(() => ({ detail: window.__three.gfx.now.detail, budget: window.__three.budget() }));
 await C.fill('#menu input[name=detail]', '0.3');
 const g1 = await C.evaluate(() => ({ detail: window.__three.gfx.now.detail, budget: window.__three.budget() }));
-await C.click('#menu summary:has-text("Time & weather")');
+await C.click('#menu [role=tab]:has-text("Time & weather")');
 const sun0 = await C.evaluate(() => ({ hour: window.__three.daylight.hour, night: window.__three.daylight.night }));
 await C.fill('#menu input[name=hour]', '22');
 await C.waitForTimeout(1500);
@@ -259,7 +260,6 @@ const fps = () => B.waitForTimeout(3000).then(() => B.evaluate(() => window.__me
 const setCap = async (v) => {
   await B.keyboard.press('Escape');
   await B.waitForSelector('#menu:not([hidden])');
-  if (!(await B.evaluate(() => document.querySelector('#menu details').open))) await B.click('#menu summary');
   await B.selectOption('#menu select[name=fps]', v);
   await B.waitForTimeout(400);
   await B.keyboard.press('Escape');
