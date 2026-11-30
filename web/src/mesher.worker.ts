@@ -641,11 +641,13 @@ function meshFaces(N: number, s: number, x0: number, y0: number, vol: Uint16Arra
           const wet = wetPal !== null && d < 2 && nb !== 0 && nb < wetPal.length && (wetPal[nb] & PAL_WATER) !== 0
             && vol[ni + sx * sy] === 0 && a < wetPal.length && (!(wetPal[a] & PAL_WATER) || ground[(idx % SS) + (d === 0 ? dir : dir * S)] < ground[idx % SS]);
           const free = nb === 0 || wet;
-          if (!((free || thru || (border && nb !== SOLID_BELOW && nb !== OCC)) && !(hidden && hidden[idx] & (1 << normalIdx))
-            && !(cover && coveredFace(cover, idx, ni)))) continue;
+          if (!((free || thru || (border && nb !== SOLID_BELOW && nb !== OCC)) && !(hidden && hidden[idx] & (1 << normalIdx)))) continue;
           const px = d === 0 ? sl : u === 0 ? i : j, py = d === 1 ? sl : u === 1 ? i : j;
           const gm = ground[(px + 1) + S * (py + 1)];
           const pz = d === 2 ? sl : d === 0 ? j : i;
+          // (a cap under grass stays: the grass's flat top stands over the slope, and through the slit between it and a
+          // lower cap beside it one would look under the grass into nothing)
+          if (cover && coveredFace(cover, idx, ni) && !(rp && d === 2 && dir > 0 && capSlot(rp, (px + 1) + S * (py + 1), pz + 1) >= 0)) continue;
           if (rp) {
             const c = (px + 1) + S * (py + 1);
             // (the cap of the run whose top voxel this is: a street's, a bridge deck's: the top as its quad, the voxel's
