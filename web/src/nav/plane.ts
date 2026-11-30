@@ -378,7 +378,7 @@ export class PlaneMode implements PlayerCraft {
     const f = d.fwd, h = Math.atan2(f.x, f.z), pitch = Math.asin(clamp(f.y, -1, 1));
     const from = mountPoint(m, { x: d.p.x, y: d.p.y, z: d.p.z, h, pitch }), dir = { x: f.x, y: f.y, z: f.z };
     const air = this.craft?.core.flight.state === 'air';
-    nav.arms.update(dt, sim, h, pitch, this.camera, air && inFocus() && (this.trigger || !!gamepad()?.buttons[0]?.pressed), { slot: w.slot, to: () => aimPoint(sim, nav.world, from, dir) });
+    nav.arms.update(dt, sim, h, pitch, this.camera, air && inFocus() && (this.trigger || !!gamepad()?.buttons[0]?.pressed), { weapon: w.id, to: () => aimPoint(sim, nav.world, from, dir) });
     const s = this.v4.set(from.x, from.y, from.z).addScaledVector(this.v3.set(f.x, f.y, f.z), REACH);
     this.camera.updateMatrixWorld();
     s.project(this.camera);

@@ -134,7 +134,7 @@ const volley = async (p, gun) => {
       fly(0)();
       if (!tAvatar(p)) return;
       const a = aim(p, gun), before = arms.wait;
-      arms.update(STEP, p.c, a.h, a.pitch, null, true, { slot: SLOT, to: () => aimPoint(p.c, ground, a.from, aimDir(a.h, a.pitch)) });
+      arms.update(STEP, p.c, a.h, a.pitch, null, true, { weapon: 'mg', to: () => aimPoint(p.c, ground, a.from, aimDir(a.h, a.pitch)) });
       if (arms.wait > before) sent++;
     });
   }

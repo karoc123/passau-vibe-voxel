@@ -118,7 +118,7 @@ type Taken = (tick: number, r?: CommandResult) => void;
 // (leave, handsOff, damage: the host's, not a client's: leave, handsOff, damage)
 interface Queued { player: PlayerId; cmd: PlayerCommand | { kind: 'leave' } | { kind: 'handsOff' } | { kind: 'damage'; op: WorldOp }; taken?: Taken; waited?: number }
 // a projectile in flight: whose, of which weapon, the body it left (it flies through that one), its time aloft (s)
-interface Flying { player: PlayerId; weapon: WeaponId; damage: Weapon['damage']; own: EntityRef; p: Projectile; t: number }
+interface Flying { player: PlayerId; weapon: WeaponId; damage: NonNullable<Weapon['damage']>; own: EntityRef; p: Projectile; t: number }
 
 export class WorldSim {
   readonly traffic: Traffic;
@@ -698,17 +698,20 @@ export class WorldSim {
       const w = weaponIn(cmd.slot), f = P.walk?.pose;
       return w && f ? { w, own: s.entity, from: { x: f.x, y: f.y + EYE, z: f.z }, dir: aimDir(cmd.h, Math.max(-1.5, Math.min(1.5, cmd.pitch))) } : null;
     }
-    const c = s.entity.kind === 'craft' ? this.crafts.get(s.entity.id) : undefined, m = c && mountOf(SEATS.craft[c.type], s);
-    const w = m && weaponById(m.weapon);
-    if (!c || !m || !w) return null;
-    // (a nose mount from the nose as the host has it: heading and pitch)
-    const base = m.nose && c.core instanceof PlaneCore ? c.core.nose : c.core.pose, from = mountPoint(m, base), t = cmd.to;
+    const m = mountOf(this.entities.seats(s.entity), s), w = m && weaponById(m.weapon);
+    if (!m || !w) return null;
+    const c = s.entity.kind === 'craft' ? this.crafts.get(s.entity.id) : undefined;
+    // Use the physical chassis pose for a road mount and the aircraft's nose for a gun fixed to it.
+    const road = s.entity.kind === 'car' && !this.wrecked(s.entity) ? this.carById(s.entity.id)?.detachedPose : undefined;
+    const base = road ?? (m.nose && c?.core instanceof PlaneCore ? c.core.nose : c?.core.pose);
+    if (!base) return null;
+    const from = mountPoint(m, base), t = cmd.to;
     let { h, pitch } = cmd;
     if (t && Number.isFinite(t.x) && Number.isFinite(t.y) && Number.isFinite(t.z) && Math.hypot(t.x - from.x, t.z - from.z) > 1) {
       h = Math.atan2(t.x - from.x, t.z - from.z);
       pitch = Math.atan2(t.y - from.y, Math.hypot(t.x - from.x, t.z - from.z));
     }
-    const k = inArc(m, base.h, h, pitch, 'pitch' in base ? base.pitch : 0);
+    const k = inArc(m, base.h, h, pitch, m.nose && 'pitch' in base ? base.pitch : 0);
     return { w, own: s.entity, from, dir: aimDir(k.h, k.pitch) };
   }
 
@@ -724,6 +727,7 @@ export class WorldSim {
     const shot = w.fire(this.shotWorld(own), from, dir);
     if (!('fly' in shot)) {
       this.due.push({ kind: 'shot', weapon: w.id, player: by, at: to(shot.at, 100), to: to(shot.to, 100), hit: shot.hit });
+      if (!w.damage) return;
       const life = shot.hit && shot.hit !== 'world' ? this.lifeOf(shot.hit) : null;
       if (life) this.hurt(life, w.damage.kind, w.damage.points);
       // (an NPC hit from beyond its sight turns to where the shot came from, however far: no free shots from afar)
@@ -732,6 +736,7 @@ export class WorldSim {
       this.heard(by, from);
       return;
     }
+    if (!w.damage) return;
     this.flying.push({ player: by, weapon: w.id, damage: w.damage, own, p: shot, t: 0 });
     this.due.push({ kind: 'launch', weapon: w.id, player: by, at: { ...shot.at }, v: { ...shot.v } });
   }
@@ -1216,7 +1221,7 @@ export class WorldSim {
   }
 
   // a blast at `at`: every body within its reach hurt, less the further its box is from it
-  private blast(at: { x: number; y: number; z: number }, damage: Weapon['damage']) {
+  private blast(at: { x: number; y: number; z: number }, damage: NonNullable<Weapon['damage']>) {
     const R = damage.reach ?? 0, m = R + BODY_FAR;
     if (!(R > 0)) return;
     for (const b of this.shotWorld({ kind: 'person', id: -1 }).bodies([at.x - m, at.z - m, at.x + m, at.z + m])) {

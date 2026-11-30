@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { SimClient } from '../../client/sim-client';
 import type { Pose } from '../../sim/contract/pose';
 import type { WeaponId } from '../../sim/contract/ids';
-import { weaponIn } from '../../sim/weapons';
+import { weaponById, weaponIn } from '../../sim/weapons';
 import { WEAPON_VIEWS } from './index';
 import type { WeaponEvent, WeaponView } from './weapon-view';
 
@@ -57,7 +57,7 @@ export class WeaponsView {
   /** the page's player fired weapon, looking as camera does */
   fired(weapon: WeaponId, camera: THREE.Camera) {
     const v = this.views.get(weapon);
-    if (!v) return;
+    if (!v?.fired) return;
     const dir = camera.getWorldDirection(new THREE.Vector3()), right = new THREE.Vector3().crossVectors(dir, camera.up).normalize();
     const up = new THREE.Vector3().crossVectors(right, dir);
     this.muzzle = camera.position.clone().addScaledVector(right, RIGHT).addScaledVector(up, -DOWN).addScaledVector(dir, AHEAD);
@@ -73,7 +73,7 @@ export class WeaponsView {
       if (!('weapon' in e)) continue;
       const own = e.player === C.player;
       // (the host's shot leaves from the eyes; the page's own is drawn from its muzzle, where its flash was)
-      const fromMuzzle = own && this.muzzle && (e.kind === 'shot' || e.kind === 'launch');
+      const fromMuzzle = own && this.muzzle && weaponById(e.weapon)?.slot !== undefined && (e.kind === 'shot' || e.kind === 'launch');
       this.views.get(e.weapon)?.event(fromMuzzle ? { ...e, at: this.muzzle!.clone() } as WeaponEvent : e, own);
     }
     this.seen = C.tick;
@@ -89,15 +89,15 @@ export class WeaponsView {
   private carry(avatars: readonly ArmedAvatar[]) {
     const here = new Set<string>();
     for (const a of avatars) {
-      const id = a.arm === undefined ? null : weaponIn(a.arm)?.id ?? null, v = id && this.views.get(id);
-      if (!v || !a.hand) continue;
+      const id = a.arm === undefined ? null : weaponIn(a.arm)?.id ?? null, v = id ? this.views.get(id) : undefined;
+      if (!v?.model || !a.hand) continue;
       here.add(a.player);
       let c = this.carried.get(a.player);
-      if (c?.weapon !== id) {
+      if (c?.weapon !== v.id) {
         c?.obj.removeFromParent();
         const obj = v.model();
         obj.position.copy(GRIP);
-        this.carried.set(a.player, c = { weapon: id, obj });
+        this.carried.set(a.player, c = { weapon: v.id, obj });
       }
       if (c.obj.parent !== a.hand) a.hand.add(c.obj);
     }
@@ -106,8 +106,8 @@ export class WeaponsView {
 
   /** after the frame is drawn: the gun of slot in the page's player's hand over it (0, or an empty slot: none) */
   drawHeld(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, slot: number, night: number) {
-    const id = slot ? weaponIn(slot)?.id : undefined, v = id && this.views.get(id);
-    if (!v) return;
+    const id = slot ? weaponIn(slot)?.id : undefined, v = id ? this.views.get(id) : undefined;
+    if (!v?.model) return;
     let m = this.held.get(v.id);
     if (!m) this.held.set(v.id, m = v.model());
     for (const o of this.hand.children) if (o !== m) this.hand.remove(o);

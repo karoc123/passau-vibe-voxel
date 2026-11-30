@@ -46,8 +46,8 @@ export interface Projectile {
 
 export interface Weapon {
   id: WeaponId;
-  /** the slot it is in (1..SLOTS) */
-  slot: number;
+  /** the foot slot (1..SLOTS), if it can be carried */
+  slot?: number;
   /** what the page shows the player */
   name: string;
   /** shots a second at most: the host's limit and a held trigger's pace */
@@ -56,7 +56,7 @@ export interface Weapon {
    * without an end costs the host its whole flight, and the voxels kept loaded round every shooter reach this far */
   range: number;
   /** what it does to what it hits: points of a kind (a blast's at its middle, none at reach m from it) */
-  damage: { kind: DamageKind; points: number; reach?: number };
+  damage: { kind: DamageKind; points: number; reach?: number } | null;
   /** fired from `from` along unit `dir`: a shot at once, or a projectile let go */
   fire(world: ShotWorld, from: Vec3, dir: Vec3): Shot | Projectile;
 }

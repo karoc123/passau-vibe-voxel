@@ -127,8 +127,8 @@ const probe = async (withTo) => {
       hold();
       const a = aim();
       const before = arms.wait;
-      if (withTo) arms.update(STEP, B.c, a.h, a.pitch, null, true, { slot: 1, to: () => aimPoint(B.c, water, a.from, aimDir(a.h, a.pitch)) });
-      else arms.update(STEP, B.c, a.h, a.pitch, null, true, { slot: 1, to: () => undefined });
+      if (withTo) arms.update(STEP, B.c, a.h, a.pitch, null, true, { weapon: 'mg', to: () => aimPoint(B.c, water, a.from, aimDir(a.h, a.pitch)) });
+      else arms.update(STEP, B.c, a.h, a.pitch, null, true, { weapon: 'mg', to: () => undefined });
       if (arms.wait > before) shots++;
       speeds.push(craft(id).core.motion.speed);
     });

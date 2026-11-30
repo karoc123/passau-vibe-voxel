@@ -37,6 +37,8 @@ export interface PlayerCraft {
   readonly mapPose?: Pose | null;
   /** its camera at the player's eyes in their seat (their own figure not drawn: StreetLife ownEyes) */
   readonly inSeat?: boolean;
+  /** a road passenger at a mount aims the camera while keeping the car's ride and seat controls */
+  readonly mountView?: boolean;
   /** it takes the mouse now (Nav takes it, and again after the menu): its moves turn the view (turnView; a 'ride'
    * craft's are Nav's ride look; not an aircraft's pilot's: mouseTurns) or aim a gun. Every craft a player sits in says so (owner 2026-11-27: a vehicle that
    * leaves the mouse free felt broken); not one a player flies from afar */
@@ -58,7 +60,7 @@ export interface PlayerCraft {
   leave(): void;
   /** every frame, on or not, before the sim's update (main.ts): its input sent, its panel, what happened to it */
   update(dt: number): void;
-  /** every frame after the sim's update (main.ts; 'own' only): its model and its camera on the pose it is drawn at in
+  /** every frame after the sim's update (main.ts): its model and its camera on the pose it is drawn at in
    * this frame (between the world's last two ticks: CraftLink.alpha) */
   place?(dt: number): void;
 }

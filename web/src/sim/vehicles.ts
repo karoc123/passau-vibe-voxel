@@ -200,6 +200,28 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       ...lamps('head', 0.65, 0.68, 2.4, 0.37, 0.075), [1.66, 0.075, 0.09, 0, 0.69, -2.399, 'tail'],
     ],
   },
+  fireEngine: {
+    id: 'fireEngine', name: 'Fire engine', len: 7.42, paint: '#c92d23',
+    chase: { back: 13, up: 5.2 },
+    build: {
+      half: { x: 1.16, y: 1.29, z: 3.56 }, mass: 5800, wheels: wheels4(1.02, 2.45, -2.04),
+      engine: 12200, brake: 178, top: 26, ride: 0.96,
+      suspension: { radius: 0.47, rest: 0.39, travel: 0.35 },
+      tune: { stiffness: 30, compression: 3.8, relaxation: 5.1, com: 0.38, gripFront: 1.65, gripRear: 1.63, steer: 0.57 },
+    },
+    model: [
+      [2.28, 0.83, 7.08, 0, 0.42, 0, 'paint'], [2.13, 1.48, 2.48, 0, 1.22, 2.24, 'paint'],
+      [2.18, 0.58, 2.55, 0, 1.91, 2.24, 'glass'], [2.23, 1.38, 4.33, 0, 1.16, -1.32, 'paint'],
+      [2.3, 0.12, 4.27, 0, 1.22, -1.31, 'steel'],
+      [0.09, 0.85, 3.78, -1.114, 1.42, -1.37, 'steel'], [0.09, 0.85, 3.78, 1.114, 1.42, -1.37, 'steel'],
+      [1.71, 0.36, 0.08, 0, 1.59, -3.49, 'steel'], [2.18, 0.16, 0.22, 0, 0.56, 3.57, 'trim'],
+      [2.18, 0.17, 0.22, 0, 0.58, -3.57, 'trim'],
+      [0.43, 0.18, 0.56, 0, 2.53, -0.84, 'steel'], [0.31, 0.36, 0.34, 0, 2.69, -0.86, 'trim'],
+      [0.27, 0.13, 0.27, 0, 3.055, -0.86, 'steel'],
+      ...tyres(1.02, 2.45, -2.04, 0.37, 0.94, 0.91),
+      ...lamps('head', 0.77, 0.78, 3.56, 0.38, 0.25), ...lamps('tail', 0.9, 0.96, -3.57, 0.19, 0.41),
+    ],
+  },
   // a transporter: heavy, slow, soft
   van: {
     id: 'van', name: 'Van', len: 5.4,

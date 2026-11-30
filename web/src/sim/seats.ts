@@ -65,6 +65,8 @@ const FIGHTER_GUN: Mount = Object.freeze({ weapon: 'mg', at: Object.freeze({ x: 
 const doorGun = (side: 1 | -1): Mount => Object.freeze({ weapon: 'mg', at: Object.freeze({ x: 1.2 * side, y: 0.55, z: -0.3 }), yaw: 90 * DEG * side,
   arc: 60 * DEG, pitch: Object.freeze([-70 * DEG, 10 * DEG]) as readonly [number, number] });
 const HELI = CRAFT_SCALE.helicopter;
+const WATER_CANNON: Mount = Object.freeze({ weapon: 'water', at: Object.freeze({ x: 0, y: 3.3, z: -0.86 }), yaw: 0, arc: Math.PI,
+  pitch: Object.freeze([-25 * DEG, 40 * DEG]) as readonly [number, number] });
 
 /** The seats of each vehicle type, declared once: which there are, each one's role, place and mount. Everything else
  * reads them here: the host's seat table, the seat switch (seatsAfter), the figures drawn, the seat views, the guns.
@@ -91,6 +93,7 @@ export const SEATS: {
     classic: seats('driver', at(0.37, 0.42, -0.3), [at(-0.37, 0.42, -0.3)]),
     police: seats('driver', at(0.42, 0.59, 0.15), [at(-0.42, 0.59, 0.15), at(0.42, 0.59, -0.85), at(-0.42, 0.59, -0.85)]),
     electric: seats('driver', at(0.41, 0.44, 0.2), [at(-0.41, 0.44, 0.2), at(0.41, 0.44, -0.87), at(-0.41, 0.44, -0.87)]),
+    fireEngine: seats('driver', at(0.52, 1.35, 2.51), [{ mount: WATER_CANNON, legs: 1.15 }, at(-0.52, 1.35, 2.51)]),
     van: seats('driver', at(0.55, 0.9, 1.4), [at(0, 0.9, 1.4), at(-0.55, 0.9, 1.4)]),
     pickup: seats('driver', at(0.4, 0.6, 0.6), [at(-0.4, 0.6, 0.6)]),
     offroad: seats('driver', at(0.42, 0.83, 0.22), [at(-0.42, 0.83, 0.22), at(0.42, 0.83, -0.99), at(-0.42, 0.83, -0.99)]),
@@ -144,10 +147,12 @@ export function mountOf(seats: readonly SeatSpec[], seat: { role: Role; index: n
 
 /** where m is in the world on a vehicle at pose p (turned with its heading, and its nose's pitch if given: a hull's
  * pitch and roll are drawn, an aircraft's nose aims its gun) */
-export function mountPoint(m: Mount, p: Pose & { pitch?: number }): Vec3 {
+export function mountPoint(m: Mount, p: Pose & { pitch?: number; roll?: number }): Vec3 {
   const c = Math.cos(p.h), s = Math.sin(p.h), cp = Math.cos(p.pitch ?? 0), sp = Math.sin(p.pitch ?? 0), a = m.at;
-  const y = a.y * cp + a.z * sp, z = a.z * cp - a.y * sp;
-  return { x: p.x + a.x * c + z * s, y: p.y + y, z: p.z - a.x * s + z * c };
+  const cr = Math.cos(p.roll ?? 0), sr = Math.sin(p.roll ?? 0);
+  const x = a.x * cr - a.y * sr, up = a.x * sr + a.y * cr;
+  const y = up * cp + a.z * sp, z = a.z * cp - up * sp;
+  return { x: p.x + x * c + z * s, y: p.y + y, z: p.z - x * s + z * c };
 }
 
 /** heading h and pitch kept within m's swing on a vehicle heading hv (and, for a nose mount, its nose pitched pv): the

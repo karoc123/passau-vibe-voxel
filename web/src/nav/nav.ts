@@ -283,7 +283,7 @@ export class Nav {
       if (this.onFoot) this.lookWithMouse(e);
       else if (this.craft && this.inVehicle) {
         // (a car's view is the ride's: turned as on foot, the mouse right to the right)
-        if (this.craft.view === 'ride') this.lookWithMouse(e);
+        if (this.craft.view === 'ride' && !this.craft.mountView) this.lookWithMouse(e);
         else if (mouseTurns(this.craft)) this.craft.turnView?.(e.movementX, e.movementY);
       }
     });
@@ -291,7 +291,7 @@ export class Nav {
       // (in a vehicle that takes the mouse: a click not yet locked takes it, the craft's own handler still fires)
       const locked = document.pointerLockElement === dom;
       if (this.inVehicle && this.craft?.mouse && e.pointerType === 'mouse' && !locked) this.requestMouse();
-      if (this.craftView || ((this.onFoot || this.driving) && locked)) return;
+      if (this.craftView || this.craft?.mountView || ((this.onFoot || this.driving) && locked)) return;
       // on foot (back from another tab, or the lock refused): a click takes the mouse and is not lost: its button
       // fires at once
       if (this.onFoot && e.pointerType === 'mouse') {
@@ -756,7 +756,7 @@ export class Nav {
 
   /** after the sim's update and the street's drawing (main.ts): the ride's camera on this frame's poses */
   place(dt: number) {
-    if (this.riding) this.updateRide(Math.min(dt, 0.1));
+    if (this.riding && !this.craft?.mountView) this.updateRide(Math.min(dt, 0.1));
   }
 
   // the near plane on foot (WALK_NEAR) and back
