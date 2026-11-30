@@ -1631,11 +1631,14 @@ export class WorldSim {
       // more: its wreck coming down on the ground is no second crash for those still in it
       if (!c.down) {
         const v1 = core.velocity, key = lifeKey({ kind: 'craft', id: c.id }), was = this.wrecks.has(key);
-        let hit = Math.hypot(v1.x - vx, v1.y - vy, v1.z - vz);
+        let hit = Math.hypot(v1.x - vx, v1.y - vy, v1.z - vz), crash = 0;
+        // (a plane's own law says which touch is a landing: one it took, a skim off a top or a touchdown on the
+        // water, is not charged for the speed the law takes off it, 15 % of a jet's)
         for (const e of core.events as { type?: string; kmh?: number }[]) {
-          if (e?.type === 'crash') hit = Math.max(hit, (e.kmh ?? 0) / 3.6);
-          else if (e?.type === 'respawn') hit = 0;
+          if (e?.type === 'crash') crash = Math.max(crash, (e.kmh ?? 0) / 3.6);
+          else if (e?.type === 'respawn' || e?.type === 'skim' || e?.type === 'touchdown') hit = 0;
         }
+        hit = Math.max(hit, crash);
         this.crash({ kind: 'craft', id: c.id }, 'crash', hit);
         if (core.crashed || (!was && this.wrecks.has(key))) this.crashed(c, false);
       } else if (c.down === 'settling') {

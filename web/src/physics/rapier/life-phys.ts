@@ -239,8 +239,8 @@ export class LifePhysics implements TrafficBodies {
 
   driverNotes(player: string) { return this.players.get(player)?.notes.splice(0) ?? []; }
 
-  /** the hardest contact of the player's car (m/s: a wall's speed lost, a landing's, a knock's or a coach's closing
-   * speed) since the last call; 0: none */
+  /** the hardest contact of the player's car (m/s: a wall's speed lost, a landing's, what a knock or a coach shoved
+   * it by) since the last call; 0: none */
   driverHit(player: string) {
     const d = this.players.get(player);
     if (!d) return 0;

@@ -37,21 +37,24 @@ const tough = (max: number, bullet: number, blast: number, crash: number, throug
 // A car shrugs off bullets and passes little to those in it; a motorbike's rider and a paraglider's pilot sit in the
 // open. A drone's pilot is not in it, and its bumps are its play (it bounces off and flies on): only weapons harm it.
 // Crafts' safe speeds sit over what their own laws lose in a tick by flying (a helicopter set down on its skids, a
-// jet's hardest turn: ~3 m/s), so only a hit counts.
+// jet's hardest turn: ~3 m/s), so only a hit counts. A safe speed is a bump's: a wall touched while parking or
+// hovering along it, a kerb's landing, a car nudged, up to 35-40 km/h lost at once, cost nothing (owner 2026-11-30:
+// at 25-29 km/h vehicles broke on contact). The paraglider's is over its trim speed (11 m/s): it has no brake to
+// stand still with, so flying into a wall hands off is its bump.
 export const HEALTH: HealthTuning = frozen({
   player: tough(100, 1, 1, 1, 0, 9),
   // (as tough as a player: ten MG hits, a grenade at its feet)
   npc: tough(100, 1, 1, 1, 0, 9),
   car: frozen({
-    car: tough(150, 0.4, 1, 1, 0.25, 8), coupe: tough(130, 0.4, 1, 1, 0.25, 8), van: tough(180, 0.4, 1, 1, 0.25, 8),
-    pickup: tough(180, 0.4, 1, 1, 0.25, 8), bus: tough(300, 0.3, 0.8, 0.8, 0.15, 8), moto: tough(60, 0.8, 1, 1, 0.8, 7),
-    camper: tough(200, 0.4, 1, 1, 0.25, 8),
+    car: tough(150, 0.4, 1, 1, 0.25, 11), coupe: tough(130, 0.4, 1, 1, 0.25, 11), van: tough(180, 0.4, 1, 1, 0.25, 11),
+    pickup: tough(180, 0.4, 1, 1, 0.25, 11), bus: tough(300, 0.3, 0.8, 0.8, 0.15, 11), moto: tough(60, 0.8, 1, 1, 0.8, 10),
+    camper: tough(200, 0.4, 1, 1, 0.25, 11),
   }),
   craft: frozen({
-    boat: tough(120, 0.5, 1, 1, 0.4, 6), hovercraft: tough(150, 0.5, 1, 1, 0.3, 8), helicopter: tough(150, 0.5, 1, 1, 0.3, 7),
-    paraglider: tough(40, 1, 1, 1, 1, 6), drone: tough(30, 1, 1, 0, 0, 8), floatplane: tough(100, 0.6, 1, 1, 0.3, 10),
-    jet: tough(120, 0.5, 1, 1, 0.25, 10), fighter: tough(130, 0.5, 1, 1, 0.3, 10),
-    gunship: tough(200, 0.4, 1, 1, 0.3, 7),
+    boat: tough(120, 0.5, 1, 1, 0.4, 10), hovercraft: tough(150, 0.5, 1, 1, 0.3, 11), helicopter: tough(150, 0.5, 1, 1, 0.3, 10),
+    paraglider: tough(40, 1, 1, 1, 1, 12), drone: tough(30, 1, 1, 0, 0, 8), floatplane: tough(100, 0.6, 1, 1, 0.3, 14),
+    jet: tough(120, 0.5, 1, 1, 0.25, 14), fighter: tough(130, 0.5, 1, 1, 0.3, 14),
+    gunship: tough(200, 0.4, 1, 1, 0.3, 10),
   }),
   perMs: 5,
   downMs: 5000,

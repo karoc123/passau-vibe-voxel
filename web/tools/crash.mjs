@@ -162,6 +162,34 @@ for (const type of PLANES) {
     `a helicopter into a wall: its passenger on foot beside the wreck too, not where the pilot stands (${f1(qw ? off(c, qw) : NaN)} m from it, ${f1(qw ? Math.hypot(qw.x - r.w.x, qw.z - r.w.z) : NaN)} m from the pilot, health ${f1(hp('q'))})`);
 }
 
+// a bump is no crash: each craft that can go slowly, driven into the wall at 30 km/h or more, is whole after, as is
+// whoever flies it; a plane skimming the ground (its law's bounce, 15 % of its speed gone in a tick) likewise
+const whole = (P) => sim.lives.hp(`craft:${P.craft.id}`) === undefined && hp(P.name) === HEALTH.player.max;
+{
+  const BUMP = { helicopter: { y: 10, input: { turn: 0, drive: 0.2, lift: 0, side: 0 } }, gunship: { y: 10, input: { turn: 0, drive: 0.25, lift: 0, side: 0 } },
+    hovercraft: { y: SPAWN_HEIGHT.hovercraft, input: { turn: 0, drive: 0.5, lift: 0, side: 0 } }, paraglider: { y: 40, input: { turn: 0, drive: 0, lift: 0, side: 0 } } };
+  let bz = 200;
+  for (const [type, b] of Object.entries(BUMP)) {
+    const P = await fly(type, { x: 560, y: G + b.y, z: bz += 50, h: Math.PI / 2, speed: 9.5 }), v = P.craft.core.velocity;
+    let was = Math.hypot(v.x, v.z), lost = 0;
+    await until(P, b.input, () => { const now = Math.hypot(v.x, v.z); lost = Math.max(lost, was - now); was = now; return lost > 5; }, 300);
+    await tick(10);
+    check(lost * 3.6 >= 30 && whole(P), `a ${type} bumped into a wall, ${Math.round(lost * 3.6)} km/h lost at once: whole, as is its pilot (craft ${f1(sim.lives.hp(`craft:${P.craft.id}`) ?? HEALTH.craft[type].max)} of ${HEALTH.craft[type].max}, pilot ${f1(hp(P.name))})`);
+    sim.removeCraft(P.craft.id);
+    await tick(2);
+  }
+  for (const type of PLANES) {
+    const P = await fly(type, { x: 150, y: G + 5, z: 440, h: Math.PI / 2 }), f = P.craft.core.flight, since = sim.tick;
+    const skim = () => P.c.eventsSince(since).some((e) => e.kind === 'craft' && e.e.type === 'skim');
+    let v = 0, sink = 0;
+    const met = await until(P, { turn: 0, pitch: -0.03, throttle: 1 }, () => { if (!skim()) { v = f.v; sink = -f.v * Math.sin(f.gamma); } return skim() || f.state !== 'air'; }, 400);
+    await tick(5);
+    check(met && skim() && f.state === 'air' && whole(P), `a ${type} skims the ground at ${Math.round(v * 3.6)} km/h, sinking ${f1(sink)} m/s, and flies on (${f.state}): whole, as is its pilot`);
+    sim.removeCraft(P.craft.id);
+    await tick(2);
+  }
+}
+
 // by the numbers: the most one crash passes on to whoever sits in a whole vehicle of any type is under a player's health
 {
   const P = HEALTH.player, bad = [];
