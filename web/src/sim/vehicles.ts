@@ -55,7 +55,7 @@ export type RideTuning = typeof RIDE;
 // own, at a size of its own, does not compile.
 export type Part = [w: number, h: number, l: number, x: number, y: number, z: number, colour: 'paint' | 'head' | 'tail' | Exclude<keyof typeof PALETTE, Wear> | Worn];
 export const PALETTE = {
-  tyre: '#161616', glass: '#1d2329', trim: '#2b2b2b', steel: '#8c8f93', jeans: '#2b3240', jacket: '#26292e', skin: '#e0b48f',
+  tyre: '#161616', glass: '#1d2329', trim: '#2b2b2b', steel: '#8c8f93', jeans: '#2b3240', jacket: '#26292e', skin: '#e0b48f', serviceBlue: '#234d88', beaconBlue: '#234777',
 };
 export const WEAR = ['jeans', 'jacket', 'skin'] as const;
 type Wear = (typeof WEAR)[number];
@@ -98,6 +98,8 @@ export const busBuild = (len: number): CarBuild => ({
 });
 
 // (VehicleId, the types' names: contract/ids.ts)
+
+export const POLICE_LAMPS = { side: 0.39, y: 1.77, z: 0.32, width: 0.27, height: 0.12, depth: 0.26 };
 
 export const VEHICLES: Record<VehicleId, VehicleType> = {
   // the traffic's car, as the player's has always driven (its numbers are tools/rapier-car.mjs's: keep them)
@@ -160,6 +162,24 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       [1.8, 0.15, 0.18, 0, 0.43, -2.29, 'steel'], [1.18, 0.16, 0.05, 0, 0.6, 2.277, 'trim'],
       ...tyres(0.82, 1.56, -1.32, 0.29, 0.69, 0.71),
       ...lamps('head', 0.68, 0.66, 2.29, 0.23, 0.21), ...lamps('tail', 0.66, 0.63, -2.26, 0.32, 0.18),
+    ],
+  },
+  police: {
+    id: 'police', name: 'Police estate', len: 4.86, paint: '#ecf1f8',
+    chase: { back: 9.5, up: 3.8 },
+    build: {
+      half: { x: 0.93, y: 0.57, z: 2.37 }, mass: 1630, wheels: wheels4(0.85, 1.48, -1.52),
+      engine: 4050, brake: 67, top: 39, ride: 0.84,
+      tune: { stiffness: 38, gripFront: 1.7, gripRear: 1.64 },
+    },
+    model: [
+      [1.9, 0.67, 4.76, 0, 0.32, 0, 'paint'], [1.72, 0.64, 3.15, 0, 0.98, -0.65, 'paint'],
+      [1.76, 0.48, 3.19, 0, 1.08, -0.65, 'glass'], [1.8, 0.1, 3.28, 0, 1.59, -0.65, 'paint'],
+      [1.92, 0.27, 4.22, 0, 0.67, -0.11, 'serviceBlue'], [1.53, 0.21, 0.07, 0, 0.71, -2.405, 'serviceBlue'],
+      [1.12, 0.07, 0.32, 0, 1.694, POLICE_LAMPS.z, 'trim'],
+      ...[-1, 1].map((s): Part => [POLICE_LAMPS.width, POLICE_LAMPS.height, POLICE_LAMPS.depth, s * POLICE_LAMPS.side, POLICE_LAMPS.y, POLICE_LAMPS.z, 'beaconBlue']),
+      ...tyres(0.85, 1.48, -1.52, 0.32, 0.68, 0.71),
+      ...lamps('head', 0.63, 0.68, 2.37, 0.35, 0.16), ...lamps('tail', 0.67, 0.66, -2.38, 0.31, 0.18),
     ],
   },
   // a transporter: heavy, slow, soft

@@ -425,8 +425,8 @@ const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type]) => {
 }
 
 // These cabins must keep their occupants visible, including when a player uses the menu to change the type.
-for (const [id, vt, X, type = vt] of [[9003, 'van', 340], [9004, 'camper', 380], [9005, 'offroad', 420, 'car'], [9006, 'city', 455, 'car'], [9007, 'classic', 484, 'car']]) {
-  const Z = 200, H = Math.PI / 2, choice = type !== vt ? vt : undefined;
+for (const [id, vt, X, type = vt, Z = 200] of [[9003, 'van', 340], [9004, 'camper', 380], [9005, 'offroad', 420, 'car'], [9006, 'city', 455, 'car'], [9007, 'classic', 484, 'car'], [9008, 'police', 483, 'car', 162]]) {
+  const H = Math.PI / 2, choice = type !== vt ? vt : undefined;
   const car = { kind: 'car', id, vt: type, e: 0, lane: 0, s: 0, ds: 0, off: 0, dOff: 0, prev: -1, prevOff: 0, next: -1, len: VEHICLES[type].len, bus: false,
     col: '#888888', brake: 0, v: 0, wait: 0, why: 'free', by: null, block: null, geo: { px: 0, py: 0, cx: X, cy: Z, z: G, fx: 0, fy: 1 },
     detachedPose: { x: X, y: G, z: Z, h: H, pitch: 0, roll: 0 } };
@@ -446,6 +446,31 @@ for (const [id, vt, X, type = vt] of [[9003, 'van', 340], [9004, 'camper', 380],
     side: [seesHead(W, e, [-1, 0, 0], 4), seesHead(W, d, [1, 0, 0], 4)].find(Boolean) ?? null,
     behind: seesHead(W, e, [0, 0, -1], 9), ahead: seesHead(W, d, [0, 0, 1], 9) };
   check(Object.values(seen).every((l) => l === null), `a page sees who sits in a ${vt} through its side windows, from behind through its rear window and from ahead through its windscreen (${JSON.stringify(seen)})`);
+  if (vt === 'police') {
+    const light = () => W.life.policeLights.group.getObjectByName('police-beacon');
+    const signal = () => V.c.traffic.detachedCars.find((c) => c.id === id)?.siren;
+    const toggle = () => D.c.send({ kind: 'siren', car: id });
+    E.c.send({ kind: 'siren', car: id });
+    D.c.send({ kind: 'siren', car: id - 1 });
+    await tick(4);
+    check(!signal() && !light(), 'the passenger and the wrong car command leave the police signal off');
+    toggle();
+    await tick(5);
+    const start = light()?.position.clone();
+    await tick(5);
+    const source = W.life.policeLights.sources[0];
+    check(signal() && !!start && light()?.position.distanceTo(start) > 0.6 && source?.id === id && Math.abs(source.pose.x - X) < 0.5,
+      'a spectator sees the two blue lights alternate on the police estate and has its position for the siren');
+    toggle();
+    await tick(5);
+    check(signal() === false && !light() && !W.life.policeLights.sources.length, 'switching off removes the police lights and siren source for the other page');
+    toggle();
+    await tick(5);
+    D.c.send({ kind: 'changeSeat' });
+    await tick(5);
+    check(seatOf(D)?.role === 'passenger' && signal() === false && !light(), 'leaving the wheel stops the signal even while the former driver remains a passenger');
+  }
+
 }
 
 // the crafts' pilots seen by another page through the glass round them: the helicopter's front glass, the hovercraft's

@@ -16,6 +16,7 @@ import type { CoachPose } from '../sim/coaches';
 import { MAX_CARS, WRECK_COL } from '../sim/contract/agents';
 import { wreckSmoke } from './wreck-smoke';
 import { CHEST, FIGURE_SCALE as S, FIGURE_TOP, RIDE_SIT, RIDE_UP } from '../sim/figure';
+import { PoliceLights } from './police-signals';
 import { HookLine } from './hook-line';
 import { HOOK, holdAt, lineInReach } from '../sim/hook';
 import { AVATAR_SHAPE, carShape, COACH_SHAPE, craftSolids, solidAt, vesselShape, type Solid } from '../sim/solids';
@@ -90,6 +91,7 @@ export class StreetLife {
   private readonly drawnPeople = new Map<number, Drawn>();
   /** the other players on foot, a figure each (never the crowd's) */
   readonly avatars = new Avatars();
+  readonly policeLights = new PoliceLights();
   private readonly lines = new Map<string, HookLine>();
   private readonly lineOrigin = new THREE.Vector3();
   /** the camera at the player's own eyes in their seat (a car's dashcam, a passenger's seat view): their own figure not
@@ -107,7 +109,7 @@ export class StreetLife {
     this.heads = client.traffic.heads;
     this.seen = client.tick;
     this.M = new LifeMeshes(scene, this.heads);
-    this.M.group.add(this.trains.group, this.avatars.group);
+    this.M.group.add(this.trains.group, this.avatars.group, this.policeLights.group);
   }
 
   get group() { return this.M.group; }
@@ -189,6 +191,7 @@ export class StreetLife {
     this.frame++;
     this.openCars();
     this.drawCars(lead / STEP, night, dt);
+    this.policeLights.update(this.traffic.detachedCars, (id) => this.drawnCars.get(id), this.client.time.tick - 1 + lead / STEP);
     const back = this.back = 1 - lead / STEP;
     this.coaches = [...this.traffic.trains.coaches()];
     this.trains.render(this.coaches, night);

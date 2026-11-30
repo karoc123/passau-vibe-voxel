@@ -574,6 +574,13 @@ export class WorldSim {
         else if (!this.walkPose(p, cmd.input)) this.result(p, cmd.kind, false, 'walker');
         break;
       }
+      case 'siren': {
+        const s = this.seat(p);
+        if (s?.role !== 'driver' || s.entity.id !== cmd.car || this.lives.down.has(p) || this.wrecked(s.entity)) break;
+        const car = this.carById(cmd.car);
+        if (car?.vt === 'police') car.siren = !car.siren;
+        break;
+      }
       case 'request': this.result(p, cmd.request.kind, !this.lives.down.has(p) && !!this.mode?.request(this.face, p, cmd.request)); break;
       case 'leaveSeat': {
         if (this.lives.down.has(p)) break;
@@ -593,8 +600,11 @@ export class WorldSim {
         break;
       }
       case 'handsOff': {
-        const role = this.seat(p)?.role, W = this.players.get(p)?.walk;
-        if (role === 'driver') this.phys?.input(p, PARK);
+        const seat = this.seat(p), role = seat?.role, W = this.players.get(p)?.walk;
+        if (seat?.role === 'driver') {
+          this.stopSiren(seat.entity.id);
+          this.phys?.input(p, PARK);
+        }
         else if (role === 'pilot') { const c = this.craftOf(p) as CraftState | null; if (c) c.input = c.core.neutral; }
         else if (role === 'walker' && W) { W.pose = { ...W.pose, moving: false }; W.vx = W.vz = 0; }
         break;
@@ -811,6 +821,11 @@ export class WorldSim {
     return box && reaches(W.pose, box, this.tuning.walk.board) ? true : 'far';
   }
 
+  private stopSiren(id: number) {
+    const c = this.carById(id);
+    if (c?.siren) c.siren = false;
+  }
+
   private carById(id: number) { return this.traffic.cars.find((c) => c.id === id) ?? this.traffic.detachedCars.find((c) => c.id === id); }
 
   // entity's footprint as a shot meets it, or null: not in the world
@@ -903,7 +918,10 @@ export class WorldSim {
       delete P.walk;
       if (s.entity.kind === 'avatar') (this.avatars as Map<number, PlayerId>).delete(s.entity.id);
       this.held();
-    } else if (s.role === 'driver') this.phys?.releaseWheel(player);
+    } else if (s.role === 'driver') {
+      this.stopSiren(s.entity.id);
+      this.phys?.releaseWheel(player);
+    }
     else if (s.role === 'passenger') this.held();
     else if (s.role === 'pilot') {
       const c = this.craft(s.entity.id);
@@ -1221,6 +1239,7 @@ export class WorldSim {
     if (!c) return;
     if (c.tank) c.tank.wrecked = true;
     c.col = WRECK_COL;
+    if (c.siren) c.siren = false;
     for (const [p, P] of this.players) if (P.seat?.role === 'driver' && P.seat.entity.id === v.id) this.phys?.input(p, PARK);
     if (c.detachedPose || this.phys?.wreckCar(c, T)) return;
     const at = T.carPose(c, c.s, c.off, { x: 0, y: 0, z: 0, h: 0, pitch: 0 });
