@@ -36,7 +36,8 @@ Industriestraße 125812800 (-4775, -1267; 20 cells), Innstraße 98905800 (1266, 
 ## How the main roads drive
 
 `web/tools/road-drive.mjs` (gate `road-drive`, budgets in the tool) drives the main roads at their speed and lists
-bumps, edges under a wheel, grades over 12 % and curves over 0.5 g, worst first; `--near X,Z,R` for a cut-out,
+bumps, edges under a wheel, a carriageway tilted 10 % or more to a side, grades over 12 % and curves over 0.5 g, worst
+first; `--near X,Z,R` for a cut-out,
 `--trace X,Z` for the wheels at a spot. On the committed map (rebuilt with the caps over holes, verges and
 slabs, 2026-11-27; before it): bumps 69 spots (93), edges 76 (113), steep 99 (100), tight 296 (296); the body's
 vertical acceleration p99 1.85 m/s^2 (1.97), p99.9 4.98 (6.19). What the caps cannot take (a cap stays within 60/64 m of its voxel), by cause, the voxels' to fix in
@@ -51,6 +52,26 @@ vertical acceleration p99 1.85 m/s^2 (1.97), p99.9 4.98 (6.19). What the caps ca
 - Tight: kinked polylines on fast roads (the A 3, way 8017122 at 86 km/h: 15-20 degree kinks every 10 m round
   874, 1117); smoothing the ways' lines before they are drawn, or the speeds there, is the fix. Steep: real grades
   (way 136322280 at 7368, 2258, 24 %).
+
+## Waiting for a rebuild
+
+The committed tiles are from before the ground passes `under_deck` and `grade` (`scripts/ground.py`) and the passages'
+shared floor at a joint (`scripts/tunnels.py`): every region is stale. Measured on the fixtures built with them
+(before -> after): neighbouring carriageway cells a metre or more apart, haissengasse 4.4 % -> 2.4 %, altstadt 4.7 % ->
+2.6 %; tilt, haissengasse 17 spots, 220 m -> 8, 44 m, altstadt 19, 212 m -> 17, 189 m (committed map: 485 spots,
+8154 m of 171 km); the body's acceleration p99.9, 2.82 -> 2.60 and 2.61 -> 2.16 m/s^2; edges, haissengasse 2 spots,
+4 m -> 3, 12 m (way 38928987 at 52-103, 660), altstadt 3, 7 m -> 2, 5 m. After the rebuild: lower the budgets in
+`road-drive.mjs` to the new counts, measure the dents and pits listed above again (the grade's median takes single
+cells), and look at the two spots of the owner's feedback (627, 550 and 1257, 627).
+
+Left by the grade: a drawn width hanging more than 3 m over a wall (the B 85 at 714, 519: asphalt at the wall's foot),
+and the tilt of a road across a hillside where the terrain falls less than a metre over its width -- the caps still
+take the terrain model there. Giving them the line's profile as their source took altstadt's tilt to 116 m but its
+edges to 39 m (a cell at the road's edge a metre off its verge becomes a node relaxed from the voxels' tops,
+`caps.py`): the caps need the made carriageway as a surface of its own first.
+
+In snow the old town's sett streets still take the pavements' cover (patches, snow in the joints first): the page
+knows a carriageway by its surface (asphalt, a road's setts, markings), and setts are the squares' too (`FRAGEN.md`).
 
 ## The lane scan
 
