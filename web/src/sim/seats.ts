@@ -86,6 +86,7 @@ export const SEATS: {
 } = {
   car: {
     car: seats('driver', at(0.4, 0.55, 0.15), [at(-0.4, 0.55, 0.15), at(0.4, 0.55, -0.85), at(-0.4, 0.55, -0.85)]),
+    city: seats('driver', at(0.31, 0.6, -0.04), [at(-0.31, 0.6, -0.04)]),
     coupe: seats('driver', at(0.38, 0.25, -0.5), [at(-0.38, 0.25, -0.5)]),
     van: seats('driver', at(0.55, 0.9, 1.4), [at(0, 0.9, 1.4), at(-0.55, 0.9, 1.4)]),
     pickup: seats('driver', at(0.4, 0.6, 0.6), [at(-0.4, 0.6, 0.6)]),

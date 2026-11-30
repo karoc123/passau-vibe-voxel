@@ -46,7 +46,7 @@ export const HEALTH: HealthTuning = frozen({
   // (as tough as a player: ten MG hits, a grenade at its feet)
   npc: tough(100, 1, 1, 1, 0, 9),
   car: frozen({
-    car: tough(150, 0.4, 1, 1, 0.25, 11), coupe: tough(130, 0.4, 1, 1, 0.25, 11), van: tough(180, 0.4, 1, 1, 0.25, 11),
+    car: tough(150, 0.4, 1, 1, 0.25, 11), city: tough(125, 0.4, 1, 1, 0.25, 11), coupe: tough(130, 0.4, 1, 1, 0.25, 11), van: tough(180, 0.4, 1, 1, 0.25, 11),
     pickup: tough(180, 0.4, 1, 1, 0.25, 11), bus: tough(300, 0.3, 0.8, 0.8, 0.15, 11), moto: tough(60, 0.8, 1, 1, 0.8, 10),
     camper: tough(200, 0.4, 1, 1, 0.25, 11), offroad: tough(190, 0.4, 1, 1, 0.25, 11),
   }),

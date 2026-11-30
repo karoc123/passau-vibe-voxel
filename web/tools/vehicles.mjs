@@ -36,7 +36,7 @@ const RAPIER = (await import('@dimforge/rapier3d-compat')).default;
 await RAPIER.init();
 
 // km/h: the top speed each type should reach on the flat
-const TOP = { car: [70, 85], coupe: [160, 185], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150] };
+const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150] };
 const r2 = (x) => Math.round(x * 100) / 100;
 const out = [];
 const check = (name, pass, detail) => out.push({ name, pass, detail });
@@ -48,6 +48,16 @@ const steep = sc.synthMap(2, (x, z) => {
   return x >= 56 && x < 72 ? { g, mat: sc.STREET } : { g: g + 3 };
 }, (_x, z) => sc.stairs(z, 10, 30, 5, 8));
 const GAS = { gas: 1, brake: 0, steer: 0, handbrake: false };
+
+const circle = (build, k) => {
+  const q = new sc.Sim(flat, { x: 512, z: 512 }, 0, k / 3.6, build);
+  q.run(6, (sim) => ({ ...sc.cruise(k)(sim), steer: sim.t > 0.5 ? 1 : 0 }));
+  const H = q.log.filter((l) => l.t > 4);
+  const v = H.reduce((o, l) => o + Math.hypot(l.vx, l.vz), 0) / H.length, w = Math.abs(H.reduce((o, l) => o + l.yr, 0) / H.length);
+  const o = { r: v / w, lat: v * w / 9.81, t90: q.log.find((l) => Math.abs(l.yr) >= 0.9 * w).t - 0.5, up: minUp(q.log) };
+  q.dispose();
+  return o;
+};
 
 const ids = args.filter((a) => !a.startsWith('-'));
 for (const [id, t] of Object.entries(VEHICLES)) {
@@ -111,6 +121,11 @@ for (const [id, t] of Object.entries(VEHICLES)) {
   const end = L[L.length - 1], climb = L.filter((l) => l.z > 40 && l.z < 70);
   check(`${id} steep`, top_ >= 0 && end.y > 18 && minUp(L) > 0.8, { kmh: k2, reachedTop: top_ >= 0, yTop: r2(end.y), sTop: r2(end.t), minKmhClimbing: r2(Math.min(...climb.map((l) => l.kmh))), minUp: minUp(L) });
   s.dispose();
+  if (id === 'city') {
+    const tight = circle(b, 10), standard = circle(VEHICLES.car.build, 10);
+    check('city turning_circle', tight.r < 3.4 && tight.r < standard.r * 0.65 && tight.up > 0.99,
+      { radius: r2(tight.r), carRadius: r2(standard.r), minUp: tight.up });
+  }
   if (id === 'offroad') {
     // At crawling speed the wheels stay on either side of the ridge. Its top is too high for the standard chassis.
     const ridge = sc.synthMap(2, (x, z) => x === 64 && z >= 48 && z < 58 ? { g: 11, mat: sc.STREET } : { g: 10 }, () => 10.54);
@@ -144,15 +159,6 @@ for (const [id, t] of Object.entries(VEHICLES)) {
   // full lock held at 10, 30, 60 km/h: the circle's radius (speed over yaw rate, its last 2 s), the yaw rate's 90 %
   // reached (s after the key), upright; 0-50 km/h against the car's; stopping from 50 km/h
   const lock = {}, carR = {};
-  const circle = (build, k) => {
-    const q = new sc.Sim(flat, { x: 512, z: 512 }, 0, k / 3.6, build);
-    q.run(6, (sim) => ({ ...sc.cruise(k)(sim), steer: sim.t > 0.5 ? 1 : 0 }));
-    const H = q.log.filter((l) => l.t > 4);
-    const v = H.reduce((o, l) => o + Math.hypot(l.vx, l.vz), 0) / H.length, w = Math.abs(H.reduce((o, l) => o + l.yr, 0) / H.length);
-    const o = { r: v / w, lat: v * w / 9.81, t90: q.log.find((l) => Math.abs(l.yr) >= 0.9 * w).t - 0.5, up: minUp(q.log) };
-    q.dispose();
-    return o;
-  };
   for (const k of [10, 30, 60]) { lock[k] = circle(b, k); carR[k] = circle(VEHICLES.car.build, k).r; }
   const zeroTo50 = (build) => {
     const q = new sc.Sim(flat, { x: 512, z: 100 }, 0, 0, build);

@@ -111,6 +111,23 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       ...lamps('head', 0.6, 0.65, 2.2), ...lamps('tail', 0.6, 0.7, -2.2),
     ],
   },
+  city: {
+    id: 'city', name: 'City car', len: 3.04,
+    chase: { back: 7.3, up: 3.1 },
+    build: {
+      half: { x: 0.69, y: 0.65, z: 1.45 }, mass: 820, wheels: wheels4(0.61, 1.02, -0.99),
+      engine: 2100, brake: 36, top: 24, ride: 0.78,
+      suspension: { radius: 0.3, rest: 0.35, travel: 0.35 },
+      tune: { stiffness: 40, downforce: 0.28, steer: 0.8, steerFall: 15, latG: 0.95 },
+    },
+    model: [
+      [1.4, 0.68, 2.93, 0, 0.27, 0.015, 'paint'], [1.27, 0.69, 1.9, 0, 0.92, -0.32, 'paint'],
+      [1.36, 0.49, 1.96, 0, 1.03, -0.32, 'glass'], [1.42, 0.13, 2.03, 0, 1.52, -0.33, 'paint'],
+      [1.32, 0.13, 0.2, 0, 0.37, 1.41, 'trim'], [1.31, 0.12, 0.12, 0, 0.39, -1.45, 'trim'],
+      ...tyres(0.61, 1.02, -0.99, 0.24, 0.6, 0.59),
+      ...lamps('head', 0.49, 0.63, 1.47, 0.26, 0.17), ...lamps('tail', 0.56, 0.68, -1.45, 0.13, 0.24),
+    ],
+  },
   // fast, low and grippy: twice the car's pull, stiffer and lower, more downforce
   coupe: {
     id: 'coupe', name: 'Coupé', len: 4.6,
