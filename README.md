@@ -354,6 +354,7 @@ pnpm gates                                   # tsc + the fast headless checks (n
 pnpm build                                   # static site in web/dist
 node tools/shoot.mjs --shots city=view=city --out /tmp/shots   # headless screenshot (see "Agent tools")
 node tools/where.mjs 25,1713                  # what lies at a ?cam=/HUD point (block built?, tile node, OSM names); or a name: where.mjs Tierheim
+node tools/playtest.mjs start                # a host and two headless players driven by commands (the /playtest skill); `stop` ends it
 ```
 
 ### Two or more players
