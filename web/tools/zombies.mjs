@@ -146,6 +146,34 @@ let up = false;
 await tick(30 * 15, () => { if (cl.body.feet > G + 5.5 && Math.abs(cl.pose.x - 205) < 6 && Math.abs(cl.pose.z - 205) < 6) { up = true; return true; } });
 check(up, `a climber climbs the 6 m block to A (its feet ${cl.body.feet.toFixed(1)} m)`);
 
+// a bat's blow, drawn back, lands its windup later and knocks the walker back, its own blow lost
+clearAll(); heal('a');
+walk(A, 300.5, 60.5, 0);
+A.c.send({ kind: 'request', request: { kind: 'arm', weapon: 'bat' } });
+await tick(5);
+const kb = N.all.get(sim.addEnemy({ x: 300.5, y: G, z: 61.9 }, 'walker'));
+await tick(30, () => kb.brain.blowAt >= 0);
+const before = { ...kb.body.pos }, pulled = sim.tick;
+A.c.send({ kind: 'fire', slot: 2, h: 0, pitch: -0.1 });
+let landed = null;
+await tick(10, () => { const e = A.c.eventsSince(pulled).find((q) => q.kind === 'swing' && q.player === 'a'); if (e) { landed = e.tick; return true; } });
+await tick(2);
+const pushed = Math.hypot(kb.body.pos.x - before.x, kb.body.pos.z - before.z);
+check(landed !== null && (landed - pulled) * STEP >= 0.06 && pushed > 1 && kb.body.pos.z > before.z && kb.brain.blowAt < 0 && hp('a') === 100,
+  `a bat's blow lands ${(((landed ?? pulled) - pulled) * STEP).toFixed(2)} s after the pull and knocks the walker ${pushed.toFixed(2)} m back, its own blow lost (health ${hp('a')})`);
+
+// a vehicle at 90 km/h runs a walker over, a brute hardly (the car stood in for: a body and its speed)
+clearAll(); heal('a');
+const wk2 = N.all.get(sim.addEnemy({ x: 350.5, y: G, z: 150.5 }, 'walker')), br = N.all.get(sim.addEnemy({ x: 352.0, y: G, z: 150.5 }, 'brute'));
+await tick(2);
+const shotWorld = sim.shotWorld.bind(sim), speedOf = sim.speedOf.bind(sim);
+sim.shotWorld = (own) => ({ ...shotWorld(own), *bodies() { yield { entity: { kind: 'car', id: 999 }, x: 351.2, y: G, z: 150.5, h: 0, r: 1, l: 2.2, ht: 1.5 }; } });
+sim.speedOf = () => 25;
+await tick(1);
+delete sim.shotWorld; delete sim.speedOf;
+const brHp = sim.lives.hp(`npc:${br.id}`);
+check(wk2.dead !== null && br.dead === null && brHp > 200, `a car at 90 km/h runs a walker over (${wk2.dead !== null ? 'dead' : 'alive'}), a brute hardly (${brHp?.toFixed(0)} of 280)`);
+
 // the host's cost of 300 zombies after A (two thirds far)
 clearAll(); heal('a');
 walk(A, 256.5, 40.5);

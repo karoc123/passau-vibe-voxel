@@ -53,6 +53,7 @@ import { EVENT_TICKS, type SimEvent } from './contract/events';
 import type { DriverSnapshot, TimeOfDay } from './contract/snapshot';
 import type { HookLineSample, WalkPose } from './contract/pose';
 import { besideBox, boundWalk, reaches, type Box } from './walk-bounds';
+import { walkFrame } from './walk';
 import { boundedLine, HOOK, reelTo } from './hook';
 import { craftBox } from './solids';
 import { seatKey } from './seat-reads';
@@ -169,6 +170,10 @@ export class WorldSim {
   private disposed = false;
   private readonly keeper: EditKeeper;
   private flying: Flying[] = [];
+  // the blows drawn back, landing at `at` (s)
+  // a vehicle's run into an enemy, by vehicle and enemy: till when it is not hit again
+  private readonly runs = new Map<string, number>();
+  private blows: { player: PlayerId; w: Weapon; own: EntityRef; dir: Vec3; run?: { x: number; z: number }; at: number }[] = [];
   private nextProjectile = 1;
   // the blasts' craters not yet taken by the host (takeDamage), which holds their nodes in before they are applied
   private damaged: { player: PlayerId; op: WorldOp }[] = [];
@@ -538,6 +543,8 @@ export class WorldSim {
     this.foes.crowdTick(now, this.playerSpots());
     if (this.npcs.all.size) { this.foes.think(this.clock); this.stepNpcs(foci); }
     this.lap?.('npcs');
+    this.landBlows();
+    this.runOver();
     this.harm();
     this.lap?.('harm');
     const fresh: SimEvent[] = [];
@@ -808,7 +815,77 @@ export class WorldSim {
     if (a.kit && !a.kit.ready(a.w, this.clock)) { a.kit.reload(a.w, this.clock); return; }
     if (!(P.trigger ??= new Trigger()).pull(a.w, this.clock)) return;
     a.kit?.spend(a.w, this.clock);
-    this.shoot(player, a.own, a.w, a.from, a.dir, this.run(P.walk));
+    // (a blow drawn back lands its windup later, from where the player is then, along the aim it was struck at)
+    const windup = a.w.swing?.windup ?? 0;
+    if (windup > 0) this.blows.push({ player, w: a.w, own: a.own, dir: a.dir, run: this.run(P.walk), at: this.clock + windup });
+    else this.shoot(player, a.own, a.w, a.from, a.dir, this.run(P.walk));
+  }
+
+  // the blows whose windup is over landed (their player still on foot, not down)
+  private landBlows() {
+    if (!this.blows.length) return;
+    this.blows = this.blows.filter((b) => {
+      if (this.clock < b.at - 1e-9) return true;
+      const W = this.players.get(b.player)?.walk;
+      if (W && this.seat(b.player)?.role === 'walker' && !this.lives.down.has(b.player)) {
+        const p = W.pose;
+        this.shoot(b.player, b.own, b.w, { x: p.x, y: p.y + EYE, z: p.z }, b.dir, b.run);
+      }
+      return false;
+    });
+  }
+
+  // The enemies on foot a vehicle runs into at speed: hurt as a crash at its speed (a brute's toughness hardly), thrown
+  // aside, once a vehicle and enemy a second (a car rolling over one is one hit, not one a tick)
+  private runOver() {
+    if (!this.npcs.all.size) return;
+    const none: EntityRef = { kind: 'avatar', id: -1 };
+    for (const b of this.shotWorld(none).bodies()) {
+      const e = b.entity;
+      if (e.kind !== 'car' && e.kind !== 'craft') continue;
+      const v = this.speedOf(e);
+      if (v < RUN_OVER) continue;
+      const s = Math.sin(b.h), c = Math.cos(b.h);
+      this.npcs.near(b.x, b.z, Math.hypot(b.l, b.r) + 0.5, (n) => {
+        const px = n.pose.x - b.x, pz = n.pose.z - b.z, along = px * s + pz * c, across = px * c - pz * s;
+        if (Math.abs(along) > b.l + 0.4 || Math.abs(across) > b.r + 0.4 || n.pose.y > b.y + b.ht || n.pose.y + 1.8 < b.y) return;
+        const key = `${e.kind}${e.id}:${n.id}`;
+        if ((this.runs.get(key) ?? -Infinity) > this.clock) return;
+        this.runs.set(key, this.clock + 1);
+        this.crash({ kind: 'npc', id: n.id }, 'crash', v);
+        // (thrown to the side it was on)
+        const side = across >= 0 ? 1 : -1;
+        this.npcs.shove(n.id, c * side, -s * side, Math.min(2, v * 0.15), this.walkSolids(n.pose.x, n.pose.z));
+        this.foes.stun(n.id, this.clock + STUN * 2);
+      });
+    }
+    if (this.tick % FORGET_TICKS === 0) for (const [k, t] of this.runs) if (t <= this.clock) this.runs.delete(k);
+  }
+
+  // m/s a vehicle goes (a car a player drives: as its physics has it)
+  private speedOf(e: EntityRef) {
+    if (e.kind === 'craft') { const v = this.crafts.get(e.id)?.core.velocity; return v ? Math.hypot(v.x, v.y, v.z) : 0; }
+    for (const [p, P] of this.players) if (P.seat?.role === 'driver' && P.seat.entity.id === e.id) return Math.abs(this.driverSnapshot(p)?.kmh ?? 0) / 3.6;
+    return Math.abs(this.carById(e.id)?.v ?? 0);
+  }
+
+  // the body on foot hit (an NPC, a player walking) knocked d m back, away from `from`, never into a wall; an NPC
+  // stunned a moment: no blow of its own before it has its feet again
+  private knock(hit: EntityRef, from: Vec3, d: number) {
+    const life = this.lifeOf(hit);
+    if (life?.kind === 'npc') {
+      const n = this.npcs.all.get(life.id);
+      if (!n || n.dead !== null) return;
+      const u = away(from, n.body.pos);
+      this.npcs.shove(n.id, u.x, u.z, d, this.walkSolids(n.body.pos.x, n.body.pos.z));
+      this.foes.stun(n.id, this.clock + STUN);
+    } else if (life?.kind === 'player' && this.seat(life.id)?.role === 'walker') {
+      const W = this.players.get(life.id)?.walk, g = this.npcs.world;
+      if (!W || !g) return;
+      const p = W.pose, u = away(from, p), at = { x: p.x, z: p.z }, steps = Math.ceil(d / 0.25);
+      for (let i = 0; i < steps; i++) if (!walkFrame(g, at, p.y, { x: u.x * d / steps, z: u.z * d / steps }, this.walkSolids(at.x, at.z))) break;
+      if ((at.x !== p.x || at.z !== p.z) && this.walk(life.id, { ...p, x: at.x, z: at.z })) this.due.push({ kind: 'back', player: life.id, to: { ...W.pose } });
+    }
   }
 
   // what each player on foot walks over taken, when of use to them
@@ -861,7 +938,10 @@ export class WorldSim {
         break;
       case 'swing':
         this.due.push({ kind: 'swing', weapon: w.id, player: by, at: to(shot.at, 100), style: shot.style, hits: shot.hits });
-        for (const hit of shot.hits) this.hurtByHit(by, from, w.damage, hit);
+        for (const hit of shot.hits) {
+          this.hurtByHit(by, from, w.damage, hit);
+          if (w.swing?.knock) this.knock(hit, from, w.swing.knock);
+        }
         return;
       case 'volley': {
         const { h, pitch, stops, impacts } = shot;
@@ -1879,6 +1959,13 @@ const FALL_QUIET = 6, FALL_PACE = 3, GRAVITY = 9.81;
 const FORGET_TICKS = 30;
 // m ahead of the player an NPC asked for is put down; the half side of its patrol's square
 const NPC_AHEAD = 4, NPC_LOOP = 8;
+// s a body knocked back is stunned (no blow of its own); m/s a vehicle runs an enemy over at
+const STUN = 0.35, RUN_OVER = 4;
+// the unit vector across from `from` to p (none apart: along +z)
+const away = (from: { x: number; z: number }, p: { x: number; z: number }) => {
+  const dx = p.x - from.x, dz = p.z - from.z, l = Math.hypot(dx, dz);
+  return l > 1e-4 ? { x: dx / l, z: dz / l } : { x: 0, z: 1 };
+};
 // m over which a camp's NPC is put down on the highest ground (above any roof the map has)
 const CAMP_TOP = 1e4;
 // m a goal may move before an NPC walking to it finds its way again (a search each time)
