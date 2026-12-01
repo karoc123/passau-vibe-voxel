@@ -3,7 +3,7 @@
 import { frozen } from '../core/frozen';
 import type { CraftType, PlayerId, VehicleId } from './contract/ids';
 
-export type DamageKind = 'bullet' | 'blast' | 'crash' | 'fall';
+export type DamageKind = 'bullet' | 'melee' | 'blast' | 'crash' | 'fall';
 
 /** what has health: a player wherever they are (on foot, at a wheel, along for the ride), a car, a craft, an NPC (by
  * its avatar's id) */
@@ -31,7 +31,7 @@ export interface HealthTuning {
 }
 
 const tough = (max: number, bullet: number, blast: number, crash: number, through: number, safe: number): Toughness =>
-  frozen({ max, take: frozen({ bullet, blast, crash, fall: crash }), through, safe });
+  frozen({ max, take: frozen({ bullet, melee: bullet, blast, crash, fall: crash }), through, safe });
 
 // A player dies from ten MG hits or a grenade at their feet, and a fall from ~4 m is free (a jump off a wall is play).
 // A car shrugs off bullets and passes little to those in it; a motorbike's rider and a paraglider's pilot sit in the

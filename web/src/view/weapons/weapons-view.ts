@@ -111,6 +111,7 @@ export class WeaponsView {
         this.carried.set(a.player, c = { weapon: v.id, obj });
       }
       if (c.obj.parent !== a.hand) a.hand.add(c.obj);
+      v.pose?.(a.player, c.obj, false);
     }
     for (const [p, c] of this.carried) if (!here.has(p)) { c.obj.removeFromParent(); this.carried.delete(p); }
   }
@@ -126,6 +127,7 @@ export class WeaponsView {
     const st = this.stroke, w = Math.sin(this.strokeAt);
     m.position.set(0.06 * st * w, -st * (0.1 + 0.04 * Math.cos(2 * this.strokeAt)), -KICK_BACK * this.kick);
     m.rotation.set(0.3 * st - KICK_UP * this.kick, 0, 0.3 * st * w);
+    if (this.client.player) v.pose?.(this.client.player, m, true);
     const light = 1 - 0.75 * night;
     this.sun.intensity = 1.6 * light; this.sky.intensity = 1.2 * light;
     const H = this.heldCamera;

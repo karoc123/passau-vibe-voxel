@@ -291,7 +291,7 @@ const weaponSwaps = async (P) => {
   const now = await slot(), name = await P.evaluate(() => document.querySelector('#arms .slots .on')?.textContent);
   return now !== was && new RegExp(`^${now} `).test(name ?? '') ? null : `a tap on the weapon's name does not take the next one (slot ${was} to ${now}, shown ${JSON.stringify(name)})`;
 };
-const revolverOnFoot = async (P, touch) => {
+const weaponOnFoot = (slot, label) => async (P, touch) => {
   await toMap(P);
   await P.evaluate(() => void window.__three.nav.toggleWalk(false));
   if (!(await afoot(P))) return false;
@@ -299,9 +299,12 @@ const revolverOnFoot = async (P, touch) => {
     await P.evaluate(() => window.__three.nav.releaseMouse());
     await T(P, () => !document.pointerLockElement);
     const slots = P.locator('#arms .slots');
-    for (let i = 0; i < 2; i++) await slots.tap();
-  } else await P.keyboard.press('Digit3');
-  return T(P, () => /^3 Revolver.*6\/6/.test(document.querySelector('#arms .slots .on')?.textContent ?? ''), null, 3000);
+    for (let i = 0, n = await slots.locator('span').count(); i < n; i++) {
+      if (await P.evaluate((slot) => window.__three.nav.arms.slot === slot, slot)) break;
+      await slots.tap();
+    }
+  } else await P.keyboard.press(`Digit${slot}`);
+  return T(P, (label) => new RegExp(label).test(document.querySelector('#arms .slots .on')?.textContent ?? ''), label, 3000);
 };
 const revolverReloads = async (P) => {
   const cdp = await P.context().newCDPSession(P), t0 = await P.evaluate(() => window.__sim.tick);
@@ -314,6 +317,13 @@ const revolverReloads = async (P) => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await cdp.detach();
   }
+};
+const katanaSwings = async (P) => {
+  const since = await P.evaluate(() => window.__sim.tick);
+  await P.touchscreen.tap(420, 170);
+  return (await T(P, (since) => window.__sim.eventsSince(since).some((e) => e.kind === 'swing' &&
+    e.player === window.__sim.player && e.weapon === 'katana' && e.style === 'sweep'), since, 5000))
+    ? null : 'a tap did not swing the selected katana';
 };
 const viewSwaps = async (P) => {
   const seat = () => P.evaluate(() => window.__crafts.find((c) => c.id === 'passenger').seatView), was = await seat(), p = await centre(P, '#view-button');
@@ -331,7 +341,9 @@ const SITUATIONS = [
     touch: null, out: (P) => P.evaluate(() => window.__map.full.toggle()) },
   { name: 'on foot', into: async (P) => { await toMap(P); await P.evaluate(() => void window.__three.nav.toggleWalk(false)); return afoot(P); }, thumb: async (P) => (await mapsOpen(P)) ?? hooksFire(P),
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], menu: true, help: ['walk', ...FOOT_HELP] },
-  { name: 'on foot with the revolver', into: revolverOnFoot, thumb: revolverReloads,
+  { name: 'on foot with the revolver', into: weaponOnFoot(3, '^3 Revolver.*6/6'), thumb: revolverReloads,
+    touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
+  { name: 'on foot with the katana', into: weaponOnFoot(4, '^4 Katana'), thumb: katanaSwings,
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
   { name: 'following a car', into: async (P) => {
     await toMap(P);

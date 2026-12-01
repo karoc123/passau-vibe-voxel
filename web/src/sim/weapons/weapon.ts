@@ -2,6 +2,7 @@
 // so the weapons stand on the world's voxels and bodies here, not on a page's.
 import type { Vec3 } from '../../core/vec';
 import type { EntityRef, WeaponId } from '../contract/ids';
+import type { SwingStyle } from '../contract/events';
 import type { DamageKind } from '../health';
 
 /** the world's voxels as a ray sees them: the distance along unit d from o to the first solid voxel (Infinity: none
@@ -41,6 +42,14 @@ export interface Projectile {
   fly(world: ShotWorld, t0: number, t1: number): Vec3 | null;
 }
 
+/** One close attack, hitting each exposed body at most once. */
+export interface Swing {
+  kind: 'swing';
+  at: Vec3;
+  style: SwingStyle;
+  hits: EntityRef[];
+}
+
 export interface Weapon {
   id: WeaponId;
   /** the numbered foot slot, if it can be carried */
@@ -56,8 +65,8 @@ export interface Weapon {
   range: number;
   /** what it does to what it hits: points of a kind (a blast's at its middle, none at reach m from it) */
   damage: { kind: DamageKind; points: number; reach?: number } | null;
-  /** fired from `from` along unit `dir`: a shot at once, or a projectile let go */
-  fire(world: ShotWorld, from: Vec3, dir: Vec3): Shot | Projectile;
+  /** Fired along unit dir. forward is the host's recent movement along the attack on foot, in m/s. */
+  fire(world: ShotWorld, from: Vec3, dir: Vec3, forward?: number): Shot | Projectile | Swing;
 }
 
 /** the unit direction of heading h (0: +z, pi/2: +x) and pitch (up) */

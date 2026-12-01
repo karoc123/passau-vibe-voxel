@@ -718,28 +718,48 @@ export class WorldSim {
   // a shot aimed (aim), if its weapon is ready
   private fire(player: PlayerId, a: { w: Weapon; own: EntityRef; from: Vec3; dir: Vec3 }) {
     const P = this.players.get(player) as PlayerState;
-    if ((P.trigger ??= new Trigger()).pull(a.w, this.clock)) this.shoot(player, a.own, a.w, a.from, a.dir);
+    if (!(P.trigger ??= new Trigger()).pull(a.w, this.clock)) return;
+    const W = P.walk;
+    let forward = 0;
+    if (a.w.damage?.kind === 'melee' && W && W.pose.moving && !W.pose.swim && !W.hooked && !W.on && this.clock - W.sent.at < 0.20) {
+      const { x, y, z } = W.pose, floor = this.ground?.support(x, z, y + 0.12);
+      if (floor === undefined || Math.abs(y - floor) < 0.12) {
+        const { x: dx, z: dz } = a.dir;
+        forward = (W.vx * dx + W.vz * dz) / Math.max(1e-6, Math.hypot(dx, dz));
+      }
+    }
+    this.shoot(player, a.own, a.w, a.from, a.dir, forward);
   }
 
   // w fired by `by` (a player, or an NPC: the same shot), from its body own's eyes along unit dir; what it hits harmed.
   // (a shot's points to the cm: their digits were most of its bytes, ten a second a gun)
-  private shoot(by: PlayerId, own: EntityRef, w: Weapon, from: Vec3, dir: Vec3) {
-    const shot = w.fire(this.shotWorld(own), from, dir);
+  private shoot(by: PlayerId, own: EntityRef, w: Weapon, from: Vec3, dir: Vec3, forward = 0) {
+    const shot = w.fire(this.shotWorld(own), from, dir, forward);
+    if ('kind' in shot) {
+      this.due.push({ kind: 'swing', weapon: w.id, player: by, at: to(shot.at, 100), style: shot.style, hits: shot.hits });
+      for (const hit of shot.hits) this.hurtByHit(by, from, w.damage, hit);
+      return;
+    }
     const mounted = own.kind === 'craft' || own.kind === 'car';
     if (!('fly' in shot)) {
       this.due.push({ kind: 'shot', weapon: w.id, player: by, ...(mounted && { mounted: true }), at: to(shot.at, 100), to: to(shot.to, 100), hit: shot.hit });
       if (!w.damage) return;
-      const life = shot.hit && shot.hit !== 'world' ? this.lifeOf(shot.hit) : null;
-      if (life) this.hurt(life, w.damage.kind, w.damage.points);
-      // (an NPC hit from beyond its sight turns to where the shot came from, however far: no free shots from afar)
-      const m = life?.kind === 'npc' && this.players.has(by) ? this.npcs.all.get(life.id)?.mind : null;
-      if (m) cue(m, { ...from }, by);
+      if (shot.hit && shot.hit !== 'world') this.hurtByHit(by, from, w.damage, shot.hit);
       this.heard(by, from);
       return;
     }
     if (!w.damage) return;
     this.flying.push({ player: by, weapon: w.id, damage: w.damage, own, p: shot, t: 0 });
     this.due.push({ kind: 'launch', weapon: w.id, player: by, ...(mounted && { mounted: true }), at: { ...shot.at }, v: { ...shot.v } });
+  }
+
+  private hurtByHit(by: PlayerId, from: Vec3, damage: Weapon['damage'], hit: EntityRef) {
+    const life = damage && this.lifeOf(hit);
+    if (!life || !damage) return;
+    this.hurt(life, damage.kind, damage.points);
+    // An NPC hit from outside its view still turns toward its attacker.
+    const m = life.kind === 'npc' && this.players.has(by) ? this.npcs.all.get(life.id)?.mind : null;
+    if (m) cue(m, { ...from }, by);
   }
 
   // the projectiles' flight through this tick; one that bursts: its blast, and its crater for the host to apply

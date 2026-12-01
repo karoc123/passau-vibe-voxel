@@ -1,12 +1,13 @@
 // The one list of the weapon packages, so adding or removing a weapon is its folder (and its view's) and one line
 // here (and in view/weapons/index.ts).
+import { katana } from './katana/katana';
 import { launcher } from './launcher/launcher';
 import { revolver } from './revolver/revolver';
 import { mg } from './mg/mg';
 import { water } from './water/water';
 import type { Weapon } from './weapon';
 
-const WEAPONS: readonly Weapon[] = [mg, launcher, revolver, water];
+const WEAPONS: readonly Weapon[] = [mg, launcher, revolver, katana, water];
 
 /** how far (m) round a shooter the host keeps the voxels loaded: a ray into a node not loaded meets nothing, so the
  * longest any weapon's shot gets */
