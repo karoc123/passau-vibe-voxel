@@ -41,9 +41,11 @@ const walk = (p, x, z, h = 0) => {
   p.c.send({ kind: 'view', view: { focus: { x, z } } });
   p.c.send({ kind: 'request', request: { kind: 'walk', pose: { x, y: G, z, h, moving: false } } });
 };
-const fireAt = (p, slot, x, y, z) => {
+const fireAt = (p, weapon, x, y, z) => {
   const w = sim.players.get(p.name).walk.pose, dx = x - w.x, dz = z - w.z;
-  p.c.send({ kind: 'fire', slot, h: Math.atan2(dx, dz), pitch: Math.atan2(y - w.y - EYE, Math.hypot(dx, dz)) });
+  // (the weapon taken out of the orbit menu when not in hand: the request goes before the shot)
+  if (sim.players.get(p.name).kit?.held.primary !== weapon) p.c.send({ kind: 'request', request: { kind: 'arm', weapon } });
+  p.c.send({ kind: 'fire', slot: 1, h: Math.atan2(dx, dz), pitch: Math.atan2(y - w.y - EYE, Math.hypot(dx, dz)) });
 };
 const near = (n, q, d = 1) => Math.hypot(n.pose.x - q.x, n.pose.z - q.z) < d;
 const shotsBy = (p, id, since) => p.c.eventsSince(since).filter((e) => e.kind === 'shot' && e.player === `npc${id}`);
@@ -107,12 +109,12 @@ for (const n of made) N.all.delete(n.id);
 // killed by the MG: A fires at the guard from 25 m (it fires back)
 walk(A, 100.5, 125.5, Math.PI);
 await tick(10);
-for (let i = 0; i < 60 && g.dead === null; i++) { fireAt(A, 1, g.pose.x, G + 1.2, g.pose.z); await tick(2); }
+for (let i = 0; i < 60 && g.dead === null; i++) { fireAt(A, 'mg', g.pose.x, G + 1.2, g.pose.z); await tick(2); }
 await tick(3);
 const lying = A.c.traffic.avatars.find((a) => a.id === guard);
 check(g.dead !== null && g.pose.down && lying?.pose.down && !lying.pose.arm, `the MG kills the guard: it lies, on A's page too (dead ${g.dead !== null}, drawn down ${lying?.pose.down})`);
 const shotsAfter = shotsBy(A, guard, sim.tick);
-fireAt(A, 1, g.pose.x, G + 0.2, g.pose.z);
+fireAt(A, 'mg', g.pose.x, G + 0.2, g.pose.z);
 await tick(3);
 check(shotsAfter.length === 0 && shotsBy(A, guard, sim.tick - 3).length === 0 && A.c.eventsSince(sim.tick - 3).filter((e) => e.kind === 'shot' && e.hit?.kind === 'avatar' && e.hit.id === guard).length === 0,
   'a dead NPC fires no more and is no body to shots');
@@ -120,7 +122,7 @@ check(shotsAfter.length === 0 && shotsBy(A, guard, sim.tick - 3).length === 0 &&
 // killed by a grenade at its feet
 const second = sim.addNpc({ x: 108.5, y: G, z: 118.5 }, undefined, { kind: 'guard', x: 108.5, z: 118.5, h: 0 }), s2 = N.all.get(second);
 await tick(2);
-fireAt(A, 2, s2.pose.x, G + 1, s2.pose.z);
+fireAt(A, 'launcher', s2.pose.x, G + 1, s2.pose.z);
 for (let i = 0; i < 90 && s2.dead === null; i++) await tick();
 check(s2.dead !== null && s2.pose.down, `a grenade at its feet kills another (${sim.lives.hp(`npc:${second}`)})`);
 const gone = Math.ceil(20 / STEP) + 10;

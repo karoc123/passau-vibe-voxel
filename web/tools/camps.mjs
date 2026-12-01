@@ -39,9 +39,11 @@ const walk = (p, x, z, h = 0) => {
   p.c.send({ kind: 'view', view: { focus: { x, z } } });
   p.c.send({ kind: 'request', request: { kind: 'walk', pose: { x, y: G, z, h, moving: false } } });
 };
-const fireAt = (p, slot, x, y, z) => {
+const fireAt = (p, weapon, x, y, z) => {
   const w = sim.players.get(p.name).walk.pose, dx = x - w.x, dz = z - w.z;
-  p.c.send({ kind: 'fire', slot, h: Math.atan2(dx, dz), pitch: Math.atan2(y - w.y - EYE, Math.hypot(dx, dz)) });
+  // (the weapon taken out of the orbit menu when not in hand: the request goes before the shot)
+  if (sim.players.get(p.name).kit?.held.primary !== weapon) p.c.send({ kind: 'request', request: { kind: 'arm', weapon } });
+  p.c.send({ kind: 'fire', slot: 1, h: Math.atan2(dx, dz), pitch: Math.atan2(y - w.y - EYE, Math.hypot(dx, dz)) });
 };
 const squad = (k) => [...N.all.values()].filter((n) => n.mind?.squad === k && n.dead === null);
 const dist = (n, q) => Math.hypot(n.pose.x - q.x, n.pose.z - q.z);
@@ -139,7 +141,7 @@ walk(A, guard.pose.x - 80, guard.pose.z, Math.PI / 2);
 await tick(5);
 let hit = false;
 for (let i = 0; i < 40 && !hit; i++) {
-  fireAt(A, 1, guard.pose.x, G + CHEST, guard.pose.z);
+  fireAt(A, 'mg', guard.pose.x, G + CHEST, guard.pose.z);
   await tick(1);
   hit = guard.mind.target === 'a';
 }

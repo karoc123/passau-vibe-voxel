@@ -3,6 +3,7 @@
 import type { Vec3 } from '../../core/vec';
 import type { EntityRef, WeaponId } from '../contract/ids';
 import type { SwingStyle } from '../contract/events';
+import type { KitSlot } from '../contract/snapshot';
 import type { DamageKind } from '../toughness';
 
 /** the world's voxels as a ray sees them: the distance along unit d from o to the first solid voxel (Infinity: none
@@ -58,18 +59,25 @@ export interface Volley {
   impacts: { entity: EntityRef; share: number }[];
 }
 
+/** a close weapon's fan of rays (sim/weapons/melee.ts): how far it reaches (m), its half angle (rad), its rays and how
+ * long the swing is drawn (s) */
+export interface Fan { readonly reach: number; readonly arc: number; readonly rays: number; readonly seconds: number }
+
 export interface Weapon {
   id: WeaponId;
-  /** the numbered foot slot, if it can be carried */
-  slot?: number;
+  /** the slot of a player's kit it is carried in (none: a mount's alone) */
+  kit?: KitSlot;
   /** what the page shows the player */
   name: string;
   /** shots a second at most: the host's limit and a held trigger's pace */
   rate: number;
   /** One full action cycle (1/rate seconds) between accepted shots. */
   cycle?: true;
-  /** A finite group of shots followed by an automatic reload (seconds). */
-  magazine?: { size: number; reload: number };
+  /** what a carried weapon that fires holds: rounds in its magazine, the time a reload takes (s), the rounds carried
+   * besides at most. A mount's or an NPC's has no end */
+  magazine?: { size: number; reload: number; carry: number };
+  /** a close weapon's fans (sim/weapons/melee.ts), drawn as long as their seconds */
+  swing?: { readonly sweep: Fan; readonly dash: Fan };
   /** how far (m, on the map) its shot gets from where it left at most: there it ends, having hit nothing. A shot
    * without an end costs the host its whole flight, and the voxels kept loaded round every shooter reach this far */
   range: number;
@@ -126,45 +134,21 @@ function boxHit(o: Vec3, d: Vec3, b: Body): number {
   return t0;
 }
 
-/** a player's triggers: how many shots each weapon has in hand. A weapon's rate refills them, up to one and what SLACK
- * s of its rate give, so commands that reach the host bunched (a page's frames, the network) are not refused while the
- * rate over a while holds */
-interface Magazine {
-  size: number;
-  left: number;
-  readyAt: number;
-}
-
+/** a shooter's triggers: how many shots each weapon has in hand. A weapon's rate refills them, up to one and what
+ * SLACK s of its rate give, so commands that reach the host bunched (a page's frames, the network) are not refused
+ * while the rate over a while holds */
 export class Trigger {
-  private readonly held = new Map<WeaponId, { n: number; at: number; magazine?: Magazine }>();
+  private readonly held = new Map<WeaponId, { n: number; at: number }>();
   /** whether w may fire at clock now (s); it is then spent */
   pull(w: Weapon, now: number) {
+    const most = w.cycle ? 1 : 1 + SLACK * w.rate;
     let s = this.held.get(w.id);
-    const most = w.cycle ? 1 : 1 + SLACK * w.rate, config = w.magazine;
-    if (!s) {
-      s = { n: most, at: now, ...(config && { magazine: { size: config.size, left: config.size, readyAt: 0 } }) };
-      this.held.set(w.id, s);
-    }
-    const clip = s.magazine;
-    if (clip?.left === 0) {
-      if (now + 1e-9 < clip.readyAt) return false;
-      clip.left = clip.size;
-    }
+    if (!s) this.held.set(w.id, s = { n: most, at: now });
     s.n = Math.min(most, s.n + (now - s.at) * w.rate);
     s.at = now;
     if (s.n < 1 - 1e-9) return false;
     s.n = Math.max(0, s.n - 1);
-    if (clip && config && --clip.left === 0) clip.readyAt = now + config.reload;
     return true;
-  }
-
-  /** Only the magazines below capacity, for their player's private HUD. */
-  magazines(now: number): [WeaponId, number][] {
-    const out: [WeaponId, number][] = [];
-    for (const [id, { magazine: clip }] of this.held) {
-      if (clip && clip.left < clip.size && (clip.left > 0 || now + 1e-9 < clip.readyAt)) out.push([id, clip.left]);
-    }
-    return out;
   }
 }
 // (the MG's 10 a second: two in hand; a slow weapon's command taken up to this early)

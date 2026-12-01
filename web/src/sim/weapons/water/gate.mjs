@@ -5,7 +5,7 @@ const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { SEATS, mountOf } = await imp('src/sim/seats.ts');
-const { weaponIn, weaponById } = await imp('src/sim/weapons/index.ts');
+const { weaponById } = await imp('src/sim/weapons/index.ts');
 const { Arms } = await imp('src/nav/arms.ts');
 const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
 const { incoming } = await imp('src/client/incoming.ts');
@@ -60,7 +60,7 @@ try {
   let since = host.sim.tick;
   P.c.send({ kind: 'fire', slot: 0, h: 0, pitch: 0 });
   await tick(5);
-  check(water.slot === undefined && weaponIn(0) === null && weaponIn(undefined) === null && shots(since).length === 0,
+  check(water.kit === undefined && shots(since).length === 0,
     'walking players have no water cannon slot');
   await host.sim.loadPhysics({ x: X, z: Z });
   D.c.send({ kind: 'enterSeat', entity: ref, role: 'driver', choice: 'fireEngine' });

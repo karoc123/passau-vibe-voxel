@@ -331,10 +331,13 @@ const weaponSwaps = async (P) => {
   const now = await slot(), name = await P.evaluate(() => document.querySelector('#arms .slots .on')?.textContent);
   return now !== was && new RegExp(`^${now} `).test(name ?? '') ? null : `a tap on the weapon's name does not take the next one (slot ${was} to ${now}, shown ${JSON.stringify(name)})`;
 };
-const weaponOnFoot = (slot, label) => async (P, touch) => {
+// (the weapon taken out of the orbit menu's request, then into the hand by its slot's key or by taps on the slots)
+const weaponOnFoot = (weapon, slot, label) => async (P, touch) => {
   await toMap(P);
   await P.evaluate(() => void window.__three.nav.toggleWalk(false));
   if (!(await afoot(P))) return false;
+  await P.evaluate((weapon) => window.__sim.send({ kind: 'request', request: { kind: 'arm', weapon } }), weapon);
+  if (!(await T(P, (weapon) => window.__sim.kit()?.held.includes(weapon), weapon, 3000))) return false;
   if (touch) {
     await P.evaluate(() => window.__three.nav.releaseMouse());
     await T(P, () => !document.pointerLockElement);
@@ -350,7 +353,7 @@ const revolverReloads = async (P) => {
   const cdp = await P.context().newCDPSession(P), t0 = await P.evaluate(() => window.__sim.tick);
   try {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 420, y: 170 }] });
-    const reloading = await T(P, (since) => /^3 Revolver.*Reloading/.test(document.querySelector('#arms .slots .on')?.textContent ?? '') &&
+    const reloading = await T(P, (since) => /^1 Revolver.*Reloading/.test(document.querySelector('#arms .slots .on')?.textContent ?? '') &&
       window.__sim.eventsSince(since).filter((e) => e.kind === 'shot' && e.player === window.__sim.player && e.weapon === 'revolver').length === 6, t0, 8000);
     return reloading ? null : 'a held touch did not fire six revolver shots and show Reloading';
   } finally {
@@ -396,13 +399,13 @@ const SITUATIONS = [
     touch: null, out: (P) => P.evaluate(() => window.__map.full.toggle()) },
   { name: 'on foot', into: async (P) => { await toMap(P); await P.evaluate(() => void window.__three.nav.toggleWalk(false)); return afoot(P); }, thumb: async (P) => (await mapsOpen(P)) ?? hooksFire(P),
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], menu: true, help: ['walk', ...FOOT_HELP] },
-  { name: 'on foot with the revolver', into: weaponOnFoot(3, '^3 Revolver.*6/6'), thumb: revolverReloads,
+  { name: 'on foot with the revolver', into: weaponOnFoot('revolver', 1, '^1 Revolver.*6/∞'), thumb: revolverReloads,
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
-  { name: 'on foot with the katana', into: weaponOnFoot(4, '^4 Katana'), thumb: katanaSwings,
+  { name: 'on foot with the katana', into: weaponOnFoot('katana', 2, '^2 Katana'), thumb: katanaSwings,
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
-  { name: 'on foot with the pumpgun', into: weaponOnFoot(5, '^5 Pumpgun'), thumb: heldCycles('pumpgun', 'volley', 27),
+  { name: 'on foot with the pumpgun', into: weaponOnFoot('pumpgun', 1, '^1 Pumpgun'), thumb: heldCycles('pumpgun', 'volley', 27),
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
-  { name: 'on foot with the crossbow', into: weaponOnFoot(6, '^6 Crossbow'), thumb: heldCycles('crossbow', 'launch', 42),
+  { name: 'on foot with the crossbow', into: weaponOnFoot('crossbow', 1, '^1 Crossbow'), thumb: heldCycles('crossbow', 'launch', 42),
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
   { name: 'following a car', into: async (P) => {
     await toMap(P);

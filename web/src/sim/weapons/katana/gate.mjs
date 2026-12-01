@@ -6,8 +6,7 @@ const { SimServer } = await imp('src/sim/server/sim-server.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { hello } = await imp('src/sim/hello.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
-const { weaponIn } = await imp('src/sim/weapons/index.ts');
-const { Arms } = await imp('src/nav/arms.ts');
+const { weaponById } = await imp('src/sim/weapons/index.ts');
 const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
 const { incoming } = await imp('src/client/incoming.ts');
 
@@ -30,12 +29,13 @@ const server = new SimServer(sim, null, { nodes: () => [], ready: async () => ()
 server.trackEdits();
 const all = [];
 let edits = 0;
-const add = (name, x, z, arm = 1) => {
+const add = (name, x, z, arm = 'mg') => {
   const link = sessionLink(server.connect(name)), c = new MirrorSimClient(new CloneLink(link), traffic(), null, hello(null));
   const take = link.onSnapshot;
   link.onSnapshot = (s) => { edits += s.edits.length; take(s); };
   c.send({ kind: 'view', view: { focus: { x, z } } });
   c.send({ kind: 'request', request: { kind: 'walk', pose: { x, y: 0, z, h: 0, moving: false, arm } } });
+  if (arm === 'katana') c.send({ kind: 'request', request: { kind: 'arm', weapon: 'katana' } });
   all.push({ c, link });
   return c;
 };
@@ -46,16 +46,13 @@ const tick = (n = 1) => {
     for (const { link } of all) link.deliver();
   }
 };
-const S = add('sweeper', sx, sz, 4), L = add('left', sx - 1.06, sz + 1.49), R = add('right', sx + 1.06, sz + 1.49);
+const S = add('sweeper', sx, sz, 'katana'), L = add('left', sx - 1.06, sz + 1.49), R = add('right', sx + 1.06, sz + 1.49);
 const W = add('wall', sx, sz + 1.96), B = add('behind', sx, sz - 1.1), F = add('far', sx + 1.50, sz + 2.45);
-const D = add('runner', 36, 24, 4), T = add('forward', 36, 27.1), U = add('runner-side', 37.5, 26.0);
+const D = add('runner', 36, 24, 'katana'), T = add('forward', 36, 27.1), U = add('runner-side', 37.5, 26.0);
 tick(4);
-const sword = weaponIn(4), arms = new Arms();
-arms.select(4);
-const chosen = arms.slot;
-arms.cycle(-1);
-check(sword?.id === 'katana' && chosen === 4 && arms.slot === 3, 'slot 4 selects the katana and wheel cycling reaches it after the revolver');
-const start = sim.tick, swing = (c, h = 0, pitch = 0) => c.send({ kind: 'fire', slot: 4, h, pitch });
+const sword = weaponById('katana');
+check(sword?.kit === 'melee' && S.kit()?.held[1] === 'katana', 'the katana is carried in the melee slot (key 2)');
+const start = sim.tick, swing = (c, h = 0, pitch = 0) => c.send({ kind: 'fire', slot: 2, h, pitch });
 const attacks = (c, player = S.player, since = start) => c.eventsSince(since).filter((e) => e.kind === 'swing' && e.player === player);
 const hurt = (c) => c.health(`player:${c.player}`)?.hp ?? 100;
 const joined = (...c) => c.map((p) => p.seat()?.entity.id).sort((a, b) => a - b).join(',');
@@ -66,7 +63,7 @@ camera.position.copy(eye);
 const playerView = new WeaponsView(new THREE.Scene(), S), observerView = new WeaponsView(new THREE.Scene(), L);
 const capture = { autoClear: true, setRenderTarget() {}, clearDepth() {}, render(s) { this.scene = s; } };
 const held = (view = playerView) => {
-  view.drawHeld(capture, camera, 4, 0);
+  view.drawHeld(capture, camera, 'katana', 0);
   return capture.scene.getObjectByName('katana-pivot');
 };
 const avatar = () => L.traffic.avatars.find((a) => a.player === S.player);
@@ -97,9 +94,9 @@ for (let i = 0; i < 18 && attacks(S).length < 2; i++) { swing(S, Math.PI); tick(
 check(attacks(S).length === 2, 'the katana is available again after its cooldown');
 
 const runStart = sim.tick, runnerView = new WeaponsView(new THREE.Scene(), D);
-D.send({ kind: 'seatInput', role: 'walker', input: { x: 36, y: 0, z: 24.62, h: 0, moving: true, arm: 4 } });
+D.send({ kind: 'seatInput', role: 'walker', input: { x: 36, y: 0, z: 24.62, h: 0, moving: true, arm: 'katana' } });
 tick();
-D.send({ kind: 'seatInput', role: 'walker', input: { x: 36, y: 0, z: 25.24, h: 0, moving: true, arm: 4 } });
+D.send({ kind: 'seatInput', role: 'walker', input: { x: 36, y: 0, z: 25.24, h: 0, moving: true, arm: 'katana' } });
 swing(D);
 tick();
 const sprint = attacks(D, D.player, runStart)[0];
@@ -113,16 +110,16 @@ check(held(runnerView).position.z === 0, 'the sprint strike recovers sooner than
 tick(28);
 const stopped = sim.tick;
 const pose = sim.players.get(D.player).walk.pose;
-D.send({ kind: 'seatInput', role: 'walker', input: { ...pose, moving: true, arm: 4 } });
+D.send({ kind: 'seatInput', role: 'walker', input: { ...pose, moving: true, arm: 'katana' } });
 swing(D, Math.PI);
 tick();
 check(attacks(D, D.player, stopped)[0]?.style === 'sweep', 'a moving flag alone cannot select the running attack');
 
 tick(24);
-D.send({ kind: 'request', request: { kind: 'walk', pose: { x: 31, y: 5, z: 30, h: 0, moving: false, arm: 4 } } });
+D.send({ kind: 'request', request: { kind: 'walk', pose: { x: 31, y: 5, z: 30, h: 0, moving: false, arm: 'katana' } } });
 tick();
 const airborne = sim.tick;
-D.send({ kind: 'seatInput', role: 'walker', input: { x: 31, y: 4.9, z: 30.62, h: 0, moving: true, arm: 4 } });
+D.send({ kind: 'seatInput', role: 'walker', input: { x: 31, y: 4.9, z: 30.62, h: 0, moving: true, arm: 'katana' } });
 swing(D);
 tick();
 check(attacks(D, D.player, airborne)[0]?.style === 'sweep', 'a fast airborne body is not treated as a sprint');

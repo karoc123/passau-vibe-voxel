@@ -224,6 +224,9 @@ const swimming = await P.waitForFunction(() => window.__three.nav.foot.swimming,
 const out = await P.evaluate(() => { const f = window.__three.nav.foot; return { x: f.pos.x, z: f.pos.z }; });
 const off = Math.hypot(out.x - hull.x, out.z - hull.z);
 check(onFoot && off < 6 && swimming, `X on the river: P beside the boat (${off.toFixed(1)} m from its middle), swimming (${swimming})`);
+// (the MG out of the orbit menu: bare hands swing, they do not shoot, and draw nothing in the hand)
+await P.evaluate(() => { window.__sim.send({ kind: 'request', request: { kind: 'arm', weapon: 'mg' } }); window.__three.nav.arms.select(1); });
+await until(() => P.evaluate(() => { window.__three.nav.arms.select(1); return window.__three.nav.arms.weapon?.id === 'mg'; }), 5000);
 // swimming on with W, the gun in hand dips with the strokes (drawn low, swaying), and comes back up still
 const gunY = () => P.evaluate(() => window.__three.nav.arms.view.hand.children[0]?.position.y ?? null);
 await P.keyboard.down('KeyW'); await wait(1500);

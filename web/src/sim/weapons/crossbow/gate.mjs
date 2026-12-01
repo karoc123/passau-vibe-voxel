@@ -4,10 +4,9 @@ import { imp, sessionLink, synthData } from '../../../../tools/lib.mjs';
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
-const { weaponIn } = await imp('src/sim/weapons/index.ts');
+const { weaponById } = await imp('src/sim/weapons/index.ts');
 const { flight } = await imp('src/sim/weapons/projectile.ts');
 const { BOLT_SECONDS } = await imp('src/sim/weapons/crossbow/crossbow.ts');
-const { Arms } = await imp('src/nav/arms.ts');
 const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
 const { crossbowView } = await imp('src/view/weapons/crossbow/crossbow-view.ts');
 const { incoming } = await imp('src/client/incoming.ts');
@@ -24,13 +23,14 @@ const { dir, data } = await synthData({ size: [256, 256], ground: () => G, surfa
 const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, interest: 200 }, data);
 const traffic = () => ({ roads: [], peds: [], ctrls: [] }), all = [];
 let edits = 0;
-const walk = (c, x, z, y = G, arm = 1) => c.send({ kind: 'request', request: { kind: 'walk', pose: { x, y, z, h: Math.PI / 2, moving: false, arm } } });
-const add = (name, x, z, y = G, arm = 1) => {
+const walk = (c, x, z, y = G, arm) => c.send({ kind: 'request', request: { kind: 'walk', pose: { x, y, z, h: Math.PI / 2, moving: false, arm } } });
+const add = (name, x, z, y = G, arm) => {
   const link = sessionLink(host.connect(name)), c = new MirrorSimClient(new CloneLink(link), traffic(), null, host.hello);
   const take = link.onSnapshot;
   link.onSnapshot = (s) => { edits += s.edits.length; take(s); };
   c.send({ kind: 'view', view: { focus: { x, z } } });
   walk(c, x, z, y, arm);
+  if (arm) c.send({ kind: 'request', request: { kind: 'arm', weapon: arm } });
   all.push({ c, link });
   return c;
 };
@@ -43,20 +43,18 @@ const tick = async (n = 1, before = () => {}) => {
     await new Promise((ok) => setImmediate(ok));
   }
 };
-const weapon = weaponIn(6), arms = new Arms();
-arms.select(5);
-arms.cycle(1);
-check(weapon?.id === 'crossbow' && arms.slot === 6 && weapon.cycle, 'slot 6 selects the crossbow in normal inventory order');
+const weapon = weaponById('crossbow');
+check(weapon?.kit === 'primary' && weapon.cycle, 'the crossbow is carried as a primary (key 1) and spanned after each bolt');
 
 try {
-  const A = add('shooter', X, 20, G, 6), B = add('first target', 32, 20), behind = add('behind target', 36, 20);
-  const W = add('wall shooter', X, 50, G, 6), H = add('behind wall', 45, 50), O = add('observer', 19, 16);
-  const N = add('unled shooter', X, 90), U = add('unled runner', 42, 90);
-  const L = add('leading shooter', X, 120), R = add('led runner', 42, 120);
-  const E = add('high shooter', X, 158, 52);
+  const A = add('shooter', X, 20, G, 'crossbow'), B = add('first target', 32, 20), behind = add('behind target', 36, 20);
+  const W = add('wall shooter', X, 50, G, 'crossbow'), H = add('behind wall', 45, 50), O = add('observer', 19, 16);
+  const N = add('unled shooter', X, 90, G, 'crossbow'), U = add('unled runner', 42, 90);
+  const L = add('leading shooter', X, 120, G, 'crossbow'), R = add('led runner', 42, 120);
+  const E = add('high shooter', X, 158, 52, 'crossbow');
   const g = host.sim.addNpc({ x: 8, y: G, z: 8 }, 0, { kind: 'guard', x: 8, z: 8, h: Math.PI });
   const guard = host.sim.npcs.all.get(g).mind;
-  const fire = (c, h = Math.PI / 2, pitch = 0, slot = 6) => c.send({ kind: 'fire', slot, h, pitch });
+  const fire = (c, h = Math.PI / 2, pitch = 0, slot = 1) => c.send({ kind: 'fire', slot, h, pitch });
   const events = (c, p, since) => c.eventsSince(since).filter((e) => 'weapon' in e && e.weapon === 'crossbow' && e.player === p.player);
   const hp = (c) => c.health(`player:${c.player}`)?.hp ?? 100;
   const exact = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -69,7 +67,7 @@ try {
     return a ? [{ player: a.player, pose: a.pose, arm: a.pose.arm, hand }] : [];
   };
   viewed.update(0, carried(), camera.position, false);
-  held.drawHeld(fakeRenderer, camera, 6, 0);
+  held.drawHeld(fakeRenderer, camera, 'crossbow', 0);
   const ownModel = fakeRenderer.scene.getObjectByName('crossbow-stock-and-limbs'), theirModel = hand.getObjectByName('crossbow-stock-and-limbs');
   check(ownModel && theirModel && new THREE.Box3().setFromObject(theirModel).getSize(new THREE.Vector3()).x > 0.9,
     'the stock, limbs and string are drawn in the held and carried model');
@@ -105,6 +103,8 @@ try {
     'the bolt disappears on the body and briefly stays visibly lodged at the wall');
   viewed.update(0.4, carried(), camera.position, false);
   check(!visible().length && guard.state === 'post' && guard.cue === null, 'the wall bolt expires and the shot does not alert a nearby guard');
+  A.send({ kind: 'request', request: { kind: 'arm', weapon: 'mg' } });
+  await tick();
   fire(A, Math.PI / 2, 0, 1);
   await tick(3);
   check(guard.state !== 'post' || guard.cue !== null, 'an ordinary gunshot in the same place does alert that guard');
@@ -129,7 +129,7 @@ try {
   const long = events(E, E, cycleStart).find((e) => e.kind === 'launch');
   for (let i = 1; i < cycleTicks; i++) { fire(E, Math.PI / 2, 0.6); fire(E, Math.PI / 2, 0.6); await tick(); }
   check(events(E, E, cycleStart).length === 1, 'repeated commands cannot shorten the crossbow cycle');
-  walk(E, WALL - 2, 50, G, 6);
+  walk(E, WALL - 2, 50, G, 'crossbow');
   fire(E); fire(E);
   await tick(4);
   const two = events(E, E, cycleStart).filter((e) => e.kind === 'launch'), short = two[1];

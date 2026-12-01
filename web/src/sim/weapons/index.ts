@@ -1,27 +1,36 @@
 // The one list of the weapon packages, so adding or removing a weapon is its folder (and its view's) and one line
 // here (and in view/weapons/index.ts).
+import { axe } from './axe/axe';
+import { bat } from './bat/bat';
 import { crossbow } from './crossbow/crossbow';
+import { crowbar } from './crowbar/crowbar';
+import { fists } from './fists/fists';
 import { katana } from './katana/katana';
 import { launcher } from './launcher/launcher';
 import { pumpgun } from './pumpgun/pumpgun';
 import { revolver } from './revolver/revolver';
 import { mg } from './mg/mg';
 import { water } from './water/water';
+import { KIT_SLOTS } from '../contract/snapshot';
+import type { WeaponId } from '../contract/ids';
 import type { Weapon } from './weapon';
 
-const WEAPONS: readonly Weapon[] = [mg, launcher, revolver, katana, pumpgun, crossbow, water];
+const WEAPONS: readonly Weapon[] = [mg, launcher, revolver, pumpgun, crossbow, katana, crowbar, bat, axe, fists, water];
 
 /** how far (m) round a shooter the host keeps the voxels loaded: a ray into a node not loaded meets nothing, so the
  * longest any weapon's shot gets */
 export const REACH = Math.max(...WEAPONS.map((w) => w.range));
 
-/** The weapons a player can select on foot, in slot order. */
-export const FOOT_WEAPONS: readonly (Weapon & { slot: number })[] = WEAPONS
-  .filter((w): w is Weapon & { slot: number } => w.slot !== undefined)
-  .sort((a, b) => a.slot - b.slot);
+/** the weapons a player can find or choose, in the order the orbit menu lists them (bare hands are no find) */
+export const CARRIED: readonly (Weapon & { kit: NonNullable<Weapon['kit']> })[] = WEAPONS
+  .filter((w): w is Weapon & { kit: NonNullable<Weapon['kit']> } => w.kit !== undefined && w !== fists);
 
-/** the weapon in slot, or null: an empty slot */
-export const weaponIn = (slot: number): Weapon | null => FOOT_WEAPONS.find((w) => w.slot === slot) ?? null;
+/** the weapon in key n's slot (1..3) of a kit's held weapons (KIT_SLOTS' order), or null: none. Empty hands are fists */
+export function weaponIn(held: readonly (WeaponId | null)[], n: number): Weapon | null {
+  const slot = KIT_SLOTS[n - 1], id = held[n - 1];
+  if (!slot) return null;
+  return (id ? weaponById(id) : null) ?? (slot === 'melee' ? fists : null);
+}
 
 /** the weapon of id, or null */
 export const weaponById = (id: string): Weapon | null => WEAPONS.find((w) => w.id === id) ?? null;

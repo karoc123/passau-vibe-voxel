@@ -2,6 +2,7 @@
 // something is (map metres, x east, y up, z south; heading h: 0 +z, pi/2 +x). Types only (tools/core-deps.mjs R5).
 
 import type { Vec3 } from '../../core/vec';
+import type { WeaponId } from './ids';
 
 /** A vehicle solid and the point held across (v), along (u) and above its base (y). */
 export interface HookHold { id: string; v: number; u: number; y: number }
@@ -10,10 +11,10 @@ export interface HookLineSample { at: Vec3; hold?: HookHold }
 
 export interface Pose { x: number; y: number; z: number; h: number }
 /** where a player walking as a person puts them (their feet, their heading), and whether they walk: the walker's
- * input (contract/commands.ts SeatInput); arm: the weapon slot in their hand, the page's word (only drawn: the others
+ * input (contract/commands.ts SeatInput); arm: the weapon in their hand, the page's word (only drawn: the others
  * see that gun on the avatar); swim: afloat in deep water, the page's word too (drawn swimming, the soles FLOAT under
  * the water's top: nav/foot.ts) */
-export interface WalkPose extends Pose { moving: boolean; arm?: number; swim?: boolean; roof?: RoofSpot;
+export interface WalkPose extends Pose { moving: boolean; arm?: WeaponId; swim?: boolean; roof?: RoofSpot;
   /** on the grappling hook's line, reeled to this point (only in a walker's input: the host bounds the walk by the
    * reel's speed while it is, and counts no fall) */
   hook?: { x: number; y: number; z: number };

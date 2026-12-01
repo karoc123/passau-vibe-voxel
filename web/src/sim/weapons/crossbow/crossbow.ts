@@ -6,7 +6,8 @@ export const BOLT_SECONDS = 2.4;
 
 export const crossbow: Weapon = {
   id: 'crossbow',
-  slot: 6,
+  kit: 'primary',
+  magazine: { size: 1, reload: 0, carry: 20 },
   name: 'Crossbow',
   rate: 1 / CROSSBOW_CYCLE,
   cycle: true,

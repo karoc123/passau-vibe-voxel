@@ -36,6 +36,7 @@ if (!isMainThread) {
       if (s.t++ === 0) {
         c.push({ kind: 'view', view: { focus: { x: p.x, z: p.z }, viewer: { x: p.x, y: p.y + 2, z: p.z } } });
         if (p.role !== 'drive') c.push({ kind: 'request', request: { kind: 'walk', pose: { x: p.x, y: p.y, z: p.z, h: p.h, moving: false } } });
+        if (p.role === 'fire') c.push({ kind: 'request', request: { kind: 'arm', weapon: p.weapon } });
       } else if (p.role === 'walk') {
         // back and forth along its path, 1.5 m/s
         const k = Math.floor(s.t / 20) % (2 * p.path.length - 2), i = k < p.path.length ? k : 2 * p.path.length - 2 - k;
@@ -49,7 +50,7 @@ if (!isMainThread) {
       } else {
         // a held trigger: one each tick, the host keeps the weapon's rate; round the square, a little down
         const a = p.h + s.t * 0.05;
-        c.push({ kind: 'fire', slot: p.slot, h: a, pitch: -0.05 - 0.05 * Math.sin(s.t / 7) });
+        c.push({ kind: 'fire', slot: 1, h: a, pitch: -0.05 - 0.05 * Math.sin(s.t / 7) });
       }
       send(s, c);
     }
@@ -112,7 +113,7 @@ if (!isMainThread) {
       const role = i % 3 === 0 ? 'walk' : i % 3 === 1 ? 'drive' : 'fire';
       const path = [];
       if (role === 'walk') for (let k = 0; k < 20; k++) { const px = x + Math.sin(h) * k, pz = z + Math.cos(h) * k; path.push({ x: px, y: ground(px, pz), z: pz }); }
-      plans.push({ role, x, y: ground(x, z), z, h, path, slot: (i >> 1) % 2 ? 2 : 1 });
+      plans.push({ role, x, y: ground(x, z), z, h, path, weapon: (i >> 1) % 2 ? 'launcher' : 'mg' });
     }
     // (the players' worker outlasts the warm-up, which is in host ticks, and is ended after the window)
     const w = new Worker(new URL(import.meta.url), { workerData: { port, plans, seconds: 10 * (warm + seconds) } });
@@ -166,6 +167,9 @@ if (!isMainThread) {
     await new Promise((r) => ws.on('open', r));
     const send = (commands) => ws.send(JSON.stringify({ kind: 'commands', commands }));
     send([{ kind: 'view', view: { focus: { x, z }, viewer: { x, y: y + 2, z } } }, { kind: 'request', request: { kind: 'walk', pose: { x, y, z, h: 0, moving: false } } }]);
+    // (the MG and the launcher two seconds each, taken out of the orbit menu in turn)
+    const arm = (weapon) => send([{ kind: 'request', request: { kind: 'arm', weapon } }]);
+    arm('mg');
     // (the road: where a car of the traffic 25..45 m off is, once the traffic has filled in round the player; a busy
     // machine's host took more than 2 s for it)
     let road;
@@ -173,7 +177,10 @@ if (!isMainThread) {
       'no car of the traffic 25..45 m from the cathedral');
     const h = Math.atan2(road.x - x, road.z - z), pitch = Math.atan2(road.y - y - 1.7, Math.hypot(road.x - x, road.z - z));
     let t = 0;
-    const loop = setInterval(() => { t++; send([{ kind: 'fire', slot: Math.floor(t / 60) % 2 ? 2 : 1, h: h + 0.05 * Math.sin(t / 5), pitch }]); }, 1000 / 30);
+    const loop = setInterval(() => {
+      if (++t % 60 === 0) arm(Math.floor(t / 60) % 2 ? 'launcher' : 'mg');
+      send([{ kind: 'fire', slot: 1, h: h + 0.05 * Math.sin(t / 5), pitch }]);
+    }, 1000 / 30);
     const kb = [], moving = [];
     host.stats();
     for (let s = 0; s < FIRE; s++) {
@@ -212,7 +219,7 @@ if (!isMainThread) {
     const plans = [];
     for (let i = 0; i < players; i++) {
       const a = (i / players) * 2 * Math.PI, x = spot.x + Math.cos(a) * 25, z = spot.y + Math.sin(a) * 25;
-      plans.push({ role: 'fire', x, y: ground(x, z), z, h: a + Math.PI, path: [], slot: 2 });
+      plans.push({ role: 'fire', x, y: ground(x, z), z, h: a + Math.PI, path: [], weapon: 'launcher' });
     }
     const w = new Worker(new URL(import.meta.url), { workerData: { port, plans, seconds: 600 } });
     const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));

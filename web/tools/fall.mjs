@@ -125,7 +125,7 @@ foot.feet = DECK;
 walker.send({ kind: 'request', request: { kind: 'walk', pose: { x: 369, y: DECK, z: ROW, h: 0, moving: false } } });
 const walk = () => {
   foot.updateWalk(STEP, null);
-  walker.send({ kind: 'seatInput', role: 'walker', input: { x: foot.pos.x, y: foot.feet, z: foot.pos.z, h: foot.yaw, moving: false, arm: 0 } });
+  walker.send({ kind: 'seatInput', role: 'walker', input: { x: foot.pos.x, y: foot.feet, z: foot.pos.z, h: foot.yaw, moving: false } });
 };
 things.push(['a player on foot standing still', { x: 369, z: ROW }, () => sim.players.get(walker.player)?.walk?.pose.y ?? NaN]);
 

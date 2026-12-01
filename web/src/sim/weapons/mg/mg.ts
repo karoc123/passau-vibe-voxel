@@ -6,6 +6,6 @@ const RANGE = 250;
 
 /** the machine gun: a ray, ten a second, that breaks nothing */
 export const mg: Weapon = {
-  id: 'mg', slot: 1, name: 'MG', rate: 10, range: RANGE, damage: { kind: 'bullet', points: 10 },
+  id: 'mg', kit: 'primary', magazine: { size: 30, reload: 2.2, carry: 150 }, name: 'MG', rate: 10, range: RANGE, damage: { kind: 'bullet', points: 10 },
   fire: (world, from, dir) => trace(world, from, dir, RANGE),
 };

@@ -61,7 +61,7 @@ const foot = new Foot(camera, { target: new THREE.Vector3() }, new MoveKeys(), n
 let body = false, clamped = 0, fastest = 0, last = null;
 const walkFrame = () => {
   foot.updateWalk(STEP, null);
-  const pose = { x: foot.pos.x, y: foot.feet, z: foot.pos.z, h: foot.yaw, moving: true, arm: 0 };
+  const pose = { x: foot.pos.x, y: foot.feet, z: foot.pos.z, h: foot.yaw, moving: true };
   if (last && boundWalk(last, pose, STEP) !== pose) clamped++;
   fastest = Math.max(fastest, -foot.vy);
   last = pose;

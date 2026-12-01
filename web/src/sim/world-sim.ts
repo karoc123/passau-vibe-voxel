@@ -58,7 +58,8 @@ import { craftBox } from './solids';
 import { seatKey } from './seat-reads';
 import { control, type WorldControls } from './controls';
 import type { CampPlace } from './camps';
-import { REACH, weaponById, weaponIn } from './weapons';
+import { REACH, weaponById } from './weapons';
+import { Kit } from './kit';
 import { Npcs } from './npcs';
 import { BODY_HEAD, BODY_R, CHEST, EYE, RIDER_TOP } from './figure';
 import { aimFrom, cue, newMind, think, type Duty, type Senses } from './npc-mind';
@@ -85,7 +86,8 @@ export type TickPart = typeof TICK_PARTS[number];
 /** what the sim keeps of a player: where they look (view: the focus simulated round them, the viewer), the entity
  * followed (kept in the sim wherever it goes, no rights over it), the seat held, and, walking as a person, the walk's
  * poses taken (the walk itself is the client's, sent as poses) */
-export interface PlayerState { view?: View; follow?: EntityRef; seat?: Seat; walk?: Walk; trigger?: Trigger }
+/** a player as the sim holds them; kit: what they carry on foot (made when first asked for) */
+export interface PlayerState { view?: View; follow?: EntityRef; seat?: Seat; walk?: Walk; trigger?: Trigger; kit?: Kit }
 
 /** a walk's poses taken: the last (pose, at the sim's clock at), the one an update's poses are bounded against (the
  * last of an earlier update: from, fromAt), the one at the end of the tick before (prev: what is drawn from) and the
@@ -214,6 +216,14 @@ export class WorldSim {
     walk: (player, pose) => this.walk(player, pose),
     sit: (player, seat) => this.enterSeat(player, seat) === true,
     setTime: (hour, day) => this.setTime(hour, day),
+    arm: (player, weapon) => {
+      const P = this.players.get(player), w = weaponById(weapon);
+      if (!P || !w?.kit) return false;
+      const kit = this.kitOf(P);
+      kit.take(w);
+      kit.endless = true;
+      return true;
+    },
     addNpc: (player, kind) => {
       if (kind === 'pilot') {
         const s = this.seat(player), at = s ? this.entities.pose(s.entity) : this.players.get(player)?.view?.focus;
@@ -588,6 +598,16 @@ export class WorldSim {
         if (car && vehicleOf(car).signal) car.signal = !car.signal;
         break;
       }
+      case 'reload': {
+        const P = this.players.get(p), w = P && this.seat(p)?.role === 'walker' ? this.kitOf(P).weapon(cmd.slot) : null;
+        if (w && !this.lives.down.has(p)) this.kitOf(P!).reload(w, this.clock);
+        break;
+      }
+      case 'bandage': {
+        const P = this.players.get(p), f = this.seat(p)?.role === 'walker' ? P?.walk?.pose : undefined;
+        if (P && f && !this.lives.down.has(p) && this.lives.hp(lifeKey({ kind: 'player', id: p })) !== undefined) this.kitOf(P).bandage(this.clock, f);
+        break;
+      }
       case 'request': this.result(p, cmd.request.kind, !this.lives.down.has(p) && control(this.controls, p, cmd.request)); break;
       case 'leaveSeat': {
         if (this.lives.down.has(p)) break;
@@ -701,8 +721,8 @@ export class WorldSim {
     const P = this.players.get(player), s = this.seat(player);
     if (!P || !s || !Number.isFinite(cmd.h) || !Number.isFinite(cmd.pitch) || this.lives.down.has(player)) return null;
     if (s.role === 'walker') {
-      const w = weaponIn(cmd.slot), f = P.walk?.pose;
-      return w && f ? { w, own: s.entity, from: { x: f.x, y: f.y + EYE, z: f.z }, dir: aimDir(cmd.h, Math.max(-1.5, Math.min(1.5, cmd.pitch))) } : null;
+      const kit = this.kitOf(P), w = kit.weapon(cmd.slot), f = P.walk?.pose;
+      return w && f ? { w, kit, own: s.entity, from: { x: f.x, y: f.y + EYE, z: f.z }, dir: aimDir(cmd.h, Math.max(-1.5, Math.min(1.5, cmd.pitch))) } : null;
     }
     const m = mountOf(this.entities.seats(s.entity), s), w = m && weaponById(m.weapon);
     if (!m || !w) return null;
@@ -721,12 +741,18 @@ export class WorldSim {
     return { w, own: s.entity, from, dir: aimDir(k.h, k.pitch) };
   }
 
-  // a shot aimed (aim), if its weapon is ready
-  private fire(player: PlayerId, a: { w: Weapon; own: EntityRef; from: Vec3; dir: Vec3 }) {
+  // a shot aimed (aim), if its weapon is ready: on foot, with a round in its magazine (a mount's has no end)
+  private fire(player: PlayerId, a: { w: Weapon; kit?: Kit; own: EntityRef; from: Vec3; dir: Vec3 }) {
     const P = this.players.get(player) as PlayerState;
+    // (one fired empty with rounds carried reloads: the page need not ask)
+    if (a.kit && !a.kit.ready(a.w, this.clock)) { a.kit.reload(a.w, this.clock); return; }
     if (!(P.trigger ??= new Trigger()).pull(a.w, this.clock)) return;
+    a.kit?.spend(a.w, this.clock);
     this.shoot(player, a.own, a.w, a.from, a.dir, this.run(P.walk));
   }
+
+  // the player's kit (an empty one when first asked for)
+  private kitOf(P: PlayerState) { return P.kit ??= new Kit(); }
 
   // a walker's run over the ground (m/s), for a weapon whose fire it changes; none while it stands, swims, hangs on the
   // hook, rides a roof or is in the air, or its last pose is older than a few ticks
@@ -1255,6 +1281,7 @@ export class WorldSim {
     const t = this.toughness(life), d = t ? points * t.take[kind] : 0;
     if (!t || !(d > 0)) return;
     const { was, hp } = this.lives.take(life, t.max, d);
+    if (life.kind === 'player') this.players.get(life.id)?.kit?.unwrap();
     if (life.kind !== 'player' && t.through > 0) {
       // (a crash passes on a share of at most the vehicle's whole health: the jet's at 450 km/h would otherwise kill
       // whoever sits in it outright, where a helicopter's at its top speed never did)
@@ -1369,6 +1396,10 @@ export class WorldSim {
       if (s?.role === 'walker' && P.walk) this.fall(p, P.walk);
     }
     for (const [p, at] of this.lives.down) if (at <= this.clock + 1e-9) this.comeBack(p);
+    for (const [p, P] of this.players) {
+      const k = P.kit, d = k?.mend(this.clock, P.seat?.role === 'walker' && P.walk ? P.walk.pose : null);
+      if (d) this.lives.mend(lifeKey({ kind: 'player', id: p }), d);
+    }
     if (this.tick % FORGET_TICKS) return;
     for (const { life } of [...this.lives.values()]) {
       const gone = life.kind === 'player' ? !this.players.has(life.id) : life.kind === 'npc' ? !this.npcs.all.has(life.id) : !this.entities.exists(life);
@@ -1545,7 +1576,8 @@ export class WorldSim {
 
   // The driver's car: the road physics' (loadPhysics)
   /** the player's car now, or null while they drive none (what its driver is to be told: the car's drive events) */
-  magazines(player: PlayerId) { return this.players.get(player)?.trigger?.magazines(this.clock) ?? []; }
+  /** the player's kit as their page is told it (undefined: they have never carried anything) */
+  kit(player: PlayerId) { return this.players.get(player)?.kit?.wire(this.clock); }
 
   driverSnapshot(player: PlayerId): DriverSnapshot | null { return this.phys?.driverSnapshot(player) ?? null; }
 

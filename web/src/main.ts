@@ -679,7 +679,7 @@ renderer.setAnimationLoop(frameLoop({
     }
     craftsView?.update(sim, dt, daylight.night, nav.craftView);
     weapons?.update(dt, life?.group.visible ? life.avatarsDrawn() : [], camera.position, nav.swimming,
-      nav.onFoot ? { slot: nav.arms.slot, camera } : undefined);
+      nav.onFoot ? { weapon: nav.arms.weapon?.id ?? null, camera } : undefined);
     pieces?.update(dt);
     simMs += performance.now() - tp0;
   },
@@ -693,7 +693,7 @@ renderer.setAnimationLoop(frameLoop({
       if (document.body.dataset.nav === 'orbit') uprightHint();
       document.body.dataset.nav = nav.mode;
     }
-    armsHud.set(nav.arms.slot, nav.arms.rounds(sim));
+    armsHud.set(nav.onFoot ? sim?.kit() ?? null : null, nav.arms.slot, nav.arms.rounds());
     help.update(now);
     feelHealth(now);
     showIncoming(now);
@@ -739,7 +739,7 @@ renderer.setAnimationLoop(frameLoop({
     autoRes?.begin();
     const tr0 = performance.now();
     post.composer.render();
-    if (nav.onFoot) weapons?.drawHeld(renderer, camera, nav.arms.slot, daylight.night);
+    if (nav.onFoot) weapons?.drawHeld(renderer, camera, nav.arms.weapon?.id ?? null, daylight.night);
     renderMs = performance.now() - tr0;
     if (daylight.redraws + daylight.patches !== redraws) busy = true;
     autoRes?.end(now, { ready: !!city?.complete && city.settled && !!streamer?.idle && !stillDue && !document.hidden, disturbed: busy });

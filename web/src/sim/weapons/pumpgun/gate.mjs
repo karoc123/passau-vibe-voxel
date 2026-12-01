@@ -6,7 +6,7 @@ const { SimServer } = await imp('src/sim/server/sim-server.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { hello } = await imp('src/sim/hello.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
-const { weaponIn } = await imp('src/sim/weapons/index.ts');
+const { weaponById } = await imp('src/sim/weapons/index.ts');
 const { PUMP_CYCLE, pumpDirections } = await imp('src/sim/weapons/pumpgun/pumpgun.ts');
 const { Arms } = await imp('src/nav/arms.ts');
 const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
@@ -28,10 +28,11 @@ const WALL = 3, world = {
 sim.setWorld(world, null, world);
 const server = new SimServer(sim, null, { nodes: () => [], ready: async () => () => {} });
 const all = [];
-const add = (name, x, z, arm = 1) => {
+const add = (name, x, z, arm) => {
   const link = sessionLink(server.connect(name)), c = new MirrorSimClient(new CloneLink(link), traffic(), null, hello(null));
   c.send({ kind: 'view', view: { focus: { x, z } } });
   c.send({ kind: 'request', request: { kind: 'walk', pose: { x, y: 0, z, h: Math.PI / 2, moving: false, arm } } });
+  if (arm) c.send({ kind: 'request', request: { kind: 'arm', weapon: arm } });
   all.push({ c, link });
   return c;
 };
@@ -42,16 +43,14 @@ const tick = (n = 1) => {
     for (const { link } of all) link.deliver();
   }
 };
-const A = add('near shooter', 0, 0, 5), B = add('near', 3, 0), observer = add('observer', 6, 8);
-const F = add('far shooter', 0, 20, 5), G = add('far', 30, 20);
-const W = add('wall shooter', 0, 40, 5), H = add('hidden', 7, 40);
-const X = add('spread shooter', 0, 60, 5), L = add('left of aim', 8, 59.59), R = add('right of aim', 8, 60.41);
+const A = add('near shooter', 0, 0, 'pumpgun'), B = add('near', 3, 0), observer = add('observer', 6, 8);
+const F = add('far shooter', 0, 20, 'pumpgun'), G = add('far', 30, 20);
+const W = add('wall shooter', 0, 40, 'pumpgun'), H = add('hidden', 7, 40);
+const X = add('spread shooter', 0, 60, 'pumpgun'), L = add('left of aim', 8, 59.59), R = add('right of aim', 8, 60.41);
 tick(4);
-const w = weaponIn(5), arms = new Arms();
-arms.select(4);
-arms.cycle(1);
-check(w?.id === 'pumpgun' && arms.slot === 5 && w.cycle && Math.abs(1 / w.rate - PUMP_CYCLE) < 1e-8, 'slot 5 selects the pumpgun with its own full action cycle');
-const since = sim.tick, fire = (c, h = Math.PI / 2) => c.send({ kind: 'fire', slot: 5, h, pitch: 0 });
+const w = weaponById('pumpgun');
+check(w?.kit === 'primary' && A.kit()?.held[0] === 'pumpgun' && w.cycle && Math.abs(1 / w.rate - PUMP_CYCLE) < 1e-8, 'the pumpgun is carried as a primary (key 1) with its own full action cycle');
+const since = sim.tick, fire = (c, h = Math.PI / 2) => c.send({ kind: 'fire', slot: 1, h, pitch: 0 });
 const effects = (c, player, at = since) => c.eventsSince(at).filter((e) => 'weapon' in e && e.player === player && e.weapon === 'pumpgun');
 const hp = (c) => c.health(`player:${c.player}`)?.hp ?? 100;
 
@@ -67,7 +66,7 @@ const holder = () => {
 remote.update(0, holder(), cam.position, false);
 const carry = hand.getObjectByName('pumpgun-foregrip'), ghost = { autoClear: true, setRenderTarget() {}, clearDepth() {}, render(s) { this.scene = s; } };
 const held = () => {
-  own.drawHeld(ghost, cam, 5, 0);
+  own.drawHeld(ghost, cam, 'pumpgun', 0);
   return ghost.scene.getObjectByName('pumpgun-foregrip');
 };
 const neutral = held().position.z, idle = held().parent.rotation.x;
@@ -96,7 +95,7 @@ const live = (scene, name) => {
   scene.traverse((o) => { if (o.name === name && o.visible && Math.abs(o.position.z) < 4) n++; });
   return n;
 };
-own.update(0.007, [], cam.position, false, { slot: 5, camera: cam });
+own.update(0.007, [], cam.position, false, { weapon: 'pumpgun', camera: cam });
 remote.update(0.007, holder(), cam.position, false);
 check(held().parent.rotation.x < idle - 0.22 && live(nearScene, 'pumpgun-muzzle-flash') === 1 &&
   live(otherScene, 'pumpgun-muzzle-flash') === 1 && live(otherScene, 'pumpgun-tracer') >= 3, 'one muzzle flash, visible recoil and multiple pellet trails are drawn');
@@ -117,7 +116,9 @@ check(renewed?.tick - firstTick === reloadTicks && effects(A, A.player).length =
   'the host accepts exactly one further shot after the full pump cycle');
 
 tick(reloadTicks);
-const t = sim.tick;
+const t = sim.tick, arms = new Arms();
+arms.update(0, F, Math.PI, 0, cam);
+arms.select(1);
 for (let i = 0; i < 75; i++) {
   arms.update(STEP, F, Math.PI, 0, cam, true);
   tick();

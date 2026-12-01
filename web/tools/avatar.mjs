@@ -56,7 +56,7 @@ const before = crowd();
 let ax = 90, az = 128;
 const A = player(ax, az, true);
 all.push(A);
-let arm; // (the slot in A's hand)
+let arm; // (the weapon in A's hand)
 const step = (v, moving = v > 0) => { ax += v * STEP; A.c.send({ kind: 'seatInput', role: 'walker', input: { x: ax, y: G, z: az, h: Math.PI / 2, moving, arm } }); };
 run(1, () => step(0));
 const fA = figureOf(A), dA = drawnOf(A), after = crowd();
@@ -102,10 +102,10 @@ const fC = figureOf(C), shirt = (f) => f?.body.children.find((o) => o.isMesh)?.m
 check(fA && fC && fA !== fC && shirt(fA) !== shirt(fC),
   `two players are told apart: A's shirt #${shirt(fA)}, C's #${shirt(fC)}`);
 
-// A with the MG in hand (slot 1), standing and walking: B sees the gun in the figure's right hand (the end of its arm
+// A with the MG in hand, standing and walking: B sees the gun in the figure's right hand (the end of its arm
 // within GRIP_M m of the gun), its barrel ahead along A's heading, the arm reaching forward to hold it
 const weapons = new WeaponsView(scene, B.c), GRIP_M = 0.05;
-arm = 1;
+arm = 'mg';
 let gripOff = 0, aimed = Infinity, ahead = Infinity, held = 0;
 const hand = new THREE.Vector3(), shoulder = new THREE.Vector3(), barrel = new THREE.Vector3();
 const holding = () => {
