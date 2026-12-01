@@ -22,7 +22,7 @@ import { PARK, type CarInput } from '../../sim/contract/inputs';
 import { Tank } from '../../sim/tank';
 import type { CarBody } from '../../sim/contract/snapshot';
 import { CAR_GROUPS, CAR_ONLY_GROUPS, WHEEL_GROUPS, type RapierTerrain } from './terrain';
-import { CAR, createVehicle, MAX_SUSPENSION_FORCE, REST, RIDE, rideOf, WHEEL_R, type CarBuild, type RideTuning } from './vehicle';
+import { CAR, createVehicle, MAX_SUSPENSION_FORCE, RIDE, rideHeight, rideOf, SUSPENSION, type CarBuild, type RideTuning } from './vehicle';
 
 // (its input, CarInput: sim/contract/inputs.ts)
 export type CarStatus = 'ok' | 'water';
@@ -62,12 +62,16 @@ export class RapierCar {
   readonly chassis: RAPIER.Collider;
   readonly controller: RAPIER.DynamicRayCastVehicleController;
   status: CarStatus = 'ok';
+  regenerating = false;
   /** its power (the driven car's own, LifePhysics; none: it never runs dry) */
   tank = new Tank();
   airTime = 0;
   private steer = 0;
   private bars = 0; // the steering input as the bars follow it (CarBuild tune steerRamp)
   private readonly base: number; // m: the wheelbase
+  readonly frontAxle: number;
+  readonly rearAxle: number;
+  private readonly halfTrack: number;
   private readonly wedges: Wedge[] = [];
   private readonly shape: RAPIER.Shape;
   private prevV = { x: 0, y: 0, z: 0 };
@@ -91,7 +95,10 @@ export class RapierCar {
     this.half = build.half;
     this.ride = build.ride;
     const zs = build.wheels.map((w) => w.z);
-    this.base = Math.max(...zs) - Math.min(...zs);
+    this.frontAxle = Math.max(...zs);
+    this.rearAxle = Math.min(...zs);
+    this.base = this.frontAxle - this.rearAxle;
+    this.halfTrack = Math.max(...build.wheels.map((w) => Math.abs(w.x)));
     this.shape = this.chassis.shape;
   }
 
@@ -103,7 +110,7 @@ export class RapierCar {
     this.event = null;
     // (no power: the gas pedal does nothing, so it rolls out as with the foot off)
     if (!this.tank.power && input.gas) input = { ...input, gas: 0 };
-    const c = this.controller, v = c.currentVehicleSpeed();
+    const b = this.body, c = this.controller, v = c.currentVehicleSpeed();
     // steering eased, less of it at speed
     const T = this.build.tune;
     let lock = (T?.steer ?? MAX_STEER) / (1 + Math.abs(v) / (T?.steerFall ?? STEER_FALL));
@@ -127,21 +134,43 @@ export class RapierCar {
       else engine = -input.brake * B.engine * 0.6 * (v > -8 ? 1 : 0); // reverse
     }
     if (input.gas > 0 && v < -0.5) brake = input.gas * BRAKE;
-    if (!input.gas && !input.brake) brake = BRAKE * 0.027; // rolling resistance
+    let regen = 0;
+    const speed = Math.abs(v);
+    if (!input.gas && !input.brake) {
+      // Fade the lift-off braking at walking pace so the car can still creep into a parking space.
+      if (!input.handbrake && !this.tank.wrecked && T?.regen && speed > 0.5) regen = T.regen * Math.min(1, (speed - 0.5) / 4.5);
+      brake = BRAKE * (0.027 + regen);
+    }
     if (!this.tank.power) engine = 0;
     // (parked is the engine off)
-    else if (input !== PARK) this.tank.burn(Math.abs(engine) / B.engine, dt);
+    else if (input !== PARK && (!T?.regen || engine !== 0)) this.tank.burn(Math.abs(engine) / B.engine, dt);
+    let rearSide: number | undefined;
+    if (T?.powerOversteer) {
+      // As the top-speed limiter cuts in, taper the reduction so rear grip does not jump in and out each step.
+      const power = Math.max(0, engine) / B.engine * Math.max(0, Math.min(1, (B.top - v) / 3));
+      rearSide = rideOf(B, 'side', this.rideTuning) * (1 - T.powerOversteer * power);
+    }
     for (let i = 0, n = c.numWheels(); i < n; i++) {
       const front = B.wheels[i].front;
       c.setWheelSteering(i, front ? this.steer : 0);
       c.setWheelEngineForce(i, front ? 0 : engine);
+      if (!front && rearSide !== undefined) c.setWheelSideFrictionStiffness(i, rearSide);
       c.setWheelBrake(i, input.handbrake && !front ? BRAKE * 2 : brake);
     }
     // (the velocity before the springs' impulses: a landing's speed into the ground)
-    const lv = this.body.linvel(), av = this.body.angvel(), com = this.body.worldCom();
+    const lv = b.linvel(), av = b.angvel(), com = b.worldCom();
     this.prevV = { x: lv.x, y: lv.y, z: lv.z };
     c.updateVehicle(dt, undefined, WHEEL_GROUPS);
+    this.regenerating = regen > 0 && this.wheelsInContact() > 0;
+    // The generator's power falls with wheel speed even at the same braking force.
+    if (this.regenerating) this.tank.recover(regen * Math.min(1, speed / 16) * 0.6, dt);
     if (this.rideTuning.patch > 0 && this.terrain) this.dampers(lv, av, com, dt);
+    if (T?.rollLever && this.wheelsInContact() >= 2) {
+      // The raycast wheels absorb most of the turn's roll. A high body transfers more load to the outside wheels.
+      const forward = rotate(vec3(0, 0, 1), b.rotation());
+      const roll = v * av.y * T.rollLever * b.mass() * dt;
+      b.applyTorqueImpulse({ x: forward.x * roll, y: forward.y * roll, z: forward.z * roll }, true);
+    }
     const downforce = rideOf(B, 'downforce', this.rideTuning);
     if (downforce && this.wheelsInContact()) {
       const up = rotate(vec3(0, 1, 0), this.body.rotation());
@@ -190,6 +219,7 @@ export class RapierCar {
   private dampers(lv: RAPIER.Vector, av: RAPIER.Vector, com: RAPIER.Vector, dt: number) {
     const c = this.controller, b = this.body, m = b.mass(), t = this.terrain!, o = t.origin, ride = this.rideTuning, H = ride.patch;
     const down = rotate(vec3(0, -1, 0), b.rotation());
+    const rest = this.build.suspension?.rest ?? SUSPENSION.rest;
     const compression = rideOf(this.build, 'compression', ride), relaxation = rideOf(this.build, 'relaxation', ride), stiffness = rideOf(this.build, 'stiffness', ride);
     for (let i = 0; i < this.build.wheels.length; i++) {
       if (!c.wheelIsInContact(i)) continue;
@@ -217,7 +247,7 @@ export class RapierCar {
       const w = Math.max(0, Math.min(1, (ride.kinkMax - dn) / (ride.kinkMax * 0.5)));
       const soft = raw + w * ((ex * vx + ey * vy + ez * vz) / -deS - raw);
       const damp = (v: number) => (v < 0 ? compression : relaxation) * v;
-      const spring = stiffness * (REST - (c.wheelSuspensionLength(i) ?? REST)) / -den;
+      const spring = stiffness * (rest - (c.wheelSuspensionLength(i) ?? rest)) / -den;
       // (Rapier's force: never pulling, at most the wheel's maximum)
       const force = (d: number) => Math.min(MAX_SUSPENSION_FORCE, Math.max(0, (spring - d) * m));
       const dF = force(damp(soft)) - force(damp(raw));
@@ -301,7 +331,7 @@ export class RapierCar {
     const d = Math.hypot(dx, dz);
     dx /= d; dz /= d;
     // (moving: far enough that the wedge is there before the front wheels reach its foot)
-    const reach = hs ? WEDGE_LEN - (this.half.z - this.build.wheels[0].z) + 0.3 + Math.min(hs, 25) * dt * 3 : 1;
+    const reach = hs ? WEDGE_LEN - (this.half.z - this.frontAxle) + 0.3 + Math.min(hs, 25) * dt * 3 : 1;
     // the ground under the car: its lowest wheel contact
     let low = Infinity;
     for (let i = 0, n = this.controller.numWheels(); i < n; i++) if (this.controller.wheelIsInContact(i)) low = Math.min(low, this.controller.wheelContactPoint(i)!.y);
@@ -336,7 +366,7 @@ export class RapierCar {
 
   private stepDown(p: RAPIER.Vector, dx: number, dz: number, reach: number, low: number) {
     const terrain = this.terrain!, o = terrain.origin;
-    const len = this.half.z + reach, sx = -dz, sz = dx, wx = this.build.wheels[0].x;
+    const len = this.half.z + reach, sx = -dz, sz = dx, wx = this.halfTrack;
     for (const side of [0, -wx, wx]) {
       let x = p.x + o.x + sx * side, z = p.z + o.z + sz * side;
       let g = terrain.groundAt(x, z, low + 0.4);
@@ -470,10 +500,7 @@ export class RapierCar {
   // The ride height: the wheels' mount (0.2 under the origin), the touching wheels' mean suspension length and the
   // wheel's radius; with no wheel down, the build's ride. Eased (~50 ms) so a wheel lifting moves it smoothly.
   private updateRide(dt: number) {
-    const c = this.controller;
-    let n = 0, len = 0;
-    for (let i = 0; i < c.numWheels(); i++) if (c.wheelIsInContact(i)) { n++; len += c.wheelSuspensionLength(i) ?? REST; }
-    const target = n ? 0.2 + len / n + WHEEL_R : this.build.ride;
+    const target = rideHeight(this.controller, this.build);
     this.ride += (target - this.ride) * (1 - Math.exp(-dt / 0.05));
   }
 

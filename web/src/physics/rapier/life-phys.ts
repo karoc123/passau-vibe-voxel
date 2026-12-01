@@ -37,7 +37,7 @@ import { carShape, WALKER_HEAD, WALKER_R } from '../../sim/solids';
 import type { RoadPose } from '../../sim/contract/pose';
 import type { Meta } from '../../core/meta';
 import { CAR_GROUPS, CAR_ONLY_GROUPS, CHUNK, RapierTerrain, WORLD_GROUPS, chunkShapes, type TerrainOptions } from './terrain';
-import { createVehicle, createWheels, REST, RIDE, WHEEL_R, warmUp, type CarBuild, type RideTuning } from './vehicle';
+import { createVehicle, createWheels, RIDE, rideHeight, warmUp, type CarBuild, type RideTuning } from './vehicle';
 import { buildOf, VEHICLES } from '../../sim/vehicles';
 import type { VehicleId } from '../../sim/contract/ids';
 import { RapierCar, type CarEvent } from './car';
@@ -434,7 +434,7 @@ export class LifePhysics implements TrafficBodies {
           const input = driver ? (driver.held(now) ? NO_INPUT : driver.input) : PARK;
           b.drive.step(input, STEP);
           if (driver) {
-            b.car.brake = input.brake > 0 || input.handbrake ? 1 : 0;
+            b.car.brake = input.brake > 0 || input.handbrake || b.drive.regenerating ? 1 : 0;
             this.hitPeople(b, T);
             this.feelWalkers(b, T);
           }
@@ -495,7 +495,7 @@ export class LifePhysics implements TrafficBodies {
     const moving = !!b && b.state !== 'rest' && b.state !== 'path';
     const fall = b?.driver?.fallUntil ? { side: b.driver.fallSide, until: b.driver.fallUntil, tick: this.tickNumber } : null;
     return { owns: !!b && b.state !== 'path', body: !!b, p0: moving ? this.mapPose(b.prev) : null, p1: moving ? this.mapPose(b.cur) : null,
-      drive: moving && b.drive ? { wheelZ: b.build.wheels[2].z, fall } : null, fade: f ? { ...f } : null };
+      drive: moving && b.drive ? { wheelZ: b.drive.rearAxle, fall } : null, fade: f ? { ...f } : null };
   }
 
   // a body pose in map metres (the physics world's origin added)
@@ -709,9 +709,7 @@ export class LifePhysics implements TrafficBodies {
   // through its shell (as car.ts afterStep)
   private afterStep(b: Body) {
     const c = b.ctl!, body = b.body, p = body.translation(), o = this.origin;
-    let n = 0, len = 0;
-    for (let i = 0; i < c.numWheels(); i++) if (c.wheelIsInContact(i)) { n++; len += c.wheelSuspensionLength(i) ?? REST; }
-    const target = n ? 0.2 + len / n + WHEEL_R : b.build.ride;
+    const target = rideHeight(c, b.build);
     b.cur = { ...b.cur, ride: b.cur.ride + (target - b.cur.ride) * (1 - Math.exp(-STEP / 0.05)) };
     const w = this.terrain.waterAt(p.x + o.x, p.z + o.z);
     if (w >= 0 && p.y < w + 1.2) b.water = true;

@@ -7,7 +7,8 @@
 // and they ride on; one at a helicopter in the air puts them on it; a vehicle that outruns the line is let go. Under
 // the paraglider (its core on the host, the pilot's input carrying the point) a hook reels the wing up and on, and
 // let go it glides again; a point beyond the range does nothing; one on a helicopter flying off reels the wing after it.
-// Every frame the body and the wing are out of the voxels, and the host takes every pose unclamped.
+// Every frame the body and the wing are out of the voxels, and the host takes every pose unclamped. A second page
+// draws both kinds of hook and tracks a moving hold on its own rendering of the target.
 // usage (in web/): node tools/hook.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink } from './lib.mjs';
@@ -26,7 +27,8 @@ const { CraftLink } = await imp('src/nav/craft.ts');
 const { Foot } = await imp('src/nav/foot.ts');
 const { HEAD } = await imp('src/sim/walk.ts');
 const { HOOK, hookAim, holdAt } = await imp('src/sim/hook.ts');
-const { HookLine } = await imp('src/nav/hook-line.ts');
+const { HookLine } = await imp('src/view/hook-line.ts');
+const { StreetLife } = await imp('src/view/life.ts');
 const { craftSolids } = await imp('src/sim/solids.ts');
 const { CRAFT } = await imp('src/sim/craft/craft-motion.ts');
 const { Glide } = await imp('src/nav/glide.ts');
@@ -57,7 +59,18 @@ const player = (name, x, z) => {
   return { c, link };
 };
 const A = player('a', 128, 100), B = player('b', 128, 110), all = [A, B];
-const tick = (dt = STEP) => { for (const p of all) p.c.update(dt); server.update(dt); for (const p of all) p.link.deliver(); };
+const observer = new StreetLife(new THREE.Scene(), B.c);
+const tick = (dt = STEP) => {
+  for (const p of all) p.c.update(dt);
+  server.update(dt);
+  for (const p of all) p.link.deliver();
+  observer.update(dt, 0, { x: 128, z: 110 });
+};
+const observedLine = () => observer.group.getObjectByName('hook-line');
+const observedEnd = () => {
+  const mesh = observedLine();
+  return mesh && new THREE.Vector3(0, mesh.scale.y * 0.5, 0).applyQuaternion(mesh.quaternion).add(mesh.position);
+};
 tick();
 
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
@@ -68,12 +81,15 @@ const foot = new Foot(camera, { target: new THREE.Vector3() }, new MoveKeys(), n
 // A's frame as the page's (nav.ts update, walkBody): the walk, its pose to the host with the hook's point, the host's
 // tick. Counted: a frame with the body in a voxel, a pose the host took otherwise than sent
 let body = false, clamped = 0, inSolid = 0, fastest = 0;
+const line = new HookLine();
 const frame = () => {
   const y0 = foot.feet, x0 = foot.pos.x, z0 = foot.pos.z;
   foot.updateWalk(STEP, null);
   if (world.blocked(foot.pos.x, foot.pos.z, foot.feet + 0.05, foot.feet + HEAD)) inSolid++;
   fastest = Math.max(fastest, Math.hypot(foot.pos.x - x0, foot.feet - y0, foot.pos.z - z0) / STEP);
-  const pose = { x: foot.pos.x, y: foot.feet, z: foot.pos.z, h: foot.yaw, moving: true, arm: 0, ...(foot.hook ? { hook: foot.hook } : {}) };
+  line.show(foot.pos, foot.hook && foot.anchor, STEP);
+  const drawn = line.sample(foot.pos, foot.hook && foot.anchor, foot.hookHold);
+  const pose = { x: foot.pos.x, y: foot.feet, z: foot.pos.z, h: foot.yaw, moving: true, arm: 0, ...(foot.hook ? { hook: foot.hook } : {}), ...(drawn && { line: drawn }) };
   A.c.send(body ? { kind: 'seatInput', role: 'walker', input: pose } : { kind: 'request', request: { kind: 'walk', pose } });
   body = true;
   tick();
@@ -90,11 +106,14 @@ const WEST = -Math.PI / 2;
 put(140, G, 65, WEST, 0);
 foot.hookShot(world);
 check(!!foot.hook && Math.abs(foot.anchor.x - 110) < 0.01, `a hook at a wall 30 m off holds (at x ${foot.anchor?.x.toFixed(1)})`);
-let t = run(4, () => !foot.hook);
+run(0.2);
+check(observedEnd()?.distanceTo(foot.anchor) < 0.01 && A.c.hooks().length === 0, 'B sees the wall anchor at the hit point, A keeps its own line');
+let t = run(4, () => !foot.hook) + 0.2;
 run(0.5);
 check(!foot.hook && foot.pos.x < 111.5 && foot.pos.x > 110 && foot.feet === G && foot.vy === 0,
   `reeled to the wall in ${t.toFixed(2)} s and landed standing (x ${foot.pos.x.toFixed(2)}, feet ${foot.feet.toFixed(2)}, at most ${fastest.toFixed(0)} m/s)`);
 check(Math.abs(seen()?.x - foot.pos.x) < 0.5, `B sees A at the wall (x ${seen()?.x.toFixed(1)})`);
+check(!observedLine(), 'after A releases, B no longer sees a line');
 
 // 2: a hook a metre under the roof's edge: up onto the roof
 put(140, G, 65, WEST, Math.atan2(ROOF - 1 - foot.pos.y, 30));
@@ -126,20 +145,27 @@ check(!foot.hook && foot.feet === G, 'a jump lets go: fallen to the street');
 put(110 + HOOK.range + 5, G, 65, WEST, 0);
 const far = foot.hookShot(world) && !foot.hook;
 foot.pitch = 1.2;
-const miss = foot.hookShot(world), x5 = foot.pos.x, line = new HookLine(), hand = new THREE.Vector3(x5, G + 1.3, 65);
+const miss = foot.hookShot(world), x5 = foot.pos.x;
 line.cast(miss ?? { x: 0, y: 1, z: 0 });
 let reach = 0, upTo = 0, outFor = 0;
+const remoteTips = [];
 for (let i = 0; i < 3 / STEP; i++) {
   frame();
-  line.show(hand, null, STEP);
+  const end = observedEnd();
+  if (end) remoteTips.push(end.y);
   if (!line.mesh.visible) break;
   outFor += STEP;
   reach = Math.max(reach, line.mesh.scale.y);
-  upTo = Math.max(upTo, line.mesh.position.y * 2 - hand.y);
+  upTo = Math.max(upTo, line.mesh.position.y * 2 - foot.pos.y);
 }
 check(far && !!miss && !foot.hook && foot.pos.x === x5 && foot.feet === G, `a wall ${HOOK.range + 5} m off (the range: ${HOOK.range}) and the sky: fired, nothing held, the player stays`);
 check(reach > HOOK.range - 6 && reach <= HOOK.range && upTo > G + 60 && outFor > 0.5 && outFor < 1.5 && !line.flying,
   `fired at the sky the line flies out ${reach.toFixed(0)} m (to ${upTo.toFixed(0)} m up) and is back after ${outFor.toFixed(2)} s`);
+
+run(0.15);
+const remotePeak = Math.max(...remoteTips);
+check(remotePeak > G + 60 && remoteTips[0] < remotePeak && remoteTips.at(-1) < remotePeak && !observedLine(),
+  'B sees a missed hook fly out, come back and disappear');
 
 // 7: a car driving past 20 m off at 12 m/s (the page's solid thing; under the host's walk bound, so no pose is
 // clamped): the hook at its side reels the player onto its roof, the line's end staying on the car, and they ride on
@@ -152,13 +178,22 @@ drive(220, 90, 12, ct);
 aim({ x: 220, y: G + 0.8, z: 90 });
 foot.hookShot(world);
 const held7 = !!foot.hook, off7 = foot.anchor ? { x: foot.anchor.x - 220, z: foot.anchor.z - 90 } : null;
-let lineOff = 0, reeled7 = 0;
+let lineOff = 0, remoteOff = 0, movingSeen = 0, reeled7 = 0;
+// B renders the car ahead of the point in A's message, as can happen when their render clocks differ.
+observer.solidsOf = (id) => things.filter((s) => s.id === id).map((s) => ({ ...s, z: s.z + 2 }));
 while (foot.hook && reeled7 < 4) {
   ct += STEP; reeled7 += STEP;
   drive(220, 90, 12, ct);
   frame();
+  const end = observedEnd();
+  if (foot.hook && end) {
+    movingSeen++;
+    remoteOff = Math.max(remoteOff, Math.abs(end.z - foot.anchor.z - 2));
+  }
   if (foot.hook) lineOff = Math.max(lineOff, Math.hypot(foot.anchor.x - 220 - off7.x, foot.anchor.z - (90 + 12 * ct) - off7.z));
 }
+check(movingSeen > 10 && remoteOff < 1e-6, 'B attaches the line to the car as drawn on B’s page');
+observer.solidsOf = () => [];
 const on7 = foot.roof()?.id, z7 = foot.pos.z - (90 + 12 * ct);
 for (let i = 0; i < 1.5 / STEP; i++) { ct += STEP; drive(220, 90, 12, ct); frame(); }
 const carZ = 90 + 12 * ct;
@@ -210,8 +245,8 @@ const ctx = { sim: Promise.resolve(A.c), tiles: { meta, cache, now: () => perfor
 const glider = new CraftLink(ctx, 'paraglider');
 await null;
 let wingIn = 0;
-const fly = (hook) => {
-  glider.input({ drive: 0, turn: 0, lift: 0, side: 0, ...(hook ? { hook } : {}) });
+const fly = (hook, sample = hook && { at: hook }) => {
+  glider.input({ drive: 0, turn: 0, lift: 0, side: 0, ...(hook ? { hook } : {}), ...(sample && { line: sample }) });
   tick();
   const p = glider.craft?.core.motion.p;
   if (p && world.blocked(p.x, p.z, p.y - 0.4, p.y + 0.4)) wingIn++;
@@ -229,6 +264,16 @@ check(motion().speed < CRAFT.paraglider.trim + 0.5 && motion().velocity.y < 0, `
 
 // a helicopter 40 m off and higher, flying away at 8 m/s: the hook's point is on it as it goes (the shell puts it there each
 // frame, nav/special-craft.ts), and the wing is reeled after it until it is there
+check(!B.c.hooks().length, 'the host omits a wing hook beyond its range');
+line.cast({ x: 0, y: 1, z: 0 });
+const castFrom = new THREE.Vector3().copy(motion().p);
+let wingCastTop = 0;
+for (let i = 0; i < 1.2 / STEP; i++) {
+  line.show(castFrom, null, STEP);
+  fly(undefined, line.sample(castFrom, null, null));
+  if (observedLine()) wingCastTop = Math.max(wingCastTop, observedEnd().y);
+}
+check(wingCastTop > castFrom.y + 60 && !observedLine(), 'B sees a missed hook under a paraglider go out and come back');
 const p0 = { ...motion().p };
 const heliAt = (s) => craftSolids('helicopter', { x: p0.x + 10, y: p0.y + 10, z: p0.z - 40 - 8 * s, h: Math.PI }, [], 'craft9');
 const b0 = heliAt(0)[0], to0 = { x: b0.x, y: b0.y + b0.top / 2, z: b0.z }, d0 = Math.hypot(to0.x - p0.x, to0.y - p0.y, to0.z - p0.z);
@@ -238,10 +283,12 @@ for (; shot?.hold && chased < 8; chased += STEP) {
   const point = holdAt(heliAt(chased), shot.hold).anchor, p = motion().p;
   near = Math.hypot(point.x - p.x, point.y - p.y, point.z - p.z);
   if (near < HOOK.near || glider.craft.core.result !== 'moving') break;
-  fly(point);
+  fly(point, { at: point, hold: shot.hold });
 }
 check(shot?.hold?.id === 'craft9' && d0 > 40 && d0 < HOOK.range && near < HOOK.near && chased > 1 && wingIn === 0,
   `under the wing a hook at a helicopter ${d0.toFixed(0)} m off flying away at 8 m/s: reeled after it, ${near.toFixed(1)} m from it after ${chased.toFixed(1)} s`);
+check(B.c.hooks().some((h) => h.craft === glider.craft.id && h.hold?.id === 'craft9') && !!observedLine(),
+  'B sees a paraglider pilot’s hook in the air with its moving hold');
 // (back where it was, for the tower)
 glider.place({ x: 80, y: G + 50, z: 128, h: Math.PI / 2, speed: CRAFT.paraglider.trim });
 for (let i = 0; i < 5; i++) fly();
@@ -270,6 +317,7 @@ for (let i = 0; i < 4 / STEP; i++) {
 const m = motion();
 check(!glider.craft.core.ended && m.speed < CRAFT.paraglider.trim + 2 && m.velocity.y < 0 && m.velocity.y > -4 && A.c.seat()?.role === 'pilot',
   `let go: the wing glides again (${m.speed.toFixed(1)} m/s, sinking ${(-m.velocity.y).toFixed(1)} m/s; carried ${(peak - yHook).toFixed(1)} m higher first)`);
+check(!observedLine(), 'B no longer sees the paraglider line after release');
 check(wingIn === 0, `the wing never in a voxel, the tower's among them (${wingIn} frames)`);
 
 check(B.c.crafts().some((c) => c.type === 'paraglider' && Math.abs(c.core.pose.y - motion().p.y) < 3), 'B sees the wing where A flies it');

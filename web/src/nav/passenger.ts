@@ -3,15 +3,17 @@ import * as THREE from 'three';
 import { clamp } from '../core/num';
 import type { SimClient } from '../client/sim-client';
 import type { EntityRef } from '../sim/contract/ids';
-import type { Pose } from '../sim/contract/pose';
+import type { Pose, RoadPose } from '../sim/contract/pose';
 import { CORES } from '../sim/craft/cores';
+import type { PlaneDrawn } from '../sim/craft/plane-core';
 import { CRAFT_SCALE, type CraftKind } from '../sim/craft/craft-motion';
 import { VoxelCollision } from '../sim/craft/voxel-collision';
 import { ChaseRig, clearShare, followAngle } from './chase-rig';
 import type { CraftContext, PlayerCraft } from './craft';
 import { gameKey } from './input';
 import { ModePanel } from './mode-panel';
-import { mountOf, mountPoint, placeOf, SEAT_NEAR, seatEye, SEATS, type Mount } from '../sim/seats';
+import { mountOf, mountPoint, placeOf, SEAT_NEAR, seatEye, vehicleSeats, type Mount } from '../sim/seats';
+import { vehicleOf } from '../sim/vehicles';
 import { weaponById } from '../sim/weapons';
 import { aimDir } from '../sim/weapons/weapon';
 import { aimPoint, GunAim } from './gunner';
@@ -30,10 +32,14 @@ const VIEW: Record<string, { back: number; up: number; look: number }> = {
   hovercraft: { back: 22, up: 7.5, look: 1.8 },
   helicopter: { back: 17 * CS, up: 6 * CS, look: 1.2 * CS },
   gunship: { back: 22, up: 7.5, look: 1.5 },
+  airship: { back: 24, up: 6.5, look: 3.1 },
   boat: { back: 9.5, up: 3.4, look: 1 },
+  gyroplane: { back: 8, up: 2.8, look: 1.1 },
 };
 // the seat not seen held for this long after boarding: refused late or lost before the first snapshot
 const SEAT_MS = 2500;
+
+type RidePose = Pose & Partial<RoadPose> & { attitude?: Pick<PlaneDrawn, 'fwd' | 'up'> };
 
 type Riding = { ref: EntityRef & { kind: 'car' | 'craft' }; type: string; label: string; at: number; seen: boolean };
 
@@ -46,7 +52,7 @@ export class PassengerMode implements PlayerCraft {
   // the seat gone under the player: on foot near the last pose (the walk's tiles awaited)
   private out = false;
   private col: VoxelCollision | null = null;
-  private last: Pose | null = null;
+  private last: RidePose | null = null;
   private seatView = false;
   // the camera's near plane before the seat view shortened it
   private savedNear: number | null = null;
@@ -58,6 +64,7 @@ export class PassengerMode implements PlayerCraft {
   private readonly pos = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
   private readonly off = new THREE.Vector3();
+  private readonly seatLeft = new THREE.Vector3();
   // the mount at the seat held (null: none), the aim on it, the mouse's trigger
   private gun: Mount | null = null;
   private readonly aim = new GunAim();
@@ -115,7 +122,7 @@ export class PassengerMode implements PlayerCraft {
 
   /** the seat's view for the chase view or back (V, the touch button) */
   swapView() {
-    if (!this.riding) return;
+    if (!this.riding || this.gun) return;
     const R = this.riding.ref.kind === 'car' ? this.ctx.nav.ride : null;
     if (R) R.view = R.view === 'eyes' ? 'behind' : 'eyes';
     else this.seatView = !this.seatView;
@@ -127,7 +134,7 @@ export class PassengerMode implements PlayerCraft {
 
   get inSeat() {
     const R = this.riding;
-    return !!R && !this.out && (R.ref.kind === 'craft' ? this.seatView || !!this.gun : this.ctx.nav.ride?.view === 'eyes');
+    return !!R && !this.out && (!!this.gun || (R.ref.kind === 'craft' ? this.seatView : this.ctx.nav.ride?.view === 'eyes'));
   }
 
   get mouse() { return !!this.riding && !this.out; }
@@ -140,7 +147,14 @@ export class PassengerMode implements PlayerCraft {
     }
   }
 
-  private get ownsCamera() { return !!this.riding && this.riding.ref.kind === 'craft' && !this.out; }
+  get mountView() { return !!this.gun && !this.out; }
+
+  private get ownsCamera() { return !!this.riding && !this.out && (this.riding.ref.kind === 'craft' || this.mountView); }
+
+  private seats(r: Riding) {
+    const car = r.ref.kind === 'car' ? this.ctx.nav.life?.agent({ kind: 'car', id: r.ref.id }) : null;
+    return vehicleSeats(r.ref.kind, car?.kind === 'car' ? vehicleOf(car).id : r.type);
+  }
 
   get mapPose(): Pose | null { return this.riding ? this.last : null; }
 
@@ -177,10 +191,10 @@ export class PassengerMode implements PlayerCraft {
     this.riding = null;
     this.out = false;
     this.drag = null;
+    if (R.ref.kind === 'craft' || this.gun) this.rig.end();
     this.armGun(null);
     this.col?.release();
     this.col = null;
-    if (R.ref.kind === 'craft') this.rig.end();
     this.near(false);
     this.draw();
   }
@@ -194,8 +208,8 @@ export class PassengerMode implements PlayerCraft {
       if (this.holds(R)) R.seen = true;
       else if (R.seen || performance.now() - R.at > SEAT_MS) this.putOut(R);
     }
-    const s = R && !this.out && R.ref.kind === 'craft' && this.holds(R) ? sim!.seat() : null;
-    this.armGun(s ? mountOf(SEATS.craft[R!.type as CraftKind], s) : null);
+    const s = R && !this.out && this.holds(R) ? sim?.seat() : null;
+    this.armGun(R && s ? mountOf(this.seats(R), s) : null);
     const m = this.gun, p = this.last, w = m && weaponById(m.weapon);
     if (m && p && w && sim) {
       // a thumb held still past HOLD is on the trigger until it lifts, and may then drag to sweep: the gesture on foot
@@ -203,7 +217,7 @@ export class PassengerMode implements PlayerCraft {
       if (d?.touch && !d.moved && performance.now() - d.t >= HOLD) d.held = true;
       this.aim.turn(m, p.h);
       const from = mountPoint(m, p), dir = aimDir(this.aim.h, this.aim.pitch), nav = this.ctx.nav;
-      nav.arms.update(dt, sim, this.aim.h, this.aim.pitch, this.ctx.camera, this.trigger || !!d?.held, { slot: w.slot, to: () => aimPoint(sim, nav.world, from, dir) });
+      nav.arms.update(dt, sim, this.aim.h, this.aim.pitch, this.ctx.camera, this.trigger || !!d?.held, { weapon: w.id, from, to: () => aimPoint(sim, nav.world, from, dir, w.range) });
     }
     this.draw();
   }
@@ -215,7 +229,10 @@ export class PassengerMode implements PlayerCraft {
     this.trigger = false;
     if (m && this.last) this.aim.reset(m, this.last.h);
     document.body.classList.toggle('gunner', !!m);
-    if (!m) document.body.classList.remove('gun-stop');
+    if (!m) {
+      document.body.classList.remove('gun-stop');
+      if (this.riding?.ref.kind === 'car') this.near(false);
+    }
   }
 
   private turnGun(dh: number, dp: number) {
@@ -224,13 +241,14 @@ export class PassengerMode implements PlayerCraft {
 
   place(dt: number) {
     const R = this.riding;
-    if (!R || R.ref.kind !== 'craft' || !this.last) return;
-    const v = VIEW[R.type] ?? VIEW.hovercraft, p = this.last;
+    const p = R?.ref.kind === 'car' ? this.poseNow() : this.last;
+    if (!R || !this.ownsCamera || !p) return;
+    const v = VIEW[R.type] ?? VIEW.hovercraft;
     this.yaw = followAngle(this.yaw, p.h, 4, dt);
     const yaw = this.yaw + this.dyaw, dir = this.off.set(Math.sin(yaw) * Math.cos(this.dpitch), Math.sin(this.dpitch), Math.cos(yaw) * Math.cos(this.dpitch));
     let fov = 58;
-    const seat = this.sim?.passengers().find(([kind, id, player]) => kind === 'craft' && id === R.ref.id && player === this.sim?.player);
-    const place = seat ? placeOf(SEATS.craft[R.type as CraftKind], { role: 'passenger', index: seat[3] }) : null;
+    const seat = this.sim?.seat();
+    const place = seat && this.seatView ? placeOf(this.seats(R), seat) : null;
     const gun = this.gun;
     this.near(this.seatView || !!gun);
     if (gun) {
@@ -241,9 +259,12 @@ export class PassengerMode implements PlayerCraft {
       fov = 70;
       document.body.classList.toggle('gun-stop', this.aim.stop);
     } else if (this.seatView) {
-      // (at the own seat's eyes, turned with the craft's heading)
       const e = place ? seatEye(place) : { x: 0, y: v.look, z: 0 };
-      this.pos.set(e.x, e.y, e.z).applyAxisAngle(UP, p.h).add(this.at.set(p.x, p.y, p.z));
+      if (p.attitude) {
+        const { fwd, up } = p.attitude;
+        this.pos.copy(fwd).multiplyScalar(e.z).addScaledVector(up, e.y).addScaledVector(this.seatLeft.crossVectors(up, fwd), e.x);
+      } else this.pos.set(e.x, e.y, e.z).applyAxisAngle(UP, p.h);
+      this.pos.add(this.at.set(p.x, p.y, p.z));
       this.at.copy(this.pos).add(dir);
       fov = 70;
     } else {
@@ -274,13 +295,17 @@ export class PassengerMode implements PlayerCraft {
   }
 
   // where the car or craft is drawn this frame, or null when it is not seen
-  private poseNow(): Pose | null {
+  private poseNow(): RidePose | null {
     const R = this.riding, sim = this.sim;
     if (!R || !sim) return null;
-    if (R.ref.kind === 'car') return this.ctx.nav.life?.pose({ kind: 'car', id: R.ref.id }) ?? null;
+    if (R.ref.kind === 'car') {
+      const life = this.ctx.nav.life;
+      return life?.agent({ kind: 'car', id: R.ref.id }) ? life.drawn('car', R.ref.id) ?? null : null;
+    }
     const c = sim.crafts().find((q) => q.id === R.ref.id);
     if (!c) return null;
-    const d = c.core.drawn(sim.time.alpha) as Pose;
+    const d = c.core.drawn(sim.time.alpha) as Pose | PlaneDrawn;
+    if ('p' in d) return { x: d.p.x, y: d.p.y, z: d.p.z, h: d.heading, attitude: d };
     return { x: d.x, y: d.y, z: d.z, h: d.h };
   }
 
@@ -299,6 +324,7 @@ export class PassengerMode implements PlayerCraft {
     const R = this.riding;
     this.panel.active = !!R;
     this.panel.el.hidden = !R && !this.panel.saying;
-    ModePanel.text(this.panel.status, this.panel.saying || (R ? this.gun ? `At the gun of the ${R.label}` : `Riding along in the ${R.label}` : ''));
+    const name = this.gun && weaponById(this.gun.weapon)?.name;
+    ModePanel.text(this.panel.status, this.panel.saying || (R ? name ? `At the ${name.toLowerCase()}` : `Riding along in the ${R.label}` : ''));
   }
 }

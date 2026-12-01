@@ -27,6 +27,7 @@ globalThis.addEventListener ??= () => {};
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
+const { GYROPLANE } = await imp('src/sim/craft/plane-flight.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
 const { fromBox } = await imp('src/sim/walk-bounds.ts');
@@ -80,7 +81,7 @@ const watch = (p) => {
   scene.add(crafts);
   lives.push(life);
   views.push([new CraftsView(crafts), p.c]);
-  return { scene, life };
+  return { scene, life, crafts };
 };
 // what a ray from `from` to `to` meets first in page W's scene that is drawn and not glass seen through
 const ray = new THREE.Raycaster();
@@ -116,7 +117,7 @@ const sitting = (W, p, name, id, s = 1) => {
   const f = W.life.avatars.figure(name), c = p.c.crafts().find((o) => o.id === id);
   if (!f || !c) return null;
   W.scene.updateMatrixWorld(true);
-  const d = c.core.drawn(p.c.time.alpha), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-d.pitch, d.h, d.bank, 'YXZ')).invert();
+  const d = c.core.drawn(p.c.time.alpha), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-d.pitch, d.h, d.bank ?? d.roll, 'YXZ')).invert();
   const local = (v) => v.sub(new THREE.Vector3(d.x, d.y, d.z)).applyQuaternion(q).divideScalar(s);
   const hips = f.group.localToWorld(new THREE.Vector3(0, HIPS, 0)), label = f.label.getWorldPosition(new THREE.Vector3());
   return { hips: local(hips.clone()), top: local(f.group.localToWorld(new THREE.Vector3(0, HIPS + TOP, 0))), legs: f.legs[0].rotation.x,
@@ -152,10 +153,10 @@ const beside = (id, side, d, along = 0) => {
   const b = craftBox(craft(id).type, craft(id).core.pose), c = Math.cos(b.h), s = Math.sin(b.h), a = side * (b.r + d);
   return { x: b.x + a * c + along * s, z: b.z - a * s + along * c };
 };
-const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type]) => {
+const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type], extra = {}) => {
   walk(p, x - 15, z);
   await tick(3);
-  p.c.send({ kind: 'request', request: { kind: 'craft', type, spot: { x, y, z, h } } });
+  p.c.send({ kind: 'request', request: { kind: 'craft', type, spot: { x, y, z, h, ...extra } } });
   await tick(30);
   return p.c.craftOf();
 };
@@ -369,7 +370,7 @@ const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type]) => {
     if (!f || !c || !seat) { worst = Infinity; continue; }
     scene.updateMatrixWorld(true);
     const d = c.core.drawn(P.c.ownAlpha), e = sent.core.drawn(P.c.time.alpha), place = seatPlace('craft', c.type, seat[3]);
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-d.pitch, d.h, d.bank, 'YXZ')).invert();
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-d.pitch, d.h, d.bank ?? d.roll, 'YXZ')).invert();
     const hips = f.group.localToWorld(new THREE.Vector3(0, HIPS, 0)).sub(new THREE.Vector3(d.x, d.y, d.z)).applyQuaternion(q);
     worst = Math.max(worst, hips.distanceTo(new THREE.Vector3(place.x, place.y, place.z)));
     apart = Math.max(apart, Math.hypot(d.x - e.x, d.z - e.z));
@@ -424,11 +425,10 @@ const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type]) => {
     `the driver's own page draws them in the car seen from behind (${chase ?? 'seen'}), not from their own eyes (${eyes.own ? 'drawn' : 'not drawn'}), the passenger there either way (${eyes.passenger ?? 'seen'})`);
 }
 
-// the van and the camper van the same: their load space and living box no wall in the way from behind, the van's
-// windscreen none from ahead (the camper's front passenger sits in its cab, the whole box behind them)
-for (const [vt, len, X] of [['van', 5.4, 340], ['camper', 6.6, 380]]) {
-  const Z = 200, H = Math.PI / 2, id = vt === 'van' ? 9003 : 9004;
-  const car = { kind: 'car', id, vt, e: 0, lane: 0, s: 0, ds: 0, off: 0, dOff: 0, prev: -1, prevOff: 0, next: -1, len, bus: false,
+// These cabins must keep their occupants visible, including when a player uses the menu to change the type.
+for (const [id, vt, X, type = vt, Z = 200] of [[9003, 'van', 340], [9004, 'camper', 380], [9005, 'offroad', 420, 'car'], [9006, 'city', 455, 'car'], [9007, 'classic', 484, 'car'], [9008, 'police', 483, 'car', 162], [9009, 'electric', 445, 'car', 162], [9010, 'tractor', 406, 'car', 162], [9011, 'ape', 369, 'car', 162]]) {
+  const H = Math.PI / 2, choice = type !== vt ? vt : undefined;
+  const car = { kind: 'car', id, vt: type, e: 0, lane: 0, s: 0, ds: 0, off: 0, dOff: 0, prev: -1, prevOff: 0, next: -1, len: VEHICLES[type].len, bus: false,
     col: '#888888', brake: 0, v: 0, wait: 0, why: 'free', by: null, block: null, geo: { px: 0, py: 0, cx: X, cy: Z, z: G, fx: 0, fy: 1 },
     detachedPose: { x: X, y: G, z: Z, h: H, pitch: 0, roll: 0 } };
   host.sim.traffic.detachedCars.push(car);
@@ -438,14 +438,58 @@ for (const [vt, len, X] of [['van', 5.4, 340], ['camper', 6.6, 380]]) {
   walk(V, X + 6, Z - 8);
   await tick(5);
   await host.sim.loadPhysics({ x: X, z: Z });
-  D.c.send({ kind: 'enterSeat', entity: { kind: 'car', id }, role: 'driver' });
+  D.c.send({ kind: 'enterSeat', entity: { kind: 'car', id }, role: 'driver', ...(choice && { choice }) });
   await tick(5);
   E.c.send({ kind: 'enterSeat', entity: { kind: 'car', id }, role: 'passenger' });
   await tick(10);
-  const seen = { seated: seatOf(D)?.role === 'driver' && seatOf(E)?.role === 'passenger' ? null : 'not seated',
+  const selected = V.c.traffic.detachedCars.find((c) => c.id === id)?.vt === vt;
+  if (SEATS.car[vt].length === 1) {
+    const head = seesHead(W, d, [1, 0, 0], 4);
+    check(selected && seatOf(D)?.role === 'driver' && seatOf(E)?.role === 'walker' && head === null,
+      `the ${VEHICLES[vt].name} selectable from the driver's seat appears on another page with its driver visible and no spare seat (${head ?? 'seen'})`);
+    continue;
+  }
+  const seen = { type: selected ? null : 'wrong vehicle type',
+    seated: seatOf(D)?.role === 'driver' && seatOf(E)?.role === 'passenger' ? null : 'not seated',
     side: [seesHead(W, e, [-1, 0, 0], 4), seesHead(W, d, [1, 0, 0], 4)].find(Boolean) ?? null,
     behind: seesHead(W, e, [0, 0, -1], 9), ahead: seesHead(W, d, [0, 0, 1], 9) };
   check(Object.values(seen).every((l) => l === null), `a page sees who sits in a ${vt} through its side windows, from behind through its rear window and from ahead through its windscreen (${JSON.stringify(seen)})`);
+  if (vt === 'electric') {
+    const input = (gas) => D.c.send({ kind: 'seatInput', role: 'driver', input: { gas, brake: 0, steer: 0, handbrake: false } });
+    input(1);
+    await tick(18);
+    const speed = D.c.driver()?.kmh;
+    input(0);
+    await tick(10);
+    check(speed > 12 && D.c.driver()?.kmh < speed && D.c.driver()?.body?.fuel !== undefined
+      && V.c.traffic.detachedCars.find((c) => c.id === id)?.brake === 1,
+      'the electric driver sees charge and slows on lift-off while the other page sees its brake lights');
+  }
+  if (VEHICLES[vt].signal) {
+    const light = () => W.life.signals.group.getObjectByName('signal-lamp');
+    const signal = () => V.c.traffic.detachedCars.find((c) => c.id === id)?.signal;
+    const toggle = () => D.c.send({ kind: 'signal', car: id });
+    E.c.send({ kind: 'signal', car: id });
+    D.c.send({ kind: 'signal', car: id - 1 });
+    await tick(4);
+    check(!signal() && !light(), 'the passenger and the wrong car command leave the police signal off');
+    toggle();
+    await tick(5);
+    const start = light()?.position.clone();
+    await tick(5);
+    const siren = W.life.signals.loops[0];
+    check(signal() && !!start && light()?.position.distanceTo(start) > 0.6 && siren?.key === `car${id}` && Math.abs(siren.at.x - X) < 1,
+      `a spectator sees the blue lights alternate on the ${VEHICLES[vt].name} and hears its siren from the car`);
+    toggle();
+    await tick(5);
+    check(signal() === false && !light() && !W.life.signals.loops.length, 'switching off removes the blue lights and the siren for the other page');
+    toggle();
+    await tick(5);
+    D.c.send({ kind: 'changeSeat' });
+    await tick(5);
+    check(seatOf(D)?.role === 'passenger' && signal() === false && !light(), 'leaving the wheel stops the signal even while the former driver remains a passenger');
+  }
+
 }
 
 // the crafts' pilots seen by another page through the glass round them: the helicopter's front glass, the hovercraft's
@@ -456,6 +500,7 @@ for (const [vt, len, X] of [['van', 5.4, 340], ['camper', 6.6, 380]]) {
     ['helicopter', 60, 220, G + SPAWN_HEIGHT.helicopter, 0, [[0, 0, 1]]],
     ['hovercraft', 120, 220, G + SPAWN_HEIGHT.hovercraft, 0, [[0, 0, 1], [1, 0, 0]]],
     ['boat', 470, 30, G - 1, 0, [[1, 0.3, 0]]],
+    ['gyroplane', 170, 190, G + 20, 0, [[1, 0.3, 0]]],
     ['floatplane', 200, 230, G + 20, 0, [[1, 0, 0]]],
     ['jet', 260, 230, G + 20, 0, [[1, 0.3, 0]]],
     ['fighter', 380, 230, G + 20, 0, [[1, 0.3, 0], [0, 1, 0]]],
@@ -477,6 +522,53 @@ for (const [vt, len, X] of [['van', 5.4, 340], ['camper', 6.6, 380]]) {
   }
   check(seen.every(([, l]) => l === null) && pilotPlace('drone') === null,
     `another page sees each craft's pilot through its glass, none in a drone (${seen.map(([t, l]) => `${t}: ${l ?? 'seen'}`).join('; ')})`);
+}
+
+// The single rider banks with the hull on another page while their pilot seat remains the only seat.
+{
+  const P = add('Ski rider'), V = add('Ski observer'), W = watch(V);
+  const c = await spawn(P, 'jetski', 452, 24, Math.PI / 2, G - 1);
+  const at = pilotPlace('jetski');
+  V.c.send({ kind: 'view', view: { focus: { x: 457, z: 24 } } });
+  P.c.send({ kind: 'seatInput', role: 'pilot', input: { throttle: 1, steer: 0, drift: false } });
+  await tick(28);
+  P.c.send({ kind: 'seatInput', role: 'pilot', input: { throttle: 1, steer: 1, drift: false } });
+  await tick(24);
+  const remote = V.c.crafts().find((o) => o.id === c?.id), roll = remote?.core.drawn(V.c.time.alpha).roll ?? 0;
+  const rider = c && sitting(W, V, P.name, c.id), figure = shownFigure(W, P.name);
+  const gap = rider?.hips.distanceTo(new THREE.Vector3(at.x, at.y, at.z)) ?? Infinity;
+  const hull = W.crafts.children.find((o) => o.visible && figure && o.position.distanceTo(figure.group.position) < 0.8);
+  const bankGap = figure && hull ? figure.group.quaternion.angleTo(hull.quaternion) : Infinity;
+  P.c.send({ kind: 'changeSeat' });
+  await tick(3);
+  const stayed = P.c.results('changeSeat').some((r) => !r.ok);
+  check(remote?.type === 'jetski' && seatOf(P)?.role === 'pilot' && stayed && SEATS.craft.jetski.length === 1 &&
+    roll > 0.27 && gap < 0.03 && bankGap < 0.01 && !rider?.onFoot && seesHead(W, P.name, [1, 0.3, 0]) === null,
+  `the jet ski's single rider stays visible on its saddle as it banks (roll ${roll.toFixed(2)}, hips ${gap.toFixed(3)} m off, hull angle differs by ${bankGap.toFixed(3)} rad)`);
+  if (c) host.sim.removeCraft(c.id);
+}
+
+// Two players ride the exposed tandem seats of the gyroplane as it rolls off the ground.
+{
+  const P = add('Gyro pilot'), R = add('Gyro passenger'), V = add('Gyro observer'), W = watch(V);
+  const c = await spawn(P, 'gyroplane', 45, 180, Math.PI / 2, G + GYROPLANE.GEAR.height, { ground: true });
+  const started = c?.core.flight.state === 'ground';
+  if (c) {
+    const near = beside(c.id, 1, 0.7);
+    walk(R, near.x, near.z);
+    await tick(3);
+    await board(R, c.id);
+  }
+  V.c.send({ kind: 'view', view: { focus: { x: 95, z: 180 } } });
+  P.c.send({ kind: 'seatInput', role: 'pilot', input: { throttle: 1, pitch: 0.7, turn: 0 } });
+  await tick(125);
+  const flying = !!c && craft(c.id)?.core.flight.aloft;
+  const pilot = shownFigure(W, P.name), passenger = shownFigure(W, R.name);
+  const between = pilot && passenger ? pilot.group.position.distanceTo(passenger.group.position) : 0;
+  check(started && flying && aboard(R, c.id) && between > 0.8 && between < 1 &&
+    seesHead(W, P.name, [1, 0, 0]) === null && seesHead(W, R.name, [1, 0, 0]) === null,
+  `a player boards the rear gyroplane seat and both occupants are visible in flight (${between.toFixed(2)} m apart)`);
+  if (c) host.sim.removeCraft(c.id);
 }
 
 // every craft type, as its seats' table has them: each passenger's seat a place of its own in its look, within its box,
@@ -525,7 +617,11 @@ for (const [vt, len, X] of [['van', 5.4, 340], ['camper', 6.6, 380]]) {
       await tick(6);
       beside2 = { x: X, z: Z + 1.6 };
     } else {
-      const c = type === 'boat' ? await spawn(S, type, 470, 30, 0, G - 1) : await spawn(S, type, X, Z, 0);
+      const starts = {
+        boat: [470, 30, 0, G - 1],
+        gyroplane: [X, Z, 0, G + GYROPLANE.GEAR.height, { ground: true }],
+      };
+      const c = await spawn(S, type, ...(starts[type] ?? [X, Z, 0]));
       id = c?.id;
       if (c) beside2 = beside(id, 1, 0.5);
     }

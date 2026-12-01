@@ -16,13 +16,14 @@ import { FIGURE_SCALE } from './figure';
 // turns the bars from straight to full lock over this long, back twice as fast, instead of at once). bike: a
 // two-wheeler (car.ts: kept upright on its wheels, drawn leaning into its turns; its four wheels hidden, two drawn).
 export interface CarBuild {
-  half: { x: number; y: number; z: number }; mass: number; wheels: { x: number; z: number; front: boolean }[];
+  half: { x: number; y: number; z: number }; mass: number; wheels: { x: number; z: number; front: boolean; radius?: number }[];
   engine: number; brake: number; top: number; ride: number;
+  suspension?: { radius: number; rest: number; travel: number }; // m, for the raycast wheels
   tune?: Tune; bike?: boolean;
 }
 export interface Tune {
   stiffness?: number; compression?: number; relaxation?: number; downforce?: number; gripFront?: number; gripRear?: number;
-  side?: number; com?: number; steer?: number; steerFall?: number; latG?: number; steerRamp?: number;
+  regen?: number; side?: number; powerOversteer?: number; com?: number; rollLever?: number; steer?: number; steerFall?: number; latG?: number; steerRamp?: number;
 }
 
 // The ride (physics/rapier/vehicle.ts, car.ts). Rapier's raycast wheels have no mass of their own: each pushes the chassis with
@@ -35,7 +36,10 @@ export interface Tune {
 // - downforce: pressed onto its wheels' ground (along its own down) by this many g at 50 km/h, with the speed squared
 //   (at most twice that), while a wheel touches: more grip and a body that stays on the road over crests at speed
 // - gripFront, gripRear: the tyres' frictionSlip (the most force per load); side: their lateral stiffness
+// - regen: share of full braking when an electric car's pedals are released
+// - powerOversteer: share of the rear lateral stiffness lost under full engine power
 // - com: the centre of mass' drop under the body's origin (m)
+// - rollLever: added leverage for lateral load transfer in a turn (m)
 // - patch: the dampers take the ground's slope over this many m either side of a wheel's contact (0: the facet's, as
 //   Rapier), kinkMax: ... where it differs from the facet's by less than this (normals' distance; see car.ts dampers())
 // Read-only (DEFAULT_TUNING.ride, sim/tuning.ts); tools/rapier-car.mjs --set key=value,... runs the scenarios with a
@@ -52,7 +56,7 @@ export type RideTuning = typeof RIDE;
 // own, at a size of its own, does not compile.
 export type Part = [w: number, h: number, l: number, x: number, y: number, z: number, colour: 'paint' | 'head' | 'tail' | Exclude<keyof typeof PALETTE, Wear> | Worn];
 export const PALETTE = {
-  tyre: '#161616', glass: '#1d2329', trim: '#2b2b2b', steel: '#8c8f93', jeans: '#2b3240', jacket: '#26292e', skin: '#e0b48f',
+  tyre: '#161616', glass: '#1d2329', trim: '#2b2b2b', steel: '#8c8f93', jeans: '#2b3240', jacket: '#26292e', skin: '#e0b48f', serviceBlue: '#234d88', beaconBlue: '#234777',
 };
 export const WEAR = ['jeans', 'jacket', 'skin'] as const;
 type Wear = (typeof WEAR)[number];
@@ -76,7 +80,17 @@ export interface VehicleType {
   chase: { back: number; up: number }; // m from the vehicle pose at normal zoom
   paint?: string; // its own colour (a bus's yellow), else the traffic car's
   model: Part[];
+  /** blue lights its driver switches on and off with its siren: the lamps, flashing in turn, and their parts in model */
+  signal?: Signal;
 }
+
+/** a lamp of a signal, a box in the vehicle's frame (m): its size and its bottom centre, as a Part's */
+export type Lamp = [w: number, h: number, l: number, x: number, y: number, z: number];
+export interface Signal { lamps: readonly Lamp[] }
+
+// (the lamps unlit are part of the model: the lit glass is drawn over them while the signal is on)
+const signal = (...lamps: Lamp[]): { signal: Signal; parts: Part[] } =>
+  ({ signal: { lamps }, parts: lamps.map((l): Part => [...l, 'beaconBlue']) });
 
 const wheels4 = (x: number, zf: number, zr: number) => [
   { x, z: zf, front: true }, { x: -x, z: zf, front: true }, { x, z: zr, front: false }, { x: -x, z: zr, front: false },
@@ -96,6 +110,10 @@ export const busBuild = (len: number): CarBuild => ({
 
 // (VehicleId, the types' names: contract/ids.ts)
 
+const TRACTOR_FRONT_R = 0.39, TRACTOR_REAR_R = 0.79;
+const POLICE_SIGNAL = signal([0.27, 0.12, 0.26, -0.39, 1.77, 0.32], [0.27, 0.12, 0.26, 0.39, 1.77, 0.32]);
+const FIRE_SIGNAL = signal([0.34, 0.14, 0.28, -0.62, 2.76, 2.95], [0.34, 0.14, 0.28, 0.62, 2.76, 2.95]);
+
 export const VEHICLES: Record<VehicleId, VehicleType> = {
   // the traffic's car, as the player's has always driven (its numbers are tools/rapier-car.mjs's: keep them)
   car: {
@@ -107,6 +125,23 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       [1.66, 0.5, 2.2, 0, 1.1, -0.25, 'glass'], [0.3, 0.6, 0.7, -0.8, 0, 1.3, 'tyre'], [0.3, 0.6, 0.7, 0.8, 0, 1.3, 'tyre'],
       [0.3, 0.6, 0.7, -0.8, 0, -1.35, 'tyre'], [0.3, 0.6, 0.7, 0.8, 0, -1.35, 'tyre'],
       ...lamps('head', 0.6, 0.65, 2.2), ...lamps('tail', 0.6, 0.7, -2.2),
+    ],
+  },
+  city: {
+    id: 'city', name: 'City car', len: 3.04,
+    chase: { back: 7.3, up: 3.1 },
+    build: {
+      half: { x: 0.69, y: 0.65, z: 1.45 }, mass: 820, wheels: wheels4(0.61, 1.02, -0.99),
+      engine: 2100, brake: 36, top: 24, ride: 0.78,
+      suspension: { radius: 0.3, rest: 0.35, travel: 0.35 },
+      tune: { stiffness: 40, downforce: 0.28, steer: 0.8, steerFall: 15, latG: 0.95 },
+    },
+    model: [
+      [1.4, 0.68, 2.93, 0, 0.27, 0.015, 'paint'], [1.27, 0.69, 1.9, 0, 0.92, -0.32, 'paint'],
+      [1.36, 0.49, 1.96, 0, 1.03, -0.32, 'glass'], [1.42, 0.13, 2.03, 0, 1.52, -0.33, 'paint'],
+      [1.32, 0.13, 0.2, 0, 0.37, 1.41, 'trim'], [1.31, 0.12, 0.12, 0, 0.39, -1.45, 'trim'],
+      ...tyres(0.61, 1.02, -0.99, 0.24, 0.6, 0.59),
+      ...lamps('head', 0.49, 0.63, 1.47, 0.26, 0.17), ...lamps('tail', 0.56, 0.68, -1.45, 0.13, 0.24),
     ],
   },
   // fast, low and grippy: twice the car's pull, stiffer and lower, more downforce
@@ -123,6 +158,130 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       [0.08, 0.2, 0.08, -0.6, 0.82, -2.02, 'trim'], [0.08, 0.2, 0.08, 0.6, 0.82, -2.02, 'trim'],
       ...tyres(0.82, 1.42, -1.38, 0.32, 0.62, 0.72),
       ...lamps('head', 0.62, 0.58, 2.22, 0.44, 0.12), ...lamps('tail', 0.62, 0.62, -2.22, 0.5, 0.12),
+    ],
+  },
+  classic: {
+    id: 'classic', name: 'Classic RWD', len: 4.77,
+    chase: { back: 9.6, up: 3.5 },
+    build: {
+      half: { x: 0.89, y: 0.54, z: 2.27 }, mass: 1300, wheels: wheels4(0.82, 1.56, -1.32),
+      engine: 4200, brake: 55, top: 35, ride: 0.84,
+      tune: { stiffness: 32, gripFront: 1.85, gripRear: 1.9, powerOversteer: 0.932, downforce: 0.15, steer: 0.65, steerFall: 19, latG: 1.05 },
+    },
+    model: [
+      [1.84, 0.55, 4.48, 0, 0.34, 0.02, 'paint'], [1.64, 0.23, 1.43, 0, 0.78, 1.34, 'paint'],
+      [1.58, 0.53, 1.99, 0, 0.91, -0.58, 'paint'], [1.63, 0.4, 2.05, 0, 0.99, -0.58, 'glass'],
+      [1.64, 0.11, 1.86, 0, 1.39, -0.6, 'paint'], [1.77, 0.15, 0.17, 0, 0.43, 2.28, 'steel'],
+      [1.8, 0.15, 0.18, 0, 0.43, -2.29, 'steel'], [1.18, 0.16, 0.05, 0, 0.6, 2.277, 'trim'],
+      ...tyres(0.82, 1.56, -1.32, 0.29, 0.69, 0.71),
+      ...lamps('head', 0.68, 0.66, 2.29, 0.23, 0.21), ...lamps('tail', 0.66, 0.63, -2.26, 0.32, 0.18),
+    ],
+  },
+  police: {
+    id: 'police', name: 'Police estate', len: 4.86, paint: '#ecf1f8', signal: POLICE_SIGNAL.signal,
+    chase: { back: 9.5, up: 3.8 },
+    build: {
+      half: { x: 0.93, y: 0.57, z: 2.37 }, mass: 1630, wheels: wheels4(0.85, 1.48, -1.52),
+      engine: 4050, brake: 67, top: 39, ride: 0.84,
+      tune: { stiffness: 38, gripFront: 1.7, gripRear: 1.64 },
+    },
+    model: [
+      [1.9, 0.67, 4.76, 0, 0.32, 0, 'paint'], [1.72, 0.64, 3.15, 0, 0.98, -0.65, 'paint'],
+      [1.76, 0.48, 3.19, 0, 1.08, -0.65, 'glass'], [1.8, 0.1, 3.28, 0, 1.59, -0.65, 'paint'],
+      [1.92, 0.27, 4.22, 0, 0.67, -0.11, 'serviceBlue'], [1.53, 0.21, 0.07, 0, 0.71, -2.405, 'serviceBlue'],
+      [1.12, 0.07, 0.32, 0, 1.694, 0.32, 'trim'], ...POLICE_SIGNAL.parts,
+      ...tyres(0.85, 1.48, -1.52, 0.32, 0.68, 0.71),
+      ...lamps('head', 0.63, 0.68, 2.37, 0.35, 0.16), ...lamps('tail', 0.67, 0.66, -2.38, 0.31, 0.18),
+    ],
+  },
+  electric: {
+    id: 'electric', name: 'Electric sport sedan', len: 4.9,
+    chase: { back: 9.5, up: 3.5 },
+    build: {
+      half: { x: 0.95, y: 0.52, z: 2.39 }, mass: 1950, wheels: wheels4(0.86, 1.52, -1.5),
+      engine: 10800, brake: 82, top: 52, ride: 0.84,
+      tune: { stiffness: 43, compression: 4.6, relaxation: 6.1, com: 0.56, gripFront: 2.15, gripRear: 2.3, downforce: 0.36, steer: 0.57, latG: 1.1, regen: 0.28 },
+    },
+    model: [
+      [1.92, 0.52, 4.77, 0, 0.28, 0, 'paint'], [1.85, 0.15, 4.65, 0, 0.7, 0.04, 'paint'],
+      [1.62, 0.63, 2.79, 0, 0.82, -0.22, 'paint'], [1.69, 0.4, 2.86, 0, 0.97, -0.22, 'glass'],
+      [1.55, 0.11, 2.5, 0, 1.38, -0.34, 'trim'], [1.8, 0.13, 0.07, 0, 0.34, 2.4, 'trim'],
+      [1.8, 0.13, 0.07, 0, 0.34, -2.4, 'trim'],
+      ...tyres(0.86, 1.52, -1.5, 0.32, 0.72, 0.72),
+      ...lamps('head', 0.65, 0.68, 2.4, 0.37, 0.075), [1.66, 0.075, 0.09, 0, 0.69, -2.399, 'tail'],
+    ],
+  },
+  fireEngine: {
+    id: 'fireEngine', name: 'Fire engine', len: 7.42, paint: '#c92d23', signal: FIRE_SIGNAL.signal,
+    chase: { back: 13, up: 5.2 },
+    build: {
+      half: { x: 1.16, y: 1.29, z: 3.56 }, mass: 5800, wheels: wheels4(1.02, 2.45, -2.04),
+      engine: 12200, brake: 178, top: 26, ride: 0.96,
+      suspension: { radius: 0.47, rest: 0.39, travel: 0.35 },
+      tune: { stiffness: 30, compression: 3.8, relaxation: 5.1, com: 0.38, gripFront: 1.65, gripRear: 1.63, steer: 0.57 },
+    },
+    model: [
+      [2.28, 0.83, 7.08, 0, 0.42, 0, 'paint'], [2.13, 1.48, 2.48, 0, 1.22, 2.24, 'paint'],
+      [2.18, 0.58, 2.55, 0, 1.91, 2.24, 'glass'], [2.23, 1.38, 4.33, 0, 1.16, -1.32, 'paint'],
+      [2.3, 0.12, 4.27, 0, 1.22, -1.31, 'steel'],
+      [0.09, 0.85, 3.78, -1.114, 1.42, -1.37, 'steel'], [0.09, 0.85, 3.78, 1.114, 1.42, -1.37, 'steel'],
+      [1.71, 0.36, 0.08, 0, 1.59, -3.49, 'steel'], [2.18, 0.16, 0.22, 0, 0.56, 3.57, 'trim'],
+      [2.18, 0.17, 0.22, 0, 0.58, -3.57, 'trim'],
+      [0.43, 0.18, 0.56, 0, 2.53, -0.84, 'steel'], [0.31, 0.36, 0.34, 0, 2.69, -0.86, 'trim'],
+      [0.27, 0.13, 0.27, 0, 3.055, -0.86, 'steel'],
+      [1.6, 0.06, 0.34, 0, 2.7, 2.95, 'trim'], ...FIRE_SIGNAL.parts,
+      ...tyres(1.02, 2.45, -2.04, 0.37, 0.94, 0.91),
+      ...lamps('head', 0.77, 0.78, 3.56, 0.38, 0.25), ...lamps('tail', 0.9, 0.96, -3.57, 0.19, 0.41),
+    ],
+  },
+  tractor: {
+    id: 'tractor', name: 'Tractor', len: 4.12, paint: '#457446',
+    chase: { back: 9.5, up: 4.3 },
+    build: {
+      half: { x: 0.94, y: 1.03, z: 1.98 }, mass: 3400,
+      wheels: wheels4(0.82, 1.41, -1.02).map((w) => ({ ...w, radius: w.front ? TRACTOR_FRONT_R : TRACTOR_REAR_R })),
+      engine: 13100, brake: 110, top: 7, ride: 1.12,
+      suspension: { radius: 0.49, rest: 0.53, travel: 0.45 },
+      tune: { stiffness: 28, compression: 3.8, relaxation: 5.3, gripFront: 1.8, gripRear: 2.45, downforce: 0, steer: 0.57 },
+    },
+    model: [
+      [1.32, 0.52, 3.71, 0, 0.64, -0.02, 'trim'], [1.14, 0.53, 2.22, 0, 1.08, 0.88, 'paint'],
+      [1.05, 0.43, 0.04, 0, 1.14, 2.01, 'trim'], [0.82, 0.13, 0.92, 0, 1.16, -0.72, 'steel'],
+      [0.46, 0.14, 0.46, 0, 1.43, -1.05, 'trim'], [0.43, 0.34, 0.1, 0, 1.48, -1.26, 'trim'],
+      [0.1, 0.72, 0.11, 0.42, 1.55, 1.14, 'trim'], [0.14, 0.04, 0.15, 0.42, 2.27, 1.14, 'steel'],
+      [1.62, 0.1, 1.28, 0, 2.62, -0.77, 'paint'], [1.35, 0.16, 0.08, 0, 0.81, -1.92, 'steel'],
+      ...[-1, 1].flatMap((side): Part[] => [
+        [0.25, 2 * TRACTOR_FRONT_R, 0.7, side * 0.82, 0, 1.41, 'tyre'],
+        [0.46, 2 * TRACTOR_REAR_R, 1.39, side * 0.82, 0, -1.02, 'tyre'],
+        [0.055, 0.36, 0.36, side * 0.947, 0.21, 1.41, 'steel'], [0.06, 0.69, 0.64, side * 1.052, 0.45, -1.02, 'steel'],
+        [0.47, 0.12, 1.51, side * 0.81, 1.59, -1.02, 'paint'],
+        [0.08, 1.17, 0.08, side * 0.57, 1.46, -1.21, 'trim'], [0.07, 0.98, 0.07, side * 0.56, 1.66, -0.26, 'trim'],
+      ]),
+      ...lamps('head', 0.4, 1.29, 2.02, 0.21, 0.18), ...lamps('tail', 0.82, 1.62, -1.81, 0.2, 0.13),
+    ],
+  },
+  ape: {
+    id: 'ape', name: 'Ape', len: 3.17,
+    chase: { back: 7.6, up: 3.15 },
+    build: {
+      half: { x: 0.64, y: 0.71, z: 1.53 }, mass: 530,
+      wheels: [{ x: 0, z: 1.04, front: true, radius: 0.28 },
+        { x: 0.53, z: -0.88, front: false }, { x: -0.53, z: -0.88, front: false }],
+      engine: 1450, brake: 27, top: 9.5, ride: 0.75,
+      suspension: { radius: 0.31, rest: 0.37, travel: 0.35 },
+      tune: { stiffness: 32, compression: 3.9, relaxation: 5.4, com: 0.29, rollLever: 0.46, downforce: 0.08,
+        gripFront: 1.65, gripRear: 1.6, steer: 0.64, latG: 0.86 },
+    },
+    model: [
+      [0.98, 0.26, 2.67, 0, 0.36, -0.1, 'trim'], [1.01, 1.14, 1.27, 0, 0.57, 0.73, 'paint'],
+      [1.05, 0.53, 1.32, 0, 1.06, 0.73, 'glass'], [1.05, 0.11, 1.38, 0, 1.65, 0.73, 'paint'],
+      [0.79, 0.31, 0.26, 0, 0.68, 1.37, 'paint'], [0.43, 0.18, 0.66, 0, 0.51, 1.07, 'paint'],
+      [0.33, 0.18, 0.07, 0, 0.75, 1.54, 'head'],
+      [1.31, 0.19, 1.66, 0, 0.62, -0.74, 'paint'], [1.18, 0.025, 1.51, 0, 0.81, -0.75, 'steel'],
+      [1.29, 0.31, 0.08, 0, 0.812, -1.542, 'paint'], [0.07, 0.31, 1.59, 0.62, 0.815, -0.743, 'paint'],
+      [0.07, 0.31, 1.59, -0.62, 0.815, -0.743, 'paint'],
+      [0.19, 0.56, 0.55, 0, 0, 1.04, 'tyre'], [0.22, 0.62, 0.6, 0.53, 0, -0.88, 'tyre'], [0.22, 0.62, 0.6, -0.53, 0, -0.88, 'tyre'],
+      ...lamps('tail', 0.52, 0.68, -1.53, 0.16, 0.12),
     ],
   },
   // a transporter: heavy, slow, soft
@@ -172,6 +331,24 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       [1.7, 0.02, 2.1, 0, 1.15, -1.55, 'trim'],
       ...tyres(0.86, 1.7, -1.6, 0.32, 0.7, 0.76),
       ...lamps('head', 0.66, 0.85, 2.62, 0.4, 0.18), ...lamps('tail', 0.86, 1.1, -2.62, 0.16, 0.36),
+    ],
+  },
+  offroad: {
+    id: 'offroad', name: 'Off-roader', len: 4.65,
+    chase: { back: 10, up: 4.3 },
+    build: {
+      half: { x: 1.02, y: 0.75, z: 2.2 }, mass: 2100, wheels: wheels4(0.94, 1.46, -1.42),
+      engine: 5100, brake: 82, top: 28, ride: 1.09,
+      suspension: { radius: 0.53, rest: 0.56, travel: 0.45 },
+      tune: { stiffness: 14, compression: 2.8, relaxation: 4, com: 0.24, rollLever: 0.9, downforce: 0.13, gripFront: 1.8, gripRear: 1.74, steer: 0.52, latG: 0.7 },
+    },
+    model: [
+      [1.97, 0.63, 4.24, 0, 0.53, 0.08, 'paint'], [1.88, 1.02, 2.8, 0, 1.1, -0.5, 'paint'],
+      [1.93, 0.65, 2.85, 0, 1.23, -0.5, 'glass'], [2, 0.13, 2.98, 0, 2.01, -0.49, 'paint'],
+      [2.05, 0.17, 0.24, 0, 0.56, 2.2, 'trim'], [2.04, 0.17, 0.24, 0, 0.55, -2.04, 'trim'],
+      [0.74, 0.74, 0.25, 0, 0.76, -2.11, 'tyre'], [0.35, 0.35, 0.04, 0, 0.955, -2.24, 'steel'],
+      ...tyres(0.94, 1.46, -1.42, 0.42, 1.06, 1.02),
+      ...lamps('head', 0.69, 0.81, 2.23, 0.28, 0.24), ...lamps('tail', 0.83, 0.79, -2.09, 0.15, 0.27),
     ],
   },
   // the traffic's bus (12 m)

@@ -158,10 +158,10 @@ const frames = (P, n = 3) => P.evaluate((n) => new Promise((done) => { const f =
 // ------------------------------------------------------------------ the situations
 const centre = (P, sel) => P.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; }, sel);
 const T = (P, f, arg, ms = 60000) => P.waitForFunction(f, arg, { timeout: ms }).then(() => true, () => false);
-const toMap = async (P) => {
+const toMap = async (P, focus = SQUARE) => {
   await P.evaluate(() => { window.__map.full.isOpen && window.__map.full.close?.(); window.__three.nav.setOrbit(); });
   await T(P, () => window.__three.nav.mode === 'orbit' && !window.__three.nav.craft, null, 20000);
-  await P.evaluate((s) => { const T = window.__three; T.controls.target.set(s.x, 14, s.z); T.camera.position.set(s.x, 70, s.z + 60); T.camera.lookAt(T.controls.target); }, SQUARE);
+  await P.evaluate((s) => { const T = window.__three; T.controls.target.set(s.x, 14, s.z); T.camera.position.set(s.x, 70, s.z + 60); T.camera.lookAt(T.controls.target); }, focus);
   await wait(600);
 };
 const inCraft = (P, shell, type) => T(P, ([shell, type]) => window.__three.nav.craft?.id === shell && window.__sim.craftOf()?.type === type && window.__sim.craftOf().placed, [shell, type]);
@@ -171,8 +171,8 @@ const enter = (shell, type, at) => async (P) => {
   return inCraft(P, shell, type ?? shell);
 };
 // (as a player gets one: ☰, then its entry among the menu's vehicles, by a real tap or click)
-const fromMenu = (label, shell, type) => async (P, touch) => {
-  await toMap(P);
+const fromMenu = (label, shell, type, focus) => async (P, touch) => {
+  await toMap(P, focus);
   const b = await centre(P, '#menu-button'), entry = P.locator('#menu button.menu-entry', { hasText: new RegExp(`^${label}$`) });
   await (touch ? P.touchscreen.tap(b.x, b.y) : P.mouse.click(b.x, b.y));
   // (the vehicles in a tab of their own: chosen first, as a player does)
@@ -207,14 +207,79 @@ const plane = (type, track) => enter('plane', type, { x: SQUARE.x, y: 200 + 40 *
 const afoot = (P) => T(P, () => window.__three.nav.onFoot && !window.__three.nav.enteringWalk && window.__sim.seat()?.role === 'walker');
 
 // on the touch page: what a thumb does there (null: as it should; else what went wrong)
-const shots = (P, since) => P.evaluate((since) => window.__sim.eventsSince(since).filter((e) => e.kind === 'shot' && e.player === window.__sim.player).length, since);
-const holdFires = async (P) => {
+const holdFires = async (P, kind = 'shot') => {
   const cdp = await P.context().newCDPSession(P), t0 = await P.evaluate(() => window.__sim.tick), at = { x: 300, y: 200 };
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
-  const on = await T(P, (t0) => window.__sim.eventsSince(t0).filter((e) => e.kind === 'shot' && e.player === window.__sim.player).length >= 3, t0, 15000);
+  const on = await T(P, ([since, kind]) => window.__sim.eventsSince(since).filter((e) => e.kind === kind && e.player === window.__sim.player).length >= 3, [t0, kind], 15000);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await cdp.detach();
-  return on ? null : `a thumb held still at the gun fired ${await shots(P, t0)} shots, not on and on`;
+  return on ? null : 'a thumb held still at the gun did not fire repeatedly';
+};
+const fighterFires = async (P) => {
+  // The programmatic entry has no preceding touch to tell Nav which pointer the pilot uses.
+  await P.evaluate(() => window.__three.nav.releaseMouse());
+  await T(P, () => !document.pointerLockElement);
+  const cdp = await P.context().newCDPSession(P), at = await centre(P, '.plane-fire');
+  const since = await P.evaluate(() => window.__sim.tick);
+  let visibleBurst;
+  try {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    visibleBurst = await T(P, (since) => {
+      const t = window.__three, sim = window.__sim, c = sim.craftOf();
+      if (!c || !sim.eventsSince(since).some((e) => e.kind === 'shot' && e.player === sim.player && e.mounted)) return false;
+      const d = c.core.drawn(sim.ownAlpha), m = t.camera.position.clone().copy(d.p).addScaledVector(d.up, 1.1).addScaledVector(d.fwd, 3.6);
+      const left = m.clone().copy(d.up).cross(d.fwd), barrels = [-0.18, 0.18].map((x) => m.clone().addScaledVector(left, x));
+      const gl = t.renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+      const flashes = [];
+      t.scene.traverseVisible((o) => {
+        if (o.name === 'mg-muzzle-flash' && o.isMesh) flashes.push(o);
+      });
+      const aim = m.clone().project(t.camera);
+      if (Math.abs(aim.x) >= 1 || Math.abs(aim.y) >= 1 || Math.abs(aim.z) >= 1) return false;
+      const p = m.clone(), bounds = barrels.map((b) => {
+        const mesh = flashes.find((o) => o.getWorldPosition(p).distanceTo(b) < 0.08);
+        if (!mesh) return null;
+        const vertices = mesh.geometry.attributes.position;
+        let loX = W, hiX = 0, loY = H, hiY = 0;
+        for (let i = 0; i < vertices.count; i++) {
+          p.fromBufferAttribute(vertices, i).applyMatrix4(mesh.matrixWorld).project(t.camera);
+          const x = (1 + p.x) * W / 2, y = (1 + p.y) * H / 2;
+          loX = Math.min(loX, x); hiX = Math.max(hiX, x);
+          loY = Math.min(loY, y); hiY = Math.max(hiY, y);
+        }
+        // Each burst must span several actual render pixels, even on the phone's half-resolution buffer.
+        return loX >= 0 && hiX < W && loY >= 0 && hiY < H && hiX - loX >= 3 && hiY - loY >= 4 ? { loX, hiX, loY, hiY } : null;
+      });
+      if (bounds.some((b) => !b)) return false;
+      // The projection alone counts flashes hidden behind the cowling. Read the actual orange in the lit frame.
+      const x = Math.floor(Math.min(...bounds.map((b) => b.loX))), y = Math.floor(Math.min(...bounds.map((b) => b.loY)));
+      const width = Math.ceil(Math.max(...bounds.map((b) => b.hiX))) - x, height = Math.ceil(Math.max(...bounds.map((b) => b.hiY))) - y;
+      const pixels = new Uint8Array(4 * width * height);
+      gl.readPixels(x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      let orange = 0;
+      const perBarrel = [0, 0];
+      for (let i = 0; i < pixels.length; i += 4) {
+        const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+        if (r < 180 || g < 50 || g >= r * 0.78 || b >= g * 0.78) continue;
+        orange++;
+        const px = x + (i / 4) % width, py = y + Math.floor(i / 4 / width);
+        for (const [j, q] of bounds.entries()) {
+          if (px >= q.loX && px <= q.hiX && py >= q.loY && py <= q.hiY) perBarrel[j]++;
+        }
+      }
+      return orange >= 10 && perBarrel.every((n) => n >= 3);
+    }, since, 5000);
+  } finally {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  }
+  if (!visibleBurst) return 'the fighter did not visibly fire from both barrels in its chase view';
+  const faded = await T(P, () => {
+    let flashing = false;
+    window.__three.scene.traverseVisible((o) => { if (o.name === 'mg-muzzle-flash' || o.name === 'fighter-muzzle-core') flashing = true; });
+    return !flashing;
+  }, null, 1000);
+  return faded ? null : 'the fighter muzzle flash stayed on after the trigger was released';
 };
 // (the phone has no T: the menu's entry)
 const resetPuts = async (P) => {
@@ -266,6 +331,55 @@ const weaponSwaps = async (P) => {
   const now = await slot(), name = await P.evaluate(() => document.querySelector('#arms .slots .on')?.textContent);
   return now !== was && new RegExp(`^${now} `).test(name ?? '') ? null : `a tap on the weapon's name does not take the next one (slot ${was} to ${now}, shown ${JSON.stringify(name)})`;
 };
+const weaponOnFoot = (slot, label) => async (P, touch) => {
+  await toMap(P);
+  await P.evaluate(() => void window.__three.nav.toggleWalk(false));
+  if (!(await afoot(P))) return false;
+  if (touch) {
+    await P.evaluate(() => window.__three.nav.releaseMouse());
+    await T(P, () => !document.pointerLockElement);
+    const slots = P.locator('#arms .slots');
+    for (let i = 0, n = await slots.locator('span').count(); i < n; i++) {
+      if (await P.evaluate((slot) => window.__three.nav.arms.slot === slot, slot)) break;
+      await slots.tap();
+    }
+  } else await P.keyboard.press(`Digit${slot}`);
+  return T(P, (label) => new RegExp(label).test(document.querySelector('#arms .slots .on')?.textContent ?? ''), label, 3000);
+};
+const revolverReloads = async (P) => {
+  const cdp = await P.context().newCDPSession(P), t0 = await P.evaluate(() => window.__sim.tick);
+  try {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 420, y: 170 }] });
+    const reloading = await T(P, (since) => /^3 Revolver.*Reloading/.test(document.querySelector('#arms .slots .on')?.textContent ?? '') &&
+      window.__sim.eventsSince(since).filter((e) => e.kind === 'shot' && e.player === window.__sim.player && e.weapon === 'revolver').length === 6, t0, 8000);
+    return reloading ? null : 'a held touch did not fire six revolver shots and show Reloading';
+  } finally {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  }
+};
+const katanaSwings = async (P) => {
+  const since = await P.evaluate(() => window.__sim.tick);
+  await P.touchscreen.tap(420, 170);
+  return (await T(P, (since) => window.__sim.eventsSince(since).some((e) => e.kind === 'swing' &&
+    e.player === window.__sim.player && e.weapon === 'katana' && e.style === 'sweep'), since, 5000))
+    ? null : 'a tap did not swing the selected katana';
+};
+const heldCycles = (weapon, kind, ticks) => async (P) => {
+  const cdp = await P.context().newCDPSession(P), since = await P.evaluate(() => window.__sim.tick);
+  try {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 420, y: 170 }] });
+    const firesAgain = await T(P, ({ since, weapon, kind, ticks }) => {
+      const sim = window.__sim;
+      const shots = sim.eventsSince(since).filter((e) => e.kind === kind && e.player === sim.player && e.weapon === weapon);
+      return shots.length >= 2 && shots[1].tick - shots[0].tick >= ticks;
+    }, { since, weapon, kind, ticks }, 6500);
+    return firesAgain ? null : `the held trigger did not fire the ${weapon} again after its cycle`;
+  } finally {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  }
+};
 const viewSwaps = async (P) => {
   const seat = () => P.evaluate(() => window.__crafts.find((c) => c.id === 'passenger').seatView), was = await seat(), p = await centre(P, '#view-button');
   await P.touchscreen.tap(p.x, p.y);
@@ -282,6 +396,14 @@ const SITUATIONS = [
     touch: null, out: (P) => P.evaluate(() => window.__map.full.toggle()) },
   { name: 'on foot', into: async (P) => { await toMap(P); await P.evaluate(() => void window.__three.nav.toggleWalk(false)); return afoot(P); }, thumb: async (P) => (await mapsOpen(P)) ?? hooksFire(P),
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], menu: true, help: ['walk', ...FOOT_HELP] },
+  { name: 'on foot with the revolver', into: weaponOnFoot(3, '^3 Revolver.*6/6'), thumb: revolverReloads,
+    touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
+  { name: 'on foot with the katana', into: weaponOnFoot(4, '^4 Katana'), thumb: katanaSwings,
+    touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
+  { name: 'on foot with the pumpgun', into: weaponOnFoot(5, '^5 Pumpgun'), thumb: heldCycles('pumpgun', 'volley', 27),
+    touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
+  { name: 'on foot with the crossbow', into: weaponOnFoot(6, '^6 Crossbow'), thumb: heldCycles('crossbow', 'launch', 42),
+    touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
   { name: 'following a car', into: async (P) => {
     await toMap(P);
     await P.evaluate(() => { const T = window.__three, c = window.__life.nearest('car', T.controls.target, null); if (c) T.nav.startRide(c); });
@@ -301,11 +423,26 @@ const SITUATIONS = [
   { name: 'the military helicopter', into: fromMenu('Military helicopter', 'gunship'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['gunship', /climb/i, /stick/i] },
   { name: 'at the military helicopter\'s gun', into: nextSeat, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'on the military helicopter\'s bench', into: async (P) => (await nextSeat(P)) && nextSeat(P), thumb: viewSwaps, touch: ['#board-button', '#seat-button', '#view-button'], help: ['passenger', /look/i, /look/i] },
+  { name: 'the airship', into: fromMenu('Airship', 'airship', 'airship', { x: 773, z: 688 }),
+    touch: ['#board-button', '#seat-button'], fuel: true, help: ['airship', /climb/i, /stick/i] },
+  { name: 'at the airship launcher', into: nextSeat, thumb: (P) => holdFires(P, 'launch'),
+    touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'at the boat\'s wheel', into: enter('boat', 'boat', BOAT), thumb: resetPuts, touch: ['#boat-drift-button', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['boat', /steer.*drift/i, /stick|thumb/i] },
   { name: 'at the boat\'s gun', into: nextSeat, thumb: holdFires, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
+  { name: 'the jet ski', into: fromMenu('Jet ski', 'boat', 'jetski'), touch: ['#boat-drift-button', '#board-button'],
+    reset: true, fuel: true, help: ['jetski', /steer.*drift/i, /stick|thumb/i] },
+  { name: 'the gyroplane on a meadow', into: async (P, touch) =>
+    (await fromMenu('Gyroplane', 'plane', 'gyroplane', { x: 773, z: 688 })(P, touch)) &&
+      T(P, () => window.__sim.craftOf()?.core.flight.state === 'ground', null, 5000),
+    touch: ['#plane-throttle', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['gyroplane', /steer.*lift off/i, /throttle/i] },
+  { name: 'on the gyroplane rear seat', into: async (P) => (await nextSeat(P)) && T(P, () => {
+    const p = window.__three.nav.mapPose();
+    return p && [p.x, p.y, p.z, p.h].every(Number.isFinite);
+  }, null, 5000), thumb: viewSwaps, touch: ['#board-button', '#seat-button', '#view-button'],
+    help: ['passenger', /look/i, /look/i] },
   { name: 'the floatplane', into: plane('floatplane', 0), touch: ['#plane-throttle', '#board-button'], reset: true, fuel: true, help: ['floatplane', /throttle/i, /throttle/i] },
   { name: 'the jet', into: plane('jet', 1), touch: ['#plane-throttle', '#board-button'], reset: true, fuel: true, help: ['jet', /throttle/i, /throttle/i] },
-  { name: 'the combat plane', into: plane('fighter', 2), touch: ['#plane-throttle', '.plane-fire', '#board-button'], reset: true, fuel: true, help: ['fighter', /fire/i, /fire/i] },
+  { name: 'the combat plane', into: plane('fighter', 2), thumb: fighterFires, touch: ['#plane-throttle', '.plane-fire', '#board-button'], reset: true, fuel: true, help: ['fighter', /fire/i, /fire/i] },
   // (X high up: beside the plane falling, then the paraglider open over the player)
   { name: 'under the paraglider', into: async (P) => {
     await P.keyboard.press('KeyX');

@@ -193,8 +193,25 @@ export class VoxelCollision {
     return { ground: surfaceAt(tile.caps, i, tile.ground[i], fx, fz), top: surfaceAt(tile.caps, i, top, fx, fz) };
   }
 
+  // The gear follows the cap. Its raw voxel must not stop the belly while on that support or rising out of it.
+  wheelSweep(p: Vec3, d: Vec3, capRise?: number): Sweep {
+    const here = this.voxelGround(p.x, p.z);
+    if (here === null) return 'loading';
+    if (capRise !== undefined) {
+      const bottom = p.y - this.radius;
+      if (bottom >= here) return this.sweep(p, d);
+      const cap = this.surface(p.x, p.z);
+      if (!cap) return 'loading';
+      // The centre can cross the end of a recessed cap before the belly clears the same raw support.
+      return this.sweep(p, d, this.radius, bottom + capRise >= cap.ground ? here : -Infinity);
+    }
+    const there = this.voxelGround(p.x + d.x, p.z + d.z);
+    if (there === null) return 'loading';
+    return this.sweep(p, d, this.radius, Math.max(here, there));
+  }
+
   // The drone's cube (half side R) from p moved by d: how far it gets (fraction of d) and what it hits first
-  sweep(p: Vec3, d: Vec3, R = this.radius): Sweep {
+  sweep(p: Vec3, d: Vec3, R = this.radius, wheelGround = -Infinity): Sweep {
     let fraction = 1;
     let hit: ImpactKind | null = null, normalAxis = 0;
     const result = (): Sweep => hit ? { fraction, hit, axis: normalAxis } : { fraction, hit: null };
@@ -235,7 +252,8 @@ export class VoxelCollision {
       if (!tile) return 'loading';
       const i = this.column(x, z);
       const ground = tile.ground[i];
-      if (minY <= ground) {
+      const wheelSupport = ground <= wheelGround;
+      if (!wheelSupport && minY <= ground) {
         const groundContact = contact(p, d, x, 0, ground, z, fraction, R);
         if (groundContact) {
           ({ fraction, axis: normalAxis } = groundContact);
@@ -244,8 +262,10 @@ export class VoxelCollision {
       }
       for (const [kind, runs] of [['structure', tile.base], ['foliage', tile.foliage]] as const) {
         for (let j = runs.offsets[i]; j < runs.offsets[i + 1]; j += 3) {
-          const lo = runs.data[j], hi = lo + runs.data[j + 1];
-          if (lo > maxY) break;
+          const bottom = runs.data[j], hi = bottom + runs.data[j + 1];
+          if (bottom > maxY) break;
+          const lo = wheelSupport && kind === 'structure' ? Math.max(bottom, ground) : bottom;
+          if (hi <= lo) continue;
           if (hi < minY) continue;
           if (kind === 'foliage' && this.passable[runs.data[j + 2]]) continue;
           const voxelContact = contact(p, d, x, lo, hi, z, fraction, R);

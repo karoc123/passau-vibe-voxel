@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import type { SimClient } from '../../client/sim-client';
 import type { Pose } from '../../sim/contract/pose';
 import type { WeaponId } from '../../sim/contract/ids';
-import { weaponIn } from '../../sim/weapons';
+import { weaponById, weaponIn } from '../../sim/weapons';
 import { WEAPON_VIEWS } from './index';
 import type { WeaponEvent, WeaponView } from './weapon-view';
+import { sound } from '../sound';
 
 // The page's own shots leave from a muzzle low and right of the eyes, so its flash and tracers neither blind nor hide
 // the crosshair; the gun in the hand is drawn there, small, its tip at the muzzle.
@@ -28,7 +29,7 @@ export class WeaponsView {
   private readonly views = new Map<WeaponId, WeaponView>();
   private seen: number;
   // where the page's player last fired from (null: not yet, in this view)
-  private muzzle: THREE.Vector3 | null = null;
+  private muzzle: { weapon: WeaponId; point: THREE.Vector3 } | null = null;
   // the gun in the hand: drawn over the frame with a camera of its own (never in the walls, nor smeared by the TAA)
   private readonly heldScene = new THREE.Scene();
   private readonly heldCamera = new THREE.PerspectiveCamera(65, 1, 0.01, 10);
@@ -57,24 +58,39 @@ export class WeaponsView {
   /** the page's player fired weapon, looking as camera does */
   fired(weapon: WeaponId, camera: THREE.Camera) {
     const v = this.views.get(weapon);
-    if (!v) return;
+    if (!v || (!v.fired && v.recoil === undefined)) return;
     const dir = camera.getWorldDirection(new THREE.Vector3()), right = new THREE.Vector3().crossVectors(dir, camera.up).normalize();
     const up = new THREE.Vector3().crossVectors(right, dir);
-    this.muzzle = camera.position.clone().addScaledVector(right, RIGHT).addScaledVector(up, -DOWN).addScaledVector(dir, AHEAD);
-    v.fired(this.muzzle.clone(), dir);
-    this.kick = 1;
+    const point = camera.position.clone().addScaledVector(right, RIGHT).addScaledVector(up, -DOWN).addScaledVector(dir, AHEAD);
+    this.muzzle = { weapon, point };
+    v.fired?.(point.clone(), dir);
+    this.kick = v.recoil ?? 1;
+  }
+
+  /** Flash from the mount as drawn while its shot is on the way to the host. */
+  firedFromMount(weapon: WeaponId, at: THREE.Vector3Like, dir: THREE.Vector3Like) {
+    this.views.get(weapon)?.fired?.(new THREE.Vector3().copy(at), new THREE.Vector3().copy(dir), true);
   }
 
   /** the frame's events and effects; avatars: the others on foot as drawn, each given the gun in their hand; eye:
    * where the frame is seen from */
-  update(dt: number, avatars: readonly ArmedAvatar[], eye: THREE.Vector3, swimming: boolean) {
+  update(dt: number, avatars: readonly ArmedAvatar[], eye: THREE.Vector3, swimming: boolean, held?: { slot: number; camera: THREE.Camera }) {
     const C = this.client;
     for (const e of C.eventsSince(this.seen)) {
       if (!('weapon' in e)) continue;
-      const own = e.player === C.player;
-      // (the host's shot leaves from the eyes; the page's own is drawn from its muzzle, where its flash was)
-      const fromMuzzle = own && this.muzzle && (e.kind === 'shot' || e.kind === 'launch');
-      this.views.get(e.weapon)?.event(fromMuzzle ? { ...e, at: this.muzzle!.clone() } as WeaponEvent : e, own);
+      sound.weapon(e);
+      let own = e.player === C.player;
+      const footFire = e.kind === 'volley' || ((e.kind === 'shot' || e.kind === 'launch') && !e.mounted);
+      const w = own && footFire ? weaponById(e.weapon) : null;
+      if (own && (w?.magazine || w?.cycle)) {
+        // Show recoil only for an accepted shot of a weapon that is reloading or cycling between shots.
+        if (held && weaponIn(held.slot)?.id === e.weapon) this.fired(e.weapon, held.camera);
+        else own = false;
+      }
+      const muzzle = own && footFire && this.muzzle?.weapon === e.weapon ? this.muzzle.point : undefined;
+      // Projectiles and volleys reconstruct their path from the authoritative origin.
+      const drawn = muzzle && e.kind === 'shot' ? { ...e, at: muzzle.clone() } as WeaponEvent : e;
+      this.views.get(e.weapon)?.event(drawn, own, muzzle);
     }
     this.seen = C.tick;
     for (const v of this.views.values()) v.update(dt, eye);
@@ -89,25 +105,26 @@ export class WeaponsView {
   private carry(avatars: readonly ArmedAvatar[]) {
     const here = new Set<string>();
     for (const a of avatars) {
-      const id = a.arm === undefined ? null : weaponIn(a.arm)?.id ?? null, v = id && this.views.get(id);
-      if (!v || !a.hand) continue;
+      const id = a.arm === undefined ? null : weaponIn(a.arm)?.id ?? null, v = id ? this.views.get(id) : undefined;
+      if (!v?.model || !a.hand) continue;
       here.add(a.player);
       let c = this.carried.get(a.player);
-      if (c?.weapon !== id) {
+      if (c?.weapon !== v.id) {
         c?.obj.removeFromParent();
         const obj = v.model();
         obj.position.copy(GRIP);
-        this.carried.set(a.player, c = { weapon: id, obj });
+        this.carried.set(a.player, c = { weapon: v.id, obj });
       }
       if (c.obj.parent !== a.hand) a.hand.add(c.obj);
+      v.pose?.(a.player, c.obj, false);
     }
     for (const [p, c] of this.carried) if (!here.has(p)) { c.obj.removeFromParent(); this.carried.delete(p); }
   }
 
   /** after the frame is drawn: the gun of slot in the page's player's hand over it (0, or an empty slot: none) */
   drawHeld(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, slot: number, night: number) {
-    const id = slot ? weaponIn(slot)?.id : undefined, v = id && this.views.get(id);
-    if (!v) return;
+    const id = slot ? weaponIn(slot)?.id : undefined, v = id ? this.views.get(id) : undefined;
+    if (!v?.model) return;
     let m = this.held.get(v.id);
     if (!m) this.held.set(v.id, m = v.model());
     for (const o of this.hand.children) if (o !== m) this.hand.remove(o);
@@ -115,6 +132,7 @@ export class WeaponsView {
     const st = this.stroke, w = Math.sin(this.strokeAt);
     m.position.set(0.06 * st * w, -st * (0.1 + 0.04 * Math.cos(2 * this.strokeAt)), -KICK_BACK * this.kick);
     m.rotation.set(0.3 * st - KICK_UP * this.kick, 0, 0.3 * st * w);
+    if (this.client.player) v.pose?.(this.client.player, m, true);
     const light = 1 - 0.75 * night;
     this.sun.intensity = 1.6 * light; this.sky.intensity = 1.2 * light;
     const H = this.heldCamera;

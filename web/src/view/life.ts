@@ -16,6 +16,9 @@ import type { CoachPose } from '../sim/coaches';
 import { MAX_CARS, WRECK_COL } from '../sim/contract/agents';
 import { wreckSmoke } from './wreck-smoke';
 import { CHEST, FIGURE_SCALE as S, FIGURE_TOP, RIDE_SIT, RIDE_UP } from '../sim/figure';
+import { VehicleSignals } from './vehicle-signals';
+import { HookLine } from './hook-line';
+import { holdAt, lineInReach } from '../sim/hook';
 import { AVATAR_SHAPE, carShape, COACH_SHAPE, craftSolids, solidAt, vesselShape, type Solid } from '../sim/solids';
 
 // The street life's presentation: the world sim's traffic (sim/world-sim.ts, headless, on its fixed tick; read through
@@ -88,6 +91,9 @@ export class StreetLife {
   private readonly drawnPeople = new Map<number, Drawn>();
   /** the other players on foot, a figure each (never the crowd's) */
   readonly avatars = new Avatars();
+  readonly signals = new VehicleSignals();
+  private readonly lines = new Map<string, HookLine>();
+  private readonly lineOrigin = new THREE.Vector3();
   /** the camera at the player's own eyes in their seat (a car's dashcam, a passenger's seat view): their own figure not
    * drawn, the others in the vehicle are; elsewhere (a chase view) the player is drawn in their seat too */
   ownEyes = false;
@@ -103,7 +109,7 @@ export class StreetLife {
     this.heads = client.traffic.heads;
     this.seen = client.tick;
     this.M = new LifeMeshes(scene, this.heads);
-    this.M.group.add(this.trains.group, this.avatars.group);
+    this.M.group.add(this.trains.group, this.avatars.group, this.signals.group);
   }
 
   get group() { return this.M.group; }
@@ -185,6 +191,7 @@ export class StreetLife {
     this.frame++;
     this.openCars();
     this.drawCars(lead / STEP, night, dt);
+    this.signals.update(this.traffic.detachedCars, (id) => this.drawnCars.get(id), this.client.time.tick - 1 + lead / STEP);
     const back = this.back = 1 - lead / STEP;
     this.coaches = [...this.traffic.trains.coaches()];
     this.trains.render(this.coaches, night);
@@ -194,9 +201,37 @@ export class StreetLife {
     for (const c of C.crafts()) if (c.pilot !== null) seated.add(c.pilot);
     for (const [, , p] of C.passengers()) seated.add(p);
     this.avatars.update(this.traffic.avatars, C.player, seated, lead / STEP, dt, (av, a, out) => this.traffic.avatarPose(av, a, out), this.sitting());
+    this.drawHooks(seated);
     setCount(n + this.drawFallen(dt, n), this.M.legs, this.M.torso);
     this.drawSignals();
     for (const m of [this.drawnCars, this.drawnPeople]) for (const [id, d] of m) if (d.frame !== this.frame) m.delete(id);
+  }
+
+  private drawHooks(seated: ReadonlySet<string>) {
+    const hooks = this.client.hooks();
+    if (!hooks.length && !this.lines.size) return;
+    const seen = new Set<string>();
+    for (const hook of hooks) {
+      if (hook.craft === undefined ? seated.has(hook.player)
+        : !this.client.crafts().some((c) => c.id === hook.craft && c.pilot === hook.player)) continue;
+      const figure = this.avatars.figure(hook.player);
+      if (!figure) continue;
+      const from = figure.hand.getWorldPosition(this.lineOrigin);
+      const moving = hook.hold && holdAt(this.solidsOf(hook.hold.id), hook.hold)?.anchor;
+      const to = moving && lineInReach(from, moving) ? moving : hook.at;
+      let line = this.lines.get(hook.player);
+      if (!line) {
+        this.lines.set(hook.player, line = new HookLine());
+        this.group.add(line.mesh);
+      }
+      line.show(from, to);
+      seen.add(hook.player);
+    }
+    for (const [player, line] of this.lines) {
+      if (seen.has(player)) continue;
+      this.group.remove(line.mesh);
+      this.lines.delete(player);
+    }
   }
 
   // agent id's entry in m, marked drawn this frame (a new one at x, y, z if it has none)
@@ -586,6 +621,23 @@ export class StreetLife {
       const p = c.core.pose;
       if (c.placed && (c.pilot === null || c.pilot !== me) && by(p.x, p.z)) craftSolids(c.type, p, out, `craft${c.id}`);
     }
+    return out;
+  }
+
+  /** The drawn solids of one thing, by its solid id. A held line asks this every frame, so it does not gather the
+   * whole neighbourhood the way solids() does. */
+  solidsOf(id: string): Solid[] {
+    const out: Solid[] = [], n = Number(id.replace(/^[a-z]+/, ''));
+    if (id.startsWith('car')) {
+      const c = this.traffic.roadVehicles().find((q) => q.id === n), d = c && this.drawnCars.get(n);
+      if (c && d && d.frame === this.frame) out.push(solidAt(carShape(c), d, id));
+    } else if (id.startsWith('coach')) {
+      const c = this.coaches.find((q) => q.id === id.slice(5));
+      if (c) out.push(solidAt(COACH_SHAPE, { x: c.x, y: c.y, z: c.z, h: c.heading }, id));
+    } else if (id.startsWith('craft')) {
+      const own = this.client.craftOf(), c = own?.id === n ? own : this.client.crafts().find((q) => q.id === n);
+      if (c?.placed) craftSolids(c.type, c.core.pose, out, id);
+    } else return this.solids({ x: 0, z: 0 }, Infinity).filter((s) => s.id === id);
     return out;
   }
 

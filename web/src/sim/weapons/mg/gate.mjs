@@ -123,6 +123,95 @@ const during = shown();
 for (let i = 0; i < 60; i++) v.update(1 / 60, [], VIEW_EYE);
 check(during > before && shown() === before, `the view draws a shot of another player (${during - before} things shown) and lets it go`);
 
+// A chase camera can be far from and turned away from a vehicle's muzzle. Both views keep the flash
+// on the muzzle and oriented along the shot. Use the actual mount data for every MG seat.
+{
+  const { SEATS, mountPoint } = await imp('src/sim/seats.ts');
+  const { aimDir } = await imp('src/sim/weapons/weapon.ts');
+  const { Arms } = await imp('src/nav/arms.ts');
+  const mounts = Object.values(SEATS.craft).flat().map((seat) => seat.mount).filter((mount) => mount?.weapon === 'mg');
+  const effects = (scene) => {
+    const meshes = [];
+    scene.traverse((o) => { if (o.isMesh && o.visible) meshes.push(o); });
+    return meshes;
+  };
+  const extent = (mesh, from, forward) => {
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const up = new THREE.Vector3().crossVectors(forward, right);
+    const points = mesh.geometry.getAttribute('position'), p = new THREE.Vector3();
+    let start = Infinity, end = -Infinity, width = 0, height = 0;
+    mesh.updateWorldMatrix(true, false);
+    for (let i = 0; i < points.count; i++) {
+      p.fromBufferAttribute(points, i).applyMatrix4(mesh.matrixWorld).sub(from);
+      const along = p.dot(forward);
+      start = Math.min(start, along); end = Math.max(end, along);
+      width = Math.max(width, Math.abs(p.dot(right))); height = Math.max(height, Math.abs(p.dot(up)));
+    }
+    return { start, end, width, height };
+  };
+  const runs = [];
+  for (const mount of mounts) {
+    const ownScene = new THREE.Scene(), otherScene = new THREE.Scene(), events = [], sent = [];
+    const cli = (player) => ({ player, tick: 0, eventsSince: (since) => events.filter((e) => e.tick > since), send: (c) => sent.push(c) });
+    const own = cli('pilot'), other = cli('observer');
+    const local = new WeaponsView(ownScene, own), remote = new WeaponsView(otherScene, other);
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(13, 30, -40);
+    camera.lookAt(24, 21, 60);
+    camera.updateMatrixWorld(true);
+    // A previous foot shot must never drag a mounted tracer back to the chase camera.
+    local.fired('mg', camera);
+    local.update(0.06, [], camera.position, false);
+
+    const pose = { x: 24, y: 20, z: 60, h: 0.6, pitch: mount.nose ? 0.18 : 0 };
+    const from = new THREE.Vector3().copy(mountPoint(mount, pose)), h = pose.h + mount.yaw, pitch = pose.pitch;
+    const dir = new THREE.Vector3().copy(aimDir(h, pitch)), to = from.clone().addScaledVector(dir, 100);
+    const arms = new Arms();
+    arms.view = local;
+    arms.update(STEP, own, h, pitch, camera, true, { weapon: 'mg', from, to: () => to });
+    const flash = effects(ownScene)[0];
+    const actual = flash && extent(flash, from, dir);
+
+    const hostAt = from.clone().addScaledVector(dir, 0.8), hostTo = to.clone().addScaledVector(dir, 0.8);
+    events.push({ tick: 1, kind: 'shot', weapon: 'mg', player: own.player, mounted: true, at: hostAt, to: hostTo, hit: null });
+    own.tick = other.tick = 1;
+    const closeEye = camera.position.clone().lerp(from, 0.8);
+    local.update(0.01, [], closeEye, false);
+    remote.update(0.01, [], closeEye, false);
+    const otherShape = flash && effects(otherScene).map((mesh) => extent(mesh, hostAt, dir)).find((q) =>
+      q.end > 0.3 && q.end < 0.9 && Math.abs(q.start) < 0.025);
+    const narrow = (q) => !!q && Math.abs(q.start) < 0.025 && q.end > 0.3 && q.end < 0.9 && q.width < 0.22 && q.height < 0.22;
+    const tracer = effects(ownScene).map((mesh) => extent(mesh, hostAt, dir)).find((q) =>
+      Math.abs(q.start - 0.5) < 0.03 && Math.abs(q.end - 3.5) < 0.03 && q.width < 0.05);
+    local.update(0.043, [], closeEye, false);
+    const short = flash && !flash.visible;
+    runs.push({ nose: !!mount.nose, anchored: narrow(actual) && narrow(otherShape), tracer: !!tracer, short, fired: sent[0]?.kind === 'fire',
+      shape: actual ? { start: +actual.start.toFixed(2), end: +actual.end.toFixed(2) } : null });
+  }
+  check(runs.some((m) => m.nose) && runs.every((m) => m.anchored && m.tracer && m.short && m.fired),
+    `mounted MG flashes start at the muzzle, stretch along the shot and die quickly, with authoritative tracers (${JSON.stringify(runs)})`);
+
+  const { CORES } = await imp('src/sim/craft/cores.ts');
+  const { planeNose } = await imp('src/sim/craft/plane-core.ts');
+  const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
+  const fighter = CORES.fighter(DEFAULT_TUNING), barrel = mounts.find((m) => m.nose);
+  fighter.reset({ x: 24, y: 30, z: 70, h: 0.7, speed: 50 });
+  fighter.flight.gamma = -0.2;
+  fighter.flight.bank = 0.8;
+  const d = fighter.drawn(1);
+  const solidMuzzle = new THREE.Vector3().copy(d.p).addScaledVector(d.up, barrel.at.y).addScaledVector(d.fwd, barrel.at.z);
+  const localMuzzle = mountPoint(barrel, planeNose(d)), hostMuzzle = mountPoint(barrel, fighter.nose);
+  check(solidMuzzle.distanceTo(localMuzzle) < 0.01 && solidMuzzle.distanceTo(hostMuzzle) < 0.01,
+    `a diving, banked fighter's predicted flash and host shot share its model's muzzle (${solidMuzzle.distanceTo(hostMuzzle).toFixed(3)} m off)`);
+
+  const footScene = new THREE.Scene(), voice = { player: 'foot', tick: 0 };
+  const foot = new WeaponsView(footScene, voice), camera = new THREE.PerspectiveCamera();
+  foot.fired('mg', camera);
+  const flash = effects(footScene)[0], size = new THREE.Box3().setFromObject(flash, true).getSize(new THREE.Vector3());
+  check(flash.position.x > 0.16 && flash.position.y < -0.15 && flash.position.z < -0.5 &&
+    Math.max(size.x, size.y, size.z) - Math.min(size.x, size.y, size.z) < 0.04, 'the handheld MG retains its close, round first-person flash');
+}
+
 // a fresh part of the world: a wall 2 m thick at x 200..202, ground up to y 5; the player put down 30 m before it,
 // shooting at once (a few ticks: the host's clock, the node files read between them); with the network host's files
 // read off the thread, a shot fired at once waits for them on the host's 33 ms ticks

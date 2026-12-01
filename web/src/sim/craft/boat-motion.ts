@@ -47,6 +47,8 @@ export const BOAT = frozen({
   turn: 0.85, // rad/s: the most yaw rate (at ~6 m/s and up a little less towards top speed)
   turnFull: 6, // m/s: from this speed the full turn
   turnIdle: 0.3, // share of the turn at rest (the outboard turned, idling)
+  bankGain: 0.022, bankLimit: 0.22, // roll per yaw rate and speed, capped in radians
+  pitchAccel: 0.012, pitchLimit: 0.16, // pitch from positive acceleration, capped in radians
   turnResponse: 5, // /s: the yaw rate follows the wheel
   grip: 2.6, // /s: the speed across the hull decays at this rate
   driftGrip: 0.9,
@@ -58,6 +60,15 @@ export const BOAT = frozen({
   wallFriction: 0.8, // of the speed along it kept in a bump
 });
 export type BoatTuning = typeof BOAT;
+
+export const JETSKI: BoatTuning = frozen({
+  ...BOAT,
+  length: 3.2, beam: 1.25, draft: 0.35, freeboard: 1.8,
+  vmax: 21, vrev: 4, thrust: 9.5,
+  turn: 1.8, turnFull: 4.5, turnResponse: 8, grip: 5.2, driftGrip: 1.5,
+  bankGain: 0.04, bankLimit: 0.48,
+  pitchAccel: 0.02, pitchLimit: 0.21,
+});
 
 const SAFE_EVERY = 0.5, SAFE_KEEP = 20;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -180,9 +191,9 @@ export class BoatMotion {
     const v = Math.abs(this.speed);
     this.accel += ((this.speed - u0) / dt - this.accel) * (1 - Math.exp(-3 * dt));
     const hump = 0.085 * Math.exp(-(((v - 7) / 5) ** 2)) + 0.035 * Math.min(1, v / 10);
-    const pitchTo = clamp(hump * Math.sign(this.speed || 1) + 0.012 * this.accel, -0.08, 0.16);
+    const pitchTo = clamp(hump * Math.sign(this.speed || 1) + B.pitchAccel * this.accel, -0.08, B.pitchLimit);
     this.pitch += (pitchTo - this.pitch) * (1 - Math.exp(-3 * dt));
-    const rollTo = clamp(-this.yaw * this.speed * 0.022, -0.22, 0.22);
+    const rollTo = clamp(-this.yaw * this.speed * B.bankGain, -B.bankLimit, B.bankLimit);
     this.roll += (rollTo - this.roll) * (1 - Math.exp(-4 * dt));
     this.t += dt;
     if (this.safe.due(this.t) && fit) this.safe.push(this.pose, this.t);

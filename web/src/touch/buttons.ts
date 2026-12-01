@@ -39,11 +39,18 @@ function situational(id: string, glyph: string, label: string, press: () => void
   const b = roundButton(id, 'thumb-touch', glyph, label);
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(); });
   b.addEventListener('click', (e) => { if (e.detail === 0) press(); }); // (the keyboard)
-  return { show(on: boolean) { if (b.classList.contains('on') !== on) b.classList.toggle('on', on); } };
+  return {
+    show(on: boolean, pressed?: boolean) {
+      b.classList.toggle('on', on);
+      if (pressed !== undefined && b.getAttribute('aria-pressed') !== String(pressed)) b.setAttribute('aria-pressed', String(pressed));
+    },
+  };
 }
 
 /** riding along: the seat's view or the chase view (V) */
 export const makeViewButton = (press: () => void) => situational('view-button', '👁', 'Seat or chase view', press);
+
+export const makeSignalButton = (press: () => void) => situational('signal-button', '◈', 'Blue lights and siren', press);
 
 /** in a vehicle with more than one seat: to its next free seat (the C key's, nav/board.ts changeSeat); shown on a
  *  touch screen only while there is a seat to change to */

@@ -20,6 +20,15 @@ import type { VoxelCollision } from './voxel-collision';
 export interface PlaneDrawn { p: Vec3; fwd: Vec3; up: Vec3; heading: number; gamma: number; bank: number }
 const drawnState = () => ({ p: vec3(), fwd: vec3(), up: vec3(), heading: 0, gamma: 0, bank: 0 });
 
+/** The barrel shares the model's nose and up, including the roll around its nose. */
+export function planeNose({ p, fwd, up }: Pick<PlaneDrawn, 'p' | 'fwd' | 'up'>) {
+  const h = Math.atan2(fwd.x, fwd.z), pitch = Math.asin(Math.max(-1, Math.min(1, fwd.y)));
+  const sh = Math.sin(h), ch = Math.cos(h);
+  const lateral = up.x * ch - up.z * sh;
+  const vertical = up.y * Math.cos(pitch) - Math.sin(pitch) * (up.x * sh + up.z * ch);
+  return { x: p.x, y: p.y, z: p.z, h, pitch, roll: Math.atan2(-lateral, vertical) };
+}
+
 export class PlaneCore implements CraftCore<PlaneInput, PlaneEvent, PlaneDrawn, PlaneCoreState> {
   readonly flight: PlaneFlight;
   readonly clock: FixedStep;
@@ -56,9 +65,9 @@ export class PlaneCore implements CraftCore<PlaneInput, PlaneEvent, PlaneDrawn, 
   }
 
   reset(spot: CraftSpot) {
-    const f = this.flight, water = !!spot.water;
-    f.reset({ x: spot.x, y: spot.y ?? 0, z: spot.z, heading: spot.h, speed: spot.speed, water });
-    f.engine = water ? 0 : this.cfg.RESPAWN_THROTTLE;
+    const f = this.flight, water = !!spot.water, ground = !!spot.ground && !!this.cfg.GEAR;
+    f.reset({ x: spot.x, y: spot.y ?? 0, z: spot.z, heading: spot.h, speed: spot.speed, water, ground });
+    f.engine = water || ground ? 0 : this.cfg.RESPAWN_THROTTLE;
     f.events.length = 0;
     this.keep();
   }
@@ -101,10 +110,10 @@ export class PlaneCore implements CraftCore<PlaneInput, PlaneEvent, PlaneDrawn, 
   get crashed() { return this.flight.state === 'crashed'; }
   get pose() { const { p, heading, bank } = this.flight; return { x: p.x, y: p.y, z: p.z, h: heading, bank }; }
   get velocity() { return this.flight.velocity(this.v); }
-  /** where its nose points now: a pose with the nose's heading and pitch (a gun fixed in it aims there) */
+  /** Where its nose points now, for the gun fixed to it. */
   get nose() {
-    const { p } = this.flight, f = this.flight.attitude(this.v, this.up);
-    return { x: p.x, y: p.y, z: p.z, h: Math.atan2(f.x, f.z), pitch: Math.asin(Math.max(-1, Math.min(1, f.y))) };
+    const { p } = this.flight, fwd = this.flight.attitude(this.v, this.up);
+    return planeNose({ p, fwd, up: this.up });
   }
   // (between the tick's start and now; put somewhere at once since: now)
   drawn(alpha: number): PlaneDrawn {

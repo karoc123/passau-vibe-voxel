@@ -254,13 +254,19 @@ check(flying && await firesOnClick(), 'a click in the combat plane fires a shot 
 
 // Every aircraft (nav/craft.ts AIRCRAFT: each type a player sits in in the air) from the map: X high up puts P under
 // an open paraglider. Each takes the mouse (the combat plane fires with it).
-const ENTER = { helicopter: /^Helicopter$/, gunship: /^Military helicopter$/, floatplane: /^Plane$/, jet: /^Jet$/, fighter: /^Combat plane$/ };
-// (the helicopters start on the ground and climb first)
-const CLIMB = new Set(['helicopter', 'gunship']);
-// (the types that fly by the plane's law: a crash ends their flight)
-const PLANES = new Set(['floatplane', 'jet', 'fighter']);
-// (a new aircraft without a button here would only show as 'not in it': named instead)
-const unknown = AIRCRAFT.filter((t) => !ENTER[t]);
+const cathedral = { x: dom.x, y: dom.z ?? 20, z: dom.y };
+// Near Schalding, the open meadow gives the gyroplane room for its ground start and the airship a clear berth.
+const meadow = { x: 773, y: 30, z: 688 };
+const AIRCRAFT_ENTRY = {
+  helicopter: { button: /^Helicopter$/, ground: true },
+  gunship: { button: /^Military helicopter$/, ground: true },
+  airship: { button: /^Airship$/, target: meadow, ground: true },
+  floatplane: { button: /^Plane$/ },
+  gyroplane: { button: /^Gyroplane$/, target: meadow, ground: true },
+  jet: { button: /^Jet$/ },
+  fighter: { button: /^Combat plane$/ },
+};
+const unknown = AIRCRAFT.filter((t) => !AIRCRAFT_ENTRY[t]);
 if (unknown.length) check(false, `every aircraft has its button in this gate (missing: ${unknown.join(', ')})`);
 const underCanopy = () => P.waitForFunction(() => window.__three.nav.craft?.id === 'paraglider' && window.__sim.seat()?.role === 'pilot' && window.__sim.craftOf()?.type === 'paraglider',
   null, { timeout: 10000 }).then(() => true, () => false);
@@ -295,11 +301,11 @@ const flies = async () => {
 const enter = async (type) => {
   await P.evaluate(() => window.__three.nav.setOrbit());
   await wait(800);
-  // (the map's view back over the cathedral's square, where a helicopter finds land to start on, wherever the last
-  // aircraft flew)
-  await P.evaluate((d) => { const T = window.__three; T.controls.target.set(d.x, d.y, d.z); T.camera.position.set(d.x, d.y + 60, d.z + 60); T.camera.lookAt(T.controls.target); }, { x: dom.x, y: dom.z ?? 20, z: dom.y });
+  const entry = AIRCRAFT_ENTRY[type];
+  if (!entry) return false;
+  await P.evaluate((d) => { const T = window.__three; T.controls.target.set(d.x, d.y, d.z); T.camera.position.set(d.x, d.y + 60, d.z + 60); T.camera.lookAt(T.controls.target); }, entry.target ?? cathedral);
   await vehiclesMenu();
-  if (ENTER[type]) await P.locator('button', { hasText: ENTER[type] }).click({ timeout: 10000 }).catch((e) => log(`${type} button: ${e.message}`));
+  await P.locator('button', { hasText: entry.button }).click({ timeout: 10000 }).catch((e) => log(`${type} button: ${e.message}`));
   const inIt = await P.waitForFunction((t) => window.__sim.craftOf()?.type === t && window.__sim.craftOf().placed && window.__three.nav.craft?.mouse === true, type, { timeout: 30000 }).then(() => true, () => false);
   // (the glide in from the map's view over)
   await wait(1200);
@@ -307,11 +313,13 @@ const enter = async (type) => {
 };
 // m over the street the aircraft is put for the low way out: under it no canopy has its 4 m to open in
 const LOW = 7;
+// Starting beside the test's traffic car can put an aircraft against a roof before it gains enough speed to hurt its pilot.
+const dryCrash = { x: 7950, y: 23, z: 2742, h: Math.PI / 2 };
 for (const type of AIRCRAFT) {
   // X low in the air, where no canopy fits: P is beside the aircraft's boxes at its height in that frame (read in the
   // frame X is taken, against the aircraft as the page has it), not on the street under it, and falls onto it
   const lowIn = await enter(type), lc = lowIn && sim.crafts.get(sim.seat(pid)?.entity.id);
-  if (lc) sim.placeCraft(lc.id, { ...lc.core.pose, x: s.x, z: s.z, y: s.y + LOW });
+  if (lc) sim.placeCraft(lc.id, { ...lc.core.pose, x: s.x, z: s.z, y: s.y + LOW, ground: false });
   // (X in the frame the page first has it there: a plane is 40 m on within half a second, over other ground)
   const out = !!lc && await P.waitForFunction(([x, y, z]) => {
     const n = window.__three.nav, c = window.__sim.craftOf(), p = c?.core.pose;
@@ -336,34 +344,40 @@ for (const type of AIRCRAFT) {
   // A plane crashed (put by the host in the air too slow to fly: it drops nose first; the floatplane over the river, the
   // others over the street): its wreck stays there and the page has P on foot beside it, hurt and standing, in the
   // river swimming -- not back in the air at a safe point (owner 2026-11-29)
-  if (PLANES.has(type)) {
-    const wet = type === 'floatplane', at = wet ? { x: BOAT.x, z: BOAT.z, y: await P.evaluate((q) => window.__three.nav.world.waterColumn(q.x, q.z)?.water ?? null, BOAT) } : s;
+  if (lc?.core.flight) {
+    const wet = type === 'floatplane';
+    const at = wet ? { ...BOAT, y: await P.evaluate((q) => window.__three.nav.world.waterColumn(q.x, q.z)?.water ?? null, BOAT) } : dryCrash;
     const inPlane = await enter(type), c = inPlane && at.y !== null && sim.crafts.get(sim.seat(pid)?.entity.id);
     // (whole before it: the falls and crashes before this one are not this crash's harm)
     sim.lives.heal(`player:${pid}`);
     // (over the river low and along it: from 25 m up it came down on the bank, 22 m on)
-    if (c) sim.placeCraft(c.id, { ...c.core.pose, x: at.x, z: at.z, ...(wet ? { y: at.y + 10, h: BOAT.h, speed: 10 } : { y: at.y + 25, speed: 12 }) });
+    if (c) {
+      const speed = wet ? 10 : c.core.cfg.GEAR ? 0 : 12;
+      sim.placeCraft(c.id, { ...at, y: at.y + (wet ? 10 : 25), speed });
+    }
     const afoot = !!c && await P.waitForFunction((w) => {
-      const n = window.__three.nav, f = n.foot;
-      return n.onFoot && !n.enteringWalk && window.__sim.seat()?.role === 'walker' && (w ? f.swimming : f.vy === 0) ? { x: f.pos.x, z: f.pos.z, swim: f.swimming, hp: window.__sim.health(`player:${window.__sim.player}`)?.hp ?? null } : false;
+      const n = window.__three.nav, f = n.foot, sim = window.__sim;
+      const hp = sim.health(`player:${sim.player}`)?.hp;
+      return n.onFoot && !n.enteringWalk && sim.seat()?.role === 'walker' && (w ? f.swimming : f.vy === 0) && hp != null
+        ? { x: f.pos.x, z: f.pos.z, swim: f.swimming, hp } : false;
     }, wet, { timeout: 40000 }).then((h) => h.jsonValue(), () => null);
     const w = c ? c.core.pose : null, off = afoot && w ? Math.hypot(afoot.x - w.x, afoot.z - w.z) : NaN, wreck = !!c && sim.crafts.has(c.id) && sim.wrecked({ kind: 'craft', id: c.id });
-    if (c && !afoot) log(`not out of the crashed ${type}: ${JSON.stringify(await P.evaluate(() => { const n = window.__three.nav; const f = n.foot; return { mode: n.mode, shell: n.craft?.id ?? null, seat: window.__sim.seat(), swim: f.swimming, x: f.pos.x, z: f.pos.z, feet: f.feet, vy: f.vy, on: f.on?.id ?? null, water: n.world.waterColumn(f.pos.x, f.pos.z)?.water ?? null, pending: n.enteringWalk }; }))}, host ${JSON.stringify(sim.players.get(pid)?.walk?.pose)}, the wreck ${JSON.stringify(c.core.pose)} ${c.core.flight.state}`);
+    if (c && !afoot) log(`not out of the crashed ${type}: ${JSON.stringify(await P.evaluate(() => { const n = window.__three.nav; const f = n.foot; return { hp: window.__sim.health(`player:${window.__sim.player}`)?.hp ?? null, mode: n.mode, shell: n.craft?.id ?? null, seat: window.__sim.seat(), swim: f.swimming, x: f.pos.x, z: f.pos.z, feet: f.feet, vy: f.vy, on: f.on?.id ?? null, water: n.world.waterColumn(f.pos.x, f.pos.z)?.water ?? null, pending: n.enteringWalk }; }))}, host walk ${JSON.stringify(sim.players.get(pid)?.walk?.pose)}, start ${JSON.stringify(at)}, the wreck ${JSON.stringify(c.core.pose)} ${c.core.flight.state}`);
     check(!!afoot && wreck && c.core.flight.state === 'crashed' && Math.hypot(w.x - at.x, w.z - at.z) < 60 && off < 10 && afoot.hp > 0 && afoot.hp < 100 && afoot.swim === wet,
-      `the ${type} crashed ${wet ? 'into the river' : 'by the cathedral'}: its wreck lies there (${wreck}, ${w ? Math.hypot(w.x - at.x, w.z - at.z).toFixed(0) : '?'} m from where it dropped), P on foot ${Number.isFinite(off) ? off.toFixed(1) : '?'} m from it${wet ? `, swimming (${afoot?.swim})` : ''}, health ${afoot?.hp ?? '?'}`);
+      `the ${type} crashed ${wet ? 'into the river' : 'by the cathedral'}: its wreck lies there (${wreck}, ${w ? Math.hypot(w.x - at.x, w.z - at.z).toFixed(0) : '?'} m from where it dropped), P on foot ${Number.isFinite(off) ? off.toFixed(1) : '?'} m from it${wet ? `, swimming (${afoot?.swim})` : ''}, health ${afoot?.hp ?? '?'} (host ${sim.lives.hp(`player:${pid}`) ?? 'full'})`);
     if (c) sim.removeCraft(c.id);
   }
   const inIt = await enter(type);
   let m = await locked();
   if (inIt && !m) { await P.mouse.click(480, 320); await wait(300); m = await locked(); }
   check(inIt && m, `the ${type}'s pilot: the mouse taken (${m})`);
-  // (off its skids, then put by the host 150 m up, where the planes fly: beside the cathedral the military helicopter
-  // climbs no higher than its towers' ledges, ~50 m, and a paraglider opened under it there scraped the roofs or, on
-  // a busy machine, found no room to open)
-  if (CLIMB.has(type)) {
-    await P.keyboard.down('Space'); await wait(4000); await P.keyboard.up('Space');
+  // Use the same height as the airborne starts so the deployed canopy has room to fly.
+  if (inIt && AIRCRAFT_ENTRY[type].ground) {
     const c = sim.crafts.get(sim.seat(pid)?.entity.id), q = c?.core.pose;
-    if (q) { sim.placeCraft(c.id, { ...q, y: 150 }); await P.waitForFunction(() => window.__sim.craftOf()?.core.pose.y > 120, null, { timeout: 30000 }).catch(() => {}); }
+    if (q) {
+      sim.placeCraft(c.id, { ...q, y: 150, ground: false, ...(c.core.flight ? { speed: c.core.cfg.RESPAWN_SPEED } : {}) });
+      await P.waitForFunction(() => window.__sim.craftOf()?.core.pose.y > 120, null, { timeout: 30000 }).catch(() => {});
+    }
   }
   const id = await P.evaluate(() => window.__sim.craftOf()?.id), p = id != null && sim.crafts.get(id)?.core.pose;
   await P.keyboard.press('KeyX');

@@ -9,10 +9,24 @@ import type { DataBuild } from '../core/data-contract';
 import { PROTOCOL, type Hello } from './contract/hello';
 import { DEFAULT_TUNING, type ClientTuning, type Tuning } from './tuning';
 
-/** a hello of this code: its protocol, the build given (core/data-contract.ts checkBuild), the tuning's client parts */
-export function hello(build: DataBuild | null, t: Tuning = DEFAULT_TUNING): Hello & { tuning: ClientTuning } {
-  const tuning: ClientTuning = { ride: t.ride, boat: t.boat, plane: t.plane, jet: t.jet, fighter: t.fighter, craft: t.craft, drone: t.drone, fuel: t.fuel };
+export function clientTuning(t: Tuning): ClientTuning {
+  const { ride, boat, jetski, plane, gyroplane, jet, fighter, craft, drone, fuel } = t;
+  return { ride, boat, jetski, plane, gyroplane, jet, fighter, craft, drone, fuel };
+}
+
+const CLIENT_DEFAULTS = clientTuning(DEFAULT_TUNING);
+const DEFAULT_GROUPS = new Map(Object.entries(CLIENT_DEFAULTS).map(([key, group]) => [key, JSON.stringify(group)]));
+
+/** Shared defaults need no bytes. A customized group is sent whole, including its nested values. */
+export function hello(build: DataBuild | null, t: Tuning = DEFAULT_TUNING): Hello & { tuning: Partial<ClientTuning> } {
+  const tuning = Object.fromEntries(Object.entries(clientTuning(t)).filter(([key, group]) =>
+    group !== CLIENT_DEFAULTS[key as keyof ClientTuning] && JSON.stringify(group) !== DEFAULT_GROUPS.get(key))) as Partial<ClientTuning>;
   return { protocol: PROTOCOL, build: build && { formatVersion: build.formatVersion, buildId: build.buildId }, tuning };
+}
+
+/** The client restores the shared defaults after it has accepted the host's protocol. */
+export function readTuning(h: Hello): ClientTuning {
+  return { ...CLIENT_DEFAULTS, ...h.tuning as Partial<ClientTuning> };
 }
 
 /** what differs between the host's hello and the client's own, said; null if they match (the tuning is the host's) */

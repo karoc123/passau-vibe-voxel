@@ -112,6 +112,28 @@ for (const kind of ['helicopter', 'gunship']) {
   check(`${kind} can take off again`, heli.motion.p.y > 20);
 }
 
+{
+  const airship = await craft('airship'), m = airship.motion;
+  m.reset({ x: 64, y: 6 + SPAWN_HEIGHT.airship, z: 50 }, 0);
+  run(airship, 5, { lift: 1 });
+  check('airship climbs vertically from its gondola skids', m.p.y > 16 && m.p.y < 21 && m.p.z === 50);
+  run(airship, 4, { drive: 1, turn: 0.3 });
+  check('airship gathers way and turns slowly', m.speed > 5 && m.speed < 7 && m.heading < -0.3 && m.heading > -0.55);
+  run(airship, 6);
+  const height = m.p.y;
+  run(airship, 3);
+  check('airship settles into a steady hover', m.speed < 0.1 && Math.abs(m.p.y - height) < 0.02);
+  m.reset({ x: 64, y: 22, z: 50 }, 0);
+  run(airship, 13, { lift: -1 });
+  check('an airship landing is supported by its gondola', m.grounded && Math.abs(m.p.y - (6 + SPAWN_HEIGHT.airship)) < 0.04);
+  const underOverhang = await craft('airship');
+  underOverhang.motion.reset({ x: 64, y: 23, z: 77 }, 0, 6);
+  const hit = underOverhang.world.sweep({ x: 64, y: 23, z: 77 }, { x: 0, y: 0, z: 12 }, 0, 0);
+  const lower = underOverhang.world.sweep({ x: 64, y: 15, z: 77 }, { x: 0, y: 0, z: 12 }, 0, 0);
+  check('the envelope stops against a wall before the gondola, but clears it at altitude',
+    lower !== 'loading' && !!lower.hit && lower.fraction < 0.5 && hit !== 'loading' && !hit.hit);
+}
+
 const glider = await craft('paraglider');
 glider.motion.reset({ x: 70, y: 23, z: 45 }, 0, 13);
 run(glider, 2, { turn: 1 });

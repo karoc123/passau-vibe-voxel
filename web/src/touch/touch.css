@@ -25,6 +25,10 @@ body[data-mode=plane] { --tx: calc(10px + var(--sr) + 56px + 12px); }
 .hook-touch:active, .thumb-touch:active { background: rgba(255,255,255,.28); border-color: #fff; }
 @media (pointer: coarse) { body:is([data-mode=walk], [data-mode=paraglider]):not(.noui) .hook-touch { display: grid; place-items: center; } }
 @media (pointer: coarse) { body:not(.noui) #view-button.on { display: grid; place-items: center; } }
+#signal-button { right: calc(var(--tx) + (var(--c1) - var(--c2)) / 2);
+  bottom: calc(var(--ty) + var(--c1) + 10px); width: var(--c2); height: var(--c2); }
+#signal-button[aria-pressed=true] { border-color: #9bd6ff; background: #144e89; }
+@media (pointer: coarse) { body[data-mode=drive]:not(.noui) #signal-button.on { display: grid; place-items: center; } }
 /* get in or out, the paraglider opened or folded away (nav/board.ts; a click on the desktop too): over the weapon
    slots, under the crosshair; on touch at the bottom's middle, between the thumbs' rests (where a stick starts) and
    under what a stick reaches, so no thumb steering lands on it */

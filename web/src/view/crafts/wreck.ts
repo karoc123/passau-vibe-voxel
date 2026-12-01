@@ -38,6 +38,7 @@ class Wrecked<K extends CraftType> implements CraftLook<K> {
 
   get group() { return this.look.group; }
   get anchor() { return this.look.anchor; }
+  get fired() { return this.look.fired; }
 
   draw(c: CraftView<CoreOf<K>>, f: CraftFrame) {
     this.look.draw(c, f);

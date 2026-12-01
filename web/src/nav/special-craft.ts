@@ -5,7 +5,7 @@ import { ChaseRig, clearShare, followAngle, MouseLook } from './chase-rig';
 import { CraftLink, type CraftContext, type CraftSpot, type PlayerCraft } from './craft';
 import type { CraftView } from '../client/sim-client';
 import { canopyFits, craftWorld, SPAWN_HEIGHT } from '../sim/craft/craft-collision';
-import { CRAFT_SCALE, GLIDER_HEIGHT, rotorcraft, type CraftKind } from '../sim/craft/craft-motion';
+import { CRAFT_SCALE, GLIDER_HEIGHT, hoverAircraft, type CraftKind } from '../sim/craft/craft-motion';
 import { craftLook } from '../view/crafts';
 import type { CraftInput } from '../sim/contract/inputs';
 import { NO_CRAFT_INPUT } from '../sim/craft/special-core';
@@ -36,6 +36,9 @@ const CONFIG = {
   gunship: { name: 'Military helicopter', back: 22, up: 7.5, look: 1.5, drop: 0,
     help: ['W/S nose down and up · A/D turn · Q/E sideways · Space climb · Shift descend · let go: it hovers · X get out',
       'Left stick: forward, back and turn. Right stick: climb, descend, slide.'] },
+  airship: { name: 'Airship', back: 24, up: 6.5, look: 3.1, drop: 0,
+    help: ['W/S forward and back · A/D turn · Q/E sideways · Space climb · Shift descend · let go: it hovers · X get out',
+      'Left stick: forward, back and turn. Right stick: climb, descend and slide.'] },
   paraglider: { name: 'Paraglider', back: 13, up: 3.5, look: 3, drop: GLIDER_HEIGHT,
     help: ['A/D steer · W dive · S brake (flare to land) · right mouse button: grappling hook at the middle of the view (again: let go) · X fold it away (falling: X opens it again)',
       'Left stick: turn, dive and brake. The hook buttons over the thumbs: grappling hook at the middle of the view (again: let go). Fold paraglider: a free fall; falling, Open paraglider.'] },
@@ -75,7 +78,7 @@ class SpecialCraft implements PlayerCraft {
     nav.actors.add(this.model.group);
     this.rig = new ChaseRig(camera);
     this.touch = new TouchSticks(canvas, {
-      camera: rotorcraft(id) ? undefined : 'right',
+      camera: hoverAircraft(id) ? undefined : 'right',
     });
     this.panel = new ModePanel(host, id, cfg.name, ctx.offer);
     this.panel.el.classList.add('special-craft');
@@ -193,7 +196,7 @@ class SpecialCraft implements PlayerCraft {
         if (x < 5 || z < 5 || x >= collision.width - 5 || z >= collision.depth - 5) continue;
         const surface = world.surface(x, z);
         if (!surface) { waiting = true; continue; }
-        if (rotorcraft(this.id) && surface.water) continue;
+        if (hoverAircraft(this.id) && surface.water) continue;
         const y = surface.height + SPAWN_HEIGHT[this.id];
         const clear = world.sweep({ x, y, z }, { x: 0, y: 1, z: 0 }, s.h, s.h);
         if (clear === 'loading') { waiting = true; continue; }
@@ -237,6 +240,7 @@ class SpecialCraft implements PlayerCraft {
   private input(): CraftInput {
     const { keys, touch } = this, pad = gamepad();
     const left = touch.axes('left'), right = touch.axes('right');
+    const line = this.id === 'paraglider' && this.ctx.nav.hookLine.sample(this.model.group.position, this.hook, this.hold);
     return {
       drive: clamp(keys.any('KeyW', 'ArrowUp') - keys.any('KeyS', 'ArrowDown') - padAxis(pad?.axes[1]) +
         (left?.y ?? 0), -1, 1),
@@ -247,6 +251,7 @@ class SpecialCraft implements PlayerCraft {
       side: clamp(keys.any('KeyE') - keys.any('KeyQ') + padAxis(pad?.axes[2]) +
         (right?.x ?? 0), -1, 1),
       ...(this.hook ? { hook: this.hook } : {}),
+      ...(line && { line }),
     };
   }
 
@@ -280,7 +285,7 @@ class SpecialCraft implements PlayerCraft {
       this.phase === 'landing' ? 'Landing…' : on && !inFocus() ? PAUSED :
       on && result === 'loading' ? 'Loading collision tiles…' :
       on && result === 'blocked' ? 'Obstacle ahead' :
-      on && rotorcraft(this.id) && core?.motion.grounded ? 'On the skids: Space to take off' : this.panel.saying);
+      on && hoverAircraft(this.id) && core?.motion.grounded ? (this.id === 'airship' ? 'On the ground: Space to take off' : 'On the skids: Space to take off') : this.panel.saying);
     if (!on || !core) return;
     const { p, speed } = core.motion;
     const height = this.id === 'hovercraft' ? null : this.link.col?.surface(p.x, p.z)?.top;
@@ -299,6 +304,10 @@ export class HelicopterMode extends SpecialCraft {
 
 export class GunshipMode extends SpecialCraft {
   constructor(ctx: CraftContext) { super(ctx, 'gunship'); }
+}
+
+export class AirshipMode extends SpecialCraft {
+  constructor(ctx: CraftContext) { super(ctx, 'airship'); }
 }
 
 export class ParagliderMode extends SpecialCraft {

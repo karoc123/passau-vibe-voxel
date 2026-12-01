@@ -5,9 +5,10 @@ import type { CraftInput } from '../contract/inputs';
 import type { Sweep } from './sweep';
 import { HOOK, reelTo } from '../hook';
 
-export type CraftKind = 'hovercraft' | 'helicopter' | 'gunship' | 'paraglider';
-/** whether kind flies by the helicopter's law (the light one and the military one, each with its own numbers) */
-export const rotorcraft = (kind: CraftKind): kind is 'helicopter' | 'gunship' => kind === 'helicopter' || kind === 'gunship';
+type HoverAircraft = 'helicopter' | 'gunship' | 'airship';
+export type CraftKind = 'hovercraft' | HoverAircraft | 'paraglider';
+/** Whether the craft has powered steering and height control from a standstill. */
+export const hoverAircraft = (kind: CraftKind): kind is HoverAircraft => kind === 'helicopter' || kind === 'gunship' || kind === 'airship';
 // (its input, CraftInput: contract/inputs.ts)
 export interface CraftMotionWorld {
   /** the ground's top (or the water's) at x, z; under: or that of the highest solid thing ending at or below it */
@@ -27,6 +28,10 @@ export const CRAFT_SCALE = frozen({ helicopter: 1.2, paraglider: 1 });
 // stopped at every block not dead ahead).
 export const HOVER_HEIGHT = 2.0;
 export const GLIDER_HEIGHT = 0.48;
+export const AIRSHIP_SIZE = frozen({
+  gondolaHalfWidth: 1.24, gondolaHalfLength: 2.75, gondolaBottom: -1.05, gondolaTop: 1.12,
+  envelopeCenter: 4.65, envelopeRadius: 3.10, envelopeHalfLength: 8.00,
+});
 // what the hovercraft climbs: a step of two voxels under its middle or its bow; higher is a wall. It rises RISE m/s
 // from as far ahead as that takes at its speed, so a step is a ramp and not a jump of the whole hull in one frame.
 const HOVER_STEP = 2.15, RISE = 6;
@@ -55,6 +60,13 @@ export const CRAFT = frozen({
     sideDamp: 0.6,
     climb: 7, sink: 6, liftResponse: 1.3,
     tilt: 0.5, maxTilt: 0.4,
+  }),
+  airship: frozen({
+    yaw: 0.42, yawResponse: 1.35,
+    accel: 2.0, backAccel: 1.1, sideAccel: 1.15,
+    drag: 0.17, hoverBrake: 0.36, sideDamp: 0.35,
+    climb: 2.7, sink: 2.2, liftResponse: 1.0,
+    tilt: 0, maxTilt: 0,
   }),
   hovercraft: frozen({
     yaw: 1.1, yawResponse: 2.5,
@@ -117,7 +129,7 @@ export class CraftMotion {
 
   // flown: someone is at the controls (false: an empty seat's hands off, or no power)
   step(input: CraftInput, dt: number, world: CraftMotionWorld, flown = true): CraftStep {
-    if (rotorcraft(this.kind)) return this.helicopter(input, dt, world, flown);
+    if (hoverAircraft(this.kind)) return this.hoverFlight(this.cfg[this.kind], input, dt, world, flown);
     if (this.kind === 'hovercraft') return this.hovercraft(input, dt, world);
     return this.paraglider(input, dt, world);
   }
@@ -153,8 +165,8 @@ export class CraftMotion {
     return met;
   }
 
-  private helicopter(input: CraftInput, dt: number, world: CraftMotionWorld, flown: boolean): CraftStep {
-    const H = this.cfg[this.kind as 'helicopter' | 'gunship'], v = this.velocity;
+  private hoverFlight(H: CraftTuning[HoverAircraft], input: CraftInput, dt: number, world: CraftMotionWorld, flown: boolean): CraftStep {
+    const v = this.velocity;
     const onSkids = this.grounded && input.lift <= 0;
     if (this.turn(onSkids ? 0 : input.turn * H.yaw, H.yawResponse, dt, world) === 'loading') return 'loading';
     const s = Math.sin(this.heading), c = Math.cos(this.heading);

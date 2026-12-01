@@ -6,7 +6,9 @@ import type { SimClient } from '../client/sim-client';
 import { CRASH_MS, SINK_MS, type DriverSnapshot } from '../sim/contract/snapshot';
 import type { Nav, Ride } from './nav';
 import type { CraftContext, PlayerCraft } from './craft';
+import { makeSignalButton } from '../touch/buttons';
 import { TouchSticks } from '../touch/sticks';
+import { LEVELS } from '../sim/tank';
 import { VEHICLE_IDS, VEHICLES, vehicleOf } from '../sim/vehicles';
 import type { VehicleId } from '../sim/contract/ids';
 import { gameKey, gamepad, HeldKeys, inFocus, onFocusLoss, padAxis, PAUSED } from './input';
@@ -42,6 +44,7 @@ export class DriveMode implements PlayerCraft {
   // right thumb (held), and the right side's fingers pinch the camera (style.css #handbrake-button)
   private readonly handbrake = new HoldButton('handbrake-button', 'Hand<br>brake', 'Handbrake (hold)');
   private readonly keys = new HeldKeys(KEYS);
+  private readonly signalButton = makeSignalButton(() => this.toggleSignal());
   private readonly panel: ModePanel;
   private readonly action: HTMLButtonElement;
   private readonly typeButton: HTMLButtonElement;
@@ -72,6 +75,7 @@ export class DriveMode implements PlayerCraft {
       if (!gameKey(e)) return;
       if (e.code === 'KeyV' && !this.driving && !this.nav.craftView && !e.repeat) { this.cycleType(); e.preventDefault(); return; }
       if (!this.driving) return;
+      if (e.code === 'KeyB' && this.signalCar()) { if (!e.repeat) this.toggleSignal(); e.preventDefault(); return; }
       if (e.code === 'KeyT') { if (!e.repeat) this.reset(); e.preventDefault(); return; }
       if (this.keys.press(e)) e.preventDefault();
     });
@@ -115,8 +119,8 @@ export class DriveMode implements PlayerCraft {
     if (sink > 0) offset.y -= 1.6 * Math.sin(Math.min(1, (1 - sink) * 4) * Math.PI / 2);
   }
 
-  readonly help: Help = { id: 'drive', keys: 'W/S accelerate and brake/reverse · A/D steer · Space handbrake · T back on the road · X get out',
-    touch: 'Left thumb: drag up for gas, down to brake/reverse, sideways to steer. Hold the right button for the handbrake. The menu\'s Back to a safe spot puts the car back on the road.' };
+  readonly help: Help = { id: 'drive', keys: 'W/S accelerate and brake/reverse · A/D steer · Space handbrake · B blue lights and siren · T back on the road · X get out',
+    touch: 'Left thumb: drag up for gas, down to brake/reverse, sideways to steer. Hold the right button for the handbrake. In the police car or the fire engine, tap the light above it for the blue lights and siren. The menu\'s Back to a safe spot puts the car back on the road.' };
 
   reset() { if (this.driving) this.world?.send({ kind: 'request', request: { kind: 'resetDriver' } }); }
 
@@ -181,7 +185,19 @@ export class DriveMode implements PlayerCraft {
     this.snapshot = null;
     this.keys.clear();
     this.handbrake.release();
+    this.signalButton.show(false, false);
     this.touch.setActive(false);
+  }
+
+  // the car driven, if it has a signal to switch
+  private signalCar() {
+    const ref = this.driving?.ref, seat = this.world?.seat(), car = ref && this.nav.life?.agent(ref);
+    return seat?.role === 'driver' && seat.entity.id === ref?.id && car?.kind === 'car' && vehicleOf(car).signal ? car : null;
+  }
+
+  private toggleSignal() {
+    const car = this.signalCar();
+    if (car && inFocus()) this.world?.send({ kind: 'signal', car: car.id });
   }
 
   private cycleType() {
@@ -222,6 +238,14 @@ export class DriveMode implements PlayerCraft {
     ModePanel.text(P.status, this.pending ? 'Loading…' : active && this.retryAt !== null ? 'Loading road physics…' :
       active && (!this.snapshot || this.snapshot.waiting) ? 'Loading road collision tiles…' :
       active && !inFocus() ? PAUSED : P.saying);
-    if (active) ModePanel.text(this.speed, Math.round(Math.abs(this.snapshot?.kmh ?? 0)) + ' km/h');
+    const signalled = this.signalCar();
+    this.signalButton.show(!!signalled && inFocus(), !!signalled?.signal);
+    if (active) {
+      const kmh = Math.round(Math.abs(this.snapshot?.kmh ?? 0));
+      const signal = signalled ? ` · Siren ${signalled.signal ? 'on' : 'off'}` : '';
+      const fuel = this.snapshot?.body?.fuel;
+      const charge = driven?.kind === 'car' && vehicleOf(driven).build.tune?.regen && fuel !== undefined ? ` · Charge ${Math.round(100 * fuel / LEVELS)}%` : '';
+      ModePanel.text(this.speed, `${kmh} km/h${signal}${charge}`);
+    }
   }
 }

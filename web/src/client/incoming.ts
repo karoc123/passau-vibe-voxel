@@ -19,10 +19,20 @@ const NEAR = 6, FAR = 12;
  * NPC on foot, a lookout, an enemy plane, another player) */
 export function incoming(e: SimEvent, me: Target): Incoming | null {
   if (e.kind === 'blast') {
-    const reach = weaponById(e.weapon)?.damage.reach ?? e.r;
+    const reach = weaponById(e.weapon)?.damage?.reach ?? e.r;
     return Math.hypot(e.at.x - me.at.x, e.at.y - me.at.y, e.at.z - me.at.z) < reach ? { by: e.player, from: e.at, hit: true } : null;
   }
-  if (e.kind !== 'shot' || e.player === me.player) return null;
+  if (e.kind === 'projectileEnd') {
+    const b = me.body, hit = e.hit;
+    if (e.player === me.player || !b || !hit || hit === 'world' || hit.kind !== b.kind || hit.id !== b.id) return null;
+    return { by: e.player, from: e.from, hit: true };
+  }
+  if (e.kind === 'swing' || e.kind === 'volley') {
+    const body = me.body;
+    return body && me.player !== e.player && e.hits.some((hit) => hit.kind === body.kind && hit.id === body.id)
+      ? { by: e.player, from: e.at, hit: true } : null;
+  }
+  if (e.kind !== 'shot' || e.player === me.player || weaponById(e.weapon)?.damage === null) return null;
   const h = e.hit, b = me.body;
   if (h && h !== 'world' && b && h.kind === b.kind && h.id === b.id) return { by: e.player, from: e.at, hit: true };
   const dx = e.to.x - e.at.x, dy = e.to.y - e.at.y, dz = e.to.z - e.at.z, len = Math.hypot(dx, dy, dz);

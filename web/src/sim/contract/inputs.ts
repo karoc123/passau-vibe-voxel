@@ -2,6 +2,8 @@
 // inputs, per seat's role (a driver's CarInput, a pilot's their craft's type's, a walker's WalkPose: contract/pose.ts)
 // and the frame's time (FrameTime). Types and constants only (tools/core-deps.mjs R5).
 
+import type { HookLineSample } from './pose';
+
 /** a driver's controls (physics/rapier/car.ts RapierCar) */
 export interface CarInput { gas: number; brake: number; steer: number; handbrake: boolean }
 /** hands off */
@@ -21,7 +23,7 @@ export interface BoatInput {
  * (helicopter) */
 export interface CraftInput { turn: number; drive: number; lift: number; side: number;
   /** the paraglider's: the point its grappling hook holds, which it is reeled to while this is sent (sim/hook.ts) */
-  hook?: { x: number; y: number; z: number } }
+  hook?: { x: number; y: number; z: number }; line?: HookLineSample }
 
 /** the FPV drone's sticks (sim/craft/fpv-flight.ts) */
 export interface FlightInput {

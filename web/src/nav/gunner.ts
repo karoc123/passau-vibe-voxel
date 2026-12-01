@@ -12,7 +12,7 @@ import { trace, type Body, type VoxelRay } from '../sim/weapons/weapon';
 /** the world point along unit dir from `from` that the page sees first: its voxels or a body it draws on foot (a
  * player's or an NPC's: at a flat angle the ground behind one is far off, and a line to it from where the host has the
  * mount would pass it by), else REACH m out */
-export function aimPoint(sim: SimClient, voxels: VoxelRay | null, from: Vec3, dir: Vec3): Vec3 {
+export function aimPoint(sim: SimClient, voxels: VoxelRay | null, from: Vec3, dir: Vec3, range = REACH): Vec3 {
   const T = sim.traffic, alpha = sim.time.alpha, p: Pose = { x: 0, y: 0, z: 0, h: 0 };
   return trace({
     voxels,
@@ -23,7 +23,7 @@ export function aimPoint(sim: SimClient, voxels: VoxelRay | null, from: Vec3, di
         yield { entity: { kind: 'avatar', id: a.id }, x: p.x, y: p.y, z: p.z, h: p.h, r: BODY_R, l: BODY_R, ht: BODY_HEAD };
       }
     },
-  }, from, dir, REACH).to;
+  }, from, dir, range).to;
 }
 
 /** a gunner's aim, held in the world (the vehicle turning under it leaves it on its target) until the mount's swing

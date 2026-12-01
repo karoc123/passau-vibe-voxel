@@ -213,10 +213,11 @@ const held = () => v.carried.get('x')?.weapon ?? null;
 const g2 = guns(2), w2 = held(), g1 = guns(1), w1 = held(), g0 = guns(null);
 check(g2 > 0 && w2 === 'launcher' && w1 === 'mg' && g0 === -g2 - g1 && held() === null,
   `an avatar carries the gun of the slot in its hand (${w2}: ${g2} parts, then ${w1}; none once it is gone)`);
-const models = WEAPON_VIEWS.map((make) => make().model());
+const { weaponById } = await imp('src/sim/weapons/index.ts');
+const models = WEAPON_VIEWS.map((make) => make()).filter((v) => weaponById(v.id)?.slot !== undefined).map((v) => v.model?.());
 const shape = (m) => { const b = new THREE.Box3().setFromObject(m), s = b.getSize(new THREE.Vector3()); return `${s.x.toFixed(2)},${s.y.toFixed(2)},${s.z.toFixed(2)}`; };
-check(models.length >= 2 && models.every((m) => m.children.length > 0) && new Set(models.map(shape)).size === models.length,
-  `each weapon has a model of its own (${models.map(shape).join(' / ')})`);
+check(models.length >= 2 && models.every((m) => m?.children.length > 0) && new Set(models.map(shape)).size === models.length,
+  `each carried weapon has a model of its own (${models.map((m) => m ? shape(m) : 'missing').join(' / ')})`);
 
 server.dispose();
 

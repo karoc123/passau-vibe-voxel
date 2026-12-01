@@ -9,14 +9,18 @@ export type WeaponEvent = Extract<SimEvent, { weapon: WeaponId }>;
 export interface WeaponView {
   readonly id: WeaponId;
   readonly group: THREE.Object3D;
+  /** First-person recoil strength relative to the machine gun. */
+  readonly recoil?: number;
   /** an event of this weapon from the host; own: the page's player's (its flash was drawn when fired) */
-  event(e: WeaponEvent, own: boolean): void;
-  /** the page's player pulled the trigger and the host will be asked: drawn at once, from the muzzle along dir */
-  fired(muzzle: THREE.Vector3, dir: THREE.Vector3): void;
+  event(e: WeaponEvent, own: boolean, muzzle?: THREE.Vector3): void;
+  /** The page's player pulled the trigger. Draw it immediately from the muzzle along dir. */
+  fired?(muzzle: THREE.Vector3, dir: THREE.Vector3, mounted?: boolean): void;
   /** eye: where the frame is seen from */
   update(dt: number, eye: THREE.Vector3): void;
   /** a new model of the gun in the hand (m): the hand at its origin, the barrel along +z, up +y */
-  model(): THREE.Object3D;
+  model?(): THREE.Object3D;
+  /** Apply a player's active attack to the weapon model in their hand. */
+  pose?(player: string, model: THREE.Object3D, held: boolean): void;
 }
 
 /** a gun of boxes: [colour, centre, size] each */

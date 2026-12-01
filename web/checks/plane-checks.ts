@@ -1,4 +1,7 @@
-import { PLANE, PlaneFlight, type PlaneConfig, type PlaneWorld } from '../src/sim/craft/plane-flight';
+import { CORES } from '../src/sim/craft/cores';
+import { PlaneCore } from '../src/sim/craft/plane-core';
+import { findRunwayStart, GYROPLANE, PLANE, PlaneFlight, type PlaneConfig, type PlaneWorld } from '../src/sim/craft/plane-flight';
+import { DEFAULT_TUNING } from '../src/sim/tuning';
 import type { PlaneEvent } from '../src/sim/contract/crafts';
 import type { PlaneInput } from '../src/sim/contract/inputs';
 import type { Check } from './check';
@@ -45,9 +48,63 @@ function open(c = PLANE) {
   return new BoxWorld(6000, 3000, 173, 10, c.RADIUS);
 }
 
+export function runGyroplaneChecks(): Check[] {
+  const c = GYROPLANE, f = new PlaneFlight(c), w = open(c);
+  const x = 100, z = 1500, h = Math.PI / 2;
+  const start = findRunwayStart(w, x, z, h);
+  if (!start) throw new Error('no gyroplane start in the open meadow');
+  f.reset(start);
+  const idle = fly(f, w, 2, () => ({ pitch: 1, turn: 0, throttle: 0 }));
+  const idleAtGround = f.state === 'ground' && f.v === 0 && f.p.x === x && !idle.events.length;
+  const launch = fly(f, w, 10, () => ({ pitch: 0.7, turn: 0, throttle: 1 }), (q) => q.state === 'air');
+  const run = f.p.x - x;
+  const tookOff = launch.events.some((e) => e.type === 'takeoff') && !f.stalled;
+  const climb = fly(f, w, 4, (q) => ({ pitch: holdPath(q, 9 * Math.PI / 180), throttle: 0.83, turn: 0 }));
+  const cruise = fly(f, w, 12, () => HANDS_OFF(0.73));
+  const cruiseSpeed = f.v, cruiseHeight = f.p.y, cruisePath = f.gamma;
+  const touchdown = fly(f, w, 25, (q) => ({ pitch: holdPath(q, -4 * Math.PI / 180), throttle: 0.28, turn: 0 }),
+    (q) => q.state !== 'air');
+  const landingX = f.p.x, landingV = f.v;
+  const rolling = fly(f, w, 12, () => ({ pitch: -1, throttle: 0, turn: 0 }));
+  const stop = f.p.x - landingX;
+
+  const flooded = open(c);
+  flooded.add({ x0: 20, x1: 205, z0: 1445, z1: 1555, kind: 'terrain', water: true, top: w.ground });
+  const blocked = open(c);
+  blocked.add({ x0: 20, x1: 205, z0: 1445, z1: 1555, kind: 'structure', top: w.ground + 12 });
+  const inWater = findRunwayStart(flooded, x, z, h);
+  const onRoof = findRunwayStart(blocked, x, z, h);
+  const safeStart = [inWater, onRoof].every((p) => p === false || (p && w.ground + c.GEAR.height === p.y &&
+    (p.x < 20 || p.x >= 205 || p.z < 1445 || p.z >= 1555)));
+
+  return [
+    { name: 'gyroplane_roll_takeoff', pass: idleAtGround && tookOff && run > 15 && run < 48 && climb.maxY > start.y + 5,
+      detail: { idleAtGround, run_m: r1(run), climb_m: r1(climb.maxY - start.y) } },
+    { name: 'gyroplane_slow_cruise', pass: cruiseSpeed >= 18 && cruiseSpeed < 36 && Math.abs(cruisePath) < 0.025 && cruiseHeight > start.y + 6 && !cruise.events.length,
+      detail: { kmh: kmh(cruiseSpeed), agl_m: r1(cruiseHeight - w.ground), path_deg: deg(cruisePath) } },
+    { name: 'gyroplane_meadow_landing', pass: touchdown.events.some((e) => e.type === 'groundTouchdown') && f.state === 'ground' &&
+        Math.abs(f.p.y - start.y) < 0.02 && f.v < 0.05 && landingV > 10 && stop > 12 && stop < 55 && !rolling.events.length,
+      detail: { touchdown_kmh: kmh(landingV), roll_m: r1(stop), final_kmh: kmh(f.v) } },
+    { name: 'gyroplane_dry_ground_entry', pass: safeStart, detail: { inWater: !!inWater, onRoof: !!onRoof } },
+  ];
+}
+
 export function runPlaneChecks(c: PlaneConfig = PLANE): Check[] {
   const out: Check[] = [];
   const add = (name: string, pass: boolean, detail: Record<string, unknown>) => out.push({ name, pass, detail });
+
+  // Both flight laws divide by airspeed, including the first step of a stationary airborne placement.
+  const airborne: Record<string, boolean> = {};
+  for (const [type, make] of Object.entries(CORES)) {
+    const core = make(DEFAULT_TUNING);
+    if (!(core instanceof PlaneCore)) continue;
+    const f = core.flight, cfg = f.cfg, w = open(cfg);
+    core.reset({ x: 100, y: 80, z: 1500, h: Math.PI / 2, speed: 0 });
+    const moved = f.step(HANDS_OFF(0), cfg.STEP, w);
+    airborne[type] = moved && f.state === 'air' && f.p.x > 100 && f.p.y < 80 &&
+      [f.p.x, f.p.y, f.p.z, f.heading, f.v].every(Number.isFinite);
+  }
+  add('stationary_airborne_placement', Object.values(airborne).every(Boolean), airborne);
 
   // level: hands off at 60 % for 30 s: height and heading held, the speed settles at thrust = drag
   {

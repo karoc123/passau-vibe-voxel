@@ -3,7 +3,7 @@
 import { frozen } from '../core/frozen';
 import type { CraftType, PlayerId, VehicleId } from './contract/ids';
 
-export type DamageKind = 'bullet' | 'blast' | 'crash' | 'fall';
+export type DamageKind = 'bullet' | 'melee' | 'blast' | 'crash' | 'fall';
 
 /** what has health: a player wherever they are (on foot, at a wheel, along for the ride), a car, a craft, an NPC (by
  * its avatar's id) */
@@ -31,7 +31,7 @@ export interface HealthTuning {
 }
 
 const tough = (max: number, bullet: number, blast: number, crash: number, through: number, safe: number): Toughness =>
-  frozen({ max, take: frozen({ bullet, blast, crash, fall: crash }), through, safe });
+  frozen({ max, take: frozen({ bullet, melee: bullet, blast, crash, fall: crash }), through, safe });
 
 // A player dies from ten MG hits or a grenade at their feet, and a fall from ~4 m is free (a jump off a wall is play).
 // A car shrugs off bullets and passes little to those in it; a motorbike's rider and a paraglider's pilot sit in the
@@ -46,15 +46,19 @@ export const HEALTH: HealthTuning = frozen({
   // (as tough as a player: ten MG hits, a grenade at its feet)
   npc: tough(100, 1, 1, 1, 0, 9),
   car: frozen({
-    car: tough(150, 0.4, 1, 1, 0.25, 11), coupe: tough(130, 0.4, 1, 1, 0.25, 11), van: tough(180, 0.4, 1, 1, 0.25, 11),
+    car: tough(150, 0.4, 1, 1, 0.25, 11), city: tough(125, 0.4, 1, 1, 0.25, 11), coupe: tough(130, 0.4, 1, 1, 0.25, 11),
+    classic: tough(145, 0.4, 1, 1, 0.25, 11), van: tough(180, 0.4, 1, 1, 0.25, 11),
     pickup: tough(180, 0.4, 1, 1, 0.25, 11), bus: tough(300, 0.3, 0.8, 0.8, 0.15, 11), moto: tough(60, 0.8, 1, 1, 0.8, 10),
-    camper: tough(200, 0.4, 1, 1, 0.25, 11),
+    fireEngine: tough(260, 0.33, 1, 1, 0.25, 11), tractor: tough(195, 0.5, 1, 1, 0.5, 11), ape: tough(100, 0.55, 1, 1, 0.4, 10),
+    police: tough(175, 0.4, 1, 1, 0.25, 11), electric: tough(165, 0.4, 1, 1, 0.25, 11), camper: tough(200, 0.4, 1, 1, 0.25, 11), offroad: tough(190, 0.4, 1, 1, 0.25, 11),
   }),
   craft: frozen({
-    boat: tough(120, 0.5, 1, 1, 0.4, 10), hovercraft: tough(150, 0.5, 1, 1, 0.3, 11), helicopter: tough(150, 0.5, 1, 1, 0.3, 10),
+    boat: tough(120, 0.5, 1, 1, 0.4, 10), jetski: tough(80, 0.65, 1, 1, 0.5, 9),
+    hovercraft: tough(150, 0.5, 1, 1, 0.3, 11), helicopter: tough(150, 0.5, 1, 1, 0.3, 10),
     paraglider: tough(40, 1, 1, 1, 1, 12), drone: tough(30, 1, 1, 0, 0, 8), floatplane: tough(100, 0.6, 1, 1, 0.3, 14),
+    gyroplane: tough(80, 0.7, 1, 1, 0.4, 12),
     jet: tough(120, 0.5, 1, 1, 0.25, 14), fighter: tough(130, 0.5, 1, 1, 0.3, 14),
-    gunship: tough(200, 0.4, 1, 1, 0.3, 10),
+    gunship: tough(200, 0.4, 1, 1, 0.3, 10), airship: tough(180, 0.62, 1, 1, 0.55, 10),
   }),
   perMs: 5,
   downMs: 5000,

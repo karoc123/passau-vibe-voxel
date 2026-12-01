@@ -29,10 +29,10 @@ import { CarPrediction, type OwnCar } from './predict-car';
 import { CORES } from '../sim/craft/cores';
 import type { CommandResult, SimCommand } from '../sim/contract/commands';
 import type { CraftEventOf } from '../sim/contract/crafts';
-import type { CraftId, CraftType, PlayerId, Role, Seat } from '../sim/contract/ids';
+import type { CraftId, CraftType, PlayerId, Role, Seat, WeaponId } from '../sim/contract/ids';
 import type { FrameTime } from '../sim/contract/inputs';
 import { EVENT_TICKS, type DriveNote, type SimEvent } from '../sim/contract/events';
-import type { Ack, AvatarState, DriverSnapshot, EditNote, PlayerReads, Snapshot, TimeOfDay } from '../sim/contract/snapshot';
+import type { Ack, AvatarState, DriverSnapshot, EditNote, PlayerReads, SeenHook, Snapshot, TimeOfDay } from '../sim/contract/snapshot';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import type { BodyDraw, BoatView, CarState, Person, PersonState } from '../sim/contract/agents';
 import { AgentRead, reckon, type Sampled } from '../sim/agent-wire';
@@ -42,7 +42,7 @@ import { VEHICLES } from '../sim/vehicles';
 import { Timetable, type CoachPose } from '../sim/coaches';
 import { drawnBodyPose } from '../sim/body-pose';
 import { SeatReads } from '../sim/seat-reads';
-import { checkHello } from '../sim/hello';
+import { checkHello, readTuning } from '../sim/hello';
 import type { ClientTuning } from '../sim/tuning';
 import type { Hello } from '../sim/contract/hello';
 
@@ -92,6 +92,8 @@ export interface SimClient {
   results(kind: CommandResult['kind'], role?: Role): CommandResult[];
   /** the seat the player holds, or null */
   seat(): Seat | null;
+  /** The player's rounds below capacity, zero during reload. Undefined at full capacity. */
+  rounds(weapon: WeaponId): number | undefined;
   /** the last seat input of this client's the sim took (seq, the tick it was applied in), or null */
   ack(): Ack | null;
   /** the player's car, or null while they drive none */
@@ -110,6 +112,7 @@ export interface SimClient {
   passengers(): readonly [kind: 'car' | 'craft', id: number, player: PlayerId, seat: number][];
   /** the crafts put down in the world, piloted or left (any player may enter one left: enterSeat) */
   crafts(): readonly CraftView[];
+  hooks(): readonly SeenHook[];
   /** what happened to the player's craft since the last call, oldest first (the craft events of it) */
   craftEvents(): CraftEventOf[];
   /** an edit command of the player's whose answer is the level-1 nodes it changed, once applied (in the first tick
@@ -224,6 +227,7 @@ export class MirrorSimClient implements SimClient {
   readonly hello: Promise<Hello>;
   // the host's hello: taken (it matched), or refused (the link closed); settle: the hello's promise
   private greeted: Hello | null = null;
+  private hostTuning: ClientTuning | null = null;
   private refused: Error | null = null;
   private settle!: { ok: (h: Hello) => void; fail: (e: Error) => void };
   private queue: SimCommand[] = [];
@@ -285,6 +289,7 @@ export class MirrorSimClient implements SimClient {
     if (e) { this.refuse(e); return; }
     const again = this.greeted;
     this.greeted = h;
+    this.hostTuning = readTuning(h);
     if (again) { this.restart(!!h.resume?.resumed); return; }
     // (one sent before a first try that failed was dropped with it)
     if (this.myName) this.send({ kind: 'name', name: this.myName });
@@ -325,9 +330,8 @@ export class MirrorSimClient implements SimClient {
   }
 
   get tuning(): ClientTuning {
-    if (!this.greeted) throw new Error('sim-client: the tuning read before the host\'s hello');
-    // (the protocol matched: the host's hello carries a ClientTuning)
-    return this.greeted.tuning as ClientTuning;
+    if (!this.hostTuning) throw new Error('sim-client: the tuning read before the host\'s hello');
+    return this.hostTuning;
   }
 
   get player(): PlayerId | null { return this.last?.player.id ?? null; }
@@ -527,6 +531,7 @@ export class MirrorSimClient implements SimClient {
   }
 
   seat() { return this.last?.player.seat ?? null; }
+  rounds(weapon: WeaponId) { return this.last?.player.magazines?.find(([id]) => id === weapon)?.[1]; }
   ack() { return this.last?.player.ack ?? null; }
   driver() { return this.last?.player.driver ?? null; }
   driverNotes() { return this.last ? this.reads.take(this.events, this.last.player.id, this.seat(), 'drive', this.tick).map((e) => e.note) : []; }
@@ -537,6 +542,7 @@ export class MirrorSimClient implements SimClient {
     return p ? { ...c!, core: p } : c;
   }
   crafts(): readonly CraftView[] { return [...this.craftList.values()]; }
+  hooks(): readonly SeenHook[] { return this.drawn?.hooks ?? []; }
   drivers(): readonly [number, PlayerId][] { return this.last?.drivers ?? []; }
   passengers() { return this.last?.passengers ?? []; }
   // (the craft run ahead tells its own a round trip before the host's word on them: those then not told again)

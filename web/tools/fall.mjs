@@ -15,6 +15,7 @@ const { nodeHost } = await imp('src/host/node.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { frameOf, mapToGrid, cellToAbsZ } = await imp('src/core/layers.ts');
 const { CORES } = await imp('src/sim/craft/cores.ts');
+const { GYROPLANE } = await imp('src/sim/craft/plane-flight.ts');
 const { Foot } = await imp('src/nav/foot.ts');
 const { MoveKeys } = await imp('src/nav/move-keys.ts');
 const { Glide } = await imp('src/nav/glide.ts');
@@ -23,11 +24,11 @@ const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.lo
 // the ground, the deck's top, the lane's z and the row's beside it where the rest stand, the seconds a thing has to
 // be under the deck (a free fall of 2 m takes 0.64 s)
 const G = 5, DECK = 17, LANE = 124, ROW = 132, FALL_S = 4, UNDER = 2;
-const deck = { x0: 4, x1: 252, z0: 118, z1: 138, y0: DECK - 1, y1: DECK, mat: 'road' };
+const deck = { x0: 4, x1: 380, z0: 118, z1: 155, y0: DECK - 1, y1: DECK, mat: 'road' };
 // (a pier under its east end, where the craters come last: a deck held by nothing would fall as one piece at the first)
-const pier = { x0: 249, x1: 252, z0: 118, z1: 138, y0: G, y1: DECK - 1, mat: 'wall' };
-const { dir, data } = await synthData({ size: [256, 256], ground: () => G, surface: () => 'earth', boxes: [deck, pier] });
-data.traffic.roads = [{ a: 0, b: 1, w: 1, lanes: 1, v: 12, c: 1, o0: 0, p: [[8, LANE, DECK], [248, LANE, DECK]] }];
+const pier = { x0: 377, x1: 380, z0: 118, z1: 155, y0: G, y1: DECK - 1, mat: 'wall' };
+const { dir, data } = await synthData({ size: [384, 256], ground: () => G, surface: () => 'earth', boxes: [deck, pier] });
+data.traffic.roads = [{ a: 0, b: 1, w: 1, lanes: 1, v: 12, c: 1, o0: 0, p: [[8, LANE, DECK], [376, LANE, DECK]] }];
 const server = nodeHost(dir, { world: 'tiles', stands: false, camps: [], physics: { bodies: true }, interest: 400 }, data);
 const sim = server.sim, T = sim.traffic;
 
@@ -97,12 +98,13 @@ things.push(['a car of the traffic held up behind it', null, carY(queued)]);
 // a craft of every type that comes to lie on land (a boat floats: the water is not blown away), put down empty: the
 // planes crash there and lie as wrecks, the paraglider lands, the others stand; and one of each that stands on land
 // asleep, as the stands put theirs (not stepped until touched)
-const types = Object.keys(CORES).filter((t) => t !== 'boat'), plane = (t) => ['floatplane', 'jet', 'fighter'].includes(t);
+const types = Object.keys(CORES).filter((t) => t !== 'boat' && t !== 'jetski'), plane = (t) => ['floatplane', 'jet', 'fighter'].includes(t);
 const crashed = [];
 types.forEach((type, k) => {
   for (const asleep of plane(type) ? [false] : [false, true]) {
-    const x = 56 + k * 22, z = asleep ? ROW + 3 : ROW - 2, c = sim.addCraft(type);
-    sim.placeCraft(c.id, { x, y: DECK, z, h: Math.PI / 2 });
+    const x = 56 + k * 31, z = asleep ? ROW + 13 : ROW, c = sim.addCraft(type);
+    const at = type === 'gyroplane' ? { y: DECK + GYROPLANE.GEAR.height, ground: true } : { y: DECK };
+    sim.placeCraft(c.id, { x, z, h: Math.PI / 2, ...at });
     const state = sim.crafts.get(c.id);
     if (asleep) { state.asleep = true; state.collision.release(); }
     if (plane(type)) crashed.push(c);
@@ -111,21 +113,21 @@ types.forEach((type, k) => {
 });
 
 // an NPC standing
-const npc = sim.addNpc({ x: 236, y: DECK, z: ROW });
-things.push(['an NPC standing', { x: 236, z: ROW }, () => sim.npcs.all.get(npc)?.pose.y ?? NaN]);
+const npc = sim.addNpc({ x: 354, y: DECK, z: ROW });
+things.push(['an NPC standing', { x: 354, z: ROW }, () => sim.npcs.all.get(npc)?.pose.y ?? NaN]);
 
 // a player on foot standing still: the page's walk (nav/foot.ts) on the host's voxels, its poses sent to the host
 const walker = player('walker');
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
 const foot = new Foot(camera, { target: new THREE.Vector3() }, new MoveKeys(), new Glide(camera), () => sim.ground, () => []);
-foot.pos.set(244, DECK, ROW);
+foot.pos.set(369, DECK, ROW);
 foot.feet = DECK;
-walker.send({ kind: 'request', request: { kind: 'walk', pose: { x: 244, y: DECK, z: ROW, h: 0, moving: false } } });
+walker.send({ kind: 'request', request: { kind: 'walk', pose: { x: 369, y: DECK, z: ROW, h: 0, moving: false } } });
 const walk = () => {
   foot.updateWalk(STEP, null);
   walker.send({ kind: 'seatInput', role: 'walker', input: { x: foot.pos.x, y: foot.feet, z: foot.pos.z, h: foot.yaw, moving: false, arm: 0 } });
 };
-things.push(['a player on foot standing still', { x: 244, z: ROW }, () => sim.players.get(walker.player)?.walk?.pose.y ?? NaN]);
+things.push(['a player on foot standing still', { x: 369, z: ROW }, () => sim.players.get(walker.player)?.walk?.pose.y ?? NaN]);
 
 // all at rest on the deck
 await run(6, walk);

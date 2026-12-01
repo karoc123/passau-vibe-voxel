@@ -51,6 +51,7 @@ export type SimCommand = PlayerCommand;
  *                 pitch; kept within the mount's swing). At most at the weapon's rate (sim/weapons/weapon.ts Trigger):
  *                 else ignored, with no outcome (a held trigger sends one ~10 times a second). What it hit is a shot
  *                 event. (`to`, not a direction: the gunner sees the vehicle a ping late, metres behind the host's)
+ *   signal        switch the blue lights and siren of the car at whose wheel the player is, if it has them
  *   name          the name the player goes by for the others ('' none: their id), cleaned by the host
  *                 (sim/player-name.ts); taken by the session, never reaching the world sim; the snapshots' names */
 export type PlayerCommand =
@@ -63,6 +64,7 @@ export type PlayerCommand =
   | { kind: 'request'; request: ModeRequest }
   | { kind: 'edit'; op: WorldOp; ref?: number }
   | { kind: 'fire'; slot: number; h: number; pitch: number; to?: { x: number; y: number; z: number } }
+  | { kind: 'signal'; car: number }
   | { kind: 'name'; name: string };
 
 /** where a player looks (map metres): focus, the middle of what is simulated round them (the active circle, the
@@ -77,7 +79,7 @@ type SeatInput = { role: 'driver'; input: CarInput } | { role: 'pilot'; input: P
  * at the tick it was applied before; a seat's: its role; an edit's: its ref and the level-1 nodes it changed; a
  * refusal's reason, when it is one a client may wait out (Refusal) */
 export interface CommandResult {
-  tick: number; kind: Exclude<PlayerCommand['kind'], 'request' | 'fire'> | ModeRequest['kind']; ok: boolean; role?: Role; ref?: number; nodes?: [number, number][];
+  tick: number; kind: Exclude<PlayerCommand['kind'], 'request' | 'fire' | 'signal'> | ModeRequest['kind']; ok: boolean; role?: Role; ref?: number; nodes?: [number, number][];
   reason?: Refusal;
 }
 
@@ -111,4 +113,4 @@ export type ModeRequest =
 
 /** where a craft is put down: x, z, heading h, a height for one that starts in the air or afloat, a speed along h for
  * one that starts moving, water: afloat (the floatplane) */
-export interface CraftSpot { x: number; y?: number; z: number; h: number; speed?: number; water?: boolean }
+export interface CraftSpot { x: number; y?: number; z: number; h: number; speed?: number; water?: boolean; ground?: boolean }

@@ -1,13 +1,11 @@
 import * as THREE from 'three';
-import { flight, FUSE } from '../../../sim/weapons/launcher/launcher';
-import type { Vec3 } from '../../../core/vec';
-import type { PlayerId } from '../../../sim/contract/ids';
+import { FUSE } from '../../../sim/weapons/launcher/launcher';
+import { ProjectileView } from '../projectile-view';
 import type { WeaponEvent, WeaponView } from '../weapon-view';
 import { boxModel } from '../weapon-view';
 
 const GRENADES = 16, BLASTS = 8, BLAST_S = 0.6, PUFF_S = 0.15;
 
-interface Grenade { mesh: THREE.Mesh; player: PlayerId | null; at: Vec3; v: Vec3; t: number }
 interface Blast { fire: THREE.Mesh; smoke: THREE.Mesh; r: number; t: number }
 
 /** the grenade launcher's look: a puff at the muzzle, the grenade along the host's arc, a fireball and smoke where it
@@ -18,13 +16,12 @@ export function launcherView(): WeaponView {
   const fireMat = new THREE.MeshBasicMaterial({ color: 0xffb050, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
   const smokeMat = new THREE.MeshLambertMaterial({ color: 0x55504a, transparent: true, depthWrite: false });
   const puffMat = new THREE.MeshBasicMaterial({ color: 0xd8d0c0, transparent: true, depthWrite: false, opacity: 0.6 });
-  const grenades: Grenade[] = [], blasts: Blast[] = [];
-  for (let i = 0; i < GRENADES; i++) {
+  const grenades = new ProjectileView(group, GRENADES, () => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.2), shell);
-    mesh.visible = false;
-    group.add(mesh);
-    grenades.push({ mesh, player: null, at: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, t: Infinity });
-  }
+    mesh.name = 'grenade';
+    return mesh;
+  }, FUSE);
+  const blasts: Blast[] = [];
   for (let i = 0; i < BLASTS; i++) {
     const fire = new THREE.Mesh(ball, fireMat.clone()), smoke = new THREE.Mesh(ball, smokeMat.clone());
     fire.visible = smoke.visible = false;
@@ -34,21 +31,14 @@ export function launcherView(): WeaponView {
   const puff = new THREE.Mesh(ball, puffMat);
   puff.visible = false;
   group.add(puff);
-  let puffT = Infinity, nextG = 0, nextB = 0;
-  const p = new THREE.Vector3(), q = { x: 0, y: 0, z: 0 };
+  let puffT = Infinity, nextB = 0;
 
   return {
     id: 'launcher', group,
-    event(e: WeaponEvent) {
-      if (e.kind === 'launch') {
-        const g = grenades[nextG++ % GRENADES];
-        Object.assign(g, { player: e.player, at: { ...e.at }, v: { ...e.v }, t: 0 });
-        g.mesh.visible = true;
-      } else if (e.kind === 'blast') {
-        // (the player's oldest grenade in the air is the one that burst)
-        let g: Grenade | null = null;
-        for (const c of grenades) if (c.player === e.player && c.t < Infinity && (!g || c.t > g.t)) g = c;
-        if (g) { g.t = Infinity; g.mesh.visible = false; }
+    event(e: WeaponEvent, _own, muzzle) {
+      if (e.kind === 'launch') grenades.launch(e, muzzle);
+      else if (e.kind === 'blast') {
+        grenades.stop(e.projectile);
         const b = blasts[nextB++ % BLASTS];
         b.r = e.r; b.t = 0;
         b.fire.position.set(e.at.x, e.at.y, e.at.z);
@@ -69,16 +59,7 @@ export function launcherView(): WeaponView {
         (puff.material as THREE.MeshBasicMaterial).opacity = 0.6 * Math.max(0, 1 - puffT / PUFF_S);
         if (puffT >= PUFF_S) puff.visible = false;
       }
-      for (const g of grenades) {
-        if (g.t === Infinity) continue;
-        g.t += dt;
-        // (a blast never seen, the grenade far off: gone after its fuse)
-        if (g.t > FUSE + 1) { g.t = Infinity; g.mesh.visible = false; continue; }
-        flight(g.at, g.v, g.t, q);
-        g.mesh.position.set(q.x, q.y, q.z);
-        flight(g.at, g.v, g.t + 0.05, q);
-        g.mesh.lookAt(p.set(q.x, q.y, q.z));
-      }
+      grenades.update(dt);
       for (const b of blasts) {
         if (b.t === Infinity) continue;
         b.t += dt;

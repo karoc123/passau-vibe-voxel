@@ -1,7 +1,7 @@
 # 0029 The grappling hook
 
 Status: accepted (2026-11-27, the owner's; the button alone and on touch 2026-11-28; vehicles and the shot at nothing
-2026-11-30, the owner's; the numbers may change in play).
+2026-11-30, the owner's; the line seen by the others 2026-12-01; the numbers may change in play).
 
 ## Decision
 
@@ -36,4 +36,4 @@ Status: accepted (2026-11-27, the owner's; the button alone and on touch 2026-11
 
 - A page that lies about a hook point moves faster than a run and takes no fall harm while it does; the host checks
   only the range, not that a voxel or a vehicle is there.
-- Other players see the pull but not the line.
+- Others see the line: its tip comes with each pose, bounded by the host; one on a vehicle follows it as drawn.

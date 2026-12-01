@@ -17,6 +17,8 @@ export interface CraftLook<K extends CraftType = CraftType> {
   readonly anchor?: THREE.Object3D;
   /** placed where the craft is drawn this frame and animated from its state (its pilot, its core), shown */
   draw(c: CraftView<CoreOf<K>>, f: CraftFrame): void;
+  /** Draw the local pilot’s shot on the craft before the host’s tracer arrives. */
+  readonly fired?: () => void;
   /** out of sight (left by its shell, or gone): what trails behind it let go of */
   hide(): void;
 }

@@ -49,12 +49,12 @@ import { CEILING, VoxelCollision } from './craft/voxel-collision';
 import type { CommandResult, CraftSpot, PlayerCommand, Refusal, View } from './contract/commands';
 import type { CraftEventOf } from './contract/crafts';
 import type { CraftId, CraftType, EntityRef, PlayerId, Role, Seat, VehicleId, WeaponId } from './contract/ids';
-import { MAX_DT, PARK, type FrameTime } from './contract/inputs';
+import { MAX_DT, PARK, type CraftInput, type FrameTime } from './contract/inputs';
 import { EVENT_TICKS, type SimEvent } from './contract/events';
 import type { DriverSnapshot, TimeOfDay } from './contract/snapshot';
-import type { WalkPose } from './contract/pose';
+import type { HookLineSample, WalkPose } from './contract/pose';
 import { besideBox, boundWalk, reaches, type Box } from './walk-bounds';
-import { HOOK, reelTo } from './hook';
+import { boundedLine, HOOK, reelTo } from './hook';
 import { craftBox } from './solids';
 import { seatKey } from './seat-reads';
 import type { GameMode, ModeWorld } from './mode';
@@ -71,6 +71,7 @@ import { FLOAT } from './swim';
 import { lifeKey, Lives, type DamageKind, type Life, type Toughness } from './health';
 import { besideSolids, bodyClear, carried, carShape, COACH_SHAPE, craftSolids, headroom, lightSolids, meetShapes, meetSolids, onRoof, overlap, pushOut, roofSpot, roofUnder, solidAt, vesselShape, WALKER_R, WALKER_STEP, type Shape, type Solid, type Walls } from './solids';
 import { WRECK_COL, type BoatPose } from './contract/agents';
+import { stepProjectile } from './weapons/projectile';
 import { aimDir, Trigger, type Body, type MapBox, type Projectile, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
 
 /** the parts of an update, in order (WorldSim.lap) */
@@ -91,6 +92,7 @@ export interface Walk { pose: WalkPose; at: number; from: WalkPose; fromAt: numb
   on?: Solid | null; fromOn?: Solid | null;
   /** on the grappling hook's line at the last pose taken (no fall counted) */
   hooked?: boolean;
+  line?: HookLineSample;
   /** a descent under way: the height it began at, its ticks so far, the ticks since the walker last went down */
   fall?: { top: number; ticks: number; quiet: number } }
 
@@ -117,7 +119,7 @@ type Taken = (tick: number, r?: CommandResult) => void;
 // (leave, handsOff, damage: the host's, not a client's: leave, handsOff, damage)
 interface Queued { player: PlayerId; cmd: PlayerCommand | { kind: 'leave' } | { kind: 'handsOff' } | { kind: 'damage'; op: WorldOp }; taken?: Taken; waited?: number }
 // a projectile in flight: whose, of which weapon, the body it left (it flies through that one), its time aloft (s)
-interface Flying { player: PlayerId; weapon: WeaponId; damage: Weapon['damage']; own: EntityRef; p: Projectile; t: number }
+interface Flying { id: number; player: PlayerId; weapon: WeaponId; damage: NonNullable<Weapon['damage']>; own: EntityRef; p: Projectile; t: number }
 
 export class WorldSim {
   readonly traffic: Traffic;
@@ -156,6 +158,7 @@ export class WorldSim {
   private disposed = false;
   private readonly keeper: EditKeeper;
   private flying: Flying[] = [];
+  private nextProjectile = 1;
   // the blasts' craters not yet taken by the host (takeDamage), which holds their nodes in before they are applied
   private damaged: { player: PlayerId; op: WorldOp }[] = [];
   // the tick's carves (whose: the first's player), asked after its commands what they cut free
@@ -573,6 +576,13 @@ export class WorldSim {
         else if (!this.walkPose(p, cmd.input)) this.result(p, cmd.kind, false, 'walker');
         break;
       }
+      case 'signal': {
+        const s = this.seat(p);
+        if (s?.role !== 'driver' || s.entity.id !== cmd.car || this.lives.down.has(p) || this.wrecked(s.entity)) break;
+        const car = this.carById(cmd.car);
+        if (car && vehicleOf(car).signal) car.signal = !car.signal;
+        break;
+      }
       case 'request': this.result(p, cmd.request.kind, !this.lives.down.has(p) && !!this.mode?.request(this.face, p, cmd.request)); break;
       case 'leaveSeat': {
         if (this.lives.down.has(p)) break;
@@ -592,8 +602,11 @@ export class WorldSim {
         break;
       }
       case 'handsOff': {
-        const role = this.seat(p)?.role, W = this.players.get(p)?.walk;
-        if (role === 'driver') this.phys?.input(p, PARK);
+        const seat = this.seat(p), role = seat?.role, W = this.players.get(p)?.walk;
+        if (seat?.role === 'driver') {
+          this.signalOff(seat.entity.id);
+          this.phys?.input(p, PARK);
+        }
         else if (role === 'pilot') { const c = this.craftOf(p) as CraftState | null; if (c) c.input = c.core.neutral; }
         else if (role === 'walker' && W) { W.pose = { ...W.pose, moving: false }; W.vx = W.vz = 0; }
         break;
@@ -687,54 +700,96 @@ export class WorldSim {
       const w = weaponIn(cmd.slot), f = P.walk?.pose;
       return w && f ? { w, own: s.entity, from: { x: f.x, y: f.y + EYE, z: f.z }, dir: aimDir(cmd.h, Math.max(-1.5, Math.min(1.5, cmd.pitch))) } : null;
     }
-    const c = s.entity.kind === 'craft' ? this.crafts.get(s.entity.id) : undefined, m = c && mountOf(SEATS.craft[c.type], s);
-    const w = m && weaponById(m.weapon);
-    if (!c || !m || !w) return null;
-    // (a nose mount from the nose as the host has it: heading and pitch)
-    const base = m.nose && c.core instanceof PlaneCore ? c.core.nose : c.core.pose, from = mountPoint(m, base), t = cmd.to;
+    const m = mountOf(this.entities.seats(s.entity), s), w = m && weaponById(m.weapon);
+    if (!m || !w) return null;
+    const c = s.entity.kind === 'craft' ? this.crafts.get(s.entity.id) : undefined;
+    // Use the physical chassis pose for a road mount and the aircraft's nose for a gun fixed to it.
+    const road = s.entity.kind === 'car' && !this.wrecked(s.entity) ? this.carById(s.entity.id)?.detachedPose : undefined;
+    const base = road ?? (m.nose && c?.core instanceof PlaneCore ? c.core.nose : c?.core.pose);
+    if (!base) return null;
+    const from = mountPoint(m, base), t = cmd.to;
     let { h, pitch } = cmd;
     if (t && Number.isFinite(t.x) && Number.isFinite(t.y) && Number.isFinite(t.z) && Math.hypot(t.x - from.x, t.z - from.z) > 1) {
       h = Math.atan2(t.x - from.x, t.z - from.z);
       pitch = Math.atan2(t.y - from.y, Math.hypot(t.x - from.x, t.z - from.z));
     }
-    const k = inArc(m, base.h, h, pitch, 'pitch' in base ? base.pitch : 0);
+    const k = inArc(m, base.h, h, pitch, m.nose && 'pitch' in base ? base.pitch : 0);
     return { w, own: s.entity, from, dir: aimDir(k.h, k.pitch) };
   }
 
   // a shot aimed (aim), if its weapon is ready
   private fire(player: PlayerId, a: { w: Weapon; own: EntityRef; from: Vec3; dir: Vec3 }) {
     const P = this.players.get(player) as PlayerState;
-    if ((P.trigger ??= new Trigger()).pull(a.w, this.clock)) this.shoot(player, a.own, a.w, a.from, a.dir);
+    if (!(P.trigger ??= new Trigger()).pull(a.w, this.clock)) return;
+    this.shoot(player, a.own, a.w, a.from, a.dir, this.run(P.walk));
+  }
+
+  // a walker's run over the ground (m/s), for a weapon whose fire it changes; none while it stands, swims, hangs on the
+  // hook, rides a roof or is in the air, or its last pose is older than a few ticks
+  private run(W: Walk | undefined) {
+    if (!W || !W.pose.moving || W.pose.swim || W.hooked || W.on || this.clock - W.sent.at >= 0.2) return undefined;
+    const { x, y, z } = W.pose, floor = this.ground?.support(x, z, y + 0.12);
+    return floor === undefined || Math.abs(y - floor) < 0.12 ? { x: W.vx, z: W.vz } : undefined;
   }
 
   // w fired by `by` (a player, or an NPC: the same shot), from its body own's eyes along unit dir; what it hits harmed.
   // (a shot's points to the cm: their digits were most of its bytes, ten a second a gun)
-  private shoot(by: PlayerId, own: EntityRef, w: Weapon, from: Vec3, dir: Vec3) {
-    const shot = w.fire(this.shotWorld(own), from, dir);
-    if (!('fly' in shot)) {
-      this.due.push({ kind: 'shot', weapon: w.id, player: by, at: to(shot.at, 100), to: to(shot.to, 100), hit: shot.hit });
-      const life = shot.hit && shot.hit !== 'world' ? this.lifeOf(shot.hit) : null;
-      if (life) this.hurt(life, w.damage.kind, w.damage.points);
-      // (an NPC hit from beyond its sight turns to where the shot came from, however far: no free shots from afar)
-      const m = life?.kind === 'npc' && this.players.has(by) ? this.npcs.all.get(life.id)?.mind : null;
-      if (m) cue(m, { ...from }, by);
-      this.heard(by, from);
-      return;
+  private shoot(by: PlayerId, own: EntityRef, w: Weapon, from: Vec3, dir: Vec3, run?: { x: number; z: number }) {
+    const shot = w.fire(this.shotWorld(own), from, dir, run), mounted = own.kind === 'craft' || own.kind === 'car';
+    switch (shot.kind) {
+      case 'ray':
+        this.due.push({ kind: 'shot', weapon: w.id, player: by, ...(mounted && { mounted: true }), at: to(shot.at, 100), to: to(shot.to, 100), hit: shot.hit });
+        if (!w.damage) return;
+        if (shot.hit && shot.hit !== 'world') this.hurtByHit(by, from, w.damage, shot.hit);
+        break;
+      case 'swing':
+        this.due.push({ kind: 'swing', weapon: w.id, player: by, at: to(shot.at, 100), style: shot.style, hits: shot.hits });
+        for (const hit of shot.hits) this.hurtByHit(by, from, w.damage, hit);
+        return;
+      case 'volley': {
+        const { h, pitch, stops, impacts } = shot;
+        this.due.push({ kind: 'volley', weapon: w.id, player: by, at: to(shot.at, 100), h, pitch, stops, hits: impacts.map((i) => i.entity) });
+        for (const { entity, share } of impacts) this.hurtByHit(by, from, w.damage, entity, share);
+        break;
+      }
+      case 'projectile': {
+        if (!w.damage) return;
+        const projectile = this.nextProjectile++;
+        this.flying.push({ id: projectile, player: by, weapon: w.id, damage: w.damage, own, p: shot, t: 0 });
+        this.due.push({ kind: 'launch', weapon: w.id, player: by, projectile, ...(mounted && { mounted: true }), at: { ...shot.at }, v: { ...shot.v } });
+        return;
+      }
     }
-    this.flying.push({ player: by, weapon: w.id, damage: w.damage, own, p: shot, t: 0 });
-    this.due.push({ kind: 'launch', weapon: w.id, player: by, at: { ...shot.at }, v: { ...shot.v } });
+    this.heard(by, from);
   }
 
-  // the projectiles' flight through this tick; one that bursts: its blast, and its crater for the host to apply
+  private hurtByHit(by: PlayerId, from: Vec3, damage: Weapon['damage'], hit: EntityRef, share = 1) {
+    const life = damage && this.lifeOf(hit);
+    if (!life || !damage) return;
+    this.hurt(life, damage.kind, damage.points * share);
+    // An NPC hit from outside its view still turns toward its attacker.
+    const m = life.kind === 'npc' && this.players.has(by) ? this.npcs.all.get(life.id)?.mind : null;
+    if (m) cue(m, { ...from }, by);
+  }
+
   private fly() {
     if (!this.flying.length) return;
     this.flying = this.flying.filter((f) => {
-      const at = f.p.fly(this.shotWorld(f.own), f.t, f.t += STEP);
-      if (!at) return true;
-      this.due.push({ kind: 'blast', weapon: f.weapon, player: f.player, at: { ...at }, r: f.p.r });
-      this.blast(at, f.damage);
-      this.heard(f.player, at);
-      try { this.damaged.push({ player: f.player, op: crater(at.x, at.y, at.z, f.p.r) }); } catch { /* (no world to edit) */ }
+      const start = f.t;
+      f.t += STEP;
+      const stop = stepProjectile(f.p, this.shotWorld(f.own), start, f.t);
+      if (!stop) return true;
+      const { at, hit } = stop, { effect } = f.p;
+      if (effect.kind === 'blast') {
+        this.due.push({ kind: 'blast', weapon: f.weapon, player: f.player, projectile: f.id, at: { ...at }, r: effect.radius });
+        this.blast(at, f.damage);
+        this.heard(f.player, at);
+        try { this.damaged.push({ player: f.player, op: crater(at.x, at.y, at.z, effect.radius) }); } catch { /* (no world to edit) */ }
+      } else {
+        this.due.push({ kind: 'projectileEnd', weapon: f.weapon, player: f.player, projectile: f.id,
+          at: to(at, 100), from: to(f.p.at, 100), hit });
+        if (hit && hit !== 'world') this.hurtByHit(f.player, f.p.at, f.damage, hit);
+      }
       return false;
     });
   }
@@ -791,6 +846,7 @@ export class WorldSim {
     const at: { x: number; z: number }[] = [];
     for (const P of this.players.values()) if (P.walk && P.seat?.role === 'walker') at.push(P.walk.pose);
     for (const n of this.npcs.all.values()) at.push(n.pose);
+    for (const f of this.flying) at.push(f.p.at);
     if (this.camps) at.push(...this.camps.awake());
     // (an enemy plane up: round every player it may attack, so its sight and its shots meet their cover)
     if ([...this.enemies.values()].some((e) => e !== 'lost')) for (const q of this.prey()) if (!this.players.get(q.player)?.walk) at.push(q.at);
@@ -808,6 +864,11 @@ export class WorldSim {
     if (held?.entity.kind !== 'avatar' || !W || (role ?? this.entities.seat(entity)?.role) === 'walker' || !this.entities.exists(entity)) return true;
     const box = this.boxOf(entity);
     return box && reaches(W.pose, box, this.tuning.walk.board) ? true : 'far';
+  }
+
+  private signalOff(id: number) {
+    const c = this.carById(id);
+    if (c?.signal) c.signal = false;
   }
 
   private carById(id: number) { return this.traffic.cars.find((c) => c.id === id) ?? this.traffic.detachedCars.find((c) => c.id === id); }
@@ -902,7 +963,10 @@ export class WorldSim {
       delete P.walk;
       if (s.entity.kind === 'avatar') (this.avatars as Map<number, PlayerId>).delete(s.entity.id);
       this.held();
-    } else if (s.role === 'driver') this.phys?.releaseWheel(player);
+    } else if (s.role === 'driver') {
+      this.signalOff(s.entity.id);
+      this.phys?.releaseWheel(player);
+    }
     else if (s.role === 'passenger') this.held();
     else if (s.role === 'pilot') {
       const c = this.craft(s.entity.id);
@@ -988,7 +1052,7 @@ export class WorldSim {
     const W = this.players.get(player)?.walk;
     if (!W) return true;
     if (W.at !== this.clock) { W.from = W.pose; W.fromAt = W.at; W.fromOn = W.on; }
-    const near = this.walkSolids(asked.x, asked.z), { roof: spot, hook, ...pose } = asked;
+    const near = this.walkSolids(asked.x, asked.z), { roof: spot, hook, line, ...pose } = asked;
     // (on a roof: its page saw the thing a round trip late; the spot put on it as it is now, so others see the walker
     // where its page has it on the roof, not that far back along it)
     const r = spot && typeof spot.id === 'string' ? near.find((q) => q.id === spot.id) : undefined, at = r && onRoof(r, spot!);
@@ -1010,6 +1074,7 @@ export class WorldSim {
     const on = roofUnder(near, taken.x, taken.z, taken.y + 0.5, 4);
     W.on = on && on.y + on.top > taken.y - 0.5 ? on : null;
     W.pose = { ...taken };
+    W.line = boundedLine(taken, line);
     W.at = this.clock;
     if (dt > 0) { W.vx = (taken.x - S.x) / dt; W.vz = (taken.z - S.z) / dt; W.sent = { x: taken.x, z: taken.z, at: this.clock }; }
     else { S.x = taken.x; S.z = taken.z; }
@@ -1063,15 +1128,18 @@ export class WorldSim {
   private walk(player: PlayerId, asked: WalkPose) {
     const s = this.seat(player), W = this.players.get(player)?.walk;
     if (!finitePose(asked)) return false;
-    const pose = this.inHeight(asked);
+    const { line, ...requested } = asked, pose = this.inHeight(requested);
     if (s?.entity.kind === 'avatar' && W) {
       const at = { ...pose }, t = this.clock - STEP;
-      Object.assign(W, { pose: at, at: t, from: at, fromAt: t, prev: at, vx: 0, vz: 0, sent: { x: at.x, z: at.z, at: t }, fall: undefined });
+      Object.assign(W, { pose: at, at: t, from: at, fromAt: t, prev: at, vx: 0, vz: 0, sent: { x: at.x, z: at.z, at: t }, line: boundedLine(at, line), fall: undefined });
       return true;
     }
     const id = this.nextAvatar++, avatars = this.avatars as Map<number, PlayerId>;
     avatars.set(id, player);
-    if (this.enterSeat(player, { entity: { kind: 'avatar', id }, role: 'walker', pose }) === true) return true;
+    if (this.enterSeat(player, { entity: { kind: 'avatar', id }, role: 'walker', pose }) === true) {
+      this.players.get(player)!.walk!.line = boundedLine(pose, line);
+      return true;
+    }
     avatars.delete(id);
     return false;
   }
@@ -1193,7 +1261,7 @@ export class WorldSim {
   }
 
   // a blast at `at`: every body within its reach hurt, less the further its box is from it
-  private blast(at: { x: number; y: number; z: number }, damage: Weapon['damage']) {
+  private blast(at: { x: number; y: number; z: number }, damage: NonNullable<Weapon['damage']>) {
     const R = damage.reach ?? 0, m = R + BODY_FAR;
     if (!(R > 0)) return;
     for (const b of this.shotWorld({ kind: 'person', id: -1 }).bodies([at.x - m, at.z - m, at.x + m, at.z + m])) {
@@ -1216,6 +1284,7 @@ export class WorldSim {
     if (!c) return;
     if (c.tank) c.tank.wrecked = true;
     c.col = WRECK_COL;
+    if (c.signal) c.signal = false;
     for (const [p, P] of this.players) if (P.seat?.role === 'driver' && P.seat.entity.id === v.id) this.phys?.input(p, PARK);
     if (c.detachedPose || this.phys?.wreckCar(c, T)) return;
     const at = T.carPose(c, c.s, c.off, { x: 0, y: 0, z: 0, h: 0, pitch: 0 });
@@ -1462,6 +1531,8 @@ export class WorldSim {
 
   // The driver's car: the road physics' (loadPhysics)
   /** the player's car now, or null while they drive none (what its driver is to be told: the car's drive events) */
+  magazines(player: PlayerId) { return this.players.get(player)?.trigger?.magazines(this.clock) ?? []; }
+
   driverSnapshot(player: PlayerId): DriverSnapshot | null { return this.phys?.driverSnapshot(player) ?? null; }
 
   // ------------------------------------------------------------------ the player crafts (sim/craft/craft-core.ts)
@@ -1520,6 +1591,12 @@ export class WorldSim {
   craftOf(player: PlayerId): Craft | null {
     const s = this.seat(player);
     return s?.role === 'pilot' ? this.crafts.get(s.entity.id) ?? null : null;
+  }
+
+  /** The line a wing pilot last sent. Leaving the controls clears the input along with the pull. */
+  wingLine(id: CraftId): HookLineSample | undefined {
+    const c = this.craft(id);
+    return c?.type === 'paraglider' && c.pilot !== null ? boundedLine(c.core.pose, (c.input as CraftInput)?.line) : undefined;
   }
 
   private craft(id: CraftId) { return (this.crafts as Map<CraftId, CraftState>).get(id); }

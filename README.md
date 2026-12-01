@@ -497,8 +497,15 @@ Choose **Take the wheel** among the menu's **Vehicles** to drive the car you're 
 W/S (or the up/down arrows) accelerate, brake and reverse. A/D or the left/right arrows steer. Space applies the handbrake and
 loosens lateral grip. A standard gamepad uses the left stick, RT/LT, and the bottom face button. **Park car** leaves
 the same car where you stop, T puts it back on the road, and the menu's **Back to orbit mode** (**Esc**) takes you back to the map. **Vehicle: …** beside
-**Take the wheel** (or V) picks what the car taken becomes: as it is (any), car, coupé, van, pickup, bus, motorbike or camper van
-(`web/src/sim/vehicles.ts`).
+**Take the wheel** (or V) picks what the car taken becomes: as it is (any), car, city car, coupé, classic RWD, police estate, electric sport sedan, fire engine, tractor, Ape, van, pickup, off-roader, bus, motorbike or camper van
+(`web/src/sim/vehicles.ts`). The city car turns tighter at parking speed. The classic RWD can slide in a turn under throttle.
+The off-roader has more clearance over dirt ridges and more body roll in turns. In the police estate and the fire engine, **B** (or the
+touch button above the handbrake) switches the blue lights and siren together. Nearby players see and hear them. They
+switch off when you leave the wheel. The electric sport sedan accelerates quickly. Letting go of the accelerator
+slows it and recovers some charge, shown beside its speed. The fire engine has a separate roof seat for the water
+cannon. Board as a passenger or switch to it with **C**. Use the existing gunner controls to aim and spray while
+someone else drives. The tractor is a single-seater that can crawl up unpaved slopes. The Ape has a single seat and an open
+bed, and a fast, tight turn can lift its inside rear wheel.
 
 The car is a rigid body on four ray-cast wheels with suspension (Rapier, `web/src/physics/rapier/`: `life-phys.ts`,
 `car.ts`), over colliders built from the same 1 m voxel data near the car (`terrain.ts`), including bridge decks;
@@ -529,6 +536,12 @@ a dug hole is a wreck and stays as a collider. A body that loses its path (3 m a
 is a wreck within 12 m of an edit, else it is blended back onto the path over 0.6–2 s. With nothing edited there are
 no bodies and no Rapier step.
 
+## Airship
+
+Choose **Airship** in the vehicle menu to start at a clear spot near the view. It uses the helicopter's controls
+for slow flight and hovering. The pilot flies while a second player aims and fires the grenade launcher from the
+right-side mount. The gondola also has a rear passenger seat.
+
 ## Boat
 
 Choose **Boat** among the menu's **Vehicles** (from the map view) to put a speedboat in on the river nearest the view, facing
@@ -536,6 +549,9 @@ downstream. W/S (or the arrows) throttle and reverse, A/D steer, Space drifts, T
 opens the menu (Back to orbit mode exits); touch and gamepad as the car. Up to ~67 km/h; shores, quay walls and bridge piers stop it, it passes under
 the bridges. The motion is `web/src/sim/craft/boat-motion.ts` (no DOM, fixed step), checked headless by `tools/boat.mjs`;
 the mode is `nav/boat.ts`. The river boats (`view/boats.ts`) neither collide with nor avoid it.
+
+Choose **Jet ski** in the same menu for one rider. It uses the boat controls, accelerates to about 76 km/h, and
+leans into much tighter turns. Its bow lifts when you accelerate.
 
 ## Plane
 
@@ -549,6 +565,10 @@ stalls and sinks. Touch the water slowly (≤ 130 km/h, sinking ≤ 3 m/s, wings
 ~97 km/h with the stick pulled it takes off. Land, roofs and fast or steep water are a crash: the wreck lies where it
 came down and you are on foot beside it (T puts only a flying plane back, at a safe pose ~3 s earlier). The flight is `web/src/sim/craft/plane-flight.ts` (no DOM, fixed step, all numbers in `PLANE`), checked by
 `tools/plane.mjs`; the mode is `nav/plane.ts`.
+
+**Gyroplane** starts on a clear strip of ground near the view. It seats a pilot and a passenger in tandem.
+Use the same flight controls. On the ground, raise the throttle and pull the nose up after rolling. Lower the nose
+while rolling after touchdown to brake. The main rotor spins with forward speed, while the rear propeller provides thrust.
 
 **Jet** in the same panel: a small aerobatic trainer, started in the air only (it needs no runway and cannot land).
 The same keys, but A/D roll (200°/s; let go and the bank holds, within ~35° of level the wings level themselves) and
@@ -595,8 +615,12 @@ helicopter 3, a car up to 3, a bus 30) where the driver's or pilot's steering ca
 craft comes to rest; anyone may take the controls); if the craft is taken away you are put on foot where it was.
 Players in orbit mode cannot board.
 
-On foot you carry two weapon slots: **1** the machine gun, **2** the grenade launcher; 1/2 or the wheel switch.
-The left button fires (held: the MG about 10 shots a second, the launcher one grenade each 1.5 s),
+On foot, **1** selects the machine gun, **2** the grenade launcher, **3** the revolver, **4** the katana, **5** the pump shotgun, and **6** the crossbow. The wheel cycles through them.
+The revolver fires six heavy shots before it reloads automatically. The weapon label shows the rounds and reload.
+The katana sweeps enemies ahead at normal pace. Sprint toward a target to make a faster forward strike.
+The pump shotgun fires a spread of pellets that loses much of its effect at distance. The foregrip cycles after each shot.
+The crossbow fires a quiet bolt with a visible curved flight. Aim ahead of moving targets.
+The left button attacks (held: the MG about 10 shots a second, the launcher one grenade each 1.5 s),
 the right button fires the grappling hook at what you look at (up to 80 m: you
 are reeled there; a vehicle, moving or not, holds it too and you are put on its roof, riding along; at nothing the
 line flies out and comes back; again at the sky or jump to let go; under the paraglider the same). On a touch screen the right thumb fires: a tap is one shot, held still it fires on
@@ -605,7 +629,7 @@ the thumbs fire the grappling hook (under the paraglider too). At a wheel or in 
 does not turn it. A tap on the left half picks whom to follow. The host decides each shot and each
 grenade's flight from your eyes as it has them; the others nearby see the gun in your hand, the flash, tracer and
 sparks, the grenade's arc and its blast. A grenade blows a crater of about 3 m into whatever it hits, the same for
-every player (also one who joins later) and kept until the host restarts. Nobody is hurt yet.
+every player (also one who joins later) and kept until the host restarts.
 
 ## Known limits
 

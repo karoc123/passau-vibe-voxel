@@ -19,21 +19,24 @@ export type SpecialEvent = 'landed' | 'splash';
 export interface DroneEvent { kind: 'impact'; hit: ImpactKind; speed: number }
 /** the floatplane's, the jet's and the combat plane's (sim/craft/plane-flight.ts) */
 export type PlaneEvent =
-  | { type: 'skim' | 'touchdown' | 'takeoff' | 'bump' }
+  | { type: 'skim' | 'touchdown' | 'groundTouchdown' | 'takeoff' | 'bump' }
   | { type: 'crash'; what: string; kmh: number }
   | { type: 'respawn'; throttle: number };
 
 /** a craft's events by its type */
 export interface CraftEvents {
   boat: BoatEvent;
+  jetski: BoatEvent;
   hovercraft: SpecialEvent;
   helicopter: SpecialEvent;
   paraglider: SpecialEvent;
   drone: DroneEvent;
   floatplane: PlaneEvent;
+  gyroplane: PlaneEvent;
   jet: PlaneEvent;
   fighter: PlaneEvent;
   gunship: SpecialEvent;
+  airship: SpecialEvent;
 }
 
 /** an event of a craft of type K (one of them): its type and its core's event (SimEvent 'craft') */
@@ -48,7 +51,7 @@ export interface PowerState { fuel?: number; dead?: true }
 /** what the motion's last step did (sim/craft/craft-motion.ts) */
 export type CraftStep = 'moving' | 'blocked' | 'loading' | 'landed' | 'splash';
 /** where the plane is (sim/craft/plane-flight.ts) */
-export type PlaneState = 'air' | 'water' | 'crashed';
+export type PlaneState = 'air' | 'water' | 'ground' | 'crashed';
 
 /** the boat's motion (sim/craft/boat-motion.ts BoatMotion): position (y: the waterline), heading, m/s on the water,
  * rad/s, the hull's pitch and roll, its clock (the bobbing), a column under it not loaded */
@@ -110,12 +113,15 @@ export interface PlaneCoreState extends PowerState {
 /** a craft's core state on the wire, by its type */
 export interface CraftStates {
   boat: BoatCoreState;
+  jetski: BoatCoreState;
   hovercraft: SpecialCoreState;
   helicopter: SpecialCoreState;
   paraglider: SpecialCoreState;
   drone: DroneCoreState;
   floatplane: PlaneCoreState;
+  gyroplane: PlaneCoreState;
   jet: PlaneCoreState;
   fighter: PlaneCoreState;
   gunship: SpecialCoreState;
+  airship: SpecialCoreState;
 }

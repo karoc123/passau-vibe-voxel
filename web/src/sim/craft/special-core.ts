@@ -12,7 +12,7 @@ import type { CraftInput } from '../contract/inputs';
 import type { CraftCore } from './craft-core';
 import { Tank, type TankTuning } from '../tank';
 import { craftWorld, CRAFT_RADIUS } from './craft-collision';
-import { CRAFT, CraftMotion, rotorcraft, type CraftKind, type CraftMotionWorld, type CraftTuning } from './craft-motion';
+import { CRAFT, CraftMotion, hoverAircraft, type CraftKind, type CraftMotionWorld, type CraftTuning } from './craft-motion';
 import type { VoxelCollision } from './voxel-collision';
 
 export const NO_CRAFT_INPUT: CraftInput = Object.freeze({ turn: 0, drive: 0, lift: 0, side: 0 });
@@ -42,7 +42,7 @@ export class SpecialCore implements CraftCore<CraftInput, SpecialEvent, SpecialD
     this.tank = new Tank(fuel);
     this.motion = new CraftMotion(kind, cfg);
     this.reach = { radius: CRAFT_RADIUS[kind] };
-    this.neutral = rotorcraft(kind) ? LET_DOWN : NO_CRAFT_INPUT;
+    this.neutral = hoverAircraft(kind) ? LET_DOWN : NO_CRAFT_INPUT;
   }
 
   /** the craft's view of the collision (its probes, the surface under it) */
@@ -70,7 +70,7 @@ export class SpecialCore implements CraftCore<CraftInput, SpecialEvent, SpecialD
     if (this.ended) return false;
     if (!this.tank.power) input = this.neutral;
     // (an empty seat is the engine off; a helicopter off its skids works to hold itself up)
-    else if (input !== this.neutral) this.tank.burn(Math.max(Math.abs(input.drive), Math.abs(input.side), Math.abs(input.lift), rotorcraft(this.kind) && !this.motion.grounded ? HOVER : 0), dt);
+    else if (input !== this.neutral) this.tank.burn(Math.max(Math.abs(input.drive), Math.abs(input.side), Math.abs(input.lift), hoverAircraft(this.kind) && !this.motion.grounded ? HOVER : 0), dt);
     this.result = this.motion.step(input, dt, this.world(col), input !== this.neutral);
     if (this.result === 'landed' || this.result === 'splash') { this.events.push(this.result); return false; }
     return this.result !== 'loading';

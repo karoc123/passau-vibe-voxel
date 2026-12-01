@@ -57,6 +57,7 @@ export interface WorldSpec {
   size: [number, number]; // W, D in metres (at most 256 x 256: the collision keeps the 3 x 3 tiles around the body)
   ground: (x: number, z: number) => number; // the ground's top at column (x, z), whole metres >= 1
   surface?: (x: number, z: number) => Surface; // the ground's top voxel (default road)
+  groundCap?: (x: number, z: number) => number; // the ground surface at each grid corner
   boxes?: Box[];
   // rooms (scripts/interiors.py): the voids recorded in the node files' room section, mat the fill (what stood there);
   // their voxels must hold no box
@@ -88,10 +89,15 @@ async function gzip(b: Uint8Array) {
 
 // a 1 m tile (base, or its empty foliage tile) with its 1-column apron
 function tile(spec: WorldSpec, tx: number, ty: number, foliage: boolean) {
-  const [W, D] = spec.size, rooms: number[] = [];
-  const { ground, counts, runs } = columnTile(TILE_N, W, D, tx, ty, (x, z, c) => {
+  const [W, D] = spec.size, rooms: number[] = [], caps: number[][] = [], cap = spec.groundCap;
+  const { ground, counts, runs } = columnTile(TILE_N, W, D, tx, ty, (x, z, c, X, Z) => {
     const g = Math.max(1, Math.round(spec.ground(x, z)));
     if (foliage) return { g, runs: [] };
+    if (cap) {
+      const corners = [[X, Z], [X + 1, Z], [X + 1, Z + 1], [X, Z + 1]].map(([a, b]) =>
+        Math.max(g * 64 - 60, Math.min(g * 64 + 60, Math.round(cap(a, b) * 64))));
+      if (corners.some((h) => h !== g * 64)) caps.push([c, g, ...corners]);
+    }
     const col: Run[] = [[0, g - 1, IDS.soil], [g - 1, 1, IDS[spec.surface?.(x, z) ?? 'road']]];
     for (const b of spec.boxes ?? []) if (x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1) col.push([b.y0, b.y1 - b.y0, IDS[b.mat]]);
     col.sort((a, b) => a[0] - b[0]);
@@ -99,7 +105,10 @@ function tile(spec: WorldSpec, tx: number, ty: number, foliage: boolean) {
     for (const b of sp) rooms.push(c, b.y0, b.y1 - b.y0, IDS[b.mat]);
     return { g, runs: col.filter((r) => r[1] > 0) };
   });
-  return encode([['cnts', counts], ['grnd', ground], ['runs', runs], ...(rooms.length ? [['room', new Uint16Array(rooms)] as [string, Uint16Array]] : [])]);
+  const sections: [string, ArrayBufferView][] = [['cnts', counts], ['grnd', ground], ['runs', runs]];
+  if (rooms.length) sections.push(['room', new Uint16Array(rooms)]);
+  if (caps.length) sections.push(['caps', encodeCaps(caps)]);
+  return encode(sections);
 }
 
 // a VoxelCollision as the viewer's crafts had theirs: its own TileCache of the node files fetched (data/tiles/: the stub

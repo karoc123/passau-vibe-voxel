@@ -4,6 +4,8 @@
 //   curve   -- half lock at 50 km/h (a bus 30) for 4 s: turned, upright
 //   fast    -- a third of the lock at 80 % of its top speed (at most 120 km/h) for 4 s: upright, still on the road
 //   steep   -- a paved street rising 1 m every 5 m (20 %, voxel stairs under caps) for 40 m from rest: up it, upright
+//   pasture -- the tractor climbs a raw 33 % voxel slope at a crawl, where a standard car bogs down
+//   ape     -- one steering wheel and two driven wheels, with the inside rear wheel lifting and settling on hard turns
 // the motorbike also:
 //   bike_rest   -- 5 s standing, no input: upright
 //   bike_lean   -- the fast curve both ways at half lock: upright (the body), drawn leaning into the turn (car.ts lean)
@@ -32,11 +34,12 @@ const sc = await imp('checks/scenarios.ts');
 const ds = await imp('checks/drive-scenarios.ts');
 const { VEHICLES } = await load('sim/vehicles.ts');
 const { FALL_MS } = await load('sim/contract/snapshot.ts');
+const { LEVELS, Tank } = await load('sim/tank.ts');
 const RAPIER = (await import('@dimforge/rapier3d-compat')).default;
 await RAPIER.init();
 
 // km/h: the top speed each type should reach on the flat
-const TOP = { car: [70, 85], coupe: [160, 185], van: [85, 100], camper: [65, 78], pickup: [95, 115], bus: [55, 65], moto: [130, 150] };
+const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], classic: [122, 132], police: [137, 147], electric: [185, 196], fireEngine: [96, 106], tractor: [24, 31], ape: [32, 39], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150] };
 const r2 = (x) => Math.round(x * 100) / 100;
 const out = [];
 const check = (name, pass, detail) => out.push({ name, pass, detail });
@@ -49,6 +52,16 @@ const steep = sc.synthMap(2, (x, z) => {
 }, (_x, z) => sc.stairs(z, 10, 30, 5, 8));
 const GAS = { gas: 1, brake: 0, steer: 0, handbrake: false };
 
+const circle = (build, k) => {
+  const q = new sc.Sim(flat, { x: 512, z: 512 }, 0, k / 3.6, build);
+  q.run(6, (sim) => ({ ...sc.cruise(k)(sim), steer: sim.t > 0.5 ? 1 : 0 }));
+  const H = q.log.filter((l) => l.t > 4);
+  const v = H.reduce((o, l) => o + Math.hypot(l.vx, l.vz), 0) / H.length, w = Math.abs(H.reduce((o, l) => o + l.yr, 0) / H.length);
+  const o = { r: v / w, lat: v * w / 9.81, t90: q.log.find((l) => Math.abs(l.yr) >= 0.9 * w).t - 0.5, up: minUp(q.log) };
+  q.dispose();
+  return o;
+};
+
 const ids = args.filter((a) => !a.startsWith('-'));
 for (const [id, t] of Object.entries(VEHICLES)) {
   if (ids.length && !ids.includes(id)) continue;
@@ -57,14 +70,14 @@ for (const [id, t] of Object.entries(VEHICLES)) {
   let s = new sc.Sim(flat, { x: 20, z: 20 }, 0, 0, b), t50 = null;
   s.run(40, (sim) => { if (t50 === null && sim.car.kmh >= 50) t50 = sim.t; return GAS; });
   const G = s.log.filter((l) => l.wheels >= 2 && l.z < 1000), top = Math.max(...G.map((l) => l.kmh));
-  check(`${id} top`, top >= TOP[id][0] && top <= TOP[id][1] && minUp(G) > 0.95, { kmh: r2(top), range: TOP[id].join('-'), t0to50: r2(t50 ?? NaN), minUp: minUp(G) });
+  check(`${id} top`, top >= TOP[id][0] && top <= TOP[id][1] && minUp(G) > 0.95, { kmh: r2(top), range: TOP[id].join('-'), t0to50: t50 === null ? 'n/a' : r2(t50), minUp: minUp(G) });
   s.dispose();
   // curve
-  const k0 = id === 'bus' ? 30 : 50;
+  const k0 = Math.min(id === 'bus' ? 30 : 50, b.top * 3.6 * 0.9);
   s = new sc.Sim(flat, { x: 256, z: 100 }, 0, k0 / 3.6, b);
   s.run(4, (sim) => ({ ...sc.cruise(k0)(sim), steer: 0.5 }));
   let L = s.log, turn = Math.abs(L[L.length - 1].heading) * 180 / Math.PI;
-  check(`${id} curve`, turn > 45 && minUp(L) > 0.9, { kmh: k0, turnedDeg: r2(turn), minUp: minUp(L) });
+  check(`${id} curve`, turn > 45 && minUp(L) > 0.9, { kmh: r2(k0), turnedDeg: r2(turn), minUp: minUp(L) });
   s.dispose();
   // fast
   const k1 = Math.min(120, b.top * 3.6 * 0.8);
@@ -102,7 +115,7 @@ for (const [id, t] of Object.entries(VEHICLES)) {
   }
   s.dispose();
   // steep
-  const k2 = id === 'bus' ? 25 : 40;
+  const k2 = Math.min(id === 'bus' ? 25 : 40, b.top * 3.6);
   s = new sc.Sim(steep, { x: 64, z: 15 }, 0, 0, b);
   s.run(14, sc.cruise(k2));
   // (up to the top's flat, 18 m past the climb: further on it runs off the map)
@@ -111,19 +124,137 @@ for (const [id, t] of Object.entries(VEHICLES)) {
   const end = L[L.length - 1], climb = L.filter((l) => l.z > 40 && l.z < 70);
   check(`${id} steep`, top_ >= 0 && end.y > 18 && minUp(L) > 0.8, { kmh: k2, reachedTop: top_ >= 0, yTop: r2(end.y), sTop: r2(end.t), minKmhClimbing: r2(Math.min(...climb.map((l) => l.kmh))), minUp: minUp(L) });
   s.dispose();
+  if (id === 'city') {
+    const tight = circle(b, 10), standard = circle(VEHICLES.car.build, 10);
+    check('city turning_circle', tight.r < 3.4 && tight.r < standard.r * 0.65 && tight.up > 0.99,
+      { radius: r2(tight.r), carRadius: r2(standard.r), minUp: tight.up });
+  }
+  if (id === 'classic') {
+    // The drift angle is the difference between where the car points and where it is going.
+    const slip = (f) => Math.atan2(f.vx * Math.cos(f.heading) - f.vz * Math.sin(f.heading),
+      f.vx * Math.sin(f.heading) + f.vz * Math.cos(f.heading));
+    const probe = (build, gas, countersteer = false) => {
+      const q = new sc.Sim(flat, { x: 256, z: 100 }, 0, 33 / 3.6, build);
+      q.run(0.6, { ...GAS, gas: 0, steer: 0.7 });
+      const entry = slip(q.log.at(-1)), at = q.t;
+      q.run(1.25, { ...GAS, gas, steer: 0.7 });
+      const peak = Math.max(...q.log.filter((f) => f.t > at).map(slip)), exit = q.t;
+      q.run(1.25, (v) => ({ ...GAS, gas: countersteer ? 0.35 : 0, steer: countersteer ? (v.t - exit < 0.25 ? -0.4 : 0) : 0.7 }));
+      const after = Math.abs(slip(q.log.at(-1))), up = minUp(q.log);
+      q.dispose();
+      return { entry, peak, after, up };
+    };
+    const full = probe(b, 1), coast = probe(b, 0), standard = probe(VEHICLES.car.build, 1), counter = probe(b, 1, true);
+    const deg = (angle) => r2(angle * 180 / Math.PI);
+    check('classic power_slide', Math.abs(full.entry) < 0.14 && full.peak > 0.26 && full.peak < 0.85 && full.peak > coast.peak + 0.16
+      && full.peak > standard.peak + 0.16 && full.after < full.peak * 0.5 && counter.after < 0.09 && Math.min(full.up, counter.up) > 0.95,
+      { entryDeg: deg(full.entry), throttleDeg: deg(full.peak), coastDeg: deg(coast.peak), standardDeg: deg(standard.peak),
+        liftDeg: deg(full.after), countersteerDeg: deg(counter.after), up: full.up });
+  }
+  if (id === 'electric') {
+    const run = (build, start, input, seconds) => {
+      const q = new sc.Sim(flat, { x: 256, z: 128 }, 0, start / 3.6, build);
+      q.car.tank = new Tank({ full: 8, idle: 0.1 });
+      q.car.tank.level = LEVELS / 2;
+      q.run(seconds, input);
+      const accelerating = q.log.find((f) => f.kmh >= 50);
+      const result = { to50: accelerating?.t ?? Infinity, kmh: q.log.at(-1).kmh, charge: q.car.tank.level,
+        regenerative: q.car.regenerating, up: minUp(q.log) };
+      q.dispose();
+      return result;
+    };
+    const sport = VEHICLES.coupe.build, handsOff = { ...GAS, gas: 0 };
+    const launch = run(b, 0, GAS, 2), coupe = run(sport, 0, GAS, 2);
+    check('electric launch', launch.to50 < 1.5 && launch.to50 < 0.8 * coupe.to50 && launch.up > 0.98,
+      { zeroTo50: r2(launch.to50), coupeTo50: r2(coupe.to50), minUp: launch.up });
+    const lifted = run(b, 50, handsOff, 2), coast = run(sport, 50, handsOff, 2), stopped = run(b, 0, handsOff, 1);
+    check('electric lift', lifted.kmh < 35 && coast.kmh - lifted.kmh > 10 && lifted.kmh > 15 && lifted.charge > LEVELS / 2 && lifted.regenerative
+      && stopped.charge === LEVELS / 2 && !stopped.regenerative,
+      { liftEndsKmh: r2(lifted.kmh), coastEndsKmh: r2(coast.kmh), stepsRecovered: lifted.charge - LEVELS / 2, noPedalAtRest: stopped.charge });
+  }
+  if (id === 'tractor') {
+    const pasture = sc.synthMap(2, (_x, z) => ({ g: 10 + Math.max(0, Math.min(7, Math.floor((z - 34) / 3))) }));
+    const climb = (build) => {
+      const q = new sc.Sim(pasture, { x: 64, z: 31 }, 0, 0, build);
+      const clearance = q.car.chassis.translation().y - q.car.chassis.shape.halfExtents.y - 10;
+      const frontRadius = q.car.controller.wheelRadius(0), rearRadius = q.car.controller.wheelRadius(2);
+      q.run(19, sc.cruise(6));
+      const { z, y } = q.log.at(-1), maxSpeed = Math.max(...q.log.map((f) => f.kmh)), up = minUp(q.log);
+      const result = { z, y, maxSpeed, up, clearance, frontRadius, rearRadius };
+      q.dispose();
+      return result;
+    };
+    const field = climb(b), car = climb(VEHICLES.car.build);
+    check('tractor pasture', field.y > 17 && field.z > 56 && field.up > 0.85 && field.z > car.z + 4
+      && field.clearance > car.clearance + 0.2 && field.maxSpeed < 11 && field.rearRadius > field.frontRadius * 1.85,
+      { z: r2(field.z), carZ: r2(car.z), y: r2(field.y), carY: r2(car.y), fastestKmh: r2(field.maxSpeed), up: field.up,
+        clearance: r2(field.clearance), carClearance: r2(car.clearance), rearRadius: r2(field.rearRadius), frontRadius: r2(field.frontRadius) });
+  }
+  if (id === 'ape') {
+    const corner = (kmh, steer) => {
+      const q = new sc.Sim(flat, { x: 256, z: 128 }, 0, kmh / 3.6, b), c = q.car.controller;
+      const front = c.wheelChassisConnectionPointCs(0), left = c.wheelChassisConnectionPointCs(1), right = c.wheelChassisConnectionPointCs(2);
+      const layout = c.numWheels() === 3 && Math.abs(front.x) < 0.01 && right.x < 0 && left.x > 0 && left.z === right.z && front.z > left.z;
+      const [inner, outer] = steer > 0 ? [2, 1] : [1, 2];
+      let lifted = 0, worst = 0, outside = 0;
+      q.run(0.65, (sim) => {
+        const f = sim.log.at(-1), l = f?.roll ?? 0;
+        worst = Math.max(worst, Math.abs(l));
+        outside = Math.max(outside, -l * Math.sign(steer));
+        if (c.wheelIsInContact(0) && c.wheelIsInContact(outer) && !c.wheelIsInContact(inner)) lifted++;
+        return { ...sc.cruise(kmh)(sim), steer };
+      });
+      const angles = [0, 1, 2].map((i) => Math.abs(c.wheelSteering(i)));
+      q.run(1, (sim) => sc.cruise(15)(sim));
+      const recovered = q.log.at(-1);
+      q.step(GAS);
+      const drive = [0, 1, 2].map((i) => c.wheelEngineForce(i));
+      q.dispose();
+      return { lifted, worst, outside, layout, angles, drive, recovered };
+    };
+    const easy = corner(16, 0.4), right = corner(31, 1), left = corner(31, -1), hard = [right, left];
+    const tires = t.model.filter((part) => part[6] === 'tyre');
+    const match = tires.length === 3 && b.wheels.every((w) => tires.some((p) => p[3] === w.x && p[5] === w.z));
+    check('ape three_wheels', match && easy.layout && easy.angles[0] > 0.1 && easy.angles[1] === 0 && easy.angles[2] === 0
+      && easy.drive[0] === 0 && easy.drive[1] > 0 && easy.drive[2] > 0 && easy.lifted === 0 && easy.worst < 0.10 && easy.recovered.wheels === 3,
+      { wheelsOnRoad: easy.recovered.wheels, frontSteer: r2(easy.angles[0]), easyRollDeg: r2(easy.worst * 180 / Math.PI) });
+    check('ape hard_turn', hard.every((o) => o.lifted > 0 && o.outside > 0.10 && o.recovered.wheels === 3 && o.recovered.up > 0.95),
+      { rightLiftFrames: right.lifted, leftLiftFrames: left.lifted, hardRollDeg: r2(right.worst * 180 / Math.PI),
+        upAfter: r2(right.recovered.up), wheelsAfter: right.recovered.wheels });
+  }
+  if (id === 'offroad') {
+    // At crawling speed the wheels stay on either side of the ridge. Its top is too high for the standard chassis.
+    const ridge = sc.synthMap(2, (x, z) => x === 64 && z >= 48 && z < 58 ? { g: 11, mat: sc.STREET } : { g: 10 }, () => 10.54);
+    const cross = (build) => {
+      const q = new sc.Sim(ridge, { x: 64.5, z: 40 }, 0, 0, build);
+      const belly = q.car.chassis.translation().y - q.car.chassis.shape.halfExtents.y - 10;
+      q.run(12, sc.cruise(8));
+      const { z, kmh } = q.log.at(-1), up = minUp(q.log);
+      const lift = Math.max(...q.log.filter((v) => v.z > 46 && v.z < 60).map((v) => v.y)) - q.log[0].y;
+      q.dispose();
+      return { z, kmh, up, belly, lift };
+    };
+    const rough = cross(b), car = cross(VEHICLES.car.build);
+    check('offroad ridge', rough.z > 61 && rough.up > 0.95 && rough.belly > car.belly + 0.2 && rough.lift + 0.1 < car.lift,
+      { offroadZ: r2(rough.z), offroadClearance: r2(rough.belly), carClearance: r2(car.belly), lifted: r2(rough.lift), carLifted: r2(car.lift), kmh: r2(rough.kmh), up: rough.up });
+
+    const cornerRoll = (build, turn) => {
+      const q = new sc.Sim(flat, { x: 256, z: 100 }, 0, 50 / 3.6, build);
+      q.run(3, (v) => ({ ...sc.cruise(50)(v), steer: turn * 0.5 }));
+      const roll = q.log.at(-1).roll, contact = Math.min(...q.log.map((f) => f.wheels));
+      q.dispose();
+      return { roll, contact };
+    };
+    const left = cornerRoll(b, -1), right = cornerRoll(b, 1), standard = cornerRoll(VEHICLES.car.build, 1);
+    check('offroad body_roll', left.roll > 0.06 && right.roll < -0.06 && Math.abs(right.roll) > Math.abs(standard.roll) * 1.5
+      && left.contact >= 2 && right.contact >= 2,
+      { leftDeg: r2(left.roll * 180 / Math.PI), rightDeg: r2(right.roll * 180 / Math.PI), carDeg: r2(standard.roll * 180 / Math.PI),
+        minWheels: Math.min(left.contact, right.contact) });
+  }
   if (!b.bike) continue;
   // full lock held at 10, 30, 60 km/h: the circle's radius (speed over yaw rate, its last 2 s), the yaw rate's 90 %
   // reached (s after the key), upright; 0-50 km/h against the car's; stopping from 50 km/h
   const lock = {}, carR = {};
-  const circle = (build, k) => {
-    const q = new sc.Sim(flat, { x: 512, z: 512 }, 0, k / 3.6, build);
-    q.run(6, (sim) => ({ ...sc.cruise(k)(sim), steer: sim.t > 0.5 ? 1 : 0 }));
-    const H = q.log.filter((l) => l.t > 4);
-    const v = H.reduce((o, l) => o + Math.hypot(l.vx, l.vz), 0) / H.length, w = Math.abs(H.reduce((o, l) => o + l.yr, 0) / H.length);
-    const o = { r: v / w, lat: v * w / 9.81, t90: q.log.find((l) => Math.abs(l.yr) >= 0.9 * w).t - 0.5, up: minUp(q.log) };
-    q.dispose();
-    return o;
-  };
   for (const k of [10, 30, 60]) { lock[k] = circle(b, k); carR[k] = circle(VEHICLES.car.build, k).r; }
   const zeroTo50 = (build) => {
     const q = new sc.Sim(flat, { x: 512, z: 100 }, 0, 0, build);

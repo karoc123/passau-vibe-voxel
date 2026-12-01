@@ -8,10 +8,10 @@ import type { CraftType, VehicleId } from './contract/ids';
 import type { Pose, RoofSpot } from './contract/pose';
 import { COACH_LENGTH, COACH_WIDTH } from './coaches';
 import { BODY_HEAD, BODY_R } from './figure';
-import { CRAFT_SCALE, GLIDER_HEIGHT, HOVER_HEIGHT, type CraftKind } from './craft/craft-motion';
+import { AIRSHIP_SIZE, CRAFT_SCALE, GLIDER_HEIGHT, HOVER_HEIGHT, type CraftKind } from './craft/craft-motion';
 import { PROBE_REACH } from './craft/craft-collision';
-import { BOAT } from './craft/boat-motion';
-import { FIGHTER, JET, PLANE } from './craft/plane-flight';
+import { BOAT, JETSKI } from './craft/boat-motion';
+import { FIGHTER, GYROPLANE, JET, PLANE } from './craft/plane-flight';
 import { VEHICLE_IDS, VEHICLES, vehicleOf } from './vehicles';
 import type { CraftCore } from './craft/craft-core';
 import type { VoxelCollision } from './craft/voxel-collision';
@@ -90,13 +90,18 @@ const HEAVY = {
   hovercraft: { hx: 2.9, hz: 6.4, y0: -HOVER_HEIGHT, top: 3.1 },
   helicopter: { hx: 1.09 * CS, hz: 4.22 * CS, fwd: -2.12 * CS, y0: -1.09 * CS, top: 1.6 * CS },
   gunship: { hx: 1.3, hz: 6.1, fwd: -2.6, y0: -1.3, top: 1.8 },
+  airship: { hx: AIRSHIP_SIZE.gondolaHalfWidth, hz: AIRSHIP_SIZE.gondolaHalfLength, y0: AIRSHIP_SIZE.gondolaBottom, top: AIRSHIP_SIZE.gondolaTop },
   boat: { hx: BOAT.beam / 2, hz: BOAT.length / 2, y0: -0.5, top: 1.5 },
+  jetski: { hx: JETSKI.beam / 2, hz: JETSKI.length / 2, y0: -JETSKI.draft, top: 1.05 },
   floatplane: { hx: 1.4, hz: 3.6, y0: -PLANE.FLOAT_H, top: 1.3 },
+  gyroplane: { hx: 0.8, hz: 2.55, fwd: -0.3, y0: -GYROPLANE.GEAR.height, top: 1.35 },
   jet: { hx: 0.8, hz: 4.5, fwd: 0.1, y0: -JET.FLOAT_H, top: 0.9 },
   fighter: { hx: 0.55, hz: 3.9, y0: -FIGHTER.FLOAT_H, top: 1.5 },
 } satisfies Record<Exclude<CraftType, 'drone' | 'paraglider'>, Shape>;
 export const CRAFT_SHAPES: Partial<Record<CraftType, Shape>> = HEAVY;
 const WINGS: Partial<Record<CraftType, Shape>> = {
+  airship: { hx: AIRSHIP_SIZE.envelopeRadius, hz: AIRSHIP_SIZE.envelopeHalfLength - 1, y0: AIRSHIP_SIZE.envelopeCenter - AIRSHIP_SIZE.envelopeRadius,
+    top: AIRSHIP_SIZE.envelopeCenter + AIRSHIP_SIZE.envelopeRadius },
   floatplane: { hx: PLANE.WING_X + 0.25, hz: 0.75, fwd: PLANE.WING_Z, y0: PLANE.WING_Y - 0.25, top: PLANE.WING_Y + 0.25 },
   jet: { hx: JET.WING_X + 0.2, hz: 1.35, fwd: -0.9, y0: JET.WING_Y - 0.25, top: JET.WING_Y + 0.25 },
   fighter: { hx: FIGHTER.WING_X + 0.1, hz: 0.85, fwd: FIGHTER.WING_Z, y0: FIGHTER.WING_Y - 0.25, top: FIGHTER.WING_Y + 0.25 },

@@ -2,10 +2,8 @@
 // so the weapons stand on the world's voxels and bodies here, not on a page's.
 import type { Vec3 } from '../../core/vec';
 import type { EntityRef, WeaponId } from '../contract/ids';
+import type { SwingStyle } from '../contract/events';
 import type { DamageKind } from '../health';
-
-/** the slots a player holds weapons in, numbered from 1 (keys 1, 2) */
-export const SLOTS = 2;
 
 /** the world's voxels as a ray sees them: the distance along unit d from o to the first solid voxel (Infinity: none
  * within max); hold: the voxels within r m of these points (map x, z) kept loaded, those of the call before let go */
@@ -31,35 +29,58 @@ export interface ShotWorld { voxels: VoxelRay | null; bodies(near?: MapBox): Ite
 const BODY_REACH = 7;
 
 /** what a shot did: from at to to, what stopped it (null: nothing within its range) */
-export interface Shot { at: Vec3; to: Vec3; hit: EntityRef | 'world' | null }
+export interface Shot { kind: 'ray'; at: Vec3; to: Vec3; hit: EntityRef | 'world' | null }
 
-/** what a weapon lets go to fly (its fire that is not a ray): the host flies it each tick until it bursts */
+/** A ballistic projectile followed across ticks until its first contact or time limit. */
 export interface Projectile {
-  /** where it left and its velocity then (m/s): what the others draw its flight from */
+  kind: 'projectile';
   at: Vec3;
   v: Vec3;
-  /** its blast's radius (m): the crater it leaves */
-  r: number;
-  /** its flight from t0 to t1 s after it left, through world: where it burst, or null while it flies on */
-  fly(world: ShotWorld, t0: number, t1: number): Vec3 | null;
+  seconds: number;
+  effect: { kind: 'direct' } | { kind: 'blast'; radius: number };
+}
+
+/** One close attack, hitting each exposed body at most once. */
+export interface Swing {
+  kind: 'swing';
+  at: Vec3;
+  style: SwingStyle;
+  hits: EntityRef[];
+}
+
+/** One blast of pellets with shared aim, travel and aggregated damage per body. */
+export interface Volley {
+  kind: 'volley';
+  at: Vec3;
+  h: number;
+  pitch: number;
+  stops: number[];
+  impacts: { entity: EntityRef; share: number }[];
 }
 
 export interface Weapon {
   id: WeaponId;
-  /** the slot it is in (1..SLOTS) */
-  slot: number;
+  /** the numbered foot slot, if it can be carried */
+  slot?: number;
   /** what the page shows the player */
   name: string;
   /** shots a second at most: the host's limit and a held trigger's pace */
   rate: number;
+  /** One full action cycle (1/rate seconds) between accepted shots. */
+  cycle?: true;
+  /** A finite group of shots followed by an automatic reload (seconds). */
+  magazine?: { size: number; reload: number };
   /** how far (m, on the map) its shot gets from where it left at most: there it ends, having hit nothing. A shot
    * without an end costs the host its whole flight, and the voxels kept loaded round every shooter reach this far */
   range: number;
   /** what it does to what it hits: points of a kind (a blast's at its middle, none at reach m from it) */
-  damage: { kind: DamageKind; points: number; reach?: number };
-  /** fired from `from` along unit `dir`: a shot at once, or a projectile let go */
-  fire(world: ShotWorld, from: Vec3, dir: Vec3): Shot | Projectile;
+  damage: { kind: DamageKind; points: number; reach?: number } | null;
+  /** fired along unit dir by a shooter running over the ground at run (m/s; none: standing, in a seat, in the air) */
+  fire(world: ShotWorld, from: Vec3, dir: Vec3, run?: { x: number; z: number }): Outcome;
 }
+
+/** what a weapon's fire is: the host acts on each kind once (sim/world-sim.ts), whichever weapon made it */
+export type Outcome = Shot | Projectile | Swing | Volley;
 
 /** the unit direction of heading h (0: +z, pi/2: +x) and pitch (up) */
 export function aimDir(h: number, pitch: number): Vec3 {
@@ -79,7 +100,7 @@ export function trace(world: ShotWorld, o: Vec3, d: Vec3, max: number): Shot {
     const tb = boxHit(o, d, b);
     if (tb < t) { t = tb; hit = { kind: b.entity.kind, id: b.entity.id }; }
   }
-  return { at: { ...o }, to: { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t }, hit };
+  return { kind: 'ray', at: { ...o }, to: { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t }, hit };
 }
 
 // the squared distance on the map from (px, pz) to the segment (ax, az)-(bx, bz)
@@ -108,18 +129,42 @@ function boxHit(o: Vec3, d: Vec3, b: Body): number {
 /** a player's triggers: how many shots each weapon has in hand. A weapon's rate refills them, up to one and what SLACK
  * s of its rate give, so commands that reach the host bunched (a page's frames, the network) are not refused while the
  * rate over a while holds */
+interface Magazine {
+  size: number;
+  left: number;
+  readyAt: number;
+}
+
 export class Trigger {
-  private readonly held = new Map<WeaponId, { n: number; at: number }>();
+  private readonly held = new Map<WeaponId, { n: number; at: number; magazine?: Magazine }>();
   /** whether w may fire at clock now (s); it is then spent */
   pull(w: Weapon, now: number) {
     let s = this.held.get(w.id);
-    const most = 1 + SLACK * w.rate;
-    if (!s) this.held.set(w.id, s = { n: most, at: now });
+    const most = w.cycle ? 1 : 1 + SLACK * w.rate, config = w.magazine;
+    if (!s) {
+      s = { n: most, at: now, ...(config && { magazine: { size: config.size, left: config.size, readyAt: 0 } }) };
+      this.held.set(w.id, s);
+    }
+    const clip = s.magazine;
+    if (clip?.left === 0) {
+      if (now + 1e-9 < clip.readyAt) return false;
+      clip.left = clip.size;
+    }
     s.n = Math.min(most, s.n + (now - s.at) * w.rate);
     s.at = now;
-    if (s.n < 1) return false;
-    s.n--;
+    if (s.n < 1 - 1e-9) return false;
+    s.n = Math.max(0, s.n - 1);
+    if (clip && config && --clip.left === 0) clip.readyAt = now + config.reload;
     return true;
+  }
+
+  /** Only the magazines below capacity, for their player's private HUD. */
+  magazines(now: number): [WeaponId, number][] {
+    const out: [WeaponId, number][] = [];
+    for (const [id, { magazine: clip }] of this.held) {
+      if (clip && clip.left < clip.size && (clip.left > 0 || now + 1e-9 < clip.readyAt)) out.push([id, clip.left]);
+    }
+    return out;
   }
 }
 // (the MG's 10 a second: two in hand; a slow weapon's command taken up to this early)
