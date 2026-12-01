@@ -23,9 +23,13 @@ export type ToWorker =
   // (the page hidden, or shown again: hidden, its player's vehicle hands off and it is sent no snapshots, its own
   // worker's world waits; shown, the next snapshot is the present's)
   | { kind: 'away'; away: boolean };
+/** the host's ticks of the last second (ms: mean, max; the NPCs' and the traffic's parts, the snapshots'), what it sent
+ * (kbps), and the NPCs it runs: the profiler's read-out (perf.ts) */
+export interface HostStats { tick: number; max: number; npcs: number; traffic: number; snap: number; kbps: number; actors: number }
+
 export type FromWorker =
   | { kind: 'hello'; hello: Hello } // (first, once the session is connected: before ready and any snapshot)
   | { kind: 'ready' }
   // (one per tick, on the worker's own clock; ms: the tick's and the snapshot's time there)
   | { kind: 'snapshot'; snapshot: Snapshot; ms: number }
-  | { kind: 'pong'; t: number };
+  | { kind: 'pong'; t: number; host?: HostStats };

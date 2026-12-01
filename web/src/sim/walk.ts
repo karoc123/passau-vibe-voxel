@@ -21,9 +21,10 @@ export function stride(yaw: number, forward: number, right: number, dist: number
 // each side) clears from a step up to the head, and it goes no further into a solid thing; else along x alone, else
 // along z alone (sliding along a wall or a car). P moves; whether it did. Ground higher than top (m) is not climbed
 // (the terrain's top is otherwise stood on however high: on land a bank is walked up, out of the water only a low one)
-export function walkStep(w: Ground, P: { x: number; z: number }, feet: number, m: { x: number; z: number }, solids: readonly Solid[] = [], step = STEP, top = Infinity) {
+export function walkStep(w: Ground, P: { x: number; z: number }, feet: number, m: { x: number; z: number }, solids: readonly Solid[] = [], step = STEP, top = Infinity, eyeClear = true) {
   let here: number | undefined;
-  for (const [sx, sz] of [[m.x, m.z], [m.x, 0], [0, m.z]]) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const sx = attempt === 2 ? 0 : m.x, sz = attempt === 1 ? 0 : m.z;
     if (!sx && !sz) continue;
     const nx = P.x + sx, nz = P.z + sz, ax = nx + Math.sign(sx) * 0.3, az = nz + Math.sign(sz) * 0.3;
     const sup = w.support(ax, az, feet + step);
@@ -31,9 +32,15 @@ export function walkStep(w: Ground, P: { x: number; z: number }, feet: number, m
       // (eyes already nearer a wall than EYE_R: put there, or shoved by a car; they may go along it or away. The eyes
       // as they will be over what is stepped onto within EYE_R ahead: a step up a kerb or out of the water may reach
       // over the soles' eye height, its riser no wall to them)
-      const up = w.support(nx + Math.sign(sx) * EYE_R, nz + Math.sign(sz) * EYE_R, feet + step);
-      const room = eyeRoom(w, nx, nz, Math.max(feet, sup, up <= top ? up : feet) + EYE);
-      if (room < EYE_R && room < (here ??= eyeRoom(w, P.x, P.z, feet + EYE)) - 1e-6) continue;
+      if (eyeClear) {
+        const up = w.support(nx + Math.sign(sx) * EYE_R, nz + Math.sign(sz) * EYE_R, feet + step);
+        const room = eyeRoom(w, nx, nz, Math.max(feet, sup, up <= top ? up : feet) + EYE);
+        if (room < EYE_R && room < (here ??= eyeRoom(w, P.x, P.z, feet + EYE)) - 1e-6) continue;
+      } else {
+        const y0 = Math.max(sup, feet + step), y1 = feet + HEAD;
+        if (w.blocked(nx + 0.28, nz + 0.28, y0, y1) || w.blocked(nx - 0.28, nz + 0.28, y0, y1)
+          || w.blocked(nx + 0.28, nz - 0.28, y0, y1) || w.blocked(nx - 0.28, nz - 0.28, y0, y1)) continue;
+      }
       P.x = nx; P.z = nz;
       return true;
     }
@@ -57,28 +64,42 @@ export function eyeRoom(w: Ground, x: number, z: number, y: number) {
   return room;
 }
 
-function layerRoom(w: Ground, x: number, z: number, k: number) {
-  const cx = Math.floor(x), cz = Math.floor(z), memo = new Map<number, boolean>();
-  const solid = (X: number, Z: number) => {
-    const key = (X - cx) * 1024 + Z - cz;
-    let s = memo.get(key);
-    if (s === undefined) memo.set(key, s = w.blocked(X, Z, k, k + 1));
+const LAYER_RAD = 15, LAYER_SPAN = 32;
+const layerStamp = new Int32Array(LAYER_SPAN * LAYER_SPAN);
+const layerVal = new Uint8Array(LAYER_SPAN * LAYER_SPAN);
+let layerGen = 0, layerW: Ground, layerCx = 0, layerCz = 0, layerK = 0;
+
+function layerSolid(X: number, Z: number): boolean {
+  const ox = X - layerCx + LAYER_RAD, oz = Z - layerCz + LAYER_RAD;
+  if (ox >= 0 && ox < LAYER_SPAN && oz >= 0 && oz < LAYER_SPAN) {
+    const idx = oz * LAYER_SPAN + ox;
+    if (layerStamp[idx] === layerGen) return layerVal[idx] !== 0;
+    const s = layerW.blocked(X, Z, layerK, layerK + 1);
+    layerStamp[idx] = layerGen;
+    layerVal[idx] = s ? 1 : 0;
     return s;
-  };
+  }
+  return layerW.blocked(X, Z, layerK, layerK + 1);
+}
+
+function layerRoom(w: Ground, x: number, z: number, k: number) {
+  const cx = Math.floor(x), cz = Math.floor(z);
+  if (++layerGen >= 0x7fffffff) { layerGen = 1; layerStamp.fill(0); }
+  layerW = w; layerCx = cx; layerCz = cz; layerK = k;
   // (a step's slanted face reaches at most a cell out from the solid it stands for)
   let near = false;
-  for (let dz = -2; dz <= 2 && !near; dz++) for (let dx = -2; dx <= 2 && !near; dx++) near = solid(cx + dx, cz + dz);
+  for (let dz = -2; dz <= 2 && !near; dz++) for (let dx = -2; dx <= 2 && !near; dx++) near = layerSolid(cx + dx, cz + dz);
   if (!near) return EYE_R;
   let room = EYE_R;
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-    if (!solid(cx + dx, cz + dz)) continue;
+    if (!layerSolid(cx + dx, cz + dz)) continue;
     room = Math.min(room, Math.hypot(Math.max(cx + dx - x, 0, x - cx - dx - 1), Math.max(cz + dz - z, 0, z - cz - dz - 1)));
   }
   // the steps whose triangles come within a cell: those along a row (the long leg along x) next to the eyes' cell,
   // and those along a column
   const L = MAX_LEG + 1;
   for (let j = -L; j <= L && room > 0; j++) for (let i = -1; i <= 1; i++) {
-    room = Math.min(room, stepRoom(solid, cx + j, cz + i, x, z), stepRoom(solid, cx + i, cz + j, x, z));
+    room = Math.min(room, stepRoom(layerSolid, cx + j, cz + i, x, z), stepRoom(layerSolid, cx + i, cz + j, x, z));
   }
   return room;
 }
@@ -132,12 +153,12 @@ export function withRoofs(w: Ground, solids: readonly Solid[]): Ground {
 
 /** a frame of the walk: P first pushed out of what solid moved into it (a car driven into the walker shoves it; never
  * into a wall), then the stride m taken, the roofs of solids stood on as ground; whether the stride was */
-export function walkFrame(w: Ground, P: { x: number; z: number }, feet: number, m: { x: number; z: number } | null, solids: readonly Solid[], step = STEP, top = Infinity) {
+export function walkFrame(w: Ground, P: { x: number; z: number }, feet: number, m: { x: number; z: number } | null, solids: readonly Solid[], step = STEP, top = Infinity, eyeClear = true) {
   const g = withRoofs(w, solids);
   // (on a roof or stepping up onto it: not pushed off what it stands on)
   const on = roofUnder(solids, P.x, P.z, feet + step), f = on ? Math.max(feet, on.y + on.top) : feet;
   if (solids.length) pushOut(solids, P, f, (x, z) => bodyClear(g, x, z, feet, step));
-  return !!m && walkStep(g, P, feet, m, solids, step, top);
+  return !!m && walkStep(g, P, feet, m, solids, step, top, eyeClear);
 }
 
 /** P on the roof of a as it was last frame, carried with it to where solids have it now (moved, turned) unless a wall

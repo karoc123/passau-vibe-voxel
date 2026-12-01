@@ -111,7 +111,7 @@ export function serve(o: ServeOptions) {
       let m: ToWorker;
       try { m = JSON.parse(data.toString()) as ToWorker; } catch { return; }
       // (answered at once, outside the tick's batch: the round trip the page shows is the network's, not the tick's)
-      if (m?.kind === 'ping') { if (Number.isFinite(m.t)) ws.send(JSON.stringify([{ kind: 'pong', t: m.t }] satisfies FromWorker[])); }
+      if (m?.kind === 'ping') { if (Number.isFinite(m.t)) ws.send(JSON.stringify([{ kind: 'pong', t: m.t, host: rec.summary(server.sim.npcs.all.size) }] satisfies FromWorker[])); }
       if (!c) {
         clearTimeout(timer);
         c = join(ws, req, m?.kind === 'join' && typeof m.token === 'string' ? m.token : null);

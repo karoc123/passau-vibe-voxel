@@ -163,7 +163,8 @@ menu.entry(() => (labelsOn ? 'Hide the labels' : 'Show the labels'), toggleLabel
 const debugBox = menu.section('Debug', 'sandbox').box;
 debugBox.classList.add('tiles');
 const perf = new Perf(el('div', 'menu-perf', '', debugBox),
-  el('label', 'menu-check perf-check', '<input type="checkbox"> Frame rate and ping on the screen', debugBox).querySelector('input')!);
+  el('label', 'menu-check perf-check', '<input type="checkbox"> Frame rate and ping on the screen', debugBox).querySelector('input')!,
+  el('label', 'menu-check perf-check', '<input type="checkbox"> Detailed profiler (client + server)', debugBox).querySelector('input')!);
 for (const duty of ['guard', 'patrol', 'lookout'] as const) {
   const b = document.createElement('button');
   b.type = 'button';
@@ -484,7 +485,18 @@ async function boot() {
     // the world sim's client, the sim in a Web Worker on its own clock
     const { client, link } = openSession({ ...session, server: await serverChoice }, { meta, edits, traffic: td, world });
     client.setName(prefs.name);
-    perf.ping = link instanceof SocketLink ? () => link.rtt : null;
+    const sock = link instanceof SocketLink ? link : null;
+    perf.ping = sock ? () => sock.rtt : null;
+    perf.detail = () => {
+      let npcs = 0;
+      if (life?.group.visible) for (const a of life.avatarsDrawn()) if (a.player.startsWith('npc')) npcs++;
+      return {
+        simMs, renderMs, uiMs,
+        calls: renderer.info.render.calls,
+        npcs,
+        ...(sock ? { host: sock.hostStats, rxKbps: sock.rxKbps, rxNpcs: sock.rxNpcs } : {}),
+      };
+    };
     // a host of other code, data or tuning is refused (sim/hello.ts): said on the page, the city stays without life
     client.hello.catch((e: Error) => {
       console.error(e.message);
@@ -634,6 +646,7 @@ addEventListener('pagehide', () => sound.quiet());
 
 const t0 = performance.now();
 let viewDist = 0, redraws = 0; // (this frame's: the camera's distance to the target; the shadow's redraws before the draw)
+let simMs = 0, renderMs = 0, uiMs = 0;
 renderer.setAnimationLoop(frameLoop({
   // the players' input (the car's, Nav's, the crafts that own the camera); first the map's fly-to and the weather's fade
   input: (now, dt) => {
@@ -650,15 +663,18 @@ renderer.setAnimationLoop(frameLoop({
   // view: the focus; agents come and go far from the camera, which sees them), and the snapshot this frame draws; the
   // light follows the world's time
   sim: (_now, dt) => {
-    if (!sim || !life) return;
+    if (!sim || !life) { simMs = 0; return; }
+    const ts0 = performance.now();
     sim.send(pageView(focus(), camera.position));
     sim.update(dt);
     const t = pageTime?.follow();
     if (t) dayWeather.show(t);
     life.group.visible = !city || city.complete;
+    simMs = performance.now() - ts0;
   },
   // this frame's poses drawn
   poses: (_now, dt) => {
+    const tp0 = performance.now();
     if (sim && life && life.group.visible) {
       life.ownEyes = nav.ride?.view === 'eyes' || !!nav.craft?.inSeat;
       life.update(dt, daylight.night, camera.position, camera); // (the viewer: last frame's camera)
@@ -667,6 +683,7 @@ renderer.setAnimationLoop(frameLoop({
     weapons?.update(dt, life?.group.visible ? life.avatarsDrawn() : [], camera.position, nav.swimming,
       nav.onFoot ? { slot: nav.arms.slot, camera } : undefined);
     pieces?.update(dt);
+    simMs += performance.now() - tp0;
   },
   // the cameras on them (the ride's, a craft's own; the map's controls), and the mode shown
   cameras: (now, dt) => {
@@ -722,17 +739,21 @@ renderer.setAnimationLoop(frameLoop({
     if (autoRes && !(gfx.isAuto('res') && gfx.isAuto('detail'))) autoRes.stop(); // the visitor set one of them
     if (autoRes?.done) autoRes = null;
     autoRes?.begin();
+    const tr0 = performance.now();
     post.composer.render();
     if (nav.onFoot) weapons?.drawHeld(renderer, camera, nav.arms.slot, daylight.night);
+    renderMs = performance.now() - tr0;
     if (daylight.redraws + daylight.patches !== redraws) busy = true;
     autoRes?.end(now, { ready: !!city?.complete && city.settled && !!streamer?.idle && !stillDue && !document.hidden, disturbed: busy });
     busy = false;
-    perf.frame(now, document.hidden, renderer.info.render.triangles);
     barRect ??= bar.rect;
+    const tu0 = performance.now();
     minimap?.update(now, barRect.bottom);
     fullmap?.update(now);
     labels?.update(camera, world, barRect, [...help.rects, ...perf.rects, ...(minimap?.rects ?? [])]);
     nameTags.update(camera, life?.group.visible ? otherPlayers() : [], world);
+    uiMs = performance.now() - tu0;
+    perf.frame(now, document.hidden, renderer.info.render.triangles);
   },
 }, t0, () => prefs.fps));
 hook('__menu', { menu, prefs, fps: () => perf.fps, tags: nameTags });

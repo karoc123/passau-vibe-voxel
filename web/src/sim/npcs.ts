@@ -62,7 +62,7 @@ export class Npcs {
 
   /** an NPC put down standing at (x, y, z) (y: its soles) */
   add(id: number, at: { x: number; y: number; z: number }, speed = 4, mind: Mind | null = null) {
-    const body = new Walker({ x: 0, y: 0, z: 0 }, () => this.world);
+    const body = new Walker({ x: 0, y: 0, z: 0 }, () => this.world, false);
     body.fallAt(at, { x: 0, y: 0, z: 0 }, 0);
     const pose: WalkPose = { x: at.x, y: at.y, z: at.z, h: 0, moving: false };
     this.all.set(id, { id, body, speed, goal: null, way: [], next: 0, grid: null, pose, prev: pose, searches: 0, tries: 0, best: Infinity, since: 0, searched: -Infinity,
@@ -100,7 +100,7 @@ export class Npcs {
       n.prev = n.pose;
       const B = n.body, P = B.pos;
       // (on voxels not yet loaded it would fall through the map)
-      if (!w || !w.waterColumn(P.x, P.z)) continue;
+      if (!w || !(w.hasColumn ? w.hasColumn(P.x, P.z) : w.waterColumn(P.x, P.z))) continue;
       if (n.goal && (!n.grid || n.grid.stale || (n.grid.partial && this.clock - n.searched > RETRY && n.next >= n.way.length))) search(n);
       const to = n.goal ? n.way[n.next] : undefined;
       let want = 0;
@@ -141,7 +141,7 @@ export class Npcs {
     this.wayOf = w;
     return this.way = {
       support: (x, z, top) => wet.support(x, z, top), blocked: (x, z, y0, y1) => wet.blocked(x, z, y0, y1),
-      surface: (x, z) => wet.surface(x, z), loaded: (x, z) => w.waterColumn(x, z) !== null,
+      surface: (x, z) => wet.surface(x, z), loaded: (x, z) => (w.hasColumn ? w.hasColumn(x, z) : w.waterColumn(x, z) !== null),
     };
   }
 }

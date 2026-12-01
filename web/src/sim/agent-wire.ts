@@ -16,7 +16,7 @@ import { PH_RIDE, PH_WALK, STEP } from './road-net';
 
 // an NPC's heading may turn by TURN rad before it is sent again; far, it is sent every FAR_TICKS-th tick at most, when
 // it drifted past FAR_DRIFT m or turned FAR_TURN rad (a figure a few pixels tall)
-const TURN = 0.1, FAR_TICKS = 15, FAR_DRIFT = 0.5, FAR_TURN = 0.3;
+const TURN = 0.1, FAR_TICKS = 15, FAR_DRIFT = 0.8, FAR_TURN = 0.4;
 
 /** v rounded to 1/k (k a power of ten): cm for lengths, cm/s for speeds; -0 as 0 so JSON writes no sign */
 export const round = (v: number, k: number) => Math.round(v * k) / k + 0;
@@ -180,8 +180,10 @@ export class AgentWire {
       h.gen = this.gen;
       const o = h.w, dt = (tick - h.tick) * STEP, err = (Math.hypot(o[1] + o[5] * dt - w[1], o[3] + o[6] * dt - w[3]) + Math.abs(o[2] - w[2])) / CM;
       const dh = Math.abs(Math.atan2(Math.sin((w[4] - o[4]) / 1000), Math.cos((w[4] - o[4]) / 1000))), dv = Math.hypot(w[5] - o[5], w[6] - o[6]) / CM;
-      if (far ? tick % FAR_TICKS !== 0 || (err <= FAR_DRIFT && dh <= FAR_TURN)
-        : err + dv * STEP <= URGENT && (tick % AGENT_TICKS !== 0 || (err + dv * AHEAD <= DRIFT && dh <= TURN))) return null;
+      // (each on its own tick of the round, by its id: a crowd's samples spread over the ticks, not all in one)
+      const t = tick + id;
+      if (far ? t % FAR_TICKS !== 0 || (err <= FAR_DRIFT && dh <= FAR_TURN)
+        : err + dv * STEP <= URGENT && (t % AGENT_TICKS !== 0 || (err + dv * AHEAD <= DRIFT && dh <= TURN))) return null;
     }
     this.npcs.set(id, { gen: this.gen, w, tick });
     return w;

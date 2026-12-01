@@ -5,6 +5,7 @@
 // was going on (players, shots, bytes, backlog, the overload's levels). Node's GC pauses beside them.
 import { STEP } from '../sim/road-net';
 import { TICK_PARTS, type TickPart } from '../sim/world-sim';
+import type { HostStats } from '../sim/contract/worker';
 
 // the host's own parts after the sim's: the rest of its update (the craters taken), the snapshots built, the send
 const HOST_PARTS = ['server', 'snapshots', 'send'] as const;
@@ -79,6 +80,33 @@ export class Recorder {
       ticks: { t: col(this.t.map((v) => v - first)), total: col(this.total),
         ...Object.fromEntries(PARTS.map((p) => [p, col(this.parts[p])])), ...Object.fromEntries(COUNTS.map((c) => [c, col(this.counts[c])])) },
       gc: this.gcs.filter((g) => g.t >= first).map((g) => ({ t: Math.round(g.t - first), ms: Math.round(g.ms * 100) / 100, kind: g.kind })),
+    };
+  }
+
+  /** average and peak tick stats over the last ~1 s (called only on ping) */
+  summary(actors: number): HostStats {
+    const len = Math.min(this.n, 30), from = this.n - len;
+    if (!len) return { tick: 0, max: 0, npcs: 0, traffic: 0, snap: 0, kbps: 0, actors };
+    let total = 0, max = 0, npcs = 0, traffic = 0, snap = 0, bytes = 0;
+    for (let k = 0; k < len; k++) {
+      const i = (from + k) % KEEP;
+      const t = this.total[i];
+      total += t;
+      if (t > max) max = t;
+      npcs += this.parts.npcs[i];
+      traffic += this.parts.traffic[i];
+      snap += this.parts.snapshots[i];
+      bytes += this.counts.bytes[i];
+    }
+    const r1 = (v: number) => Math.round((v / len) * 10) / 10;
+    return {
+      tick: r1(total),
+      max: Math.round(max * 10) / 10,
+      npcs: r1(npcs),
+      traffic: r1(traffic),
+      snap: r1(snap),
+      kbps: Math.round((bytes * 8) / (len * STEP * 1000)),
+      actors,
     };
   }
 

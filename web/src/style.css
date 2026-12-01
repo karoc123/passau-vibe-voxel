@@ -226,6 +226,9 @@ body:is([data-mode=plane], [data-mode=fpv]:has(.fpv-mode.flying)) #bar .mode-act
   font: 11px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.85); text-shadow: 0 1px 2px rgba(0,0,0,.7); }
 #perf .fps { color: #fff; font-weight: 500; min-height: 13px; }
 #perf .fps .mark { color: rgba(255,255,255,.62); margin-left: 4px; }
+#perf .detail { white-space: pre; font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: rgba(16,17,20,.62); padding: 4px 7px; border-radius: 5px; color: rgba(255,255,255,.88); text-align: right; }
+#perf .detail[hidden] { display: none; }
 /* (on the screen only if switched on in the menu's Debug; the menu's line says the same) */
 #perf[hidden] { display: none; }
 /* on a touch screen the rate and the ping alone, one under the other in the column under ☰: the bar starts right of
@@ -234,6 +237,7 @@ body:is([data-mode=plane], [data-mode=fpv]:has(.fpv-mode.flying)) #bar .mode-act
   #perf { left: calc(8px + var(--sl)); right: auto; top: calc(50px + var(--st)); align-items: flex-start; font-size: 10px; }
   #perf .fps { display: flex; flex-direction: column; gap: 1px; }
   #perf .fps .mark { margin-left: 0; }
+  #perf .detail { text-align: left; font-size: 9px; }
   #perf :is(.tris, .more) { display: none; }
 }
 .menu-perf { color: rgba(255,255,255,.8); font-variant-numeric: tabular-nums; }

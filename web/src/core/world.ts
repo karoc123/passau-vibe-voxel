@@ -111,6 +111,25 @@ export class World {
     return { water: n.s > 1 && water >= 0 && g > water - n.s ? g : water };
   }
 
+  /** Water surface height at (x, r), or null if dry or not loaded (zero-allocation). */
+  waterLevel(x: number, r: number): number | null {
+    const c = this.column(x, r);
+    if (!c) return null;
+    const [n, i] = c, R = n.runs, g = n.ground[i];
+    let water = -1;
+    for (let k = n.off[i]; k < n.off[i + 1]; k++) {
+      const hi = (R[k * 3] + R[k * 3 + 1]) * n.s;
+      if (this.wet[R[k * 3 + 2]] && hi >= g) water = Math.max(water, hi);
+    }
+    const w = n.s > 1 && water >= 0 && g > water - n.s ? g : water;
+    return w >= 0 ? w : null;
+  }
+
+  /** Whether the tile column at (x, r) is loaded. */
+  hasColumn(x: number, r: number): boolean {
+    return this.column(x, r) !== null;
+  }
+
   groundAt(x: number, r: number) {
     const c = this.column(x, r);
     return c ? this.slotAt(c[0], c[1], 0, x, r) ?? c[0].ground[c[1]] : 0;
@@ -195,7 +214,18 @@ export class World {
   }
 
   blocked(x: number, r: number, z0: number, z1: number) {
-    for (let z = Math.floor(z0); z < z1; z++) if (this.solid(x, r, z)) return true;
+    const za = Math.floor(z0);
+    if (za >= z1) return false;
+    const c = this.column(x, r);
+    if (!c) return za < 0;
+    if (za < 0) return true;
+    const [n, i] = c, R = n.runs, zb = Math.ceil(z1) - 1;
+    const ca = Math.floor(za / n.s), cb = Math.floor(zb / n.s);
+    for (let k = n.off[i], e = n.off[i + 1]; k < e; k++) {
+      const r0 = R[k * 3];
+      if (cb < r0) return false;
+      if (ca < r0 + R[k * 3 + 1]) return true;
+    }
     return false;
   }
 

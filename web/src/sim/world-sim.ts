@@ -64,6 +64,8 @@ import { BODY_HEAD, BODY_R, CHEST, EYE, RIDER_TOP } from './figure';
 import { aimFrom, cue, newMind, think, type Duty, type Senses } from './npc-mind';
 import { Camps } from './camps';
 import { Built } from '../core/built';
+import { CellHash } from '../core/cell-hash';
+import type { World } from '../core/world';
 import { newPilot, think as fly, type Pilot } from './pilot-mind';
 import type { Vec3 } from '../core/vec';
 import { Tank } from './tank';
@@ -194,6 +196,7 @@ export class WorldSim {
   readonly stands: Stands | null = null;
   /** the NPCs on foot (sim/npcs.ts), drawn as avatars */
   readonly npcs = new Npcs();
+  private readonly npcSolids = new CellHash<Solid>(16);
   /** the enemy camps the mode lists (sim/camps.ts), made on the first tick with a mode */
   camps: Camps | null = null;
   /** the enemy planes (sim/pilot-mind.ts), by craft id: their pilot's name (an NPC's, never a player's: none of the
@@ -310,14 +313,15 @@ export class WorldSim {
   get ground() { return this.traffic.ground; }
 
   /** the world the agents stand on and the boats float on (world.ts World) */
-  setWorld(ground: (Ground & Partial<Walls>) | null, water: WaterColumns | null = null, voxels: VoxelRay | null = null) {
+  setWorld(ground: (Ground & Partial<Walls>) | null, water: (WaterColumns & Partial<Pick<World, 'waterLevel' | 'hasColumn'>>) | null = null, voxels: VoxelRay | null = null) {
     this.voxels = voxels;
     this.walls = ground?.blocked ? ground as Walls & Ground : null;
     this.traffic.ground = ground;
     this.traffic.water = water;
     const walls = this.walls;
     this.npcs.world = walls && water ? { support: (x, z, top) => walls.support(x, z, top), blocked: (x, z, y0, y1) => walls.blocked(x, z, y0, y1),
-      waterColumn: (x, z) => water.waterColumn(x, z, 0, 0) } : null;
+      waterColumn: (x, z) => water.waterColumn(x, z, 0, 0),
+      ...(water.waterLevel && water.hasColumn ? { waterLevel: water.waterLevel.bind(water), hasColumn: water.hasColumn.bind(water) } : {}) } : null;
   }
 
   setBoats(data: BoatData) {
@@ -461,7 +465,7 @@ export class WorldSim {
     traffic();
     for (const P of this.players.values()) if (P.walk?.on) this.carryOn(P.walk);
     this.lap?.('traffic');
-    if (this.npcs.all.size) { this.minds(); this.npcs.tick(STEP, (x, z) => this.walkSolids(x, z)); }
+    if (this.npcs.all.size) { this.minds(); this.stepNpcs(); }
     this.lap?.('npcs');
     this.harm();
     this.lap?.('harm');
@@ -1108,21 +1112,36 @@ export class WorldSim {
 
   private clear(x: number, z: number, feet: number) { return !this.walls || headroom(this.walls, x, z, feet); }
 
-  // the solid things a walker at x, z may be in or on, as the host has them now: the cars, the crafts with a shape, the
-  // river's vessels, the coaches (not the other walkers)
-  private walkSolids(x: number, z: number): Solid[] {
-    const T = this.traffic, out: Solid[] = [], near = (px: number, pz: number, R: number) => Math.abs(px - x) < R && Math.abs(pz - z) < R;
+  // the solid things a walker may be in or on, as the host has them now: the cars, the crafts with a shape, the river's
+  // vessels, the coaches (not the other walkers); each of a thing at (x, z) reaching r that near takes, put
+  private solids(near: (x: number, z: number, r: number) => boolean, put: (s: Solid) => void) {
+    const T = this.traffic;
     for (const list of [T.cars, T.detachedCars]) for (const c of list) {
       const d = c.detachedPose;
-      if (near(d?.x ?? c.geo.cx, d?.z ?? c.geo.cy, CAR_REACH)) out.push(solidAt(carShape(c), d ?? T.carPose(c, c.s, c.off, this.carAt), `car${c.id}`));
+      if (near(d?.x ?? c.geo.cx, d?.z ?? c.geo.cy, CAR_REACH)) put(solidAt(carShape(c), d ?? T.carPose(c, c.s, c.off, this.carAt), `car${c.id}`));
     }
     for (const c of this.crafts.values()) {
       const q = c.core.pose;
-      if (c.placed && near(q.x, q.z, CRAFT_REACH)) craftSolids(c.type, q, out, `craft${c.id}`);
+      if (c.placed && near(q.x, q.z, CRAFT_REACH)) for (const s of craftSolids(c.type, q, [], `craft${c.id}`)) put(s);
     }
-    for (const b of T.boats?.poses ?? []) if (near(b.x, b.z, b.len / 2 + 6)) out.push(solidAt(vesselShape(b), { x: b.x, y: b.y, z: b.z, h: b.heading }, `${b.kind}${b.id}`));
-    for (const k of T.trains.coaches()) if (near(k.x, k.z, COACH_REACH)) out.push(solidAt(COACH_SHAPE, { x: k.x, y: k.y, z: k.z, h: k.heading }, `coach${k.id}`));
+    for (const b of T.boats?.poses ?? []) if (near(b.x, b.z, b.len / 2 + 6)) put(solidAt(vesselShape(b), { x: b.x, y: b.y, z: b.z, h: b.heading }, `${b.kind}${b.id}`));
+    for (const k of T.trains.coaches()) if (near(k.x, k.z, COACH_REACH)) put(solidAt(COACH_SHAPE, { x: k.x, y: k.y, z: k.z, h: k.heading }, `coach${k.id}`));
+  }
+
+  // those near a walker at x, z
+  private walkSolids(x: number, z: number): Solid[] {
+    const out: Solid[] = [];
+    this.solids((px, pz, R) => Math.abs(px - x) < R && Math.abs(pz - z) < R, (s) => out.push(s));
     return out;
+  }
+
+  // the NPCs' step: the solid things of the tick put in cells once, after the last of them moved, for all of them
+  private stepNpcs() {
+    const H = this.npcSolids;
+    let x = 0, z = 0, r = 0;
+    H.clear();
+    this.solids((px, pz, R) => { x = px; z = pz; r = R; return true; }, (s) => H.add(s, x, z, r));
+    this.npcs.tick(STEP, (px, pz) => H.at(px, pz));
   }
 
   // the player on foot (a mode's walk): their avatar put down at pose (one held: there again, nothing drawn between);

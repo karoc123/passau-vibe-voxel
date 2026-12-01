@@ -4,13 +4,18 @@ import { STEP, type Ground } from './walk';
 /** m an NPC's way may drop from one cell to the next (a wall or a ledge higher is a way down it never takes) */
 const DROP = 3;
 // a square window of cells at most this many a side (160 m: 25 600 cells), its margin round the start and the goal
-const MAX_SIDE = 160, MARGIN = 16;
+const MAX_SIDE = 160, MAX_CELLS = MAX_SIDE * MAX_SIDE, MARGIN = 16;
 // a cell's cost: across, the diagonal, a step up on top, water (slow, wading or swimming)
 const DIAG = Math.SQRT2, UP = 0.5, WET = 3;
 // the distance left weighted a little over the cost so far: of the many ways of equal cost across open ground the
 // search follows one instead of reading them all
 const TIE = 1.01;
-const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+const DIR_I = [1, -1, 0, 0, 1, 1, -1, -1], DIR_J = [0, 0, 1, -1, 1, -1, 1, -1];
+// (the body's width, 0.35 m to each side)
+const BODY_X = [0.35, -0.35, 0, 0], BODY_Z = [0, 0, 0.35, -0.35];
+// One search's working arrays, shared by all: a search runs to its end before the next, and a window's worth of new
+// arrays each was most of a search's time
+const SEARCH_G = new Float32Array(MAX_CELLS), SEARCH_FROM = new Int32Array(MAX_CELLS), SEARCH_DONE = new Uint8Array(MAX_CELLS);
 
 /** the voxels a walkable grid is read from: the walk's ground (water a floor at its made-up bed) and whether a column
  * is loaded (a column not loaded is no floor: waterColumn null) */
@@ -95,8 +100,9 @@ export class WalkGrid {
     if (s < 0 || Number.isNaN(F[s])) return null;
     const ti = Math.max(0, Math.min(n - 1, Math.floor(gx) - this.x0)), tj = Math.max(0, Math.min(n - 1, Math.floor(gz) - this.z0));
     const h = (c: number) => { const dx = Math.abs(c % n - ti), dz = Math.abs(((c / n) | 0) - tj); return (Math.max(dx, dz) + (DIAG - 1) * Math.min(dx, dz)) * TIE; };
-    const g = new Float32Array(n * n).fill(Infinity), from = new Int32Array(n * n).fill(-1), done = new Uint8Array(n * n);
-    const heap = new Heap();
+    const size = n * n, g = SEARCH_G.fill(Infinity, 0, size), from = SEARCH_FROM.fill(-1, 0, size), done = SEARCH_DONE.fill(0, 0, size);
+    const heap = SEARCH_HEAP;
+    heap.size = 0;
     g[s] = 0;
     heap.push(s, h(s));
     let best = s, bestH = h(s);
@@ -108,7 +114,8 @@ export class WalkGrid {
       if (hc < bestH) { best = c; bestH = hc; }
       if (hc === 0) break;
       const i = c % n, j = (c / n) | 0;
-      for (const [di, dj] of DIRS) {
+      for (let d = 0; d < 8; d++) {
+        const di = DIR_I[d], dj = DIR_J[d];
         const a = i + di, b = j + dj, k = a + b * n;
         if (a < 0 || b < 0 || a >= n || b >= n || done[k] || !this.passes(c, k)) continue;
         const cost = g[c] + ((di && dj ? DIAG : 1) + Math.max(0, F[k] - F[c]) * UP) * (this.read[k] === 2 ? WET : 1);
@@ -140,12 +147,13 @@ export class WalkGrid {
   // whether the line between the middles of cells a and b crosses only cells the walk passes from one to the next,
   // with the body's width (0.35 m to each side) on floor too
   private straight(a: number, b: number) {
-    const A = this.mid(a), B = this.mid(b), L = Math.hypot(B.x - A.x, B.z - A.z), steps = Math.ceil(L / 0.25);
+    const n = this.n, ax = this.x0 + (a % n) + 0.5, az = this.z0 + ((a / n) | 0) + 0.5;
+    const dx = this.x0 + (b % n) + 0.5 - ax, dz = this.z0 + ((b / n) | 0) + 0.5 - az, steps = Math.ceil(Math.hypot(dx, dz) / 0.25);
     let prev = a;
     for (let t = 1; t <= steps; t++) {
-      const x = A.x + (B.x - A.x) * t / steps, z = A.z + (B.z - A.z) * t / steps;
-      for (const [ox, oz] of BODY) {
-        const c = this.at(x + ox, z + oz);
+      const x = ax + dx * t / steps, z = az + dz * t / steps;
+      for (let u = 0; u < 4; u++) {
+        const c = this.at(x + BODY_X[u], z + BODY_Z[u]);
         if (c < 0 || (c !== prev && !this.near(prev, c))) return false;
       }
       const c = this.at(x, z);
@@ -160,8 +168,6 @@ export class WalkGrid {
     return !Number.isNaN(f) && Math.abs(f - this.floor[p]) <= STEP;
   }
 }
-
-const BODY = [[0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]];
 
 // a binary heap of cells by their key (the A* search's open set; a cell pushed again with a lower key, the old entry
 // skipped when popped)
@@ -192,3 +198,5 @@ class Heap {
     return top;
   }
 }
+
+const SEARCH_HEAP = new Heap();

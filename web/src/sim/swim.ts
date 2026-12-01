@@ -19,11 +19,14 @@ export class Wet implements Ground {
   private depths = new Map<number, number>();
   private of: World | null = null;
 
-  constructor(private readonly world: () => (Ground & Partial<Pick<World, 'waterColumn'>>) | null) {}
+  constructor(private readonly world: () => (Ground & Partial<Pick<World, 'waterColumn' | 'waterLevel'>>) | null) {}
 
   /** the water's top in the column at (x, z), null: none (or not loaded) */
   surface(x: number, z: number) {
-    const c = this.world()?.waterColumn?.(x, z);
+    const w = this.world();
+    if (!w) return null;
+    if (w.waterLevel) return w.waterLevel(x, z);
+    const c = w.waterColumn?.(x, z);
     return c && c.water >= 0 ? c.water : null;
   }
 
