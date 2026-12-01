@@ -65,7 +65,7 @@ const frame = (stick) => {
   // (afloat or sinking; walking up the shelf to a shallower bed is a step up, as onto a kerb)
   if (s !== null && (foot.swimming || foot.vy < 0) && foot.feet < bed() - 1e-6) underBed++;
   if (s !== null && s - bed() > 2 && Math.abs(foot.feet - s) < 0.05 && foot.vy === 0) onWater++;
-  const pose = { x: foot.pos.x, y: foot.feet, z: foot.pos.z, h: foot.yaw, moving: !!stick, arm: 0, ...(foot.swimming ? { swim: true } : {}) };
+  const pose = { x: foot.pos.x, y: foot.feet, z: foot.pos.z, h: foot.yaw, moving: !!stick, ...(foot.swimming ? { swim: true } : {}) };
   A.c.send(body ? { kind: 'seatInput', role: 'walker', input: pose } : { kind: 'request', request: { kind: 'walk', pose } });
   body = true;
   tick();

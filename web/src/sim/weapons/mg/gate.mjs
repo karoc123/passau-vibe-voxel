@@ -13,7 +13,7 @@ const { SimServer } = await imp('src/sim/server/sim-server.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { hello } = await imp('src/sim/hello.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
-const { weaponIn } = await imp('src/sim/weapons/index.ts');
+const { weaponById } = await imp('src/sim/weapons/index.ts');
 const { EYE } = await imp('src/sim/figure.ts');
 
 const fail = [], pass = (s) => console.log(`PASS ${s}`), check = (ok, s) => (ok ? pass(s) : fail.push(s));
@@ -48,6 +48,9 @@ const all = [A, B, C];
 const tick = () => { for (const p of all) p.c.update(STEP); server.update(STEP); for (const p of all) p.link.deliver(); };
 for (let i = 0; i < 3; i++) tick();
 check(all.every((p) => p.c.seat()?.role === 'walker'), 'three players on foot');
+// (the MG tried out from the orbit menu: in A's primary slot, key 1)
+A.c.send({ kind: 'request', request: { kind: 'arm', weapon: 'mg' } });
+tick();
 
 const shots = (c, since) => c.eventsSince(since).filter((e) => e.kind === 'shot');
 const near = (a, b, d = 0.05) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < d;
@@ -75,12 +78,13 @@ t0 = sim.tick;
 A.c.send({ kind: 'fire', slot: 1, h: 0, pitch: 1 });
 tick();
 s = shots(A.c, t0);
-check(s.length === 1 && s[0].hit === null && Math.abs(Math.hypot(s[0].to.x - s[0].at.x, s[0].to.y - s[0].at.y, s[0].to.z - s[0].at.z) - weaponIn(1).range) < 0.01, `a shot into the sky ends ${weaponIn(1).range} m out and hits nothing (${JSON.stringify(s[0])})`);
+check(s.length === 1 && s[0].hit === null && Math.abs(Math.hypot(s[0].to.x - s[0].at.x, s[0].to.y - s[0].at.y, s[0].to.z - s[0].at.z) - weaponById('mg').range) < 0.01, `a shot into the sky ends ${weaponById('mg').range} m out and hits nothing (${JSON.stringify(s[0])})`);
 
 // held for 3 s, a command every frame (60 a second, bunched two to a tick): at most the MG's rate
-for (let i = 0; i < 30; i++) tick(); // (the trigger full again)
+A.c.send({ kind: 'reload', slot: 1 });
+for (let i = 0; i < 80; i++) tick(); // (the trigger full again, the magazine too)
 t0 = sim.tick;
-const rate = weaponIn(1).rate;
+const rate = weaponById('mg').rate;
 for (let i = 0; i < 90; i++) { A.c.send({ kind: 'fire', slot: 1, h: Math.PI / 2, pitch: 0 }); A.c.send({ kind: 'fire', slot: 1, h: Math.PI / 2, pitch: 0 }); tick(); }
 const n = shots(A.c, t0).length, most = rate * 90 * STEP + 2;
 check(n >= rate * 90 * STEP - 1 && n <= most, `a held trigger fires ${n} shots in 3 s (rate ${rate}/s, at most ${most})`);
@@ -115,6 +119,7 @@ B.c.send({ kind: 'request', request: { kind: 'walk', pose: { x: 5, y: 0, z: 6, h
 tick(); v.update(1 / 60, [], VIEW_EYE);
 A.c.send({ kind: 'request', request: { kind: 'walk', pose: { x: 0, y: 0, z: 0, h: 0, moving: false } } });
 tick(); tick(); v.update(1 / 60, [], VIEW_EYE);
+for (let i = 0; i < 70; i++) tick(); // (the magazine emptied by the held trigger reloaded)
 A.c.send({ kind: 'fire', slot: 1, h: Math.PI / 2, pitch: 0 });
 tick();
 v.update(1 / 60, [], VIEW_EYE);
@@ -222,6 +227,7 @@ for (const offThread of [false, true]) {
   const c = new MirrorSimClient(new CloneLink(link), traffic(), null, host.hello);
   const step = async () => { c.update(STEP); host.update(STEP); link.deliver(); await (offThread ? wallTick() : new Promise((r) => setImmediate(r))); };
   c.send({ kind: 'request', request: { kind: 'walk', pose: { x: X - 30, y: G, z: 100, h: Math.PI / 2, moving: false } } });
+  c.send({ kind: 'request', request: { kind: 'arm', weapon: 'mg' } });
   // (off the thread: fired in the walk's own tick, before any of its nodes can be in)
   if (!offThread) for (let i = 0; i < 3; i++) await step();
   const t = host.sim.tick;

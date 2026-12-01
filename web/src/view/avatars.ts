@@ -4,7 +4,8 @@ import type { Pose, RoadPose } from '../sim/contract/pose';
 import { STEP } from '../sim/road-net';
 import { FIGURE_SCALE as S, FIGURE_TOP } from '../sim/figure';
 import { FLOAT } from '../sim/swim';
-import { weaponIn } from '../sim/weapons';
+import { weaponById } from '../sim/weapons';
+import type { WeaponId } from '../sim/contract/ids';
 
 // The other players on foot, each a figure of its own (owner: on foot always an avatar of its own, never one of the
 // crowd): limbs that swing with its speed and an outfit by player, so two players are told apart and neither is
@@ -13,7 +14,7 @@ import { weaponIn } from '../sim/weapons';
 
 /** where a player's figure is drawn (its feet, heading) and what it carries from frame to frame: its gait's phase,
  * its speed eased (input reaches the host unevenly: a tick without a step would stop the legs), its last frame drawn */
-interface Drawn extends RoadPose { ph: number; v: number; frame: number; arm?: number; down?: boolean }
+interface Drawn extends RoadPose { ph: number; v: number; frame: number; arm?: WeaponId; down?: boolean }
 
 /** an avatar's drawn pose d eased dt s towards where it is between its ticks (a tick its walker's input missed
  * stands still: this keeps it walking on) */
@@ -99,7 +100,7 @@ class Figure {
     this.group.add(this.body, this.label);
   }
 
-  /** at d (eased speed d.v, gait phase d.ph, armed: d.arm a slot with a gun), walking or swimming */
+  /** at d (eased speed d.v, gait phase d.ph, armed: d.arm a weapon), walking or swimming */
   pose(d: Drawn, swim: boolean, armed: boolean, down = false) {
     const G = this.group, B = this.body, [l, r] = this.legs, [al, ar] = this.arms;
     if (down) { // on its back along its heading, the limbs splayed
@@ -196,7 +197,7 @@ export class Avatars {
       const p = av.pose, q = av.prev, step = Math.hypot(p.x - q.x, p.z - q.z) / STEP;
       d.v += ((p.moving && step < V_MAX ? step : 0) - d.v) * (1 - Math.exp(-dt / V_S));
       d.ph += dt * (av.pose.swim ? (p.moving ? 5 : 2) : 2 * Math.PI * d.v / (2 * (STEP_M + STEP_V * d.v)));
-      this.figureOf(av.player).pose(d, !!p.swim, d.arm !== undefined && !!weaponIn(d.arm), !!p.down);
+      this.figureOf(av.player).pose(d, !!p.swim, d.arm !== undefined && !!weaponById(d.arm), !!p.down);
       here.add(av.player);
     }
     for (const [id, d] of this.drawnBy) if (d.frame !== this.frame) this.drawnBy.delete(id);
@@ -215,7 +216,7 @@ export class Avatars {
 
   /** where the other players on foot are drawn this frame (by player; arm: the slot in their hand; hand: their figure's
    * grip) */
-  drawn(): { player: string; pose: Readonly<Drawn>; arm?: number; hand?: THREE.Object3D }[] {
+  drawn(): { player: string; pose: Readonly<Drawn>; arm?: WeaponId; hand?: THREE.Object3D }[] {
     return [...this.drawnBy.values()].map((d) => ({ player: d.player, pose: d, arm: d.arm, hand: this.figures.get(d.player)?.hand }));
   }
 }

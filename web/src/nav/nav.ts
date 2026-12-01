@@ -141,6 +141,9 @@ export class Nav {
     });
   }
 
+  /** where the player on foot stands on the map */
+  get feet(): { x: number; z: number } { return this.foot.pos; }
+
   /** Space on foot (the touch Jump button) */
   jump() {
     if (this.onFoot) this.foot.jump();
@@ -207,6 +210,9 @@ export class Nav {
       if (e.code === 'Escape') { if (this.walkStart) this.releaseMouse(); return; }
       if (this.craftView || this.driving) return;
       if (this.onFoot && /^Digit\d$/.test(e.code)) { this.arms.select(+e.code.slice(5)); e.preventDefault(); return; }
+      if (this.onFoot && e.code === 'KeyR' && !e.repeat) { this.arms.reload(); e.preventDefault(); return; }
+      if (this.onFoot && e.code === 'KeyB' && !e.repeat) { this.arms.bandage(); e.preventDefault(); return; }
+      if (this.onFoot && e.code === 'KeyG' && !e.repeat) { this.arms.take(); e.preventDefault(); return; }
       if (e.code === 'Space' && this.onFoot) { this.foot.jump(); e.preventDefault(); return; }
       const k = MoveKeys.of(e.code);
       if (!k) return;
@@ -745,7 +751,7 @@ export class Nav {
     sim.results('walk');
     const f = this.foot, B = this.body, x = f.pos.x, z = f.pos.z;
     const line = hand && this.hookLine.sample(hand, f.hook && f.anchor, f.hookHold);
-    const pose = { x, y: f.feet, z, h: f.yaw, moving: !!B && Math.hypot(x - B.x, z - B.z) > 1e-3, arm: this.arms.slot, ...(f.swimming ? { swim: true } : {}), ...(f.hook ? { hook: f.hook } : {}), ...(line && { line }) };
+    const pose = { x, y: f.feet, z, h: f.yaw, moving: !!B && Math.hypot(x - B.x, z - B.z) > 1e-3, arm: this.arms.weapon?.id, ...(f.swimming ? { swim: true } : {}), ...(f.hook ? { hook: f.hook } : {}), ...(line && { line }) };
     if (!B || B.player !== sim.player || Math.hypot(x - B.x, z - B.z) > 5) sim.send({ kind: 'request', request: { kind: 'walk', pose } });
     else {
       const roof = f.roof();

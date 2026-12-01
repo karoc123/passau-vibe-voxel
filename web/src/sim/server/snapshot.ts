@@ -55,6 +55,9 @@ const carState = (c: Car) => ({ id: c.id, e: c.e, lane: c.lane, s: round(c.s, 10
  * after it); results: the player's command outcomes since; edits: the nodes changed since; ack: the session's last seat
  * input taken; sight: which agents, bodies, crafts, avatars and events the session is sent (null: all); wire: what the
  * session was sent of the cars and people (none: they are sent whole) */
+// what lies about is sent within this many metres of a player (it is found walking over it)
+const PICKUPS_NEAR = 60;
+
 export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, results: CommandResult[], edits: EditNote[] = [], ack: Ack | null = null,
   sight: Sight | null = null, wire = new AgentWire()): Snapshot {
   const T = sim.traffic, B = T.bodies, S = sight?.look(sim, player) ? sight : null;
@@ -126,7 +129,9 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
   // (rounded: the camera follows the body drawn, the page takes from these only where the fallen are cleared and the
   // speed shown in whole km/h; every tick's 15 places did not deflate)
   const d = sim.driverSnapshot(player), driver = d && { ...d, pose: wirePose(d.pose), kmh: round(d.kmh, 10), ...(d.body ? { body: wireCarBody(d.body) } : {}) };
-  const magazines = sim.magazines(player);
+  const kit = sim.kit(player);
+  const at = sim.players.get(player)?.walk?.pose ?? sim.players.get(player)?.view?.focus;
+  const pickups = wire.pickups(at && sim.loot.density > 0 ? sim.loot.wire(at.x, at.z, PICKUPS_NEAR) : []);
   return {
     tick: sim.tick, t: T.t, hour: sim.timeOfDay.hour, day: T.day,
     cars, detached, people, riders, gone,
@@ -134,8 +139,9 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     boats,
     avatars, ...(npcs.length ? { npcs } : {}), drivers, passengers, crafts, events,
     ...(hooks.length ? { hooks } : {}),
+    ...(pickups && { pickups }),
     ...(health.length ? { health } : {}),
-    player: wire.player({ id: player, seat: sim.seat(player), driver, results, ack: ack && { ...ack }, ...(magazines.length && { magazines }) }),
+    player: wire.player({ id: player, seat: sim.seat(player), driver, results, ack: ack && { ...ack }, ...(kit && { kit }) }),
     edits,
   };
 }

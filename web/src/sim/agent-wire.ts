@@ -10,7 +10,7 @@
 import type { BoatPose, BoatsWire, BoatView, BodyDraw, BodyPose, BodyWire, CarState, CarWire, PersonState, PersonWire, SlimPose } from './contract/agents';
 import type { VehicleId } from './contract/ids';
 import type { RoadPose, WalkPose } from './contract/pose';
-import { NPC_ARM, NPC_ARMED, NPC_DOWN, NPC_MOVING, NPC_SWIM, type AvatarState, type AvatarWire, type CarBody, type CraftState, type DetachedWire, type HealthWire,
+import { NPC_ARM, NPC_ARMED, NPC_DOWN, NPC_MOVING, NPC_SWIM, type AvatarState, type PickupWire, type AvatarWire, type CarBody, type CraftState, type DetachedWire, type HealthWire,
   type NpcWire, type PlayerReads, type Snapshot } from './contract/snapshot';
 import { PH_RIDE, PH_WALK, STEP } from './road-net';
 
@@ -80,6 +80,7 @@ export class AgentWire {
   private readonly npcs = new Map<number, { gen: number; w: NpcWire; tick: number }>();
   private gen = 0;
   private playerKey = '';
+  private pickupsKey = '[]';
   // the health sent of each life the client holds below its max, by key
   private readonly lives = new Map<string, number>();
 
@@ -125,6 +126,14 @@ export class AgentWire {
     this.bodies.set(id, { gen: this.gen, key, rest, p1: w.p1 });
     if (h?.p1 && w.p0 && samePose(h.p1, w.p0)) delete w.p0;
     return { ...w, ...(w.p0 !== undefined ? { p0: w.p0 && slim(w.p0) } : {}), p1: w.p1 && slim(w.p1) };
+  }
+
+  /** what lies about near the session's player, or undefined when it is what was sent before */
+  pickups(list: PickupWire[]): PickupWire[] | undefined {
+    const key = JSON.stringify(list);
+    if (key === this.pickupsKey) return undefined;
+    this.pickupsKey = key;
+    return list;
   }
 
   /** the session's player's reads, or undefined when they are those sent before and it has no results */

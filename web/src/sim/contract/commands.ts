@@ -9,7 +9,7 @@
 import type { WorldOp } from '../../core/layers';
 import type { CarInput, PilotInput } from './inputs';
 import type { WalkPose } from './pose';
-import type { EntityRef, CraftType, Role, VehicleId } from './ids';
+import type { EntityRef, CraftType, Role, VehicleId, WeaponId } from './ids';
 
 /** what the page sends: a player's command to the world sim (PlayerCommand) */
 export type SimCommand = PlayerCommand;
@@ -51,6 +51,11 @@ export type SimCommand = PlayerCommand;
  *                 pitch; kept within the mount's swing). At most at the weapon's rate (sim/weapons/weapon.ts Trigger):
  *                 else ignored, with no outcome (a held trigger sends one ~10 times a second). What it hit is a shot
  *                 event. (`to`, not a direction: the gunner sees the vehicle a ping late, metres behind the host's)
+ *   reload        the weapon in slot (on foot) reloaded from what its player carries, if its magazine is not full
+ *   bandage       a bandage put on while the player stands on foot (sim/kit.ts): their health back by some points
+ *                after a few seconds; walking off or being hurt in between undoes it, the bandage kept
+ *   take          the weapon lying nearest the player on foot (sim/loot.ts) swapped for the one in its slot, that one
+ *                 put down where they stand (what is of use is taken by walking over it, unasked)
  *   signal        switch the blue lights and siren of the car at whose wheel the player is, if it has them
  *   name          the name the player goes by for the others ('' none: their id), cleaned by the host
  *                 (sim/player-name.ts); taken by the session, never reaching the world sim; the snapshots' names */
@@ -64,6 +69,9 @@ export type PlayerCommand =
   | { kind: 'request'; request: ControlRequest }
   | { kind: 'edit'; op: WorldOp; ref?: number }
   | { kind: 'fire'; slot: number; h: number; pitch: number; to?: { x: number; y: number; z: number } }
+  | { kind: 'reload'; slot: number }
+  | { kind: 'bandage' }
+  | { kind: 'take' }
   | { kind: 'signal'; car: number }
   | { kind: 'name'; name: string };
 
@@ -87,8 +95,7 @@ export interface CommandResult {
  * after its last load failed (the host tries again); another player's ('taken'); too far from the walker ('far') */
 export type Refusal = 'loading' | 'failed' | 'taken' | 'far';
 
-/** what a player asks of the rules (a request command; its outcome is a result of the request's kind; the game mode,
- * sim/mode.ts, grants or refuses it):
+/** a control a player turns (a request command; its outcome is a result of the request's kind):
  *   craft        a craft of type made, the player its pilot, put down at spot (the spot the client's shell found)
  *   placeCraft   the player's craft put down again at spot
  *   resetCraft   the player's craft back to a safe spot nearby
@@ -100,7 +107,9 @@ export type Refusal = 'loading' | 'failed' | 'taken' | 'far';
  *                every player (docs/adr/0009-layers-and-owners.md: the host owns it)
  *   npc          an NPC enemy put down a few metres ahead of the player on foot (where the host has them): a guard
  *                or a lookout facing them, or a patrol walking a loop round the spot; or, pilot, wherever the player
- *                is, an enemy plane called to guard that place (the menu's Debug) */
+ *                is, an enemy plane called to guard that place (the menu's Debug)
+ *   arm          the weapon put in its slot of the player's kit to try it out (the orbit menu's): its rounds have
+ *                no end from then on */
 export type ControlRequest =
   | { kind: 'craft'; type: CraftType; spot: CraftSpot }
   | { kind: 'placeCraft'; spot: CraftSpot }
@@ -109,7 +118,8 @@ export type ControlRequest =
   | { kind: 'dropCraft' }
   | { kind: 'walk'; pose: WalkPose }
   | { kind: 'setTime'; hour: number; day?: number }
-  | { kind: 'npc'; duty: 'guard' | 'patrol' | 'lookout' | 'pilot' };
+  | { kind: 'npc'; duty: 'guard' | 'patrol' | 'lookout' | 'pilot' }
+  | { kind: 'arm'; weapon: WeaponId };
 
 /** where a craft is put down: x, z, heading h, a height for one that starts in the air or afloat, a speed along h for
  * one that starts moving, water: afloat (the floatplane) */

@@ -58,7 +58,9 @@ import { craftBox } from './solids';
 import { seatKey } from './seat-reads';
 import { control, type WorldControls } from './controls';
 import type { CampPlace } from './camps';
-import { REACH, weaponById, weaponIn } from './weapons';
+import { REACH, weaponById } from './weapons';
+import { Kit } from './kit';
+import { Loot } from './loot';
 import { Npcs } from './npcs';
 import { BODY_HEAD, BODY_R, CHEST, EYE, RIDER_TOP } from './figure';
 import { aimFrom, cue, newMind, think, type Duty, type Senses } from './npc-mind';
@@ -85,7 +87,8 @@ export type TickPart = typeof TICK_PARTS[number];
 /** what the sim keeps of a player: where they look (view: the focus simulated round them, the viewer), the entity
  * followed (kept in the sim wherever it goes, no rights over it), the seat held, and, walking as a person, the walk's
  * poses taken (the walk itself is the client's, sent as poses) */
-export interface PlayerState { view?: View; follow?: EntityRef; seat?: Seat; walk?: Walk; trigger?: Trigger }
+/** a player as the sim holds them; kit: what they carry on foot (made when first asked for) */
+export interface PlayerState { view?: View; follow?: EntityRef; seat?: Seat; walk?: Walk; trigger?: Trigger; kit?: Kit }
 
 /** a walk's poses taken: the last (pose, at the sim's clock at), the one an update's poses are bounded against (the
  * last of an earlier update: from, fromAt), the one at the end of the tick before (prev: what is drawn from) and the
@@ -123,7 +126,7 @@ type Taken = (tick: number, r?: CommandResult) => void;
 // (leave, handsOff, damage: the host's, not a client's: leave, handsOff, damage)
 interface Queued { player: PlayerId; cmd: PlayerCommand | { kind: 'leave' } | { kind: 'handsOff' } | { kind: 'damage'; op: WorldOp }; taken?: Taken; waited?: number }
 // a projectile in flight: whose, of which weapon, the body it left (it flies through that one), its time aloft (s)
-interface Flying { id: number; player: PlayerId; weapon: WeaponId; damage: NonNullable<Weapon['damage']>; own: EntityRef; p: Projectile; t: number }
+interface Flying { id: number; player: PlayerId; weapon: WeaponId; damage: Weapon['damage']; own: EntityRef; p: Projectile; t: number }
 
 export class WorldSim {
   readonly traffic: Traffic;
@@ -194,6 +197,8 @@ export class WorldSim {
   private nextStandCar = STAND_CARS;
   /** the stands of placed vehicles (sim/stands.ts), when the host asked for them */
   readonly stands: Stands | null = null;
+  /** what is found lying about (sim/loot.ts); its density a control */
+  readonly loot: Loot;
   /** the NPCs on foot (sim/npcs.ts), drawn as avatars */
   readonly npcs = new Npcs();
   private readonly npcSolids = new CellHash<Solid>(16);
@@ -214,6 +219,14 @@ export class WorldSim {
     walk: (player, pose) => this.walk(player, pose),
     sit: (player, seat) => this.enterSeat(player, seat) === true,
     setTime: (hour, day) => this.setTime(hour, day),
+    arm: (player, weapon) => {
+      const P = this.players.get(player), w = weaponById(weapon);
+      if (!P || !w?.kit) return false;
+      const kit = this.kitOf(P);
+      kit.take(w);
+      kit.endless = true;
+      return true;
+    },
     addNpc: (player, kind) => {
       if (kind === 'pilot') {
         const s = this.seat(player), at = s ? this.entities.pose(s.entity) : this.players.get(player)?.view?.focus;
@@ -241,10 +254,11 @@ export class WorldSim {
   /** loadPhysics: makes the road physics with the world's tuning (Rapier initialised, its tiles from a cache or a
    * load); crafts: what the crafts' collisions read (without it, addCraft throws); activeR: the radius (m) of the
    * street life's circle round each player; stands: vehicles placed for the taking round the players (needs crafts);
-   * camps: where the enemy camps are (without: none); edits: the players may edit the world's voxels (a tool's) */
+   * camps: where the enemy camps are (without: none); edits: the players may edit the world's voxels (a tool's);
+   * loot: the density of what is found lying about (sim/loot.ts; without: none) */
   constructor(data: TrafficData, private readonly opts: {
     seed?: number; tuning?: Tuning; loadPhysics?: (tuning: Tuning) => Promise<LifePhysics>; crafts?: CraftWorld; activeR?: number; stands?: boolean;
-    camps?: readonly CampPlace[]; edits?: boolean;
+    camps?: readonly CampPlace[]; edits?: boolean; loot?: number;
   } = {}) {
     this.campPlaces = opts.camps ?? [];
     this.edits = !!opts.edits;
@@ -306,6 +320,8 @@ export class WorldSim {
       },
     });
     if (opts.stands && opts.crafts) this.stands = this.makeStands(opts.crafts);
+    this.loot = new Loot({ peds: this.traffic.net.peds, floor: (x, z, top) => this.ground?.support(x, z, top) });
+    this.loot.density = opts.loot ?? 0;
   }
 
   /** the road physics, once loaded (loadPhysics) */
@@ -454,6 +470,7 @@ export class WorldSim {
     this.dropLeft(now, foci);
     this.lap?.('keeper');
     this.stands?.update(now, foci);
+    if (this.loot.density > 0) { this.loot.update(now, foci); this.findLoot(); }
     this.lap?.('stands');
     this.manCamps(now);
     if (this.enemies.size) this.pilots();
@@ -588,6 +605,17 @@ export class WorldSim {
         if (car && vehicleOf(car).signal) car.signal = !car.signal;
         break;
       }
+      case 'reload': {
+        const P = this.players.get(p), w = P && this.seat(p)?.role === 'walker' ? this.kitOf(P).weapon(cmd.slot) : null;
+        if (w && !this.lives.down.has(p)) this.kitOf(P!).reload(w, this.clock);
+        break;
+      }
+      case 'take': this.swapLoot(p); break;
+      case 'bandage': {
+        const P = this.players.get(p), f = this.seat(p)?.role === 'walker' ? P?.walk?.pose : undefined;
+        if (P && f && !this.lives.down.has(p) && this.lives.hp(lifeKey({ kind: 'player', id: p })) !== undefined) this.kitOf(P).bandage(this.clock, f);
+        break;
+      }
       case 'request': this.result(p, cmd.request.kind, !this.lives.down.has(p) && control(this.controls, p, cmd.request)); break;
       case 'leaveSeat': {
         if (this.lives.down.has(p)) break;
@@ -701,8 +729,8 @@ export class WorldSim {
     const P = this.players.get(player), s = this.seat(player);
     if (!P || !s || !Number.isFinite(cmd.h) || !Number.isFinite(cmd.pitch) || this.lives.down.has(player)) return null;
     if (s.role === 'walker') {
-      const w = weaponIn(cmd.slot), f = P.walk?.pose;
-      return w && f ? { w, own: s.entity, from: { x: f.x, y: f.y + EYE, z: f.z }, dir: aimDir(cmd.h, Math.max(-1.5, Math.min(1.5, cmd.pitch))) } : null;
+      const kit = this.kitOf(P), w = kit.weapon(cmd.slot), f = P.walk?.pose;
+      return w && f ? { w, kit, own: s.entity, from: { x: f.x, y: f.y + EYE, z: f.z }, dir: aimDir(cmd.h, Math.max(-1.5, Math.min(1.5, cmd.pitch))) } : null;
     }
     const m = mountOf(this.entities.seats(s.entity), s), w = m && weaponById(m.weapon);
     if (!m || !w) return null;
@@ -721,12 +749,44 @@ export class WorldSim {
     return { w, own: s.entity, from, dir: aimDir(k.h, k.pitch) };
   }
 
-  // a shot aimed (aim), if its weapon is ready
-  private fire(player: PlayerId, a: { w: Weapon; own: EntityRef; from: Vec3; dir: Vec3 }) {
+  // a shot aimed (aim), if its weapon is ready: on foot, with a round in its magazine (a mount's has no end)
+  private fire(player: PlayerId, a: { w: Weapon; kit?: Kit; own: EntityRef; from: Vec3; dir: Vec3 }) {
     const P = this.players.get(player) as PlayerState;
+    // (one fired empty with rounds carried reloads: the page need not ask)
+    if (a.kit && !a.kit.ready(a.w, this.clock)) { a.kit.reload(a.w, this.clock); return; }
     if (!(P.trigger ??= new Trigger()).pull(a.w, this.clock)) return;
+    a.kit?.spend(a.w, this.clock);
     this.shoot(player, a.own, a.w, a.from, a.dir, this.run(P.walk));
   }
+
+  // what each player on foot walks over taken, when of use to them
+  private findLoot() {
+    for (const [p, P] of this.players) {
+      const f = P.walk?.pose;
+      if (!f || P.seat?.role !== 'walker' || this.lives.down.has(p)) continue;
+      for (const s of [...this.loot.near(f.x, f.z, FIND)]) if (Math.abs(s.y - f.y) < 1.5 && this.kitOf(P).find(s.item)) this.loot.take(s.id);
+    }
+  }
+
+  // the weapon nearest the player on foot that their kit would not take by itself, swapped for the one in its slot
+  // (that one put down where they stand)
+  private swapLoot(p: PlayerId) {
+    const P = this.players.get(p), f = P?.walk?.pose;
+    if (!P || !f || P.seat?.role !== 'walker' || this.lives.down.has(p)) return;
+    let best: { id: number; item: string } | null = null, d = Infinity;
+    for (const s of this.loot.near(f.x, f.z, SWAP)) {
+      const w = weaponById(s.item), e = Math.hypot(s.x - f.x, s.z - f.z);
+      if (w?.kit && e < d && Math.abs(s.y - f.y) < 1.5) { best = s; d = e; }
+    }
+    const w = best && weaponById(best.item);
+    if (!best || !w) return;
+    const was = this.kitOf(P).take(w);
+    this.loot.take(best.id);
+    if (was) this.loot.drop(was, f.x, f.y, f.z);
+  }
+
+  // the player's kit (an empty one when first asked for)
+  private kitOf(P: PlayerState) { return P.kit ??= new Kit(); }
 
   // a walker's run over the ground (m/s), for a weapon whose fire it changes; none while it stands, swims, hangs on the
   // hook, rides a roof or is in the air, or its last pose is older than a few ticks
@@ -743,6 +803,7 @@ export class WorldSim {
     switch (shot.kind) {
       case 'ray':
         this.due.push({ kind: 'shot', weapon: w.id, player: by, ...(mounted && { mounted: true }), at: to(shot.at, 100), to: to(shot.to, 100), hit: shot.hit });
+        if (shot.hit && shot.hit !== 'world' && w.fills) this.pour(shot.hit, w.fills);
         if (!w.damage) return;
         if (shot.hit && shot.hit !== 'world') this.hurtByHit(by, from, w.damage, shot.hit);
         break;
@@ -757,7 +818,6 @@ export class WorldSim {
         break;
       }
       case 'projectile': {
-        if (!w.damage) return;
         const projectile = this.nextProjectile++;
         this.flying.push({ id: projectile, player: by, weapon: w.id, damage: w.damage, own, p: shot, t: 0 });
         this.due.push({ kind: 'launch', weapon: w.id, player: by, projectile, ...(mounted && { mounted: true }), at: { ...shot.at }, v: { ...shot.v } });
@@ -765,6 +825,12 @@ export class WorldSim {
       }
     }
     this.heard(by, from);
+  }
+
+  // share of a full tank poured into the vehicle e, if it has a tank and is no wreck
+  private pour(e: EntityRef, share: number) {
+    const tank = e.kind === 'car' ? this.carById(e.id)?.tank : e.kind === 'craft' ? this.crafts.get(e.id)?.core.tank : undefined;
+    if (tank && !tank.wrecked) tank.fill(share);
   }
 
   private hurtByHit(by: PlayerId, from: Vec3, damage: Weapon['damage'], hit: EntityRef, share = 1) {
@@ -786,7 +852,7 @@ export class WorldSim {
       const { at, hit } = stop, { effect } = f.p;
       if (effect.kind === 'blast') {
         this.due.push({ kind: 'blast', weapon: f.weapon, player: f.player, projectile: f.id, at: { ...at }, r: effect.radius });
-        this.blast(at, f.damage);
+        if (f.damage) this.blast(at, f.damage);
         this.heard(f.player, at);
         try { this.damaged.push({ player: f.player, op: crater(at.x, at.y, at.z, effect.radius) }); } catch { /* (no world to edit) */ }
       } else {
@@ -1255,6 +1321,7 @@ export class WorldSim {
     const t = this.toughness(life), d = t ? points * t.take[kind] : 0;
     if (!t || !(d > 0)) return;
     const { was, hp } = this.lives.take(life, t.max, d);
+    if (life.kind === 'player') this.players.get(life.id)?.kit?.unwrap();
     if (life.kind !== 'player' && t.through > 0) {
       // (a crash passes on a share of at most the vehicle's whole health: the jet's at 450 km/h would otherwise kill
       // whoever sits in it outright, where a helicopter's at its top speed never did)
@@ -1369,6 +1436,10 @@ export class WorldSim {
       if (s?.role === 'walker' && P.walk) this.fall(p, P.walk);
     }
     for (const [p, at] of this.lives.down) if (at <= this.clock + 1e-9) this.comeBack(p);
+    for (const [p, P] of this.players) {
+      const k = P.kit, d = k?.mend(this.clock, P.seat?.role === 'walker' && P.walk ? P.walk.pose : null);
+      if (d) this.lives.mend(lifeKey({ kind: 'player', id: p }), d);
+    }
     if (this.tick % FORGET_TICKS) return;
     for (const { life } of [...this.lives.values()]) {
       const gone = life.kind === 'player' ? !this.players.has(life.id) : life.kind === 'npc' ? !this.npcs.all.has(life.id) : !this.entities.exists(life);
@@ -1545,7 +1616,8 @@ export class WorldSim {
 
   // The driver's car: the road physics' (loadPhysics)
   /** the player's car now, or null while they drive none (what its driver is to be told: the car's drive events) */
-  magazines(player: PlayerId) { return this.players.get(player)?.trigger?.magazines(this.clock) ?? []; }
+  /** the player's kit as their page is told it (undefined: they have never carried anything) */
+  kit(player: PlayerId) { return this.players.get(player)?.kit?.wire(this.clock); }
 
   driverSnapshot(player: PlayerId): DriverSnapshot | null { return this.phys?.driverSnapshot(player) ?? null; }
 
@@ -1756,6 +1828,8 @@ function outBeside(b: Box, side: number, along: number, out: number): WalkPose {
 const CAR_REACH = 12, CRAFT_REACH = 8, COACH_REACH = 12;
 // the ticks a shot waits at most for the nodes along its aim (a node read off the thread is in within a tick or two)
 const FIRE_WAIT = 15;
+// what a player walks over is found within FIND m; a weapon to swap is reached within SWAP m
+const FIND = 1.2, SWAP = 2;
 // a vessel gives way to a craft this far (m) beside its hull too: it slows to a stop before it would scrape past
 const BESIDE = 2;
 // how far (m) past a blast's reach a body's foot may be and its box still be in reach (a bus's half length)

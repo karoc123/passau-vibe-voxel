@@ -29,10 +29,10 @@ import { CarPrediction, type OwnCar } from './predict-car';
 import { makeCore } from '../sim/crafts';
 import type { CommandResult, SimCommand } from '../sim/contract/commands';
 import type { CraftEventOf } from '../sim/contract/crafts';
-import type { CraftId, CraftType, PlayerId, Role, Seat, WeaponId } from '../sim/contract/ids';
+import type { CraftId, CraftType, PlayerId, Role, Seat } from '../sim/contract/ids';
 import type { FrameTime } from '../sim/contract/inputs';
 import { EVENT_TICKS, type DriveNote, type SimEvent } from '../sim/contract/events';
-import type { Ack, AvatarState, DriverSnapshot, EditNote, PlayerReads, SeenHook, Snapshot, TimeOfDay } from '../sim/contract/snapshot';
+import type { Ack, AvatarState, DriverSnapshot, EditNote, KitWire, PickupWire, PlayerReads, SeenHook, Snapshot, TimeOfDay } from '../sim/contract/snapshot';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import type { BodyDraw, BoatView, CarState, Person, PersonState } from '../sim/contract/agents';
 import { AgentRead, reckon, type Sampled } from '../sim/agent-wire';
@@ -92,8 +92,10 @@ export interface SimClient {
   results(kind: CommandResult['kind'], role?: Role): CommandResult[];
   /** the seat the player holds, or null */
   seat(): Seat | null;
-  /** The player's rounds below capacity, zero during reload. Undefined at full capacity. */
-  rounds(weapon: WeaponId): number | undefined;
+  /** what the player carries on foot, or null: nothing yet */
+  kit(): KitWire | null;
+  /** what lies about near the player (cm) */
+  pickups(): readonly PickupWire[];
   /** the last seat input of this client's the sim took (seq, the tick it was applied in), or null */
   ack(): Ack | null;
   /** the player's car, or null while they drive none */
@@ -233,6 +235,8 @@ export class MirrorSimClient implements SimClient {
   private queue: SimCommand[] = [];
   private readonly seqs = new Seqs();
   private last: Snapshot & { player: PlayerReads } | null = null;
+  // what lies about near the player, as last sent
+  private lying: readonly PickupWire[] = [];
   private dt = 0;
   // the page's tick in progress and the time into it (s): its frames' time in ticks, never reset (a new session's host
   // learns its offset afresh)
@@ -310,8 +314,9 @@ export class MirrorSimClient implements SimClient {
       this.craftList.clear();
       this.names.clear();
     }
-    // (a new session's wire sends the lives hurt afresh: one healed meanwhile would be held hurt)
+    // (a new session's wire sends the lives hurt afresh: one healed meanwhile would be held hurt; what lies about too)
     this.lives.clear();
+    this.lying = [];
     this.drawn = null;
     this.buffer.length = 0;
     this.at = null;
@@ -435,6 +440,7 @@ export class MirrorSimClient implements SimClient {
     const held = this.last?.player, after = this.last?.tick ?? -Infinity;
     if (!w.player && !held) { this.refuse(new Error('sim: host sent no player reads')); return; }
     const s = this.last = { ...w, player: w.player ?? { ...held!, results: [] } };
+    if (w.pickups) this.lying = w.pickups;
     const B = this.buffer;
     // (a snapshot of a tick already held is the newer word on it)
     if (B.length && B[B.length - 1].tick >= s.tick) B.pop();
@@ -531,7 +537,9 @@ export class MirrorSimClient implements SimClient {
   }
 
   seat() { return this.last?.player.seat ?? null; }
-  rounds(weapon: WeaponId) { return this.last?.player.magazines?.find(([id]) => id === weapon)?.[1]; }
+  /** the player's kit as last sent (null: they carry nothing) */
+  kit() { return this.last?.player.kit ?? null; }
+  pickups() { return this.lying; }
   ack() { return this.last?.player.ack ?? null; }
   driver() { return this.last?.player.driver ?? null; }
   driverNotes() { return this.last ? this.reads.take(this.events, this.last.player.id, this.seat(), 'drive', this.tick).map((e) => e.note) : []; }

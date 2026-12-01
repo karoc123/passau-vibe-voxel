@@ -35,9 +35,10 @@ if (!isMainThread) {
       if (s.t++ === 0) {
         c.push({ kind: 'view', view: { focus: { x: p.x, z: p.z }, viewer: { x: p.x, y: p.y + 2, z: p.z } } });
         c.push({ kind: 'request', request: { kind: 'walk', pose: { x: p.x, y: p.y, z: p.z, h: p.h, moving: false } } });
+        c.push({ kind: 'request', request: { kind: 'arm', weapon: 'launcher' } });
       } else if (firing) {
         // a held trigger (the host keeps the launcher's rate), swept a little either side of the page
-        c.push({ kind: 'fire', slot: 2, h: p.h + 0.35 * Math.sin(s.t / 11 + p.i), pitch: p.pitch });
+        c.push({ kind: 'fire', slot: 1, h: p.h + 0.35 * Math.sin(s.t / 11 + p.i), pitch: p.pitch });
       }
       if (c.length) s.ws.send(JSON.stringify({ kind: 'commands', commands: c }));
     }

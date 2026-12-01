@@ -614,8 +614,16 @@ helicopter 3, a car up to 3, a bus 30) where the driver's or pilot's steering ca
 craft comes to rest; anyone may take the controls); if the craft is taken away you are put on foot where it was.
 Players in orbit mode cannot board.
 
-On foot, **1** selects the machine gun, **2** the grenade launcher, **3** the revolver, **4** the katana, **5** the pump shotgun, and **6** the crossbow. The wheel cycles through them.
-The revolver fires six heavy shots before it reloads automatically. The weapon label shows the rounds and reload.
+On foot a player carries three slots: **1** a primary weapon (machine gun, grenade launcher, revolver, pump shotgun or
+crossbow), **2** a close weapon (katana, crowbar, bat or fire axe; bare fists when there is none) and **3** a utility
+(the flare gun: a flare that burns where it lands; the fuel can: poured into the vehicle in front of you, a share of a
+tank a pour). The wheel cycles through the slots that hold something. A new player has bare hands and finds the rest
+lying along the footways: walking over it takes what is of use (a weapon for an empty slot, rounds for a weapon held,
+bandages); a weapon whose slot holds another is offered, **G** swaps them. The host's `?loot=` sets how much lies
+about (1 the usual, 0 none). The orbit menu's Debug, Try a weapon, puts one in its slot, its rounds without end. Every weapon that fires has a magazine and the rounds
+carried besides: an empty magazine reloads on its own from them, **R** reloads before. The slots at the bottom show
+the rounds in the magazine and those carried. **B** puts on a bandage (when carried and hurt): standing still for 3 s
+gives 40 health back; walking off or a hit undoes it, the bandage kept.
 The katana sweeps enemies ahead at normal pace. Sprint toward a target to make a faster forward strike.
 The pump shotgun fires a spread of pellets that loses much of its effect at distance. The foregrip cycles after each shot.
 The crossbow fires a quiet bolt with a visible curved flight. Aim ahead of moving targets.

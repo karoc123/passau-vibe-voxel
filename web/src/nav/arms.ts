@@ -1,15 +1,23 @@
 import type * as THREE from 'three';
 import type { SimClient } from '../client/sim-client';
 import type { WeaponId } from '../sim/contract/ids';
+import { KIT_SLOTS, type KitWire } from '../sim/contract/snapshot';
 import type { Vec3 } from '../core/vec';
-import { FOOT_WEAPONS, weaponById, weaponIn } from '../sim/weapons';
-import { aimDir } from '../sim/weapons/weapon';
+import { weaponById, weaponIn } from '../sim/weapons';
+import { aimDir, type Weapon } from '../sim/weapons/weapon';
 import { STEP } from '../sim/road-net';
 import type { WeaponsView } from '../view/weapons/weapons-view';
 
-/** the player's weapons on foot: the slot in hand and the trigger (held: the weapon fires at its rate) */
+const NOTHING: KitWire['held'] = [null, null, null];
+// (the host's reach for a swap, a little short of it: what is offered is in reach there)
+const SWAP = 1.8;
+
+/** a weapon's rounds as the page's player's kit has them: in the magazine, carried besides (-1: no end), reloading */
+export interface Rounds { left: number; reserve: number; reloading: boolean }
+
+/** the player's weapons on foot: the slot in hand (keys 1..3) and the trigger (held: the weapon fires at its rate) */
 export class Arms {
-  slot = FOOT_WEAPONS[0].slot;
+  slot = 2;
   trigger = false;
   /** the drawing of the shots (main.ts), which shows the page's own flash at once */
   view: WeaponsView | null = null;
@@ -17,21 +25,59 @@ export class Arms {
   private wait = 0;
   // a tap asked for one shot: kept until the weapon may fire, so a tap during the wait still fires
   private once = false;
+  private sim: SimClient | null = null;
+  // a weapon expected in the kit, to take into the hand when it is there
+  private wanted: { slot: number; id: WeaponId } | null = null;
+
+  private get held() { return this.sim?.kit()?.held ?? NOTHING; }
+
+  /** the weapon in hand, or null: an empty slot */
+  get weapon(): Weapon | null { return weaponIn(this.held, this.slot); }
 
   select(slot: number) {
-    if (weaponIn(slot)) this.slot = slot;
+    if (weaponIn(this.held, slot)) this.slot = slot;
   }
 
-  /** the next slot (step 1) or the one before (-1), round */
+  /** the weapon asked for (the orbit menu's) into the hand as soon as the host has put it in the kit */
+  expect(weapon: Weapon) {
+    if (weapon.kit) this.wanted = { slot: KIT_SLOTS.indexOf(weapon.kit) + 1, id: weapon.id };
+  }
+
+  /** the next slot with a weapon in it (step 1) or the one before (-1), round */
   cycle(step: number) {
-    const at = FOOT_WEAPONS.findIndex((w) => w.slot === this.slot), n = FOOT_WEAPONS.length;
-    this.slot = FOOT_WEAPONS[((at + step) % n + n) % n].slot;
+    const n = KIT_SLOTS.length;
+    for (let k = 1; k <= n; k++) {
+      const s = ((this.slot - 1 + step * k) % n + n) % n + 1;
+      if (weaponIn(this.held, s)) { this.slot = s; return; }
+    }
   }
 
-  rounds(sim: SimClient | null) {
-    const w = weaponIn(this.slot);
-    return w?.magazine ? sim?.rounds(w.id) ?? w.magazine.size : null;
+  /** the rounds of the weapon in hand, or null: one without a magazine */
+  rounds(): Rounds | null {
+    const w = this.weapon, r = w?.magazine && this.sim?.kit()?.rounds.find(([id]) => id === w.id);
+    return r ? { left: r[1], reserve: r[2], reloading: r[3] === 1 } : null;
   }
+
+  /** the weapon in hand reloaded (R) */
+  reload() { this.sim?.send({ kind: 'reload', slot: this.slot }); }
+
+  /** the weapon lying within reach (pos: the player's feet on the map) that walking over it does not take, its slot
+   * holding another: G swaps them */
+  offer(pos: { x: number; z: number }): Weapon | null {
+    const held = this.held;
+    for (const [, item, x, , z] of this.sim?.pickups() ?? []) {
+      const w = weaponById(item), slot = w?.kit && KIT_SLOTS.indexOf(w.kit);
+      if (!w || slot === undefined || slot < 0 || !held[slot] || held[slot] === w.id) continue;
+      if (Math.hypot(x / 100 - pos.x, z / 100 - pos.z) < SWAP) return w;
+    }
+    return null;
+  }
+
+  /** the weapon offered taken, the one in its slot put down (G) */
+  take() { this.sim?.send({ kind: 'take' }); }
+
+  /** a bandage put on (B) */
+  bandage() { this.sim?.send({ kind: 'bandage' }); }
 
   /** one shot, as soon as the weapon may fire */
   pull() { this.once = true; }
@@ -41,11 +87,17 @@ export class Arms {
    * starts at the gun, and the world point under the crosshair is asked for only when a shot goes. A mount may
    * draw its own flash when it is animated with the vehicle. */
   update(dt: number, sim: SimClient | null, h: number, pitch: number, camera: THREE.Camera, held = false, gun?: { weapon: WeaponId; from?: Vec3; to: () => Vec3; flash?: () => void }) {
+    this.sim = sim;
     this.wait = Math.max(0, this.wait - dt);
-    const w = gun ? weaponById(gun.weapon) : weaponIn(this.slot);
+    if (this.wanted && this.held[this.wanted.slot - 1] === this.wanted.id) { this.slot = this.wanted.slot; this.wanted = null; }
+    // (an emptied slot: the hand goes to what is still carried, bare hands at the least)
+    if (!gun && !this.weapon) this.cycle(1);
+    const w = gun ? weaponById(gun.weapon) : this.weapon;
     if (!w || !sim) { this.once = false; return; }
     if (!(this.trigger || held || this.once) || this.wait > 0) return;
-    if (w.magazine && sim.rounds(w.id) === 0) return;
+    // (an empty magazine: the shot is sent all the same, and the host reloads it if anything is carried)
+    const r = gun ? null : this.rounds(), loaded = !r || (r.left > 0 && !r.reloading);
+    if (r?.reloading) return;
     if (w.cycle) {
       // The next command can arrive when the full cycle is over. While waiting for the host, bound retries.
       const since = sim.tick - Math.ceil(1 / (w.rate * STEP)) + 1;
@@ -55,10 +107,9 @@ export class Arms {
     }
     this.once = false;
     this.wait += w.cycle ? 0.20 : 1 / w.rate;
-    const slot = w.slot ?? 0;
-    sim.send(gun ? { kind: 'fire', slot, h, pitch, to: gun.to() } : { kind: 'fire', slot, h, pitch });
+    sim.send(gun ? { kind: 'fire', slot: 0, h, pitch, to: gun.to() } : { kind: 'fire', slot: this.slot, h, pitch });
     if (gun?.flash) gun.flash();
     else if (gun?.from) this.view?.firedFromMount(w.id, gun.from, aimDir(h, pitch));
-    else if (!gun && !w.magazine && !w.cycle) this.view?.fired(w.id, camera);
+    else if (!gun && loaded && !w.cycle) this.view?.fired(w.id, camera);
   }
 }

@@ -88,7 +88,7 @@ const frame = () => {
   fastest = Math.max(fastest, Math.hypot(foot.pos.x - x0, foot.feet - y0, foot.pos.z - z0) / STEP);
   line.show(foot.pos, foot.hook && foot.anchor, STEP);
   const drawn = line.sample(foot.pos, foot.hook && foot.anchor, foot.hookHold);
-  const pose = { x: foot.pos.x, y: foot.feet, z: foot.pos.z, h: foot.yaw, moving: true, arm: 0, ...(foot.hook ? { hook: foot.hook } : {}), ...(drawn && { line: drawn }) };
+  const pose = { x: foot.pos.x, y: foot.feet, z: foot.pos.z, h: foot.yaw, moving: true, ...(foot.hook ? { hook: foot.hook } : {}), ...(drawn && { line: drawn }) };
   A.c.send(body ? { kind: 'seatInput', role: 'walker', input: pose } : { kind: 'request', request: { kind: 'walk', pose } });
   body = true;
   tick();

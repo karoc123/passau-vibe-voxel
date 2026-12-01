@@ -2,7 +2,7 @@
 // master later. Controls, not rules: whatever is in the world may be used by whoever is there. No three.js, no DOM
 // (tools/core-deps.mjs).
 import type { ControlRequest, CraftSpot } from './contract/commands';
-import type { CraftId, CraftType, PlayerId, Seat } from './contract/ids';
+import type { CraftId, CraftType, PlayerId, Seat, WeaponId } from './contract/ids';
 import type { Craft } from './craft/craft-core';
 import type { WalkPose } from './contract/pose';
 
@@ -28,6 +28,8 @@ export interface WorldControls {
   /** an NPC enemy put down a few metres ahead of the player on foot, a guard, a lookout or on a patrol round there
    * (false: the player is not on foot); pilot: an enemy plane called to where the player is (false: nowhere for it) */
   addNpc(player: PlayerId, duty: 'guard' | 'patrol' | 'lookout' | 'pilot'): boolean;
+  /** weapon put in its slot of the player's kit to try it out, its rounds without end (false: no weapon carried) */
+  arm(player: PlayerId, weapon: WeaponId): boolean;
 }
 
 /** a player's request turned on w: true, done; false, it could not be (no craft flown, not on foot, ...) */
@@ -53,5 +55,6 @@ export function control(w: WorldControls, player: PlayerId, r: ControlRequest): 
     case 'walk': return w.walk(player, r.pose);
     case 'setTime': w.setTime(r.hour, r.day); return true;
     case 'npc': return w.addNpc(player, r.duty);
+    case 'arm': return w.arm(player, r.weapon);
   }
 }

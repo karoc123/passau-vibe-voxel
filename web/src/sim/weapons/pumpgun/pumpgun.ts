@@ -22,7 +22,8 @@ export function pumpDirections(h: number, pitch: number): Vec3[] {
 
 export const pumpgun: Weapon = {
   id: 'pumpgun',
-  slot: 5,
+  kit: 'primary',
+  magazine: { size: 6, reload: 2.6, carry: 30 },
   name: 'Pumpgun',
   rate: 1 / PUMP_CYCLE,
   cycle: true,

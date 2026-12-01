@@ -45,11 +45,13 @@ const walk = (p, x, z, y = G) => {
   p.c.send({ kind: 'request', request: { kind: 'walk', pose: { x, y, z, h: 0, moving: false } } });
 };
 const hp = (c, life) => c.health(life)?.hp ?? null;
-// a shot of p's weapon in slot at the point (x, y, z) from where the host has p's eyes (a grenade aimed a little over:
+// a shot of p's weapon at the point (x, y, z) from where the host has p's eyes (a grenade aimed a little over:
 // its arc drops)
-const fireAt = (p, slot, x, y, z, lob = 0) => {
+const fireAt = (p, weapon, x, y, z, lob = 0) => {
   const w = sim.players.get(p.name).walk.pose, dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz);
-  p.c.send({ kind: 'fire', slot, h: Math.atan2(dx, dz), pitch: Math.atan2(y - w.y - EYE, d) + lob });
+  // (the weapon taken out of the orbit menu when not in hand: the request goes before the shot)
+  if (sim.players.get(p.name).kit?.held.primary !== weapon) p.c.send({ kind: 'request', request: { kind: 'arm', weapon } });
+  p.c.send({ kind: 'fire', slot: 1, h: Math.atan2(dx, dz), pitch: Math.atan2(y - w.y - EYE, d) + lob });
 };
 
 const A = add('a'), B = add('b'), P = add('p');
@@ -61,14 +63,14 @@ const heli = [...sim.crafts.values()][0], craft = `craft:${heli?.id}`;
 check([A, B].every((p) => p.c.seat()?.role === 'walker') && P.c.seat()?.role === 'pilot', 'two players on foot, one piloting a helicopter');
 
 // an MG hit on B
-fireAt(A, 1, 110, G + 1.2, 100);
+fireAt(A, 'mg', 110, G + 1.2, 100);
 await tick(3);
 check(sim.lives.hp('player:b') === 90 && hp(B.c, 'player:b') === 90 && hp(A.c, 'player:b') === 90,
   `an MG hit takes 10 off B on the host, B's page and A's (${sim.lives.hp('player:b')}, ${hp(B.c, 'player:b')}, ${hp(A.c, 'player:b')})`);
 
 // an MG hit on the helicopter: half of it taken, a share passed to its pilot
 let box = craftBox('helicopter', heli.core.pose);
-fireAt(A, 1, box.x, box.y + box.ht / 2, box.z);
+fireAt(A, 'mg', box.x, box.y + box.ht / 2, box.z);
 await tick(3);
 const H = HEALTH.craft.helicopter, pilotTook = 10 * H.take.bullet * H.through;
 const seen = (p) => p.c.crafts().find((c) => c.id === heli.id);
@@ -87,7 +89,7 @@ walk(A, 140 - 9 - box.r, 100);
 await tick(5);
 for (let i = 0; i < 2; i++) {
   box = craftBox('helicopter', heli.core.pose);
-  fireAt(A, 2, box.x, box.y + box.ht / 2, box.z, 0.02);
+  fireAt(A, 'launcher', box.x, box.y + box.ht / 2, box.z, 0.02);
   await tick(60);
 }
 const y0 = heli.core.pose.y;
@@ -108,7 +110,7 @@ check(P.c.seat()?.role === 'walker' && r.length === 1 && !r[0].ok, `out of the w
 walk(A, 100, 100);
 await tick(10);
 const bAt = { ...sim.players.get('b').walk.pose };
-for (let i = 0; i < 30 && !sim.isDown('b'); i++) { fireAt(A, 1, 110, G + 1.2, 100); await tick(4); }
+for (let i = 0; i < 30 && !sim.isDown('b'); i++) { fireAt(A, 'mg', 110, G + 1.2, 100); await tick(4); }
 check(sim.isDown('b') && hp(B.c, 'player:b') === 0 && hp(A.c, 'player:b') === 0, `B shot to 0 is down, on both pages (${hp(B.c, 'player:b')})`);
 const since = sim.tick;
 B.c.send({ kind: 'seatInput', role: 'walker', input: { ...bAt, x: bAt.x + 2, moving: true } });

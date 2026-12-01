@@ -104,7 +104,7 @@ foot.feet = DECK;
 walker.send({ kind: 'request', request: { kind: 'walk', pose: { x: X + 5, y: DECK, z: MID, h: 0, moving: false } } });
 function walk() {
   foot.updateWalk(STEP, null);
-  walker.send({ kind: 'seatInput', role: 'walker', input: { x: foot.pos.x, y: foot.feet, z: foot.pos.z, h: foot.yaw, moving: false, arm: 0 } });
+  walker.send({ kind: 'seatInput', role: 'walker', input: { x: foot.pos.x, y: foot.feet, z: foot.pos.z, h: foot.yaw, moving: false } });
 }
 const on = [['the parked car', () => parked.detachedPose.y], ['the NPC', () => sim.npcs.all.get(rider)?.pose.y ?? NaN], ['the player on foot', () => sim.players.get(walker.player)?.walk?.pose.y ?? NaN]];
 await run(2, walk);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { SimClient } from '../../client/sim-client';
 import type { Pose } from '../../sim/contract/pose';
 import type { WeaponId } from '../../sim/contract/ids';
-import { weaponById, weaponIn } from '../../sim/weapons';
+import { weaponById } from '../../sim/weapons';
 import { WEAPON_VIEWS } from './index';
 import type { WeaponEvent, WeaponView } from './weapon-view';
 import { sound } from '../sound';
@@ -21,7 +21,7 @@ const GRIP = new THREE.Vector3(0, 0.1, -0.1);
 
 /** another player on foot as drawn (view/life.ts avatarsDrawn): arm, the slot in their hand; hand, their figure's
  * grip (none: not drawn as a figure, no gun) */
-export interface ArmedAvatar { player: string; pose: Readonly<Pose>; arm?: number; hand?: THREE.Object3D }
+export interface ArmedAvatar { player: string; pose: Readonly<Pose>; arm?: WeaponId; hand?: THREE.Object3D }
 
 /** the weapons' events drawn by their packages' views, the page's own trigger at once, the gun in the page's player's
  * hand and in the others' */
@@ -74,7 +74,7 @@ export class WeaponsView {
 
   /** the frame's events and effects; avatars: the others on foot as drawn, each given the gun in their hand; eye:
    * where the frame is seen from */
-  update(dt: number, avatars: readonly ArmedAvatar[], eye: THREE.Vector3, swimming: boolean, held?: { slot: number; camera: THREE.Camera }) {
+  update(dt: number, avatars: readonly ArmedAvatar[], eye: THREE.Vector3, swimming: boolean, held?: { weapon: WeaponId | null; camera: THREE.Camera }) {
     const C = this.client;
     for (const e of C.eventsSince(this.seen)) {
       if (!('weapon' in e)) continue;
@@ -82,9 +82,9 @@ export class WeaponsView {
       let own = e.player === C.player;
       const footFire = e.kind === 'volley' || ((e.kind === 'shot' || e.kind === 'launch') && !e.mounted);
       const w = own && footFire ? weaponById(e.weapon) : null;
-      if (own && (w?.magazine || w?.cycle)) {
-        // Show recoil only for an accepted shot of a weapon that is reloading or cycling between shots.
-        if (held && weaponIn(held.slot)?.id === e.weapon) this.fired(e.weapon, held.camera);
+      if (own && w?.cycle) {
+        // Show recoil only for an accepted shot of a weapon cycling between shots (its command may come early).
+        if (held?.weapon === e.weapon) this.fired(e.weapon, held.camera);
         else own = false;
       }
       const muzzle = own && footFire && this.muzzle?.weapon === e.weapon ? this.muzzle.point : undefined;
@@ -105,7 +105,7 @@ export class WeaponsView {
   private carry(avatars: readonly ArmedAvatar[]) {
     const here = new Set<string>();
     for (const a of avatars) {
-      const id = a.arm === undefined ? null : weaponIn(a.arm)?.id ?? null, v = id ? this.views.get(id) : undefined;
+      const v = a.arm === undefined ? undefined : this.views.get(a.arm);
       if (!v?.model || !a.hand) continue;
       here.add(a.player);
       let c = this.carried.get(a.player);
@@ -121,9 +121,9 @@ export class WeaponsView {
     for (const [p, c] of this.carried) if (!here.has(p)) { c.obj.removeFromParent(); this.carried.delete(p); }
   }
 
-  /** after the frame is drawn: the gun of slot in the page's player's hand over it (0, or an empty slot: none) */
-  drawHeld(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, slot: number, night: number) {
-    const id = slot ? weaponIn(slot)?.id : undefined, v = id ? this.views.get(id) : undefined;
+  /** after the frame is drawn: the weapon in the page's player's hand over it (null: none) */
+  drawHeld(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, weapon: WeaponId | null, night: number) {
+    const v = weapon ? this.views.get(weapon) : undefined;
     if (!v?.model) return;
     let m = this.held.get(v.id);
     if (!m) this.held.set(v.id, m = v.model());

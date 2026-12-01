@@ -26,8 +26,8 @@ export type AvatarWire = Omit<AvatarState, 'prev'> & { prev?: WalkPose };
 /** an NPC as a snapshot carries a sample of it, which the page reckons on at its velocity (sim/agent-wire.ts): its
  * avatar's id, its feet (cm), heading (1e-3 rad), velocity on the map (cm/s), what it does (NPC_* bits) */
 export type NpcWire = [id: number, x: number, y: number, z: number, h: number, vx: number, vz: number, flags: number];
-/** an NPC's flags: walking, swimming, lying dead, armed (the weapon in slot NPC_ARM drawn in its hand) */
-export const NPC_MOVING = 1, NPC_SWIM = 2, NPC_DOWN = 4, NPC_ARMED = 8, NPC_ARM = 1;
+/** an NPC's flags: walking, swimming, lying dead, armed (the weapon NPC_ARM drawn in its hand) */
+export const NPC_MOVING = 1, NPC_SWIM = 2, NPC_DOWN = 4, NPC_ARMED = 8, NPC_ARM = 'mg';
 
 /** a car out of the traffic as a snapshot carries it: whole when new to the session, then its id and the keys that
  * changed (null: one it has no more) */
@@ -83,7 +83,23 @@ export interface TimeOfDay { hour: number; day: number }
 /** a session's player (id: the host names it, sim/server/sim-server.ts SimServer.connect) and its reads; results since
  * the last snapshot (what their seat's entity did: events); ack: the session's last seat input taken (its seq, the
  * tick it was applied in: the state here is that of tick, after it) */
-export interface PlayerReads { id: PlayerId; seat: Seat | null; driver: DriverSnapshot | null; results: CommandResult[]; ack: Ack | null; magazines?: [WeaponId, number][] }
+export interface PlayerReads { id: PlayerId; seat: Seat | null; driver: DriverSnapshot | null; results: CommandResult[]; ack: Ack | null; kit?: KitWire }
+
+/** something lying about to be found (sim/loot.ts): its id, what it is (a weapon's id, 'ammo:' and a weapon's id,
+ * 'bandage'), where (cm) */
+export type PickupWire = [id: number, item: string, x: number, y: number, z: number];
+
+/** a player's slots, by key 1, 2, 3 */
+export const KIT_SLOTS = ['primary', 'melee', 'utility'] as const;
+export type KitSlot = typeof KIT_SLOTS[number];
+/** a player's kit (sim/kit.ts): the weapon in each slot (KIT_SLOTS' order), the rounds of those that fire (in the
+ * magazine, carried besides (-1: no end), 1 while reloading), bandages, 1 while one is put on */
+export interface KitWire {
+  held: [WeaponId | null, WeaponId | null, WeaponId | null];
+  rounds: [id: WeaponId, left: number, reserve: number, reloading?: 1][];
+  bandages?: number;
+  bandaging?: 1;
+}
 
 export interface SeenHook extends HookLineSample { player: PlayerId; craft?: CraftId }
 
@@ -122,6 +138,8 @@ export interface Snapshot {
   passengers: [kind: 'car' | 'craft', id: number, player: PlayerId, seat: number][];
   /** Lines currently out on visible players. Absence means all lines are in. */
   hooks?: SeenHook[];
+  /** what lies about near the player (sim/loot.ts), sent when it changed ([]: nothing now) */
+  pickups?: PickupWire[];
   /** the crafts put down, piloted or left, that changed */
   crafts: CraftState[];
   /** the events of the ticks after the last snapshot's */

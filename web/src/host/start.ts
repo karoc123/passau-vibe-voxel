@@ -4,6 +4,7 @@
 // came of it from its session (the time of day and its player: its snapshots), never sends it.
 //   ?seed=        the traffic's seed (else a new one each start)
 //   ?camps=0      no enemy camps (a tool measuring the host's tick or bytes)
+//   ?loot=        how much lies about to be found (sim/loot.ts: 1 the usual, 0 none)
 //   ?lifephys=0   no traffic bodies near edits (the drive still loads the road physics); ?lpnear=, ?lpmax=: their
 //                 reach and number
 //   ?date=MM-DD, ?hour=   the world's day and hour at the start (else today, at its golden hour: sim/sun.ts)
@@ -28,6 +29,8 @@ export interface HostStart {
   every?: number;
   /** none: no enemy camps (without: sim/camps.ts CAMPS) */
   camps?: readonly CampPlace[];
+  /** the density of what lies about (without: host/sim-host.ts's) */
+  loot?: number;
 }
 
 const positive = (v: number | undefined) => (v !== undefined && v > 0 ? v : undefined);
@@ -45,5 +48,6 @@ export function hostStart(query: string | URLSearchParams, now = new Date(), ran
     time: { day, hour: qs.get('hour') ? +qs.get('hour')! : goldenHour(day, year) },
     activeR: positive(n('active')), interest: positive(n('interest')), every: positive(n('every')),
     ...(qs.get('camps') === '0' ? { camps: [] } : {}),
+    ...(n('loot') !== undefined && n('loot')! >= 0 ? { loot: n('loot') } : {}),
   };
 }

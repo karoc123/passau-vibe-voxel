@@ -61,6 +61,14 @@ export class Lives {
     return { was, hp };
   }
 
+  /** d points back to life (key: lifeKey), up to its max */
+  mend(key: string, d: number) {
+    const h = this.hurt.get(key);
+    if (!h) return;
+    h.hp += d;
+    if (h.hp >= h.max) this.hurt.delete(key);
+  }
+
   /** life back to full health (or gone from the world) */
   heal(key: string) { this.hurt.delete(key); }
 

@@ -5,10 +5,10 @@
 // off is sent it once it looks near), and each client applies it over its own node files: the same columns, cell for
 // cell, as the host's, also for a player who joins after and one whose snapshots cross as JSON; kept when
 // nobody has been near for longer than the edits' keeping. A grenade bursts on a body, which stays as it was. A held
-// trigger fires at most one each 1.5 s; one far off is sent neither flight nor blast; the others are told the slot in a
-// player's hand. The view draws the flight and the blast and lets them go, an avatar's gun is its slot's, each weapon
-// has a model of its own. Then over a real WebSocket (host/ws.ts): the crater whole in the shooter's and a late
-// joiner's live edits.
+// trigger fires at most one each 1.5 s; one far off is sent neither flight nor blast; the others are told the weapon in
+// a player's hand. The view draws the flight and the blast and lets them go, an avatar carries the weapon in its hand,
+// each weapon has a model of its own. Then over a real WebSocket (host/ws.ts): the crater whole in the shooter's and a
+// late joiner's live edits.
 // usage (in web/): node src/sim/weapons/launcher/gate.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from '../../../../tools/lib.mjs';
 
@@ -17,7 +17,7 @@ const { LiveEdits } = await imp('src/core/live-edits.ts');
 const { frameOf } = await imp('src/core/layers.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
-const { weaponIn } = await imp('src/sim/weapons/index.ts');
+const { weaponById } = await imp('src/sim/weapons/index.ts');
 const { PRESENCE } = await imp('src/sim/tuning.ts');
 
 const fail = [], pass = (s) => console.log(`PASS ${s}`), check = (ok, s) => (ok ? pass(s) : fail.push(s));
@@ -50,7 +50,8 @@ const player = (name, x, z, json = false) => {
     take(snap);
   };
   c.send({ kind: 'view', view: { focus: { x, z } } });
-  c.send({ kind: 'request', request: { kind: 'walk', pose: { x, y: G, z, h: Math.PI / 2, moving: false, arm: 2 } } });
+  c.send({ kind: 'request', request: { kind: 'walk', pose: { x, y: G, z, h: Math.PI / 2, moving: false, arm: 'launcher' } } });
+  c.send({ kind: 'request', request: { kind: 'arm', weapon: 'launcher' } });
   return { c, link };
 };
 const jsonLink = (link) => {
@@ -75,14 +76,14 @@ await tick(5);
 check(all.every((p) => p.c.seat()?.role === 'walker'), 'three players on foot');
 const armOf = (c, who) => c.traffic.avatars.find((v) => v.player === who)?.pose.arm;
 const arm0 = armOf(B.c, 'a');
-A.c.send({ kind: 'seatInput', role: 'walker', input: { x: 40, y: G, z: 128, h: Math.PI / 2, moving: false, arm: 1 } });
+A.c.send({ kind: 'seatInput', role: 'walker', input: { x: 40, y: G, z: 128, h: Math.PI / 2, moving: false, arm: 'mg' } });
 await tick(2);
 const arm1 = armOf(B.c, 'a');
-A.c.send({ kind: 'seatInput', role: 'walker', input: { x: 40, y: G, z: 128, h: Math.PI / 2, moving: false, arm: 2 } });
+A.c.send({ kind: 'seatInput', role: 'walker', input: { x: 40, y: G, z: 128, h: Math.PI / 2, moving: false, arm: 'launcher' } });
 await tick(2);
-check(arm0 === 2 && arm1 === 1 && armOf(B.c, 'a') === 2, `B is told the slot in A's hand (${arm0}, ${arm1}, ${armOf(B.c, 'a')}): the gun drawn on A's avatar`);
+check(arm0 === 'launcher' && arm1 === 'mg' && armOf(B.c, 'a') === 'launcher', `B is told the weapon in A's hand (${arm0}, ${arm1}, ${armOf(B.c, 'a')}): the gun drawn on A's avatar`);
 const of = (c, since, kind) => c.eventsSince(since).filter((e) => e.kind === kind);
-const fire = (pitch, h = Math.PI / 2) => A.c.send({ kind: 'fire', slot: 2, h, pitch });
+const fire = (pitch, h = Math.PI / 2) => A.c.send({ kind: 'fire', slot: 1, h, pitch });
 
 // at the wall: a grenade in flight, then a blast at the wall's face
 let t0 = server.sim.tick;
@@ -162,14 +163,14 @@ t0 = server.sim.tick;
 for (let i = 0; i < 9 / STEP; i++) { fire(0.6, 0); await tick(); }
 const n = of(A.c, t0, 'launch').length, most = Math.floor(9 / 1.5) + 1;
 check(n >= most - 2 && n <= most, `a held trigger launches ${n} grenades in 9 s (at most ${most})`);
-check(weaponIn(2)?.id === 'launcher', 'the launcher is in slot 2');
+check(weaponById('launcher')?.kit === 'primary' && A.c.kit()?.held[0] === 'launcher', 'the launcher is carried as a primary (key 1)');
 
 // steeply up, meeting nothing: it bursts in the air when its flight is its range long, not when it comes down again
 // (the held trigger's last grenades have landed first)
 await tick(150);
 t0 = server.sim.tick;
 fire(1.4, 0);
-const RANGE = weaponIn(2).range, aloft = RANGE / 30 / STEP;
+const RANGE = weaponById('launcher').range, aloft = RANGE / 30 / STEP;
 await tick(Math.ceil(aloft) + 5);
 const up = of(A.c, t0, 'blast'), upL = of(A.c, t0, 'launch')[0];
 check(up.length === 1 && up[0].at.y > G + 20 && Math.abs(up[0].tick - upL.tick - aloft) <= 1 && Math.hypot(up[0].at.x - upL.at.x, up[0].at.z - upL.at.z) <= RANGE,
@@ -210,11 +211,10 @@ check(flying > idle && burst > idle && shown() === idle, `the view draws the gre
 const hand = new THREE.Group(); scene.add(hand);
 const guns = (arm) => { const before = shown(); v.update(0, arm === null ? [] : [{ player: 'x', pose: { x: 0, y: G, z: 0, h: 0 }, arm, hand }], EYE); return shown() - before; };
 const held = () => v.carried.get('x')?.weapon ?? null;
-const g2 = guns(2), w2 = held(), g1 = guns(1), w1 = held(), g0 = guns(null);
+const g2 = guns('launcher'), w2 = held(), g1 = guns('mg'), w1 = held(), g0 = guns(null);
 check(g2 > 0 && w2 === 'launcher' && w1 === 'mg' && g0 === -g2 - g1 && held() === null,
-  `an avatar carries the gun of the slot in its hand (${w2}: ${g2} parts, then ${w1}; none once it is gone)`);
-const { weaponById } = await imp('src/sim/weapons/index.ts');
-const models = WEAPON_VIEWS.map((make) => make()).filter((v) => weaponById(v.id)?.slot !== undefined).map((v) => v.model?.());
+  `an avatar carries the weapon in its hand (${w2}: ${g2} parts, then ${w1}; none once it is gone)`);
+const models = WEAPON_VIEWS.map((make) => make()).filter((v) => weaponById(v.id)?.kit !== undefined && v.model).map((v) => v.model());
 const shape = (m) => { const b = new THREE.Box3().setFromObject(m), s = b.getSize(new THREE.Vector3()); return `${s.x.toFixed(2)},${s.y.toFixed(2)},${s.z.toFixed(2)}`; };
 check(models.length >= 2 && models.every((m) => m?.children.length > 0) && new Set(models.map(shape)).size === models.length,
   `each carried weapon has a model of its own (${models.map((m) => m ? shape(m) : 'missing').join(' / ')})`);
@@ -233,6 +233,7 @@ server.dispose();
     const link = new SocketLink(`ws://127.0.0.1:${port}`), c = client(link, host.server.hello);
     c.send({ kind: 'view', view: { focus: { x, z } } });
     c.send({ kind: 'request', request: { kind: 'walk', pose: { x, y: G, z, h: Math.PI / 2, moving: false } } });
+    c.send({ kind: 'request', request: { kind: 'arm', weapon: 'launcher' } });
     return c;
   };
   const wait = () => new Promise((r) => setImmediate(r));
@@ -240,7 +241,7 @@ server.dispose();
   const P = join(40, 128);
   await run([P], 20);
   const t = P.tick;
-  P.send({ kind: 'fire', slot: 2, h: Math.PI / 2, pitch: 0.1 });
+  P.send({ kind: 'fire', slot: 1, h: Math.PI / 2, pitch: 0.1 });
   let b = null;
   for (let i = 0; i < 120 && !b; i++) { await run([P], 1); b = P.eventsSince(t).find((e) => e.kind === 'blast'); }
   // (the client loads the node files before it applies the ops: ticks until they are in)
