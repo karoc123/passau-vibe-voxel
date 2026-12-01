@@ -1,0 +1,131 @@
+// Loot: what players find lying about. As the vehicle stands are, it is found from the map's own ways, so any map has
+// it without a list: spots along the footways, a block of the map looked at once when a player first comes near it.
+// How many spots hold something is the density, a control (0: none). A spot emptied is filled again after a while,
+// out of every player's sight; what a player drops lies until it is taken or a while has passed. No three.js, no DOM
+// (tools/core-deps.mjs).
+import { hash } from '../core/num';
+import type { PickupWire } from './contract/snapshot';
+import { at } from './path';
+import type { PedEdge } from './types';
+import { CARRIED } from './weapons';
+
+/** what lies there: a weapon (its id), rounds for one ('ammo:' its id) or a bandage */
+export type Item = string;
+
+/** what the loot acts through (WorldSim's) */
+export interface LootWorld {
+  readonly peds: readonly PedEdge[];
+  /** the floor under height top at (x, z), or undefined: none known */
+  floor(x: number, z: number, top: number): number | undefined;
+}
+
+interface Spot { id: number; x: number; y: number; z: number; item: Item; roll: number; due: number }
+
+// a block's side (m); a spot every SPACING m along a footway; the share of spots holding something at density 1
+const BLOCK = 96, SPACING = 22, SHARE = 0.35;
+// a spot's player-side radii (m): looked at within WAKE of one, refilled only beyond UNSEEN of all; refill and a
+// dropped item's life (s)
+const WAKE = 160, UNSEEN = 70, REFILL = 240, DROPPED = 300;
+
+// What is found, by weight: bandages and rounds often, weapons seldom, the strongest rarest.
+const WEIGHTS: readonly [Item, number][] = [
+  ['bandage', 30],
+  ...CARRIED.filter((w) => w.kit === 'primary' || w.id === 'flare').map((w): [Item, number] => [`ammo:${w.id}`, w.id === 'launcher' ? 3 : 8]),
+  ...CARRIED.map((w): [Item, number] => [w.id, ({ mg: 1.5, launcher: 1, pumpgun: 2, crossbow: 2, katana: 1.5, axe: 2, flare: 2.5, fuel: 4 } as Record<string, number>)[w.id] ?? 3]),
+];
+const TOTAL = WEIGHTS.reduce((s, [, n]) => s + n, 0);
+
+function pick(u: number): Item {
+  let k = u * TOTAL;
+  for (const [item, n] of WEIGHTS) if ((k -= n) < 0) return item;
+  return WEIGHTS[0][0];
+}
+
+export class Loot {
+  /** the share of spots holding something, 1 the usual (a control) */
+  density = 1;
+  private readonly blocks = new Map<number, Spot[]>();
+  private readonly dropped: Spot[] = [];
+  // the spots taken from, till they are filled again
+  private emptied: Spot[] = [];
+  private nextId = 1;
+  private clock = 0;
+  // the footways' boxes (x0, z0, x1, z1 each), made when a block first asks
+  private boxes: Float64Array | null = null;
+
+  constructor(private readonly w: LootWorld) {}
+
+  /** a tick at now (s of the sim's clock) with the players at foci: the blocks near them looked at, the spots emptied
+   * out of sight refilled, dropped items gone after their life */
+  update(now: number, foci: readonly { x: number; z: number }[]) {
+    this.clock = now;
+    for (const f of foci) {
+      for (let bz = Math.floor((f.z - WAKE) / BLOCK); bz <= Math.floor((f.z + WAKE) / BLOCK); bz++)
+        for (let bx = Math.floor((f.x - WAKE) / BLOCK); bx <= Math.floor((f.x + WAKE) / BLOCK); bx++) {
+          const k = bz * 65536 + bx;
+          if (!this.blocks.has(k)) this.blocks.set(k, this.look(bx, bz));
+        }
+    }
+    const seen = (s: Spot) => foci.some((f) => (f.x - s.x) ** 2 + (f.z - s.z) ** 2 < UNSEEN * UNSEEN);
+    this.emptied = this.emptied.filter((s) => {
+      if (now < s.due || seen(s)) return true;
+      s.due = 0;
+      return false;
+    });
+    for (let i = this.dropped.length - 1; i >= 0; i--) if (now >= this.dropped[i].due) this.dropped.splice(i, 1);
+  }
+
+  /** what lies within r m of (x, z) on the map */
+  *near(x: number, z: number, r: number): Generator<{ id: number; item: Item; x: number; y: number; z: number }> {
+    const r2 = r * r;
+    for (let bz = Math.floor((z - r) / BLOCK); bz <= Math.floor((z + r) / BLOCK); bz++)
+      for (let bx = Math.floor((x - r) / BLOCK); bx <= Math.floor((x + r) / BLOCK); bx++)
+        for (const s of this.blocks.get(bz * 65536 + bx) ?? []) if (this.holds(s) && (s.x - x) ** 2 + (s.z - z) ** 2 <= r2) yield s;
+    for (const s of this.dropped) if ((s.x - x) ** 2 + (s.z - z) ** 2 <= r2) yield s;
+  }
+
+  /** what lies within r m of (x, z) as a page is sent it (cm) */
+  wire(x: number, z: number, r: number): PickupWire[] {
+    const out: PickupWire[] = [];
+    for (const s of this.near(x, z, r)) out.push([s.id, s.item, Math.round(s.x * 100), Math.round(s.y * 100), Math.round(s.z * 100)]);
+    return out.sort((a, b) => a[0] - b[0]);
+  }
+
+  /** the item of id taken: its spot empty until refilled (a dropped one gone) */
+  take(id: number) {
+    const d = this.dropped.findIndex((s) => s.id === id);
+    if (d >= 0) { this.dropped.splice(d, 1); return; }
+    for (const spots of this.blocks.values()) for (const s of spots) if (s.id === id) { s.due = this.clock + REFILL; this.emptied.push(s); return; }
+  }
+
+  /** item put down at (x, y, z) by a player */
+  drop(item: Item, x: number, y: number, z: number) {
+    this.dropped.push({ id: this.nextId++, x, y, z, item, roll: 0, due: this.clock + DROPPED });
+  }
+
+  // a spot holds its item at the density, unless emptied
+  private holds(s: Spot) { return s.due === 0 && s.roll < this.density * SHARE; }
+
+  // block (bx, bz)'s spots: along the footways through it, every SPACING m, each with its item and roll (by place, so
+  // the same map gives the same loot)
+  private look(bx: number, bz: number): Spot[] {
+    const x0 = bx * BLOCK, z0 = bz * BLOCK, x1 = x0 + BLOCK, z1 = z0 + BLOCK, peds = this.w.peds, out: Spot[] = [];
+    const B = this.boxes ??= Float64Array.from(peds.flatMap((e) => {
+      let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+      for (const q of e.p) { a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); }
+      return [a, b, c, d];
+    }));
+    const pt = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < peds.length; i++) {
+      if (B[4 * i] > x1 || B[4 * i + 1] > z1 || B[4 * i + 2] < x0 || B[4 * i + 3] < z0) continue;
+      const e = peds[i];
+      for (let s = SPACING / 2; s < e.L; s += SPACING) {
+        at(e, s, 0, pt);
+        if (pt.x < x0 || pt.y < z0 || pt.x >= x1 || pt.y >= z1) continue;
+        const y = this.w.floor(pt.x, pt.y, pt.z + 1.5) ?? pt.z;
+        out.push({ id: this.nextId++, x: pt.x, y, z: pt.y, item: pick(hash(e.i * 7919 + s * 1.37)), roll: hash(e.i * 104729 + s * 3.1), due: 0 });
+      }
+    }
+    return out;
+  }
+}

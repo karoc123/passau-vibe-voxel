@@ -45,6 +45,11 @@ export class Tank {
     if (this.cfg && !this.wrecked) this.spend(-dt * LEVELS * load / this.cfg.full);
   }
 
+  /** share of a full tank poured in, up to full */
+  fill(share: number) {
+    if (this.cfg) this.level = Math.min(LEVELS, this.level + Math.round(share * LEVELS));
+  }
+
   private spend(steps: number) {
     this.burnt += steps;
     const whole = Math.trunc(this.burnt);

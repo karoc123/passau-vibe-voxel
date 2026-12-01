@@ -85,6 +85,10 @@ export interface TimeOfDay { hour: number; day: number }
  * tick it was applied in: the state here is that of tick, after it) */
 export interface PlayerReads { id: PlayerId; seat: Seat | null; driver: DriverSnapshot | null; results: CommandResult[]; ack: Ack | null; kit?: KitWire }
 
+/** something lying about to be found (sim/loot.ts): its id, what it is (a weapon's id, 'ammo:' and a weapon's id,
+ * 'bandage'), where (cm) */
+export type PickupWire = [id: number, item: string, x: number, y: number, z: number];
+
 /** a player's slots, by key 1, 2, 3 */
 export const KIT_SLOTS = ['primary', 'melee', 'utility'] as const;
 export type KitSlot = typeof KIT_SLOTS[number];
@@ -134,6 +138,8 @@ export interface Snapshot {
   passengers: [kind: 'car' | 'craft', id: number, player: PlayerId, seat: number][];
   /** Lines currently out on visible players. Absence means all lines are in. */
   hooks?: SeenHook[];
+  /** what lies about near the player (sim/loot.ts), sent when it changed ([]: nothing now) */
+  pickups?: PickupWire[];
   /** the crafts put down, piloted or left, that changed */
   crafts: CraftState[];
   /** the events of the ticks after the last snapshot's */

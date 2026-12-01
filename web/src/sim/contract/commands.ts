@@ -54,6 +54,8 @@ export type SimCommand = PlayerCommand;
  *   reload        the weapon in slot (on foot) reloaded from what its player carries, if its magazine is not full
  *   bandage       a bandage put on while the player stands on foot (sim/kit.ts): their health back by some points
  *                after a few seconds; walking off or being hurt in between undoes it, the bandage kept
+ *   take          the weapon lying nearest the player on foot (sim/loot.ts) swapped for the one in its slot, that one
+ *                 put down where they stand (what is of use is taken by walking over it, unasked)
  *   signal        switch the blue lights and siren of the car at whose wheel the player is, if it has them
  *   name          the name the player goes by for the others ('' none: their id), cleaned by the host
  *                 (sim/player-name.ts); taken by the session, never reaching the world sim; the snapshots' names */
@@ -69,6 +71,7 @@ export type PlayerCommand =
   | { kind: 'fire'; slot: number; h: number; pitch: number; to?: { x: number; y: number; z: number } }
   | { kind: 'reload'; slot: number }
   | { kind: 'bandage' }
+  | { kind: 'take' }
   | { kind: 'signal'; car: number }
   | { kind: 'name'; name: string };
 

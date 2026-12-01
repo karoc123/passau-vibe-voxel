@@ -12,6 +12,9 @@ interface Rounds { left: number; reserve: number; readyAt: number }
  * player may shift meanwhile (a step, not a walk off) */
 export const BANDAGE = { most: 5, points: 40, seconds: 3, drift: 0.6 } as const;
 
+// the rounds found with a weapon or as rounds for it: two magazines
+const found = (w: Weapon) => 2 * (w.magazine?.size ?? 0);
+
 export class Kit {
   readonly held: Record<KitSlot, WeaponId | null> = { primary: null, melee: null, utility: null };
   private readonly rounds = new Map<WeaponId, Rounds>();
@@ -63,6 +66,23 @@ export class Kit {
     if (!r || !w.magazine || r.readyAt > 0 || r.left >= w.magazine.size || (!this.endless && r.reserve === 0)) return false;
     // (a reload of no time is done at the next shot: the crossbow's bolt is laid on as it is spanned)
     r.readyAt = now + w.magazine.reload;
+    return true;
+  }
+
+  /** item found (sim/loot.ts Item): true, taken because it is of use (a weapon into its empty slot or rounds for the
+   * same one, rounds for a weapon held, a bandage short of the most); a weapon whose slot holds another is swapped
+   * for it only when asked (take) */
+  find(item: string): boolean {
+    if (item === 'bandage') {
+      if (this.bandages >= BANDAGE.most) return false;
+      this.bandages++;
+      return true;
+    }
+    const ammo = item.startsWith('ammo:'), w = weaponById(ammo ? item.slice(5) : item);
+    if (!w?.kit) return false;
+    if (ammo || this.held[w.kit] === w.id) return this.held[w.kit] === w.id && !this.endless && this.ammo(w, found(w)) > 0;
+    if (this.held[w.kit]) return false;
+    this.take(w);
     return true;
   }
 

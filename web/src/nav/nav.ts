@@ -141,6 +141,9 @@ export class Nav {
     });
   }
 
+  /** where the player on foot stands on the map */
+  get feet(): { x: number; z: number } { return this.foot.pos; }
+
   /** Space on foot (the touch Jump button) */
   jump() {
     if (this.onFoot) this.foot.jump();
@@ -209,6 +212,7 @@ export class Nav {
       if (this.onFoot && /^Digit\d$/.test(e.code)) { this.arms.select(+e.code.slice(5)); e.preventDefault(); return; }
       if (this.onFoot && e.code === 'KeyR' && !e.repeat) { this.arms.reload(); e.preventDefault(); return; }
       if (this.onFoot && e.code === 'KeyB' && !e.repeat) { this.arms.bandage(); e.preventDefault(); return; }
+      if (this.onFoot && e.code === 'KeyG' && !e.repeat) { this.arms.take(); e.preventDefault(); return; }
       if (e.code === 'Space' && this.onFoot) { this.foot.jump(); e.preventDefault(); return; }
       const k = MoveKeys.of(e.code);
       if (!k) return;

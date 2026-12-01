@@ -53,6 +53,9 @@ import { incoming } from './client/incoming';
 import { LEVELS } from './sim/tank';
 import { shake } from './nav/chase-rig';
 import { WeaponsView } from './view/weapons/weapons-view';
+import { LootView } from './view/loot-view';
+import { CARRIED } from './sim/weapons';
+import { KIT_SLOTS } from './sim/contract/snapshot';
 import { wreckSmoke } from './view/wreck-smoke';
 import { FallingPieces } from './view/pieces';
 import { makeDayWeather } from './ui/day-weather';
@@ -159,7 +162,8 @@ function toggleLabels() {
   try { localStorage.setItem(LABELS_KEY, labelsOn ? '1' : '0'); } catch { /* not remembered */ }
 }
 menu.entry(() => (labelsOn ? 'Hide the labels' : 'Show the labels'), toggleLabels);
-// the menu's Debug: what the sandbox grants for trying things out; an NPC enemy goes a few metres ahead of the walker
+// the menu's Debug: controls turned for trying things out; an NPC enemy goes a few metres ahead of the walker, a weapon
+// tried out goes into its slot with rounds without end
 const debugBox = menu.section('Debug', 'sandbox').box;
 debugBox.classList.add('tiles');
 const perf = new Perf(el('div', 'menu-perf', '', debugBox),
@@ -175,6 +179,19 @@ for (const duty of ['guard', 'patrol', 'lookout'] as const) {
     else toast('NPCs are put down on foot only');
   });
   debugBox.append(b);
+}
+{
+  const label = el('label', 'menu-check', 'Try a weapon ', debugBox), pick = document.createElement('select');
+  pick.append(new Option('…', ''), ...CARRIED.map((w) => new Option(w.name, w.id)));
+  label.append(pick);
+  pick.addEventListener('change', () => {
+    const w = CARRIED.find((c) => c.id === pick.value);
+    pick.value = '';
+    if (!w || !sim) return;
+    sim.send({ kind: 'request', request: { kind: 'arm', weapon: w.id } });
+    nav.arms.expect(w);
+    toast(`${w.name} in slot ${KIT_SLOTS.indexOf(w.kit) + 1}, its rounds without end`);
+  });
 }
 {
   // (an enemy plane comes from out of sight, ~20 s off: from wherever the player is, flying too)
@@ -197,7 +214,7 @@ let minimap: Minimap | null = null, fullmap: FullMap | null = null;
 const waypoint = new Waypoint(scene);
 // the world sim's client (client/sim-client.ts: the page reaches the sim only through it) and its presentation, once the
 // traffic is loaded (the crafts wait for it and for the host's hello, whose tuning their cores are made with: simReady)
-let weapons: WeaponsView | null = null;
+let weapons: WeaponsView | null = null, loot: LootView | null = null;
 let pieces: FallingPieces | null = null;
 let sim: SimClient | null = null, pageTime: PageTime | null = null, life: StreetLife | null = null, fountains: Fountains | null = null;
 // the rivers' points (flood.json `river`, sim/river.ts) for the boat and the floatplane: null until loaded, [] if none
@@ -513,6 +530,7 @@ async function boot() {
     pageTime = new PageTime(client);
     life = nav.life = new StreetLife(scene, client);
     nav.arms.view = weapons = new WeaponsView(scene, client);
+    loot = new LootView(scene, client);
     nav.sim = client;
     pieces = new FallingPieces(client, frameOf(meta), meta.palette);
     movingActors.add(life.group, pieces.group);
@@ -678,6 +696,7 @@ renderer.setAnimationLoop(frameLoop({
       life.update(dt, daylight.night, camera.position, camera); // (the viewer: last frame's camera)
     }
     craftsView?.update(sim, dt, daylight.night, nav.craftView);
+    loot?.update(dt);
     weapons?.update(dt, life?.group.visible ? life.avatarsDrawn() : [], camera.position, nav.swimming,
       nav.onFoot ? { weapon: nav.arms.weapon?.id ?? null, camera } : undefined);
     pieces?.update(dt);
@@ -693,7 +712,7 @@ renderer.setAnimationLoop(frameLoop({
       if (document.body.dataset.nav === 'orbit') uprightHint();
       document.body.dataset.nav = nav.mode;
     }
-    armsHud.set(nav.onFoot ? sim?.kit() ?? null : null, nav.arms.slot, nav.arms.rounds());
+    armsHud.set(nav.onFoot ? sim?.kit() ?? null : null, nav.arms.slot, nav.arms.rounds(), nav.onFoot ? nav.arms.offer(nav.feet) : null);
     help.update(now);
     feelHealth(now);
     showIncoming(now);

@@ -615,9 +615,12 @@ craft comes to rest; anyone may take the controls); if the craft is taken away y
 Players in orbit mode cannot board.
 
 On foot a player carries three slots: **1** a primary weapon (machine gun, grenade launcher, revolver, pump shotgun or
-crossbow), **2** a close weapon (katana, crowbar, bat or fire axe; bare fists when there is none) and **3** a utility.
-The wheel cycles through the slots that hold something. A new player has bare hands; the orbit menu's Debug puts a
-weapon in its slot to try it out, its rounds without end. Every weapon that fires has a magazine and the rounds
+crossbow), **2** a close weapon (katana, crowbar, bat or fire axe; bare fists when there is none) and **3** a utility
+(the flare gun: a flare that burns where it lands; the fuel can: poured into the vehicle in front of you, a share of a
+tank a pour). The wheel cycles through the slots that hold something. A new player has bare hands and finds the rest
+lying along the footways: walking over it takes what is of use (a weapon for an empty slot, rounds for a weapon held,
+bandages); a weapon whose slot holds another is offered, **G** swaps them. The host's `?loot=` sets how much lies
+about (1 the usual, 0 none). The orbit menu's Debug, Try a weapon, puts one in its slot, its rounds without end. Every weapon that fires has a magazine and the rounds
 carried besides: an empty magazine reloads on its own from them, **R** reloads before. The slots at the bottom show
 the rounds in the magazine and those carried. **B** puts on a bandage (when carried and hurt): standing still for 3 s
 gives 40 health back; walking off or a hit undoes it, the bandage kept.

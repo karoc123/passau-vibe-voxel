@@ -81,6 +81,8 @@ export interface Weapon {
   /** how far (m, on the map) its shot gets from where it left at most: there it ends, having hit nothing. A shot
    * without an end costs the host its whole flight, and the voxels kept loaded round every shooter reach this far */
   range: number;
+  /** the share of a full tank it pours into a vehicle it hits (the fuel can) */
+  fills?: number;
   /** what it does to what it hits: points of a kind (a blast's at its middle, none at reach m from it) */
   damage: { kind: DamageKind; points: number; reach?: number } | null;
   /** fired along unit dir by a shooter running over the ground at run (m/s; none: standing, in a seat, in the air) */

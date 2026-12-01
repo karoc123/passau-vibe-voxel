@@ -9,6 +9,8 @@ import { STEP } from '../sim/road-net';
 import type { WeaponsView } from '../view/weapons/weapons-view';
 
 const NOTHING: KitWire['held'] = [null, null, null];
+// (the host's reach for a swap, a little short of it: what is offered is in reach there)
+const SWAP = 1.8;
 
 /** a weapon's rounds as the page's player's kit has them: in the magazine, carried besides (-1: no end), reloading */
 export interface Rounds { left: number; reserve: number; reloading: boolean }
@@ -24,6 +26,8 @@ export class Arms {
   // a tap asked for one shot: kept until the weapon may fire, so a tap during the wait still fires
   private once = false;
   private sim: SimClient | null = null;
+  // a weapon expected in the kit, to take into the hand when it is there
+  private wanted: { slot: number; id: WeaponId } | null = null;
 
   private get held() { return this.sim?.kit()?.held ?? NOTHING; }
 
@@ -32,6 +36,11 @@ export class Arms {
 
   select(slot: number) {
     if (weaponIn(this.held, slot)) this.slot = slot;
+  }
+
+  /** the weapon asked for (the orbit menu's) into the hand as soon as the host has put it in the kit */
+  expect(weapon: Weapon) {
+    if (weapon.kit) this.wanted = { slot: KIT_SLOTS.indexOf(weapon.kit) + 1, id: weapon.id };
   }
 
   /** the next slot with a weapon in it (step 1) or the one before (-1), round */
@@ -52,6 +61,21 @@ export class Arms {
   /** the weapon in hand reloaded (R) */
   reload() { this.sim?.send({ kind: 'reload', slot: this.slot }); }
 
+  /** the weapon lying within reach (pos: the player's feet on the map) that walking over it does not take, its slot
+   * holding another: G swaps them */
+  offer(pos: { x: number; z: number }): Weapon | null {
+    const held = this.held;
+    for (const [, item, x, , z] of this.sim?.pickups() ?? []) {
+      const w = weaponById(item), slot = w?.kit && KIT_SLOTS.indexOf(w.kit);
+      if (!w || slot === undefined || slot < 0 || !held[slot] || held[slot] === w.id) continue;
+      if (Math.hypot(x / 100 - pos.x, z / 100 - pos.z) < SWAP) return w;
+    }
+    return null;
+  }
+
+  /** the weapon offered taken, the one in its slot put down (G) */
+  take() { this.sim?.send({ kind: 'take' }); }
+
   /** a bandage put on (B) */
   bandage() { this.sim?.send({ kind: 'bandage' }); }
 
@@ -65,6 +89,7 @@ export class Arms {
   update(dt: number, sim: SimClient | null, h: number, pitch: number, camera: THREE.Camera, held = false, gun?: { weapon: WeaponId; from?: Vec3; to: () => Vec3; flash?: () => void }) {
     this.sim = sim;
     this.wait = Math.max(0, this.wait - dt);
+    if (this.wanted && this.held[this.wanted.slot - 1] === this.wanted.id) { this.slot = this.wanted.slot; this.wanted = null; }
     // (an emptied slot: the hand goes to what is still carried, bare hands at the least)
     if (!gun && !this.weapon) this.cycle(1);
     const w = gun ? weaponById(gun.weapon) : this.weapon;

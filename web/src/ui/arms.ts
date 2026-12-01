@@ -2,6 +2,7 @@ import { el } from '../util';
 import type { KitWire } from '../sim/contract/snapshot';
 import { weaponIn } from '../sim/weapons';
 import type { Rounds } from '../nav/arms';
+import type { Weapon } from '../sim/weapons/weapon';
 
 const NOTHING: KitWire['held'] = [null, null, null];
 
@@ -13,11 +14,11 @@ export function makeArmsHud(next: () => void) {
   el('div', 'crosshair', '', box);
   const slots = el('div', 'slots', '', box);
   const cells = [1, 2, 3].map(() => el('span', '', '', slots));
-  const bandages = el('span', 'bandages', '', slots);
+  const bandages = el('span', 'bandages', '', slots), offer = el('span', 'offer', '', slots);
   slots.addEventListener('click', next);
   let shown = '';
   return {
-    set(kit: KitWire | null, slot: number, rounds: Rounds | null) {
+    set(kit: KitWire | null, slot: number, rounds: Rounds | null, offered: Weapon | null = null) {
       const held = kit?.held ?? NOTHING;
       const texts = cells.map((_, i) => {
         const w = weaponIn(held, i + 1), label = `${i + 1} ${w?.name ?? '–'}`;
@@ -25,7 +26,8 @@ export function makeArmsHud(next: () => void) {
         return `${label} · ${rounds.reloading ? 'Reloading…' : `${rounds.left}/${rounds.reserve < 0 ? '∞' : rounds.reserve}`}`;
       });
       const wrap = kit?.bandaging ? 'B Bandaging…' : kit?.bandages ? `B Bandage ×${kit.bandages}` : '';
-      const key = `${slot}|${texts.join('|')}|${wrap}`;
+      const take = offered ? `G take ${offered.name}` : '';
+      const key = `${slot}|${texts.join('|')}|${wrap}|${take}`;
       if (key === shown) return;
       shown = key;
       cells.forEach((cell, i) => {
@@ -34,6 +36,8 @@ export function makeArmsHud(next: () => void) {
       });
       bandages.textContent = wrap;
       bandages.hidden = !wrap;
+      offer.textContent = take;
+      offer.hidden = !take;
     },
   };
 }
