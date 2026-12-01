@@ -78,14 +78,17 @@ export class WeaponsView {
     for (const e of C.eventsSince(this.seen)) {
       if (!('weapon' in e)) continue;
       let own = e.player === C.player;
-      const footFire = (e.kind === 'shot' || e.kind === 'launch') && !e.mounted;
-      if (own && footFire && weaponById(e.weapon)?.magazine) {
-        // A reloading weapon only flashes and recoils after the host accepts the shot.
+      const footFire = e.kind === 'volley' || ((e.kind === 'shot' || e.kind === 'launch') && !e.mounted);
+      const w = own && footFire ? weaponById(e.weapon) : null;
+      if (own && (w?.magazine || w?.cycle)) {
+        // Show recoil only for an accepted shot of a weapon that is reloading or cycling between shots.
         if (held && weaponIn(held.slot)?.id === e.weapon) this.fired(e.weapon, held.camera);
         else own = false;
       }
-      const muzzle = own && footFire && this.muzzle?.weapon === e.weapon ? this.muzzle.point : null;
-      this.views.get(e.weapon)?.event(muzzle ? { ...e, at: muzzle.clone() } as WeaponEvent : e, own);
+      const muzzle = own && footFire && this.muzzle?.weapon === e.weapon ? this.muzzle.point : undefined;
+      // A volley needs its original origin to reconstruct the endpoints on walls and bodies.
+      const drawn = muzzle && e.kind !== 'volley' ? { ...e, at: muzzle.clone() } as WeaponEvent : e;
+      this.views.get(e.weapon)?.event(drawn, own, muzzle);
     }
     this.seen = C.tick;
     for (const v of this.views.values()) v.update(dt, eye);

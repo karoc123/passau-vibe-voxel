@@ -12,7 +12,7 @@ export interface WeaponView {
   /** First-person recoil strength relative to the machine gun. */
   readonly recoil?: number;
   /** an event of this weapon from the host; own: the page's player's (its flash was drawn when fired) */
-  event(e: WeaponEvent, own: boolean): void;
+  event(e: WeaponEvent, own: boolean, muzzle?: THREE.Vector3): void;
   /** The page's player pulled the trigger. Draw it immediately from the muzzle along dir. */
   fired?(muzzle: THREE.Vector3, dir: THREE.Vector3, mounted?: boolean): void;
   /** eye: where the frame is seen from */

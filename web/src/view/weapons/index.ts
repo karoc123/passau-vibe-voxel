@@ -2,8 +2,9 @@
 import { katanaView } from './katana/katana-view';
 import { launcherView } from './launcher/launcher-view';
 import { mgView } from './mg/mg-view';
+import { pumpgunView } from './pumpgun/pumpgun-view';
 import { revolverView } from './revolver/revolver-view';
 import { waterView } from './water/water-view';
 import type { WeaponView } from './weapon-view';
 
-export const WEAPON_VIEWS: readonly (() => WeaponView)[] = [mgView, launcherView, revolverView, katanaView, waterView];
+export const WEAPON_VIEWS: readonly (() => WeaponView)[] = [mgView, launcherView, revolverView, katanaView, pumpgunView, waterView];

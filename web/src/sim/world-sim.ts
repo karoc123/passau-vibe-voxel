@@ -736,8 +736,15 @@ export class WorldSim {
   private shoot(by: PlayerId, own: EntityRef, w: Weapon, from: Vec3, dir: Vec3, forward = 0) {
     const shot = w.fire(this.shotWorld(own), from, dir, forward);
     if ('kind' in shot) {
-      this.due.push({ kind: 'swing', weapon: w.id, player: by, at: to(shot.at, 100), style: shot.style, hits: shot.hits });
-      for (const hit of shot.hits) this.hurtByHit(by, from, w.damage, hit);
+      if (shot.kind === 'swing') {
+        this.due.push({ kind: 'swing', weapon: w.id, player: by, at: to(shot.at, 100), style: shot.style, hits: shot.hits });
+        for (const hit of shot.hits) this.hurtByHit(by, from, w.damage, hit);
+      } else {
+        const { h, pitch, stops, impacts } = shot;
+        this.due.push({ kind: 'volley', weapon: w.id, player: by, at: to(shot.at, 100), h, pitch, stops, hits: impacts.map((i) => i.entity) });
+        for (const { entity, share } of impacts) this.hurtByHit(by, from, w.damage, entity, share);
+        this.heard(by, from);
+      }
       return;
     }
     const mounted = own.kind === 'craft' || own.kind === 'car';
@@ -753,10 +760,10 @@ export class WorldSim {
     this.due.push({ kind: 'launch', weapon: w.id, player: by, ...(mounted && { mounted: true }), at: { ...shot.at }, v: { ...shot.v } });
   }
 
-  private hurtByHit(by: PlayerId, from: Vec3, damage: Weapon['damage'], hit: EntityRef) {
+  private hurtByHit(by: PlayerId, from: Vec3, damage: Weapon['damage'], hit: EntityRef, share = 1) {
     const life = damage && this.lifeOf(hit);
     if (!life || !damage) return;
-    this.hurt(life, damage.kind, damage.points);
+    this.hurt(life, damage.kind, damage.points * share);
     // An NPC hit from outside its view still turns toward its attacker.
     const m = life.kind === 'npc' && this.players.has(by) ? this.npcs.all.get(life.id)?.mind : null;
     if (m) cue(m, { ...from }, by);

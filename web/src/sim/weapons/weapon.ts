@@ -50,6 +50,16 @@ export interface Swing {
   hits: EntityRef[];
 }
 
+/** One blast of pellets with shared aim, travel and aggregated damage per body. */
+export interface Volley {
+  kind: 'volley';
+  at: Vec3;
+  h: number;
+  pitch: number;
+  stops: number[];
+  impacts: { entity: EntityRef; share: number }[];
+}
+
 export interface Weapon {
   id: WeaponId;
   /** the numbered foot slot, if it can be carried */
@@ -58,6 +68,8 @@ export interface Weapon {
   name: string;
   /** shots a second at most: the host's limit and a held trigger's pace */
   rate: number;
+  /** One full action cycle (1/rate seconds) between accepted shots. */
+  cycle?: true;
   /** A finite group of shots followed by an automatic reload (seconds). */
   magazine?: { size: number; reload: number };
   /** how far (m, on the map) its shot gets from where it left at most: there it ends, having hit nothing. A shot
@@ -66,7 +78,7 @@ export interface Weapon {
   /** what it does to what it hits: points of a kind (a blast's at its middle, none at reach m from it) */
   damage: { kind: DamageKind; points: number; reach?: number } | null;
   /** Fired along unit dir. forward is the host's recent movement along the attack on foot, in m/s. */
-  fire(world: ShotWorld, from: Vec3, dir: Vec3, forward?: number): Shot | Projectile | Swing;
+  fire(world: ShotWorld, from: Vec3, dir: Vec3, forward?: number): Shot | Projectile | Swing | Volley;
 }
 
 /** the unit direction of heading h (0: +z, pi/2: +x) and pitch (up) */
@@ -127,7 +139,7 @@ export class Trigger {
   /** whether w may fire at clock now (s); it is then spent */
   pull(w: Weapon, now: number) {
     let s = this.held.get(w.id);
-    const most = 1 + SLACK * w.rate, config = w.magazine;
+    const most = w.cycle ? 1 : 1 + SLACK * w.rate, config = w.magazine;
     if (!s) {
       s = { n: most, at: now, ...(config && { magazine: { size: config.size, left: config.size, readyAt: 0 } }) };
       this.held.set(w.id, s);
@@ -139,8 +151,8 @@ export class Trigger {
     }
     s.n = Math.min(most, s.n + (now - s.at) * w.rate);
     s.at = now;
-    if (s.n < 1) return false;
-    s.n--;
+    if (s.n < 1 - 1e-9) return false;
+    s.n = Math.max(0, s.n - 1);
     if (clip && config && --clip.left === 0) clip.readyAt = now + config.reload;
     return true;
   }

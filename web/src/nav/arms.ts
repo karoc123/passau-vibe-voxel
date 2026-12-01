@@ -4,6 +4,7 @@ import type { WeaponId } from '../sim/contract/ids';
 import type { Vec3 } from '../core/vec';
 import { FOOT_WEAPONS, weaponById, weaponIn } from '../sim/weapons';
 import { aimDir } from '../sim/weapons/weapon';
+import { STEP } from '../sim/road-net';
 import type { WeaponsView } from '../view/weapons/weapons-view';
 
 /** the player's weapons on foot: the slot in hand and the trigger (held: the weapon fires at its rate) */
@@ -44,11 +45,18 @@ export class Arms {
     if (!w || !sim) { this.once = false; return; }
     if (!(this.trigger || held || this.once) || this.wait > 0) return;
     if (w.magazine && sim.rounds(w.id) === 0) return;
+    if (w.cycle) {
+      // The next command can arrive when the full cycle is over. While waiting for the host, bound retries.
+      const since = sim.tick - Math.ceil(1 / (w.rate * STEP)) + 1;
+      if (sim.eventsSince(since).some((e) =>
+        (e.kind === 'shot' || e.kind === 'launch' || e.kind === 'volley' || e.kind === 'swing') &&
+        e.player === sim.player && e.weapon === w.id)) return;
+    }
     this.once = false;
-    this.wait += 1 / w.rate;
+    this.wait += w.cycle ? 0.20 : 1 / w.rate;
     const slot = w.slot ?? 0;
     sim.send(gun ? { kind: 'fire', slot, h, pitch, to: gun.to() } : { kind: 'fire', slot, h, pitch });
     if (gun?.from) this.view?.firedFromMount(w.id, gun.from, aimDir(h, pitch));
-    else if (!gun && !w.magazine) this.view?.fired(w.id, camera);
+    else if (!gun && !w.magazine && !w.cycle) this.view?.fired(w.id, camera);
   }
 }

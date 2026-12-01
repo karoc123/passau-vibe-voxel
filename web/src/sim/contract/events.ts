@@ -32,6 +32,7 @@ export type SwingStyle = 'sweep' | 'dash';
  *   swing             a close attack at at, its style for animation and the bodies it hit
  *   shot              a player's weapon fired: from at to to, what stopped it there (hit: an entity, 'world' the
  *                     voxels, null nothing within its range)
+ *   volley            pellets from at along a shared aim, stops in cm (0: full range, -1: unloaded)
  *   launch            a player's weapon let go a projectile at at with velocity v (m/s): it flies as its weapon's
  *                     package says until its blast
  *   blast             an explosion of a player's weapon at at, radius r (m): the crater it leaves follows as an
@@ -51,6 +52,7 @@ export type SimEvent =
   | { tick: number; kind: 'drive'; entity: EntityRef; note: DriveNote }
   | { tick: number; kind: 'swing'; weapon: WeaponId; player: PlayerId; at: Vec3; style: SwingStyle; hits: EntityRef[] }
   | { tick: number; kind: 'shot'; weapon: WeaponId; player: PlayerId; mounted?: true; at: Vec3; to: Vec3; hit: EntityRef | 'world' | null }
+  | { tick: number; kind: 'volley'; weapon: WeaponId; player: PlayerId; at: Vec3; h: number; pitch: number; stops: number[]; hits: EntityRef[] }
   | { tick: number; kind: 'launch'; weapon: WeaponId; player: PlayerId; mounted?: true; at: Vec3; v: Vec3 }
   | { tick: number; kind: 'blast'; weapon: WeaponId; player: PlayerId; at: Vec3; r: number }
   | { tick: number; kind: 'fall'; at: Vec3; col: number; row: number; z: number; drop: number; sinks: boolean }

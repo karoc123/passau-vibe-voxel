@@ -325,6 +325,21 @@ const katanaSwings = async (P) => {
     e.player === window.__sim.player && e.weapon === 'katana' && e.style === 'sweep'), since, 5000))
     ? null : 'a tap did not swing the selected katana';
 };
+const pumpgunCycles = async (P) => {
+  const cdp = await P.context().newCDPSession(P), since = await P.evaluate(() => window.__sim.tick);
+  try {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 420, y: 170 }] });
+    const firesAgain = await T(P, (since) => {
+      const sim = window.__sim;
+      const shots = sim.eventsSince(since).filter((e) => e.kind === 'volley' && e.player === sim.player && e.weapon === 'pumpgun');
+      return shots.length >= 2 && shots[1].tick - shots[0].tick >= 27;
+    }, since, 6500);
+    return firesAgain ? null : 'the held trigger did not fire again after the pump cycle';
+  } finally {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  }
+};
 const viewSwaps = async (P) => {
   const seat = () => P.evaluate(() => window.__crafts.find((c) => c.id === 'passenger').seatView), was = await seat(), p = await centre(P, '#view-button');
   await P.touchscreen.tap(p.x, p.y);
@@ -344,6 +359,8 @@ const SITUATIONS = [
   { name: 'on foot with the revolver', into: weaponOnFoot(3, '^3 Revolver.*6/6'), thumb: revolverReloads,
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
   { name: 'on foot with the katana', into: weaponOnFoot(4, '^4 Katana'), thumb: katanaSwings,
+    touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
+  { name: 'on foot with the pumpgun', into: weaponOnFoot(5, '^5 Pumpgun'), thumb: pumpgunCycles,
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
   { name: 'following a car', into: async (P) => {
     await toMap(P);

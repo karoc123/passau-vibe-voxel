@@ -18,7 +18,11 @@ const glow = (color: number) => new THREE.MeshBasicMaterial({ color, transparent
 interface Tracer { mesh: THREE.Mesh; from: THREE.Vector3; dir: THREE.Vector3; len: number; s: number; hit: boolean; tail: number }
 interface Flash { mesh: THREE.Mesh; t: number; r: number; mounted: boolean }
 
-export function bulletView(id: WeaponId, model: () => THREE.Object3D, recoil = 1): WeaponView {
+interface BulletView extends WeaponView {
+  streak(from: THREE.Vector3, to: THREE.Vector3, hit: boolean, own: boolean): void;
+}
+
+export function bulletView(id: WeaponId, model: () => THREE.Object3D, recoil = 1): BulletView {
   const group = new THREE.Group(), unit = new THREE.BoxGeometry(1, 1, 1), ball = new THREE.IcosahedronGeometry(1, 1);
   // With the flare's base at the origin it stays on the barrel as the chase camera moves.
   const flare = new THREE.ConeGeometry(1, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5);
@@ -26,6 +30,7 @@ export function bulletView(id: WeaponId, model: () => THREE.Object3D, recoil = 1
   const tracers: Tracer[] = [], flashes: Flash[] = [];
   for (let i = 0; i < TRACERS; i++) {
     const mesh = new THREE.Mesh(unit, tracerMat);
+    mesh.name = `${id}-tracer`;
     mesh.visible = false;
     mesh.frustumCulled = false;
     group.add(mesh);
@@ -94,8 +99,11 @@ export function bulletView(id: WeaponId, model: () => THREE.Object3D, recoil = 1
     }
   };
 
+  const streak = (from: THREE.Vector3, to: THREE.Vector3, hit: boolean, own: boolean) => {
+    tracer(from, to, hit, own ? TRACER_L : THEIR_L);
+  };
   return {
-    id, group, model, recoil,
+    id, group, model, recoil, streak,
     event(e: WeaponEvent, own: boolean) {
       if (e.kind !== 'shot') return;
       const from = new THREE.Vector3(e.at.x, e.at.y, e.at.z), to = new THREE.Vector3(e.to.x, e.to.y, e.to.z);
@@ -104,7 +112,7 @@ export function bulletView(id: WeaponId, model: () => THREE.Object3D, recoil = 1
         if (e.mounted && dir.lengthSq()) flash(from, MOUNT_FLASH_S, dir);
         else flash(from.clone().addScaledVector(dir, 0.6), THEIR_FLASH_S);
       }
-      tracer(from, to, !!e.hit, own ? TRACER_L : THEIR_L);
+      streak(from, to, !!e.hit, own);
     },
     fired(muzzle, dir, mounted) {
       if (mounted) flash(muzzle, FLASH_S, dir);
