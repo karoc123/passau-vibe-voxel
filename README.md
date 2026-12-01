@@ -614,10 +614,11 @@ helicopter 3, a car up to 3, a bus 30) where the driver's or pilot's steering ca
 craft comes to rest; anyone may take the controls); if the craft is taken away you are put on foot where it was.
 Players in orbit mode cannot board.
 
-On foot, **1** selects the machine gun, **2** the grenade launcher, **3** the revolver, **4** the katana, and **5** the pump shotgun. The wheel cycles through them.
+On foot, **1** selects the machine gun, **2** the grenade launcher, **3** the revolver, **4** the katana, **5** the pump shotgun, and **6** the crossbow. The wheel cycles through them.
 The revolver fires six heavy shots before it reloads automatically. The weapon label shows the rounds and reload.
 The katana sweeps enemies ahead at normal pace. Sprint toward a target to make a faster forward strike.
 The pump shotgun fires a spread of pellets that loses much of its effect at distance. The foregrip cycles after each shot.
+The crossbow fires a quiet bolt with a visible curved flight. Aim ahead of moving targets.
 The left button attacks (held: the MG about 10 shots a second, the launcher one grenade each 1.5 s),
 the right button fires the grappling hook at what you look at (up to 80 m: you
 are reeled there; a vehicle, moving or not, holds it too and you are put on its roof, riding along; at nothing the

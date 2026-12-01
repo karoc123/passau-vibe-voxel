@@ -325,16 +325,16 @@ const katanaSwings = async (P) => {
     e.player === window.__sim.player && e.weapon === 'katana' && e.style === 'sweep'), since, 5000))
     ? null : 'a tap did not swing the selected katana';
 };
-const pumpgunCycles = async (P) => {
+const heldCycles = (weapon, kind, ticks) => async (P) => {
   const cdp = await P.context().newCDPSession(P), since = await P.evaluate(() => window.__sim.tick);
   try {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 420, y: 170 }] });
-    const firesAgain = await T(P, (since) => {
+    const firesAgain = await T(P, ({ since, weapon, kind, ticks }) => {
       const sim = window.__sim;
-      const shots = sim.eventsSince(since).filter((e) => e.kind === 'volley' && e.player === sim.player && e.weapon === 'pumpgun');
-      return shots.length >= 2 && shots[1].tick - shots[0].tick >= 27;
-    }, since, 6500);
-    return firesAgain ? null : 'the held trigger did not fire again after the pump cycle';
+      const shots = sim.eventsSince(since).filter((e) => e.kind === kind && e.player === sim.player && e.weapon === weapon);
+      return shots.length >= 2 && shots[1].tick - shots[0].tick >= ticks;
+    }, { since, weapon, kind, ticks }, 6500);
+    return firesAgain ? null : `the held trigger did not fire the ${weapon} again after its cycle`;
   } finally {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await cdp.detach();
@@ -360,7 +360,9 @@ const SITUATIONS = [
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
   { name: 'on foot with the katana', into: weaponOnFoot(4, '^4 Katana'), thumb: katanaSwings,
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
-  { name: 'on foot with the pumpgun', into: weaponOnFoot(5, '^5 Pumpgun'), thumb: pumpgunCycles,
+  { name: 'on foot with the pumpgun', into: weaponOnFoot(5, '^5 Pumpgun'), thumb: heldCycles('pumpgun', 'volley', 27),
+    touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
+  { name: 'on foot with the crossbow', into: weaponOnFoot(6, '^6 Crossbow'), thumb: heldCycles('crossbow', 'launch', 42),
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
   { name: 'following a car', into: async (P) => {
     await toMap(P);

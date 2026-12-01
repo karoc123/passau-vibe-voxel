@@ -31,15 +31,12 @@ const BODY_REACH = 7;
 /** what a shot did: from at to to, what stopped it (null: nothing within its range) */
 export interface Shot { at: Vec3; to: Vec3; hit: EntityRef | 'world' | null }
 
-/** what a weapon lets go to fly (its fire that is not a ray): the host flies it each tick until it bursts */
+/** A ballistic projectile followed across ticks until its first contact or time limit. */
 export interface Projectile {
-  /** where it left and its velocity then (m/s): what the others draw its flight from */
   at: Vec3;
   v: Vec3;
-  /** its blast's radius (m): the crater it leaves */
-  r: number;
-  /** its flight from t0 to t1 s after it left, through world: where it burst, or null while it flies on */
-  fly(world: ShotWorld, t0: number, t1: number): Vec3 | null;
+  seconds: number;
+  effect: { kind: 'direct' } | { kind: 'blast'; radius: number };
 }
 
 /** One close attack, hitting each exposed body at most once. */

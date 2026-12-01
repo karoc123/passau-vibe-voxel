@@ -115,7 +115,11 @@ function points(g, what) {
   W.tick = async (n) => {
     await tick(n);
     view.update(STEP, [], eye);
-    scene.traverse((o) => { if (o.visible && o.geometry?.type === 'BoxGeometry') { drawn++; if (o.scale.x >= 0.002 * o.position.distanceTo(eye)) wide++; } });
+    scene.traverseVisible((o) => {
+      if (o.name !== 'mg-tracer') return;
+      drawn++;
+      if (o.scale.x >= 0.002 * o.position.distanceTo(eye)) wide++;
+    });
   };
   const g = await W.until(true, 60);
   check(c.seat()?.entity.kind === 'craft' && c.seat().entity.id === id, 'the player at a helicopter\'s controls');

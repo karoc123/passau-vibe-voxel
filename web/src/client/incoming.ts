@@ -22,6 +22,11 @@ export function incoming(e: SimEvent, me: Target): Incoming | null {
     const reach = weaponById(e.weapon)?.damage?.reach ?? e.r;
     return Math.hypot(e.at.x - me.at.x, e.at.y - me.at.y, e.at.z - me.at.z) < reach ? { by: e.player, from: e.at, hit: true } : null;
   }
+  if (e.kind === 'projectileEnd') {
+    const b = me.body, hit = e.hit;
+    if (e.player === me.player || !b || !hit || hit === 'world' || hit.kind !== b.kind || hit.id !== b.id) return null;
+    return { by: e.player, from: e.from, hit: true };
+  }
   if (e.kind === 'swing' || e.kind === 'volley') {
     const body = me.body;
     return body && me.player !== e.player && e.hits.some((hit) => hit.kind === body.kind && hit.id === body.id)

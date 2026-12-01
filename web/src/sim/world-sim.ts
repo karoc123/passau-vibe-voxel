@@ -71,6 +71,7 @@ import { FLOAT } from './swim';
 import { lifeKey, Lives, type DamageKind, type Life, type Toughness } from './health';
 import { besideSolids, bodyClear, carried, carShape, COACH_SHAPE, craftSolids, headroom, lightSolids, meetShapes, meetSolids, onRoof, overlap, pushOut, roofSpot, roofUnder, solidAt, vesselShape, WALKER_R, WALKER_STEP, type Shape, type Solid, type Walls } from './solids';
 import { WRECK_COL, type BoatPose } from './contract/agents';
+import { stepProjectile } from './weapons/projectile';
 import { aimDir, Trigger, type Body, type MapBox, type Projectile, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
 
 /** the parts of an update, in order (WorldSim.lap) */
@@ -118,7 +119,7 @@ type Taken = (tick: number, r?: CommandResult) => void;
 // (leave, handsOff, damage: the host's, not a client's: leave, handsOff, damage)
 interface Queued { player: PlayerId; cmd: PlayerCommand | { kind: 'leave' } | { kind: 'handsOff' } | { kind: 'damage'; op: WorldOp }; taken?: Taken; waited?: number }
 // a projectile in flight: whose, of which weapon, the body it left (it flies through that one), its time aloft (s)
-interface Flying { player: PlayerId; weapon: WeaponId; damage: NonNullable<Weapon['damage']>; own: EntityRef; p: Projectile; t: number }
+interface Flying { id: number; player: PlayerId; weapon: WeaponId; damage: NonNullable<Weapon['damage']>; own: EntityRef; p: Projectile; t: number }
 
 export class WorldSim {
   readonly traffic: Traffic;
@@ -157,6 +158,7 @@ export class WorldSim {
   private disposed = false;
   private readonly keeper: EditKeeper;
   private flying: Flying[] = [];
+  private nextProjectile = 1;
   // the blasts' craters not yet taken by the host (takeDamage), which holds their nodes in before they are applied
   private damaged: { player: PlayerId; op: WorldOp }[] = [];
   // the tick's carves (whose: the first's player), asked after its commands what they cut free
@@ -748,7 +750,7 @@ export class WorldSim {
       return;
     }
     const mounted = own.kind === 'craft' || own.kind === 'car';
-    if (!('fly' in shot)) {
+    if (!('v' in shot)) {
       this.due.push({ kind: 'shot', weapon: w.id, player: by, ...(mounted && { mounted: true }), at: to(shot.at, 100), to: to(shot.to, 100), hit: shot.hit });
       if (!w.damage) return;
       if (shot.hit && shot.hit !== 'world') this.hurtByHit(by, from, w.damage, shot.hit);
@@ -756,8 +758,9 @@ export class WorldSim {
       return;
     }
     if (!w.damage) return;
-    this.flying.push({ player: by, weapon: w.id, damage: w.damage, own, p: shot, t: 0 });
-    this.due.push({ kind: 'launch', weapon: w.id, player: by, ...(mounted && { mounted: true }), at: { ...shot.at }, v: { ...shot.v } });
+    const projectile = this.nextProjectile++;
+    this.flying.push({ id: projectile, player: by, weapon: w.id, damage: w.damage, own, p: shot, t: 0 });
+    this.due.push({ kind: 'launch', weapon: w.id, player: by, projectile, ...(mounted && { mounted: true }), at: { ...shot.at }, v: { ...shot.v } });
   }
 
   private hurtByHit(by: PlayerId, from: Vec3, damage: Weapon['damage'], hit: EntityRef, share = 1) {
@@ -769,16 +772,24 @@ export class WorldSim {
     if (m) cue(m, { ...from }, by);
   }
 
-  // the projectiles' flight through this tick; one that bursts: its blast, and its crater for the host to apply
   private fly() {
     if (!this.flying.length) return;
     this.flying = this.flying.filter((f) => {
-      const at = f.p.fly(this.shotWorld(f.own), f.t, f.t += STEP);
-      if (!at) return true;
-      this.due.push({ kind: 'blast', weapon: f.weapon, player: f.player, at: { ...at }, r: f.p.r });
-      this.blast(at, f.damage);
-      this.heard(f.player, at);
-      try { this.damaged.push({ player: f.player, op: crater(at.x, at.y, at.z, f.p.r) }); } catch { /* (no world to edit) */ }
+      const start = f.t;
+      f.t += STEP;
+      const stop = stepProjectile(f.p, this.shotWorld(f.own), start, f.t);
+      if (!stop) return true;
+      const { at, hit } = stop, { effect } = f.p;
+      if (effect.kind === 'blast') {
+        this.due.push({ kind: 'blast', weapon: f.weapon, player: f.player, projectile: f.id, at: { ...at }, r: effect.radius });
+        this.blast(at, f.damage);
+        this.heard(f.player, at);
+        try { this.damaged.push({ player: f.player, op: crater(at.x, at.y, at.z, effect.radius) }); } catch { /* (no world to edit) */ }
+      } else {
+        this.due.push({ kind: 'projectileEnd', weapon: f.weapon, player: f.player, projectile: f.id,
+          at: to(at, 100), from: to(f.p.at, 100), hit });
+        if (hit && hit !== 'world') this.hurtByHit(f.player, f.p.at, f.damage, hit);
+      }
       return false;
     });
   }
@@ -835,6 +846,7 @@ export class WorldSim {
     const at: { x: number; z: number }[] = [];
     for (const P of this.players.values()) if (P.walk && P.seat?.role === 'walker') at.push(P.walk.pose);
     for (const n of this.npcs.all.values()) at.push(n.pose);
+    for (const f of this.flying) at.push(f.p.at);
     if (this.camps) at.push(...this.camps.awake());
     // (an enemy plane up: round every player it may attack, so its sight and its shots meet their cover)
     if ([...this.enemies.values()].some((e) => e !== 'lost')) for (const q of this.prey()) if (!this.players.get(q.player)?.walk) at.push(q.at);

@@ -57,12 +57,12 @@ export class WeaponsView {
   /** the page's player fired weapon, looking as camera does */
   fired(weapon: WeaponId, camera: THREE.Camera) {
     const v = this.views.get(weapon);
-    if (!v?.fired) return;
+    if (!v || (!v.fired && v.recoil === undefined)) return;
     const dir = camera.getWorldDirection(new THREE.Vector3()), right = new THREE.Vector3().crossVectors(dir, camera.up).normalize();
     const up = new THREE.Vector3().crossVectors(right, dir);
     const point = camera.position.clone().addScaledVector(right, RIGHT).addScaledVector(up, -DOWN).addScaledVector(dir, AHEAD);
     this.muzzle = { weapon, point };
-    v.fired(point.clone(), dir);
+    v.fired?.(point.clone(), dir);
     this.kick = v.recoil ?? 1;
   }
 
@@ -86,8 +86,8 @@ export class WeaponsView {
         else own = false;
       }
       const muzzle = own && footFire && this.muzzle?.weapon === e.weapon ? this.muzzle.point : undefined;
-      // A volley needs its original origin to reconstruct the endpoints on walls and bodies.
-      const drawn = muzzle && e.kind !== 'volley' ? { ...e, at: muzzle.clone() } as WeaponEvent : e;
+      // Projectiles and volleys reconstruct their path from the authoritative origin.
+      const drawn = muzzle && e.kind === 'shot' ? { ...e, at: muzzle.clone() } as WeaponEvent : e;
       this.views.get(e.weapon)?.event(drawn, own, muzzle);
     }
     this.seen = C.tick;
