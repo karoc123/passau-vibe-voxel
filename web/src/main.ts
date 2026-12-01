@@ -18,7 +18,7 @@ import { gameKey, pause, typing } from './nav/input';
 import { Perf } from './perf';
 import { makePost } from './post';
 import { StreetLife } from './view/life';
-import { PoliceSirenAudio } from './view/police-signals';
+import { sound } from './view/sound';
 import type { CraftView, SimClient } from './client/sim-client';
 import type { CraftsView } from './view/crafts/crafts-view';
 import type { PassengerMode } from './nav/passenger';
@@ -632,10 +632,8 @@ function cropOf(q: string | null, t: THREE.Vector3, origin: [number, number] = [
 }
 
 // the frame's phases, in the order of app/frame.ts PHASES
-const policeAudio = new PoliceSirenAudio();
-for (const gesture of ['keydown', 'pointerup']) addEventListener(gesture, () => policeAudio.unlock(), { capture: true, passive: true });
-document.addEventListener('visibilitychange', () => { if (document.hidden) policeAudio.quiet(); });
-addEventListener('pagehide', () => policeAudio.close());
+document.addEventListener('visibilitychange', () => { if (document.hidden) sound.quiet(); });
+addEventListener('pagehide', () => sound.quiet());
 
 const t0 = performance.now();
 let viewDist = 0, redraws = 0; // (this frame's: the camera's distance to the target; the shadow's redraws before the draw)
@@ -696,9 +694,7 @@ renderer.setAnimationLoop(frameLoop({
   // what reads the camera: the view distance, the fog, the far plane, the animated uniforms, the tiles streamed, the
   // shadow's fit and its redraw
   cameraReaders: (now, dt) => {
-    const police = life?.group.visible ? life.policeLights.sources : [];
-    const clock = sim?.time;
-    if (!document.hidden) policeAudio.update(police, camera.position, clock ? clock.tick - 1 + clock.alpha : 0);
+    if (!document.hidden) sound.frame(camera.position, life?.group.visible ? life.signals.loops : []);
     const above = camera.position.y - (world ? world.groundAt(camera.position.x, camera.position.z) : 18) + 3;
     post.setHeight(above, gfx.now.tilt && !nav.craftView, camera.position.distanceTo(controls.target));
     viewDist = camera.position.distanceTo(controls.target);

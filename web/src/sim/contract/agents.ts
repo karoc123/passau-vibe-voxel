@@ -63,7 +63,7 @@ export interface CarState {
   vt?: VehicleId; // its type (sim/vehicles.ts; none: the car, or a bus)
   col: string; // its paint ('#rrggbb')
   brake: number;
-  siren?: boolean; // the police lights and siren, switched by the driver
+  signal?: boolean; // its blue lights and siren on (sim/vehicles.ts VehicleType signal), switched by the driver
   v: number;
   wait: number;
   detachedPose?: RoadPose; // its pose out of the traffic: authoritative, independent of drawing

@@ -50,7 +50,7 @@ function situational(id: string, glyph: string, label: string, press: () => void
 /** riding along: the seat's view or the chase view (V) */
 export const makeViewButton = (press: () => void) => situational('view-button', '👁', 'Seat or chase view', press);
 
-export const makeSirenButton = (press: () => void) => situational('siren-button', '◈', 'Police lights and siren', press);
+export const makeSignalButton = (press: () => void) => situational('signal-button', '◈', 'Blue lights and siren', press);
 
 /** in a vehicle with more than one seat: to its next free seat (the C key's, nav/board.ts changeSeat); shown on a
  *  touch screen only while there is a seat to change to */

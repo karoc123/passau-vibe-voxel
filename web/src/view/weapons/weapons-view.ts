@@ -5,6 +5,7 @@ import type { WeaponId } from '../../sim/contract/ids';
 import { weaponById, weaponIn } from '../../sim/weapons';
 import { WEAPON_VIEWS } from './index';
 import type { WeaponEvent, WeaponView } from './weapon-view';
+import { sound } from '../sound';
 
 // The page's own shots leave from a muzzle low and right of the eyes, so its flash and tracers neither blind nor hide
 // the crosshair; the gun in the hand is drawn there, small, its tip at the muzzle.
@@ -77,6 +78,7 @@ export class WeaponsView {
     const C = this.client;
     for (const e of C.eventsSince(this.seen)) {
       if (!('weapon' in e)) continue;
+      sound.weapon(e);
       let own = e.player === C.player;
       const footFire = e.kind === 'volley' || ((e.kind === 'shot' || e.kind === 'launch') && !e.mounted);
       const w = own && footFire ? weaponById(e.weapon) : null;

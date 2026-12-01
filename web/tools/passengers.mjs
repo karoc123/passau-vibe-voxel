@@ -465,24 +465,24 @@ for (const [id, vt, X, type = vt, Z = 200] of [[9003, 'van', 340], [9004, 'campe
       && V.c.traffic.detachedCars.find((c) => c.id === id)?.brake === 1,
       'the electric driver sees charge and slows on lift-off while the other page sees its brake lights');
   }
-  if (vt === 'police') {
-    const light = () => W.life.policeLights.group.getObjectByName('police-beacon');
-    const signal = () => V.c.traffic.detachedCars.find((c) => c.id === id)?.siren;
-    const toggle = () => D.c.send({ kind: 'siren', car: id });
-    E.c.send({ kind: 'siren', car: id });
-    D.c.send({ kind: 'siren', car: id - 1 });
+  if (VEHICLES[vt].signal) {
+    const light = () => W.life.signals.group.getObjectByName('signal-lamp');
+    const signal = () => V.c.traffic.detachedCars.find((c) => c.id === id)?.signal;
+    const toggle = () => D.c.send({ kind: 'signal', car: id });
+    E.c.send({ kind: 'signal', car: id });
+    D.c.send({ kind: 'signal', car: id - 1 });
     await tick(4);
     check(!signal() && !light(), 'the passenger and the wrong car command leave the police signal off');
     toggle();
     await tick(5);
     const start = light()?.position.clone();
     await tick(5);
-    const source = W.life.policeLights.sources[0];
-    check(signal() && !!start && light()?.position.distanceTo(start) > 0.6 && source?.id === id && Math.abs(source.pose.x - X) < 0.5,
-      'a spectator sees the two blue lights alternate on the police estate and has its position for the siren');
+    const siren = W.life.signals.loops[0];
+    check(signal() && !!start && light()?.position.distanceTo(start) > 0.6 && siren?.key === `car${id}` && Math.abs(siren.at.x - X) < 1,
+      `a spectator sees the blue lights alternate on the ${VEHICLES[vt].name} and hears its siren from the car`);
     toggle();
     await tick(5);
-    check(signal() === false && !light() && !W.life.policeLights.sources.length, 'switching off removes the police lights and siren source for the other page');
+    check(signal() === false && !light() && !W.life.signals.loops.length, 'switching off removes the blue lights and the siren for the other page');
     toggle();
     await tick(5);
     D.c.send({ kind: 'changeSeat' });

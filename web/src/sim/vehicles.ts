@@ -80,7 +80,17 @@ export interface VehicleType {
   chase: { back: number; up: number }; // m from the vehicle pose at normal zoom
   paint?: string; // its own colour (a bus's yellow), else the traffic car's
   model: Part[];
+  /** blue lights its driver switches on and off with its siren: the lamps, flashing in turn, and their parts in model */
+  signal?: Signal;
 }
+
+/** a lamp of a signal, a box in the vehicle's frame (m): its size and its bottom centre, as a Part's */
+export type Lamp = [w: number, h: number, l: number, x: number, y: number, z: number];
+export interface Signal { lamps: readonly Lamp[] }
+
+// (the lamps unlit are part of the model: the lit glass is drawn over them while the signal is on)
+const signal = (...lamps: Lamp[]): { signal: Signal; parts: Part[] } =>
+  ({ signal: { lamps }, parts: lamps.map((l): Part => [...l, 'beaconBlue']) });
 
 const wheels4 = (x: number, zf: number, zr: number) => [
   { x, z: zf, front: true }, { x: -x, z: zf, front: true }, { x, z: zr, front: false }, { x: -x, z: zr, front: false },
@@ -101,7 +111,8 @@ export const busBuild = (len: number): CarBuild => ({
 // (VehicleId, the types' names: contract/ids.ts)
 
 const TRACTOR_FRONT_R = 0.39, TRACTOR_REAR_R = 0.79;
-export const POLICE_LAMPS = { side: 0.39, y: 1.77, z: 0.32, width: 0.27, height: 0.12, depth: 0.26 };
+const POLICE_SIGNAL = signal([0.27, 0.12, 0.26, -0.39, 1.77, 0.32], [0.27, 0.12, 0.26, 0.39, 1.77, 0.32]);
+const FIRE_SIGNAL = signal([0.34, 0.14, 0.28, -0.62, 2.76, 2.95], [0.34, 0.14, 0.28, 0.62, 2.76, 2.95]);
 
 export const VEHICLES: Record<VehicleId, VehicleType> = {
   // the traffic's car, as the player's has always driven (its numbers are tools/rapier-car.mjs's: keep them)
@@ -167,7 +178,7 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
     ],
   },
   police: {
-    id: 'police', name: 'Police estate', len: 4.86, paint: '#ecf1f8',
+    id: 'police', name: 'Police estate', len: 4.86, paint: '#ecf1f8', signal: POLICE_SIGNAL.signal,
     chase: { back: 9.5, up: 3.8 },
     build: {
       half: { x: 0.93, y: 0.57, z: 2.37 }, mass: 1630, wheels: wheels4(0.85, 1.48, -1.52),
@@ -178,8 +189,7 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       [1.9, 0.67, 4.76, 0, 0.32, 0, 'paint'], [1.72, 0.64, 3.15, 0, 0.98, -0.65, 'paint'],
       [1.76, 0.48, 3.19, 0, 1.08, -0.65, 'glass'], [1.8, 0.1, 3.28, 0, 1.59, -0.65, 'paint'],
       [1.92, 0.27, 4.22, 0, 0.67, -0.11, 'serviceBlue'], [1.53, 0.21, 0.07, 0, 0.71, -2.405, 'serviceBlue'],
-      [1.12, 0.07, 0.32, 0, 1.694, POLICE_LAMPS.z, 'trim'],
-      ...[-1, 1].map((s): Part => [POLICE_LAMPS.width, POLICE_LAMPS.height, POLICE_LAMPS.depth, s * POLICE_LAMPS.side, POLICE_LAMPS.y, POLICE_LAMPS.z, 'beaconBlue']),
+      [1.12, 0.07, 0.32, 0, 1.694, 0.32, 'trim'], ...POLICE_SIGNAL.parts,
       ...tyres(0.85, 1.48, -1.52, 0.32, 0.68, 0.71),
       ...lamps('head', 0.63, 0.68, 2.37, 0.35, 0.16), ...lamps('tail', 0.67, 0.66, -2.38, 0.31, 0.18),
     ],
@@ -202,7 +212,7 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
     ],
   },
   fireEngine: {
-    id: 'fireEngine', name: 'Fire engine', len: 7.42, paint: '#c92d23',
+    id: 'fireEngine', name: 'Fire engine', len: 7.42, paint: '#c92d23', signal: FIRE_SIGNAL.signal,
     chase: { back: 13, up: 5.2 },
     build: {
       half: { x: 1.16, y: 1.29, z: 3.56 }, mass: 5800, wheels: wheels4(1.02, 2.45, -2.04),
@@ -219,6 +229,7 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       [2.18, 0.17, 0.22, 0, 0.58, -3.57, 'trim'],
       [0.43, 0.18, 0.56, 0, 2.53, -0.84, 'steel'], [0.31, 0.36, 0.34, 0, 2.69, -0.86, 'trim'],
       [0.27, 0.13, 0.27, 0, 3.055, -0.86, 'steel'],
+      [1.6, 0.06, 0.34, 0, 2.7, 2.95, 'trim'], ...FIRE_SIGNAL.parts,
       ...tyres(1.02, 2.45, -2.04, 0.37, 0.94, 0.91),
       ...lamps('head', 0.77, 0.78, 3.56, 0.38, 0.25), ...lamps('tail', 0.9, 0.96, -3.57, 0.19, 0.41),
     ],
