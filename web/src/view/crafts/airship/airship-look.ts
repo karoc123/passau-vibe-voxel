@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CraftView } from '../../../client/sim-client';
 import { AIRSHIP_SIZE } from '../../../sim/craft/craft-motion';
-import type { CoreOf } from '../../../sim/craft/cores';
+import type { CoreOf } from '../../../sim/crafts';
 import { mountOf, SEATS } from '../../../sim/seats';
 import { parts, placeYXZ, Spin, type CraftFrame, type CraftLook } from '../craft-look';
 

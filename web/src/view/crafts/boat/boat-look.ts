@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CraftView } from '../../../client/sim-client';
-import type { CoreOf } from '../../../sim/craft/cores';
+import type { CoreOf } from '../../../sim/crafts';
 import type { CraftFrame, CraftLook } from '../craft-look';
 
 // The speedboat: boxes merged into one geometry with vertex colours, as the cars and the river boats; its nav lights

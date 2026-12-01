@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CraftView } from '../../../client/sim-client';
-import type { CoreOf } from '../../../sim/craft/cores';
+import type { CoreOf } from '../../../sim/crafts';
 import { GLIDER_HEIGHT } from '../../../sim/craft/craft-motion';
 import { FIGURE_SCALE } from '../../../sim/figure';
 import { parts, placeYXZ, type CraftFrame, type CraftLook, type Part } from '../craft-look';

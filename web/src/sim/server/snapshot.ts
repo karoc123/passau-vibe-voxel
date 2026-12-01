@@ -20,7 +20,7 @@ import type { WorldSim } from '../world-sim';
 import type { Sight } from './interest';
 import { lifeKey } from '../health';
 
-// the crafts' wire states at the sim's tick, shared by its sessions (a core of its type's state: sim/craft/cores.ts
+// the crafts' wire states at the sim's tick, shared by its sessions (a core of its type's state: sim/crafts/index.ts
 // asserts the contract's are the cores')
 const craftsAt = new WeakMap<WorldSim, { tick: number; m: Map<number, { state: CraftState; key: string }> }>();
 function craftStates(sim: WorldSim) {

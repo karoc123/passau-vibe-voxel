@@ -33,7 +33,7 @@ export interface BoatPose { x: number; y: number; z: number; h: number }
 export interface BoatDrawn extends BoatPose { pitch: number; roll: number }
 // (its events, BoatEvent: contract/crafts.ts)
 
-// all the numbers, in one place: read-only (DEFAULT_TUNING.boat, sim/tuning.ts); a boat given others differs
+// all the numbers, in one place: read-only (Tuning.crafts); a boat given others differs
 export const BOAT = frozen({
   length: 6.4, beam: 2.3, // m: the hull's outline (what collides)
   draft: 0.5, freeboard: 2.0, // m under and over the waterline that must be clear (a bridge's deck over it does not count)

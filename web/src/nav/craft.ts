@@ -5,7 +5,7 @@ import type { CraftEvents } from '../sim/contract/crafts';
 import type { CraftId, CraftType } from '../sim/contract/ids';
 import type { PilotInput } from '../sim/contract/inputs';
 import type { CraftWorld } from '../sim/craft/craft-core';
-import { CORES, type CoreOf } from '../sim/craft/cores';
+import { craftOf, CRAFT_TYPES, makeCore, type CoreOf } from '../sim/crafts';
 import { VoxelCollision } from '../sim/craft/voxel-collision';
 import type { Meta } from '../core/meta';
 import type { Pose } from '../sim/contract/pose';
@@ -94,25 +94,14 @@ export interface CraftContext {
   tiles: CraftWorld;
 }
 
-// Whether a craft of each type is in the air with the player in one of its seats: X there opens a paraglider over
-// them (Nav.getOut). Every type says, so a new one cannot forget it. null: no seat in it is ever in the air (on the
-// water or the ground; the drone is flown from afar; the paraglider is the canopy itself)
-const ALOFT: { [K in CraftType]: ((core: CoreOf<K>) => boolean) | null } = {
-  boat: null, jetski: null, hovercraft: null, paraglider: null, drone: null,
-  helicopter: (c) => !c.motion.grounded, gunship: (c) => !c.motion.grounded, airship: (c) => !c.motion.grounded,
-  floatplane: (c) => c.flight.aloft,
-  gyroplane: (c) => c.flight.aloft,
-  jet: (c) => c.flight.aloft,
-  fighter: (c) => c.flight.aloft,
-};
 /** the types a player sits in in the air (a gate takes each) */
-export const AIRCRAFT = (Object.keys(ALOFT) as CraftType[]).filter((t) => ALOFT[t] !== null);
+export const AIRCRAFT = CRAFT_TYPES.filter((t) => craftOf(t).aloft);
 /** the mouse taken turns this shell's view (Nav alone asks). Not a pilot's of an aircraft: the view stays behind
  * what they steer by (owner 2026-11-28: a chase view swung round a banking aircraft read as broken); the mouse is
  * still taken there, for the trigger */
 export const mouseTurns = (shell: PlayerCraft) => !shell.boards?.some((t) => AIRCRAFT.includes(t));
-/** craft c in the air (ALOFT) */
-export const aloft = (c: CraftView) => (ALOFT[c.type] as ((core: CraftView['core']) => boolean) | null)?.(c.core) ?? false;
+/** craft c in the air (its package's aloft) */
+export const aloft = (c: CraftView) => (craftOf(c.type).aloft as ((core: CraftView['core']) => boolean) | undefined)?.(c.core) ?? false;
 
 /** A shell's hold on its craft in the world sim, the local player its pilot, through the sim's client: the commands
  * (spawn: made and put down at a spot; board: the seat of one in the world; place: put down again; input; reset; close:
@@ -136,7 +125,7 @@ export class CraftLink<K extends CraftType> {
     this.close();
     this.type = type;
     const t = this.ctx.tiles;
-    this.col = new VoxelCollision(t.meta, t.cache, t.now, CORES[type](this.sim!.tuning).reach);
+    this.col = new VoxelCollision(t.meta, t.cache, t.now, makeCore(type, this.sim!.tuning.crafts).reach);
     return this.col;
   }
 

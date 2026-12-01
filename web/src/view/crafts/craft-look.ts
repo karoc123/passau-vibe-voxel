@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CraftView } from '../../client/sim-client';
 import type { CraftType } from '../../sim/contract/ids';
-import type { CoreOf } from '../../sim/craft/cores';
+import type { CoreOf } from '../../sim/crafts';
 
 // A craft type's look is a package of its own (view/crafts/<type>/, listed once in index.ts): its model and what
 // moves on it. The same draw runs for the craft the local player flies (its shell), another player's and one left in

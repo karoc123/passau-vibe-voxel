@@ -5,7 +5,8 @@
 // save(), but for what is listed below as not on the wire on purpose. A field added to a core and neither saved nor
 // listed is found here (tools/craft-motion.mjs runs it for every craft type, each field stirred first). Not used at
 // run time. No three.js, no DOM (tools/core-deps.mjs).
-import type { CraftType } from '../contract/ids';
+import type { CraftFamily, CraftType } from '../contract/ids';
+import { byCraft } from '../crafts';
 import type { CraftCore } from './craft-core';
 import { VoxelCollision } from './voxel-collision';
 
@@ -19,22 +20,20 @@ const COMMON = [
 ];
 // (no tank: its level never moves)
 const TANKLESS = 'tank.level';
-export const NOT_ON_THE_WIRE: Record<CraftType, readonly string[]> = (() => {
-  const boat = [...COMMON, 'motion.accel', 'motion.bumpT', // the steps' (the thrust followed, a bump's pause)
-    'motion.safe', 'motion.outline']; // unstick's trail (the server's); the hull, from its tuning
-  const special = [...COMMON, 'kind', 'motion.kind', // its type (the client makes its copy by type)
-    'motion.delta', 'motion.raised']; // the steps' scratch
-  const plane = [...COMMON, 'v', 'up', 'now', 'out', 'qa', 'qb', // drawn(), velocity's and nose's scratch
+const FAMILY: Record<CraftFamily, readonly string[]> = {
+  boat: [...COMMON, 'motion.accel', 'motion.bumpT', // the steps' (the thrust followed, a bump's pause)
+    'motion.safe', 'motion.outline'], // unstick's trail (the server's); the hull, from its tuning
+  special: [...COMMON, 'kind', 'motion.kind', // its type (the client makes its copy by type)
+    'motion.delta', 'motion.raised'], // the steps' scratch
+  plane: [...COMMON, 'v', 'up', 'now', 'out', 'qa', 'qb', // drawn(), velocity's and nose's scratch
     'flight.safe', 'flight.start', 'flight.clock', // T's trail and the steps' (the server's)
-    'flight.d', 'flight.q']; // the steps' scratch
-  return {
-    boat, jetski: boat, hovercraft: special, helicopter: special, gunship: special, airship: special, paraglider: [...special, TANKLESS], floatplane: plane, gyroplane: plane, jet: plane, fighter: plane,
-    drone: [...COMMON, TANKLESS, 'next', 'glide', 'out', // the steps', drawn()'s scratch
-      'flight.rotationAxis', 'flight.rotationDelta', 'flight.acceleration', 'flight.displacement', 'flight.impactNormal',
-      'flight.priorAttitude', 'flight.priorVelocity', // the steps' scratch
-      'flight.impactSpin'], // the spin after a hit, decaying in the steps (the server's)
-  };
-})();
+    'flight.d', 'flight.q'], // the steps' scratch
+  drone: [...COMMON, 'next', 'glide', 'out', // the steps', drawn()'s scratch
+    'flight.rotationAxis', 'flight.rotationDelta', 'flight.acceleration', 'flight.displacement', 'flight.impactNormal',
+    'flight.priorAttitude', 'flight.priorVelocity', // the steps' scratch
+    'flight.impactSpin'], // the spin after a hit, decaying in the steps (the server's)
+};
+export const NOT_ON_THE_WIRE = byCraft((c) => c.tuning.tank ? FAMILY[c.family] : [...FAMILY[c.family], TANKLESS]);
 
 const kept = (v: unknown): v is object => !!v && typeof v === 'object' && !Object.isFrozen(v) && !(v instanceof Map) &&
   !(v instanceof Set) && !(v instanceof WeakMap) && !(v instanceof WeakSet) && !(v instanceof VoxelCollision);

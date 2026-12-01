@@ -39,7 +39,7 @@ const G = 9.81;
 
 // All the numbers, in one place. Arcade laws, not simulators: each craft has momentum, and what it does when the
 // controls are let go is the calm thing (the helicopter hovers, the hovercraft glides on, the glider flies straight).
-// Read-only (DEFAULT_TUNING.craft, sim/tuning.ts); a craft given others differs.
+// Read-only (Tuning.crafts, by kind); a craft given others differs.
 export const CRAFT = frozen({
   helicopter: frozen({
     yaw: 1.2, yawResponse: 3, // rad/s at full pedal, /s the yaw rate follows it
@@ -84,6 +84,9 @@ export const CRAFT = frozen({
   }),
 });
 export type CraftTuning = typeof CRAFT;
+/** one kind's numbers (the host's: Tuning.crafts) */
+export type SpecialLaw<K extends CraftKind = CraftKind> = CraftTuning[K];
+type HoverLaw = SpecialLaw<HoverAircraft>;
 
 const follow = (current: number, target: number, rate: number, dt: number) =>
   current + (target - current) * (1 - Math.exp(-rate * dt));
@@ -102,8 +105,8 @@ export class CraftMotion {
   private readonly delta = vec3();
   private readonly raised = vec3();
 
-  // cfg: the crafts' numbers (Tuning.craft)
-  constructor(readonly kind: CraftKind, readonly cfg: CraftTuning = CRAFT) {}
+  // cfg: its kind's numbers
+  constructor(readonly kind: CraftKind, readonly cfg: SpecialLaw) {}
 
   get speed() { return Math.hypot(this.velocity.x, this.velocity.z); }
 
@@ -129,7 +132,7 @@ export class CraftMotion {
 
   // flown: someone is at the controls (false: an empty seat's hands off, or no power)
   step(input: CraftInput, dt: number, world: CraftMotionWorld, flown = true): CraftStep {
-    if (hoverAircraft(this.kind)) return this.hoverFlight(this.cfg[this.kind], input, dt, world, flown);
+    if (hoverAircraft(this.kind)) return this.hoverFlight(this.cfg as HoverLaw, input, dt, world, flown);
     if (this.kind === 'hovercraft') return this.hovercraft(input, dt, world);
     return this.paraglider(input, dt, world);
   }
@@ -199,7 +202,7 @@ export class CraftMotion {
   }
 
   private hovercraft(input: CraftInput, dt: number, world: CraftMotionWorld): CraftStep {
-    const V = this.cfg.hovercraft, v = this.velocity;
+    const V = this.cfg as SpecialLaw<'hovercraft'>, v = this.velocity;
     if (this.turn(input.turn * V.yaw, V.yawResponse, dt, world) === 'loading') return 'loading';
     const s = Math.sin(this.heading), c = Math.cos(this.heading);
     const under = world.surface(this.p.x, this.p.z);
@@ -256,7 +259,7 @@ export class CraftMotion {
   }
 
   private paraglider(input: CraftInput, dt: number, world: CraftMotionWorld): CraftStep {
-    const P = this.cfg.paraglider, v = this.velocity, reel = reelTo(this.p, input.hook);
+    const P = this.cfg as SpecialLaw<'paraglider'>, v = this.velocity, reel = reelTo(this.p, input.hook);
     // on the hook's line the wing swings round to where it is pulled: let go, it glides on that way with the speed
     // gained (a steep line's climb carries it up before the sink is back)
     const off = reel && Math.hypot(reel.x, reel.z) > 0.2 ? Math.atan2(reel.x, reel.z) - this.heading : 0;

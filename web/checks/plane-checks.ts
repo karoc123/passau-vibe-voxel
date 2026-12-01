@@ -1,4 +1,4 @@
-import { CORES } from '../src/sim/craft/cores';
+import { CRAFT_TYPES, makeCore } from '../src/sim/crafts';
 import { PlaneCore } from '../src/sim/craft/plane-core';
 import { findRunwayStart, GYROPLANE, PLANE, PlaneFlight, type PlaneConfig, type PlaneWorld } from '../src/sim/craft/plane-flight';
 import { DEFAULT_TUNING } from '../src/sim/tuning';
@@ -95,8 +95,8 @@ export function runPlaneChecks(c: PlaneConfig = PLANE): Check[] {
 
   // Both flight laws divide by airspeed, including the first step of a stationary airborne placement.
   const airborne: Record<string, boolean> = {};
-  for (const [type, make] of Object.entries(CORES)) {
-    const core = make(DEFAULT_TUNING);
+  for (const type of CRAFT_TYPES) {
+    const core = makeCore(type, DEFAULT_TUNING.crafts);
     if (!(core instanceof PlaneCore)) continue;
     const f = core.flight, cfg = f.cfg, w = open(cfg);
     core.reset({ x: 100, y: 80, z: 1500, h: Math.PI / 2, speed: 0 });

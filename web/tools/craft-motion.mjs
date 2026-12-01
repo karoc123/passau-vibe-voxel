@@ -27,7 +27,7 @@ async function craft(kind) {
   const col = fetchedCollision(meta, { radius: CRAFT_RADIUS[kind] });
   for (let i = 0; i < 1000; i++) {
     col.prefetch({ x: 64, y: 0, z: 64 }, { x: 0, y: 0, z: 0 });
-    if (col.surface(64, 64)) return { motion: new CraftMotion(kind), world: craftWorld(kind, col) };
+    if (col.surface(64, 64)) return { motion: new CraftMotion(kind, CRAFT[kind]), world: craftWorld(kind, col) };
     await new Promise((done) => setTimeout(done, 5));
   }
   throw new Error('Synthetic craft collision tiles did not load');
@@ -149,11 +149,11 @@ glider.motion.reset({ x: 64, y: 8, z: 30 }, Math.PI, 8);
 check('paraglider reports a water landing', run(glider, 4, { drive: -1 }) === 'splash');
 
 // the wire state: each craft type
-const { CORES } = await load('sim/craft/cores.ts');
+const { CRAFT_TYPES, makeCore } = await load('sim/crafts/index.ts');
 const { DEFAULT_TUNING } = await load('sim/tuning.ts');
 const { stir, wireGaps, aliased } = await load('sim/craft/core-state.ts');
-for (const type of Object.keys(CORES)) {
-  const core = CORES[type](DEFAULT_TUNING), copy = CORES[type](DEFAULT_TUNING);
+for (const type of CRAFT_TYPES) {
+  const core = makeCore(type, DEFAULT_TUNING.crafts), copy = makeCore(type, DEFAULT_TUNING.crafts);
   core.reset({ x: 64, y: 20, z: 64, h: 0.3, speed: 5 });
   stir(type, core);
   const state = core.save();

@@ -1,10 +1,10 @@
 // The contract between the world sim and its clients (docs/adr/0009-layers-and-owners.md, the contract layer): what a
-// player craft tells its pilot (its core's events, per craft type: a SimEvent 'craft' carries one) and its core's
-// state as a snapshot carries it (save(), load(): sim/craft/craft-core.ts; sim/craft/core-state.ts checks it is
-// complete). Each core declares these; sim/craft/cores.ts asserts they are the cores', type by type. Types only
+// player craft tells its pilot (its core's events, per family: a SimEvent 'craft' carries one) and its core's state
+// as a snapshot carries it (save(), load(): sim/craft/craft-core.ts; sim/craft/core-state.ts checks it is complete).
+// Each core declares these; sim/crafts/index.ts asserts they are the cores', type by type. Types only
 // (tools/core-deps.mjs R5).
 import type { Quat, Vec3 } from '../../core/vec';
-import type { CraftType } from './ids';
+import type { CraftFamilies, CraftType } from './ids';
 
 /** what a craft's cube swept through the voxels meets (sim/craft/sweep.ts, VoxelCollision.sweep) */
 export type ImpactKind = 'terrain' | 'structure' | 'foliage' | 'city edge' | 'ceiling' | 'vehicle';
@@ -23,21 +23,9 @@ export type PlaneEvent =
   | { type: 'crash'; what: string; kmh: number }
   | { type: 'respawn'; throttle: number };
 
+interface FamilyEvents { boat: BoatEvent; special: SpecialEvent; drone: DroneEvent; plane: PlaneEvent }
 /** a craft's events by its type */
-export interface CraftEvents {
-  boat: BoatEvent;
-  jetski: BoatEvent;
-  hovercraft: SpecialEvent;
-  helicopter: SpecialEvent;
-  paraglider: SpecialEvent;
-  drone: DroneEvent;
-  floatplane: PlaneEvent;
-  gyroplane: PlaneEvent;
-  jet: PlaneEvent;
-  fighter: PlaneEvent;
-  gunship: SpecialEvent;
-  airship: SpecialEvent;
-}
+export type CraftEvents = { [K in CraftType]: FamilyEvents[CraftFamilies[K]] };
 
 /** an event of a craft of type K (one of them): its type and its core's event (SimEvent 'craft') */
 export type CraftEventOf<K extends CraftType = CraftType> = { [T in K]: { craft: T; e: CraftEvents[T] } }[K];
@@ -110,18 +98,6 @@ export interface PlaneCoreState extends PowerState {
   from: { p: Vec3; fwd: Vec3; up: Vec3; heading: number; gamma: number; bank: number; jumps: number };
 }
 
+interface FamilyStates { boat: BoatCoreState; special: SpecialCoreState; drone: DroneCoreState; plane: PlaneCoreState }
 /** a craft's core state on the wire, by its type */
-export interface CraftStates {
-  boat: BoatCoreState;
-  jetski: BoatCoreState;
-  hovercraft: SpecialCoreState;
-  helicopter: SpecialCoreState;
-  paraglider: SpecialCoreState;
-  drone: DroneCoreState;
-  floatplane: PlaneCoreState;
-  gyroplane: PlaneCoreState;
-  jet: PlaneCoreState;
-  fighter: PlaneCoreState;
-  gunship: SpecialCoreState;
-  airship: SpecialCoreState;
-}
+export type CraftStates = { [K in CraftType]: FamilyStates[CraftFamilies[K]] };

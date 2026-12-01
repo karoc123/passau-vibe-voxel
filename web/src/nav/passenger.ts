@@ -2,17 +2,18 @@ import type { Help } from '../ui/help';
 import * as THREE from 'three';
 import { clamp } from '../core/num';
 import type { SimClient } from '../client/sim-client';
-import type { EntityRef } from '../sim/contract/ids';
+import type { CraftType, EntityRef } from '../sim/contract/ids';
 import type { Pose, RoadPose } from '../sim/contract/pose';
-import { CORES } from '../sim/craft/cores';
+import { makeCore } from '../sim/crafts';
 import type { PlaneDrawn } from '../sim/craft/plane-core';
-import { CRAFT_SCALE, type CraftKind } from '../sim/craft/craft-motion';
+import { CRAFT_SCALE } from '../sim/craft/craft-motion';
 import { VoxelCollision } from '../sim/craft/voxel-collision';
 import { ChaseRig, clearShare, followAngle } from './chase-rig';
 import type { CraftContext, PlayerCraft } from './craft';
 import { gameKey } from './input';
 import { ModePanel } from './mode-panel';
-import { mountOf, mountPoint, placeOf, SEAT_NEAR, seatEye, vehicleSeats, type Mount } from '../sim/seats';
+import { mountOf, mountPoint, placeOf, vehicleSeats } from '../sim/seats';
+import { SEAT_NEAR, seatEye, type Mount } from '../sim/seat-spec';
 import { vehicleOf } from '../sim/vehicles';
 import { weaponById } from '../sim/weapons';
 import { aimDir } from '../sim/weapons/weapon';
@@ -175,7 +176,7 @@ export class PassengerMode implements PlayerCraft {
     this.gun = null;
     if (ref.kind === 'craft') {
       const t = this.ctx.tiles;
-      this.col = new VoxelCollision(t.meta, t.cache, t.now, CORES[type as CraftKind](this.sim!.tuning).reach);
+      this.col = new VoxelCollision(t.meta, t.cache, t.now, makeCore(type as CraftType, this.sim!.tuning.crafts).reach);
       this.rig.begin(450);
     }
     this.panel.silence();

@@ -32,7 +32,7 @@ import type { CoachPose } from '../sim/coaches';
 import type { CarPose } from '../sim/road-net';
 import { AGENT_TICKS, reckon, type Sampled } from '../sim/agent-wire';
 import { carShape, COACH_SHAPE, craftAhead, craftMeets, craftSolids, lightSolids, meetShapes, meetSolids, overlap, solidAt, vesselShape, type CraftPose, type Solid } from '../sim/solids';
-import { CORES } from '../sim/craft/cores';
+import { makeCore } from '../sim/crafts';
 import { VoxelCollision } from '../sim/craft/voxel-collision';
 import type { ClientTuning } from '../sim/tuning';
 import { carAcc, STEP, stopShort } from '../sim/road-net';
@@ -307,7 +307,7 @@ export class Prediction {
       const t = this.tuning();
       if (t !== this.coresOf) { this.cores.clear(); this.coresOf = t; }
       let k = this.cores.get(c.type);
-      if (!k) this.cores.set(c.type, k = CORES[c.type](t) as CraftCore);
+      if (!k) this.cores.set(c.type, k = makeCore(c.type, t.crafts) as CraftCore);
       k.load(c.core as never);
       const q = k.pose as CraftPose, v = k.velocity, was = this.headings.get(c.id);
       H.set(c.id, [tick, q.h]);
@@ -346,7 +346,7 @@ export class Prediction {
     this.drop();
     this.p = page;
     this.acc = acc;
-    const core = this.core = CORES[type](this.tuning()) as CraftCore;
+    const core = this.core = makeCore(type, this.tuning().crafts) as CraftCore;
     this.id = id;
     this.type = type;
     this.col = new VoxelCollision(this.world.meta, this.world.cache, this.world.now, core.reach);

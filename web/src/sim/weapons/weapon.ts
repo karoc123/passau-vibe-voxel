@@ -3,7 +3,7 @@
 import type { Vec3 } from '../../core/vec';
 import type { EntityRef, WeaponId } from '../contract/ids';
 import type { SwingStyle } from '../contract/events';
-import type { DamageKind } from '../health';
+import type { DamageKind } from '../toughness';
 
 /** the world's voxels as a ray sees them: the distance along unit d from o to the first solid voxel (Infinity: none
  * within max); hold: the voxels within r m of these points (map x, z) kept loaded, those of the call before let go */

@@ -25,7 +25,7 @@ import { waterTop, type WaterColumns } from '../river';
 // decreases); pitch +1 is nose up (plane.ts maps the flight convention and "Invert pitch" onto it).
 
 const D = Math.PI / 180;
-// Read-only (DEFAULT_TUNING.plane, sim/tuning.ts); tools/plane.mjs --set flies a copy that differs.
+// Read-only (Tuning.crafts); tools/plane.mjs --set flies a copy that differs.
 interface GroundGear {
   height: number;
   rollingDrag: number;

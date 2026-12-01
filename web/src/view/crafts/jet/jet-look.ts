@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CraftView } from '../../../client/sim-client';
-import type { CoreOf } from '../../../sim/craft/cores';
+import type { CoreOf } from '../../../sim/crafts';
 import { box, orient, type CraftFrame, type CraftLook } from '../craft-look';
 
 // A small two-seat aerobatic trainer in red and

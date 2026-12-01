@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CraftView } from '../../../client/sim-client';
-import type { CoreOf } from '../../../sim/craft/cores';
+import type { CoreOf } from '../../../sim/crafts';
 import { parts, placeYXZ, type CraftFrame, type CraftLook } from '../craft-look';
 
 class JetskiLook implements CraftLook<'jetski'> {

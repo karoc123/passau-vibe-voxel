@@ -12,7 +12,7 @@ const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { HEALTH } = await imp('src/sim/health.ts');
 const { FLOAT } = await imp('src/sim/swim.ts');
-const { CORES } = await imp('src/sim/craft/cores.ts');
+const { makeCore } = await imp('src/sim/crafts/index.ts');
 const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
 const { craftSolids, reach } = await imp('src/sim/solids.ts');
 const { SPAWN_HEIGHT } = await imp('src/sim/craft/craft-collision.ts');
@@ -78,7 +78,7 @@ const PLANES = ['floatplane', 'jet', 'fighter'];
 const LEVEL = { turn: 0, pitch: 0, throttle: 1 };
 let z = 190;
 for (const type of PLANES) {
-  const cfg = CORES[type](DEFAULT_TUNING).cfg;
+  const cfg = makeCore(type, DEFAULT_TUNING.crafts).cfg;
 
   // into the wall, 40 m up
   {
@@ -141,7 +141,7 @@ for (const type of PLANES) {
 
 // a helicopter into the wall at its top speed, a passenger aboard: wrecked, let down, both out beside it
 {
-  const top = DEFAULT_TUNING.craft.helicopter.accel / DEFAULT_TUNING.craft.helicopter.drag;
+  const top = DEFAULT_TUNING.crafts.helicopter.law.accel / DEFAULT_TUNING.crafts.helicopter.law.drag;
   const P = await fly('helicopter', { x: 150, y: G + SPAWN_HEIGHT.helicopter, z: 440, h: Math.PI / 2 }), c = P.craft, id = { kind: 'craft', id: c.id };
   const Q = add('q');
   Q.c.send({ kind: 'view', view: { focus: { x: 150, z: 440 } } });

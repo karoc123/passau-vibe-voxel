@@ -17,7 +17,7 @@ const { EYE } = await imp('src/sim/figure.ts');
 const { HEALTH } = await imp('src/sim/health.ts');
 const THREE = await import('three');
 const { craftLook, wreckSmoke } = await imp('checks/wreck-checks.ts');
-const { CORES } = await imp('src/sim/craft/cores.ts');
+const { CRAFT_TYPES, makeCore } = await imp('src/sim/crafts/index.ts');
 const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
 const { WRECK_COL } = await imp('src/sim/contract/agents.ts');
 
@@ -159,9 +159,9 @@ check(fell !== null && Math.abs(fell - want) < 6, `a 20 m fall on foot hurts (${
   wreckSmoke.update(0.016, { x: 0, y: 0, z: 0 });
   check(paints().join() === before.join() && wreckSmoke.mesh.count === 0, 'the look given a whole craft again: its paint back, no smoke');
   // every craft's wreck charred and smoking
-  const types = Object.keys(CORES), bad = [];
+  const types = CRAFT_TYPES, bad = [];
   for (const type of types) {
-    const l = craftLook(type), core = CORES[type](DEFAULT_TUNING), lit = [];
+    const l = craftLook(type), core = makeCore(type, DEFAULT_TUNING.crafts), lit = [];
     l.draw({ id: 500, type, pilot: null, placed: true, wreck: true, core }, frame);
     wreckSmoke.update(0.016, { x: 0, y: 0, z: 0 });
     // (a vertex-coloured model's paint is its colours times the material's: a dark one)

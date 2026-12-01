@@ -21,7 +21,8 @@ const { CraftLink } = await imp('src/nav/craft.ts');
 const { nodeHost, nodeTileCache } = await imp('src/host/node.ts');
 const { OwnCar } = await imp('src/physics/rapier/own-car.ts');
 const { LiveEdits } = await imp('src/core/live-edits.ts');
-const { LEVELS, FUEL } = await imp('src/sim/tank.ts');
+const { LEVELS } = await imp('src/sim/tank.ts');
+const { DEFAULT_TUNING: { crafts: CRAFTS } } = await imp('src/sim/tuning.ts');
 
 const log = process.argv.includes('--log');
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
@@ -100,9 +101,9 @@ const NONE = { turn: 0, drive: 0, lift: 0, side: 0 }, DRIVE = { ...NONE, drive: 
 {
   const { host, frame } = await fly('hovercraft', { x: 128, y: G + 1, z: 40, h: 0 }, NONE);
   const rate = (input, frames) => { const a = fill(host.core.tank); for (let i = 0; i < frames; i++) frame(input); return (a - fill(host.core.tank)) / (frames * FRAME); };
-  const idle = rate(NONE, 180), load = rate(DRIVE, 180), full = 1 / FUEL.hovercraft.full;
+  const idle = rate(NONE, 180), load = rate(DRIVE, 180), full = 1 / CRAFTS.hovercraft.tank.full;
   check(Math.abs(load / full - 1) < 0.1 && idle < 0.2 * load && idle > 0,
-    `a hovercraft burns ${(idle * 6000).toFixed(2)} % a minute idling, ${(load * 6000).toFixed(1)} % driven flat out (a full tank ${(1 / load / 60).toFixed(1)} min under load, the tuning's ${(FUEL.hovercraft.full / 60).toFixed(1)})`);
+    `a hovercraft burns ${(idle * 6000).toFixed(2)} % a minute idling, ${(load * 6000).toFixed(1)} % driven flat out (a full tank ${(1 / load / 60).toFixed(1)} min under load, the tuning's ${(CRAFTS.hovercraft.tank.full / 60).toFixed(1)})`);
 }
 
 // a combat plane circling at full throttle: its engine spooled up, it burns a full load's share (the tuning's minutes)
@@ -112,9 +113,9 @@ const NONE = { turn: 0, drive: 0, lift: 0, side: 0 }, DRIVE = { ...NONE, drive: 
   for (let i = 0; i < 90; i++) frame(FULL);
   const a = fill(host.core.tank);
   for (let i = 0; i < 240; i++) frame(FULL);
-  const load = (a - fill(host.core.tank)) / (240 * FRAME), full = 1 / FUEL.fighter.full;
+  const load = (a - fill(host.core.tank)) / (240 * FRAME), full = 1 / CRAFTS.fighter.tank.full;
   check(Math.abs(load / full - 1) < 0.1 && host.core.flight.state === 'air',
-    `a combat plane flown flat out burns ${(load * 6000).toFixed(1)} % a minute (a full tank ${(1 / load / 60).toFixed(1)} min, the tuning's ${(FUEL.fighter.full / 60).toFixed(1)})`);
+    `a combat plane flown flat out burns ${(load * 6000).toFixed(1)} % a minute (a full tank ${(1 / load / 60).toFixed(1)} min, the tuning's ${(CRAFTS.fighter.tank.full / 60).toFixed(1)})`);
 }
 
 // a helicopter flown on: its tank drains, the gauge reads the host's

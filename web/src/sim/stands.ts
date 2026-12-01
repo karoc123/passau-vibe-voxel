@@ -321,13 +321,13 @@ export class Stands {
     };
     const boat = (p: BoatPose | null, score: number) => {
       if (!p || !C.at(p.x, p.z)) return;
-      const back = open(p) ? p : findSpawn(col, p.x, p.z, p.h + Math.PI, 0, this.w.tuning.boat);
+      const back = open(p) ? p : findSpawn(col, p.x, p.z, p.h + Math.PI, 0, this.w.tuning.crafts.boat.law);
       if (back && open(back)) boats.push({ spot: { x: back.x, y: back.y, z: back.z, h: back.h }, score });
     };
     for (const b of this.berths) {
       if (b.x < x0 || b.y < z0 || b.x >= x1 || b.y >= z1) continue;
       for (const d of [30, -30]) {
-        const h = Math.atan2(b.dx, b.dy), p = findSpawn(col, b.x + b.dx * d, b.y + b.dy * d, h, 8, this.w.tuning.boat);
+        const h = Math.atan2(b.dx, b.dy), p = findSpawn(col, b.x + b.dx * d, b.y + b.dy * d, h, 8, this.w.tuning.crafts.boat.law);
         boat(p, -1);
       }
     }
@@ -341,7 +341,7 @@ export class Stands {
         break;
       }
       if (land > BANK) continue;
-      const p = findSpawn(col, x, z, Math.atan2(ax, az) + Math.PI / 2, 2, this.w.tuning.boat);
+      const p = findSpawn(col, x, z, Math.atan2(ax, az) + Math.PI / 2, 2, this.w.tuning.crafts.boat.law);
       boat(p, land);
     }
     pick('craft', 'boat', boats);

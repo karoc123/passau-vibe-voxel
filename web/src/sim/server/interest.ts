@@ -5,8 +5,9 @@
 // loses what is far from it. No three.js, no DOM (tools/core-deps.mjs).
 import { at } from '../path';
 import type { SimEvent } from '../contract/events';
-import type { CraftType, EntityKind, EntityRef, PlayerId } from '../contract/ids';
+import type { EntityKind, EntityRef, PlayerId } from '../contract/ids';
 import type { WorldSim } from '../world-sim';
+import { byCraft } from '../crafts';
 
 /** how far (m) past the radius a thing already sent is still sent */
 const HOLD = 50;
@@ -23,9 +24,7 @@ export interface Radii { car: number; air: number; person: number; other: number
 // 350 m) the page draws the far traffic itself (sim/flow.ts); a long way's agents reach a little past it, so cars
 // are sent a little further. The rest (crafts, avatars, bodies, events) is seen from further off than any agent.
 const CAR_R = 400, AIR_CAR_R = 1000, PERSON_R = 200, OTHER_R = 1050;
-// (each type said: one forgotten would be seen from afar with the street's cars cut short under it)
-const AIRCRAFT: Record<CraftType, boolean> = { boat: false, jetski: false, hovercraft: false, helicopter: true, gunship: true, airship: true, paraglider: true, drone: true,
-  floatplane: true, gyroplane: true, jet: true, fighter: true };
+const AIRCRAFT = byCraft((c) => c.air);
 
 /** the radii of a host whose street life reaches activeR m; one number (a tool's, ?interest=): that for everything */
 export function radii(activeR: number, one?: number): Radii {

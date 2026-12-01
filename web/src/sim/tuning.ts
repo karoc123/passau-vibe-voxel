@@ -4,17 +4,14 @@
 // run time: one world per server (ADR 0008), so the point is explicit passing, not several instances.
 // - ride: the cars' ride (sim/vehicles.ts RIDE): createVehicle/createWheels (physics/rapier/vehicle.ts), RapierCar,
 //   LifePhysics. A vehicle type's own differences (CarBuild tune) stay in the catalog, resolved at creation (rideOf).
-// - boat: the speedboat (sim/craft/boat-motion.ts BOAT): BoatMotion, findSpawn
-// - plane, jet, fighter: the floatplane, the jet and the combat plane (sim/craft/plane-flight.ts PLANE, JET, FIGHTER): PlaneFlight
-// - craft: the helicopter, hovercraft and paraglider (sim/craft/craft-motion.ts CRAFT): CraftMotion
-// - drone: the FPV drone (sim/craft/fpv-flight.ts DRONE): FpvFlight, DroneCore
+// - crafts: each player craft's motion law and tank, by type (its package's, sim/crafts/): its core
 // - presence: how long the world keeps an edit, or a vehicle a player left, that no player is near (PRESENCE below,
 //   the one default kept here: its code, sim/edit-keeper.ts, is the domain's): WorldSim, EditKeeper, Presence
 // - walk: how far a client's walk may move the person it walks as (sim/walk-bounds.ts WALK_BOUNDS): WorldSim
 // - health: each type's health and what harms it (sim/health.ts HEALTH): WorldSim
 // - stands: where placed vehicles are stocked and when they refill (STANDS below, kept here as presence: its code,
 //   sim/stands.ts, is the domain's): Stands
-// - fuel: how long each vehicle's tank lasts (sim/tank.ts FUEL): the cores, WorldSim (a car's)
+// - fuel: how long a car's tank lasts (sim/tank.ts FUEL): WorldSim, the own car
 // - npc: an enemy's own numbers (NPC below, kept here as stands: its code, sim/npc-mind.ts, is the domain's): WorldSim
 // - lookout: a lookout's (LOOKOUT below, likewise): WorldSim
 // - camps: when an enemy camp is manned, how big its squad, when it is refilled, its planes (CAMPS below, likewise): Camps
@@ -23,10 +20,7 @@
 // and tools/plane.mjs --set do.
 import { frozen } from '../core/frozen';
 import { RIDE, type RideTuning } from './vehicles';
-import { BOAT, JETSKI, type BoatTuning } from './craft/boat-motion';
-import { FIGHTER, GYROPLANE, JET, PLANE, type PlaneConfig } from './craft/plane-flight';
-import { CRAFT, type CraftTuning } from './craft/craft-motion';
-import { DRONE, type DroneTuning } from './craft/fpv-flight';
+import { CRAFT_TUNING, type CraftTunings } from './crafts';
 import { WALK_BOUNDS, type WalkBounds } from './walk-bounds';
 import { HEALTH, type HealthTuning } from './health';
 import { FUEL, type FuelTuning } from './tank';
@@ -96,14 +90,7 @@ const PILOT: PilotTuning = frozen({ sight: 900, leash: 900, appear: 1100, circle
 
 export interface Tuning {
   readonly ride: RideTuning;
-  readonly boat: BoatTuning;
-  readonly jetski: BoatTuning;
-  readonly plane: PlaneConfig;
-  readonly gyroplane: PlaneConfig;
-  readonly jet: PlaneConfig;
-  readonly fighter: PlaneConfig;
-  readonly craft: CraftTuning;
-  readonly drone: DroneTuning;
+  readonly crafts: CraftTunings;
   readonly presence: PresenceTuning;
   readonly walk: WalkBounds;
   readonly health: HealthTuning;
@@ -118,9 +105,9 @@ export interface Tuning {
 /** the parts the page runs as the host does, so the host sends them in its hello: the crafts' motion laws and tanks
  * (a mirror's and a prediction's cores are made with them) and the cars' ride and tank (the driver's own car run
  * ahead). Not the host's own (presence, walk, health, stands, npc, lookout, camps, pilot): they would only lengthen every hello */
-export type ClientTuning = Pick<Tuning, 'ride' | 'boat' | 'jetski' | 'plane' | 'gyroplane' | 'jet' | 'fighter' | 'craft' | 'drone' | 'fuel'>;
+export type ClientTuning = Pick<Tuning, 'ride' | 'crafts' | 'fuel'>;
 
-export const DEFAULT_TUNING: Tuning = frozen({ ride: RIDE, boat: BOAT, jetski: JETSKI, plane: PLANE, gyroplane: GYROPLANE, jet: JET, fighter: FIGHTER, craft: CRAFT, drone: DRONE,
+export const DEFAULT_TUNING: Tuning = frozen({ ride: RIDE, crafts: CRAFT_TUNING,
   presence: PRESENCE, walk: WALK_BOUNDS, health: HEALTH, stands: STANDS, fuel: FUEL,
   npc: NPC, lookout: LOOKOUT, camps: CAMPS, pilot: PILOT });
 

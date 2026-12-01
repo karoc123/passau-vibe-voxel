@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { CraftView } from '../../client/sim-client';
 import { WRECK_COL } from '../../sim/contract/agents';
 import type { CraftType } from '../../sim/contract/ids';
-import type { CoreOf } from '../../sim/craft/cores';
+import type { CoreOf } from '../../sim/crafts';
 import { wreckSmoke } from '../wreck-smoke';
 import type { CraftFrame, CraftLook } from './craft-look';
 

@@ -12,7 +12,7 @@ import type { CraftInput } from '../contract/inputs';
 import type { CraftCore } from './craft-core';
 import { Tank, type TankTuning } from '../tank';
 import { craftWorld, CRAFT_RADIUS } from './craft-collision';
-import { CRAFT, CraftMotion, hoverAircraft, type CraftKind, type CraftMotionWorld, type CraftTuning } from './craft-motion';
+import { CraftMotion, hoverAircraft, type CraftKind, type CraftMotionWorld, type SpecialLaw } from './craft-motion';
 import type { VoxelCollision } from './voxel-collision';
 
 export const NO_CRAFT_INPUT: CraftInput = Object.freeze({ turn: 0, drive: 0, lift: 0, side: 0 });
@@ -38,7 +38,7 @@ export class SpecialCore implements CraftCore<CraftInput, SpecialEvent, SpecialD
   private readonly from: SpecialDrawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, bank: 0 };
 
   // fuel: its tank's numbers (none: it has none, the paraglider)
-  constructor(readonly kind: CraftKind, cfg: CraftTuning = CRAFT, fuel: TankTuning | null = null) {
+  constructor(readonly kind: CraftKind, cfg: SpecialLaw, fuel: TankTuning | null) {
     this.tank = new Tank(fuel);
     this.motion = new CraftMotion(kind, cfg);
     this.reach = { radius: CRAFT_RADIUS[kind] };

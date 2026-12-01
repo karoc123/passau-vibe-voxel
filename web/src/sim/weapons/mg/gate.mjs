@@ -191,10 +191,10 @@ check(during > before && shown() === before, `the view draws a shot of another p
   check(runs.some((m) => m.nose) && runs.every((m) => m.anchored && m.tracer && m.short && m.fired),
     `mounted MG flashes start at the muzzle, stretch along the shot and die quickly, with authoritative tracers (${JSON.stringify(runs)})`);
 
-  const { CORES } = await imp('src/sim/craft/cores.ts');
+  const { makeCore } = await imp('src/sim/crafts/index.ts');
   const { planeNose } = await imp('src/sim/craft/plane-core.ts');
   const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
-  const fighter = CORES.fighter(DEFAULT_TUNING), barrel = mounts.find((m) => m.nose);
+  const fighter = makeCore('fighter', DEFAULT_TUNING.crafts), barrel = mounts.find((m) => m.nose);
   fighter.reset({ x: 24, y: 30, z: 70, h: 0.7, speed: 50 });
   fighter.flight.gamma = -0.2;
   fighter.flight.bank = 0.8;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CraftView } from '../../../client/sim-client';
-import type { CoreOf } from '../../../sim/craft/cores';
+import type { CoreOf } from '../../../sim/crafts';
 import { parts, type CraftFrame, type CraftLook, type Part } from '../craft-look';
 
 // A 5-inch FPV quad, 0.25 m motor to motor; the origin its middle, nose -z (as its camera looks). Its own pilot sees
