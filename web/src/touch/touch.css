@@ -52,3 +52,14 @@ body[data-mode=plane] { --tx: calc(10px + var(--sr) + 56px + 12px); }
   border: 1.5px solid rgba(255,255,255,.4); box-shadow: 0 0 3px rgba(0,0,0,.35), inset 0 0 3px rgba(0,0,0,.25); }
 .stick-ring.knob { width: 46px; height: 46px; background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.55); }
 .noui .stick-ring { display: none; }
+/* on foot, left of Jump: Reload by the thumb, a bandage over it; a weapon to take over Get in/out (shown on a touch
+   screen only, and only while they would do something) */
+#reload-button, #bandage-button { right: calc(var(--tx) + var(--c1) + 12px); width: var(--c2); height: var(--c2); }
+#reload-button { bottom: var(--ty); }
+#bandage-button { bottom: calc(var(--ty) + var(--c2) + 10px); }
+@media (pointer: coarse) { body[data-mode=walk]:not(.noui) :is(#reload-button, #bandage-button).on { display: grid; place-items: center; } }
+#take-button { display: none; position: fixed; left: 50%; bottom: calc(100px + var(--sb)); transform: translateX(-50%); z-index: 4; padding: 8px 16px;
+  border: 1px solid rgba(255,255,255,.55); border-radius: 18px; background: rgba(16,17,20,.55); color: #fff;
+  font: 600 14px Inter, system-ui, sans-serif; touch-action: none; -webkit-user-select: none; user-select: none; }
+#take-button:active { background: rgba(255,255,255,.28); border-color: #fff; }
+@media (pointer: coarse) { body[data-mode=walk]:not(.noui) #take-button:not([hidden]) { display: block; } }

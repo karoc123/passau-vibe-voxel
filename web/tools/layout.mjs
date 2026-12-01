@@ -46,7 +46,7 @@ const CONTROLS = 'button, input, select, summary, a[href], [role=slider], #minim
 const DISPLAYS = '#health, #arms .slots, #arms .crosshair, #help, #bar .mode-active .mode-detail, #perf';
 // the touch buttons there are (a new one is named here, and in the situations it belongs to)
 const TOUCH_BUTTONS = ['#jump-button', '#hook-button', '#board-button', '#seat-button', '#handbrake-button',
-  '#boat-drift-button', '#plane-throttle', '.plane-fire', '#hook-button-left', '#view-button'];
+  '#boat-drift-button', '#plane-throttle', '.plane-fire', '#hook-button-left', '#view-button', '#reload-button', '#bandage-button', '#take-button'];
 
 const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'layout-gate-'));
@@ -403,8 +403,9 @@ const SITUATIONS = [
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
   { name: 'on foot with the katana', into: weaponOnFoot('katana', 2, '^2 Katana'), thumb: katanaSwings,
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
+  // (its magazine no longer full after the held trigger: Reload by the thumb; the crossbow's one bolt is loaded again at once)
   { name: 'on foot with the pumpgun', into: weaponOnFoot('pumpgun', 1, '^1 Pumpgun'), thumb: heldCycles('pumpgun', 'volley', 27),
-    touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
+    touch: ['#jump-button', '#hook-button', '#hook-button-left', '#reload-button'], help: ['walk', ...FOOT_HELP] },
   { name: 'on foot with the crossbow', into: weaponOnFoot('crossbow', 1, '^1 Crossbow'), thumb: heldCycles('crossbow', 'launch', 42),
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
   { name: 'following a car', into: async (P) => {

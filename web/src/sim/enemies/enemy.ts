@@ -53,12 +53,11 @@ export function cue(m: Brain, at: Vec3, player: PlayerId | null = null) { m.cue 
 /** a blast: points at its middle, reach (m), the crater's radius (m) */
 export interface Burst { points: number; reach: number; crater: number }
 
-/** an enemy kind (its package): its name, how much it takes (its toughness), its pace and gait, the weapon it holds
+/** an enemy kind (its package): how much it takes (its toughness), its pace and gait, the weapon it holds
  * (drawn, fired by its mind), the points of a blow, the blast it dies in; sight and hearing (m); its mind thought at
  * now; stunned till until (a blow that knocked it back: no attack before) */
 export interface EnemySpec<M extends Brain = Brain> {
   readonly kind: EnemyKind;
-  readonly name: string;
   readonly toughness: Toughness;
   readonly speed: number;
   readonly gait: Gait;

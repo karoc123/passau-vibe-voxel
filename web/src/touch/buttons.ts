@@ -89,3 +89,23 @@ export function makeBoardButton(press: () => void) {
     },
   };
 }
+
+/** on foot: the weapon in hand reloaded (R), a bandage put on (B), shown only while each would do something */
+export const makeReloadButton = (press: () => void) => situational('reload-button', '↻', 'Reload', press);
+export const makeBandageButton = (press: () => void) => situational('bandage-button', '✚', 'Put on a bandage', press);
+
+/** on foot near a weapon whose slot holds another: it taken, the one in hand put down (G); what it says, null: hidden */
+export function makeTakeButton(press: () => void) {
+  const b = button('take-button');
+  b.hidden = true;
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(); });
+  let shown: string | null = null;
+  return {
+    set(label: string | null) {
+      if (label === shown) return;
+      shown = label;
+      b.hidden = label === null;
+      if (label !== null) b.textContent = label;
+    },
+  };
+}

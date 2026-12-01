@@ -2,5 +2,5 @@
 // open, and it bursts when killed too.
 import { zombie } from '../zombie';
 
-export const BOMBER = zombie({ kind: 'bomber', name: 'Bomber', toughness: [50, 1, 1, 1, 0, 7], speed: 2.1, blow: 20, windup: 0.42, pause: 1.1,
+export const BOMBER = zombie({ kind: 'bomber', toughness: [50, 1, 1, 1, 0, 7], speed: 2.1, blow: 20, windup: 0.42, pause: 1.1,
   fuse: { s: 1.5, within: 3.5, points: 65, reach: 5, crater: 3.2 } });

@@ -10,7 +10,7 @@ const rate = weaponById(MG)?.rate ?? 10;
 
 export const GUARD: EnemySpec<Mind> = {
   kind: 'guard',
-  name: 'Guard',
+ 
   // (as tough as a player: ten MG hits, a grenade at its feet)
   toughness: HEALTH.npc,
   speed: 4,

@@ -2,7 +2,7 @@
 // players and never in front of one; stood down (its NPCs taken away, their number kept) once all are far; a squad cut
 // down stays so until the refill is due. Its alarm calls its planes, if it has any left. No three.js, no DOM
 // (tools/core-deps.mjs).
-import type { Duty } from './enemies/guard/guard-mind';
+import type { Duty } from './enemies';
 import type { CampTuning } from './tuning';
 
 // The owner chose the places (one for now, not spread over the map). Veste Oberhaus: its inner courtyard, ~30 x 40 m

@@ -12,7 +12,6 @@ import { keep, type Act, type Brain, type Burst, type EnemySpec } from './enemy'
  * target; fuse: lit within reach m of its target, it bursts after s; climb: up walls to its target */
 export interface ZombieSpec {
   kind: EnemyKind;
-  name: string;
   toughness: Parameters<typeof tough>;
   speed: number;
   blow: number;
@@ -60,7 +59,6 @@ const GOAL = { x: 0, z: 0 };
 export function zombie(z: ZombieSpec): EnemySpec<ZombieMind> {
   return {
     kind: z.kind,
-    name: z.name,
     toughness: tough(...z.toughness),
     speed: z.speed,
     gait: { drop: 100, crowd: true, climb: !!z.climb, side: 96, most: 2500 },
