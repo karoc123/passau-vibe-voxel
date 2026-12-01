@@ -38,8 +38,9 @@ export class Arms {
 
   /** each frame on foot or at a mount: a held trigger (the mouse's, or held: the touch's) fires along h and pitch (the
    * host's ray: from the player's eyes as it has them), its flash drawn from the camera. At a mount the flash
-   * starts at the gun, and the world point under the crosshair is asked for only when a shot goes. */
-  update(dt: number, sim: SimClient | null, h: number, pitch: number, camera: THREE.Camera, held = false, gun?: { weapon: WeaponId; from?: Vec3; to: () => Vec3 }) {
+   * starts at the gun, and the world point under the crosshair is asked for only when a shot goes. A mount may
+   * draw its own flash when it is animated with the vehicle. */
+  update(dt: number, sim: SimClient | null, h: number, pitch: number, camera: THREE.Camera, held = false, gun?: { weapon: WeaponId; from?: Vec3; to: () => Vec3; flash?: () => void }) {
     this.wait = Math.max(0, this.wait - dt);
     const w = gun ? weaponById(gun.weapon) : weaponIn(this.slot);
     if (!w || !sim) { this.once = false; return; }
@@ -56,7 +57,8 @@ export class Arms {
     this.wait += w.cycle ? 0.20 : 1 / w.rate;
     const slot = w.slot ?? 0;
     sim.send(gun ? { kind: 'fire', slot, h, pitch, to: gun.to() } : { kind: 'fire', slot, h, pitch });
-    if (gun?.from) this.view?.firedFromMount(w.id, gun.from, aimDir(h, pitch));
+    if (gun?.flash) gun.flash();
+    else if (gun?.from) this.view?.firedFromMount(w.id, gun.from, aimDir(h, pitch));
     else if (!gun && !w.magazine && !w.cycle) this.view?.fired(w.id, camera);
   }
 }

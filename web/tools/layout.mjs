@@ -221,25 +221,65 @@ const fighterFires = async (P) => {
   await T(P, () => !document.pointerLockElement);
   const cdp = await P.context().newCDPSession(P), at = await centre(P, '.plane-fire');
   const since = await P.evaluate(() => window.__sim.tick);
+  let visibleBurst;
   try {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
-    const onNose = await T(P, (since) => {
-      const sim = window.__sim, c = sim.craftOf(), scene = window.__three.scene;
+    visibleBurst = await T(P, (since) => {
+      const t = window.__three, sim = window.__sim, c = sim.craftOf();
       if (!c || !sim.eventsSince(since).some((e) => e.kind === 'shot' && e.player === sim.player && e.mounted)) return false;
-      const d = c.core.drawn(sim.ownAlpha), m = { x: d.p.x + d.up.x * 1.1 + d.fwd.x * 3.6,
-        y: d.p.y + d.up.y * 1.1 + d.fwd.y * 3.6, z: d.p.z + d.up.z * 1.1 + d.fwd.z * 3.6 };
-      let found = false;
-      scene.traverse((o) => {
-        if (o.name === 'mg-muzzle-flash' && o.visible && o.position.distanceTo(m) < 0.1 &&
-            o.scale.z > 0.4 && o.scale.z > 2 * o.scale.x && o.scale.z > 2 * o.scale.y) found = true;
+      const d = c.core.drawn(sim.ownAlpha), m = t.camera.position.clone().copy(d.p).addScaledVector(d.up, 1.1).addScaledVector(d.fwd, 3.6);
+      const left = m.clone().copy(d.up).cross(d.fwd), barrels = [-0.18, 0.18].map((x) => m.clone().addScaledVector(left, x));
+      const gl = t.renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+      const flashes = [];
+      t.scene.traverseVisible((o) => {
+        if (o.name === 'mg-muzzle-flash' && o.isMesh) flashes.push(o);
       });
-      return found;
+      const aim = m.clone().project(t.camera);
+      if (Math.abs(aim.x) >= 1 || Math.abs(aim.y) >= 1 || Math.abs(aim.z) >= 1) return false;
+      const p = m.clone(), bounds = barrels.map((b) => {
+        const mesh = flashes.find((o) => o.getWorldPosition(p).distanceTo(b) < 0.08);
+        if (!mesh) return null;
+        const vertices = mesh.geometry.attributes.position;
+        let loX = W, hiX = 0, loY = H, hiY = 0;
+        for (let i = 0; i < vertices.count; i++) {
+          p.fromBufferAttribute(vertices, i).applyMatrix4(mesh.matrixWorld).project(t.camera);
+          const x = (1 + p.x) * W / 2, y = (1 + p.y) * H / 2;
+          loX = Math.min(loX, x); hiX = Math.max(hiX, x);
+          loY = Math.min(loY, y); hiY = Math.max(hiY, y);
+        }
+        // Each burst must span several actual render pixels, even on the phone's half-resolution buffer.
+        return loX >= 0 && hiX < W && loY >= 0 && hiY < H && hiX - loX >= 3 && hiY - loY >= 4 ? { loX, hiX, loY, hiY } : null;
+      });
+      if (bounds.some((b) => !b)) return false;
+      // The projection alone counts flashes hidden behind the cowling. Read the actual orange in the lit frame.
+      const x = Math.floor(Math.min(...bounds.map((b) => b.loX))), y = Math.floor(Math.min(...bounds.map((b) => b.loY)));
+      const width = Math.ceil(Math.max(...bounds.map((b) => b.hiX))) - x, height = Math.ceil(Math.max(...bounds.map((b) => b.hiY))) - y;
+      const pixels = new Uint8Array(4 * width * height);
+      gl.readPixels(x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      let orange = 0;
+      const perBarrel = [0, 0];
+      for (let i = 0; i < pixels.length; i += 4) {
+        const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+        if (r < 180 || g < 50 || g >= r * 0.78 || b >= g * 0.78) continue;
+        orange++;
+        const px = x + (i / 4) % width, py = y + Math.floor(i / 4 / width);
+        for (const [j, q] of bounds.entries()) {
+          if (px >= q.loX && px <= q.hiX && py >= q.loY && py <= q.hiY) perBarrel[j]++;
+        }
+      }
+      return orange >= 10 && perBarrel.every((n) => n >= 3);
     }, since, 5000);
-    return onNose ? null : 'the fighter did not show a short forward flash at its nose while firing';
   } finally {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await cdp.detach();
   }
+  if (!visibleBurst) return 'the fighter did not visibly fire from both barrels in its chase view';
+  const faded = await T(P, () => {
+    let flashing = false;
+    window.__three.scene.traverseVisible((o) => { if (o.name === 'mg-muzzle-flash' || o.name === 'fighter-muzzle-core') flashing = true; });
+    return !flashing;
+  }, null, 1000);
+  return faded ? null : 'the fighter muzzle flash stayed on after the trigger was released';
 };
 // (the phone has no T: the menu's entry)
 const resetPuts = async (P) => {

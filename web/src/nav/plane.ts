@@ -393,7 +393,8 @@ export class PlaneMode implements PlayerCraft {
     const nose = planeNose(d), { h, pitch } = nose, f = d.fwd;
     const from = mountPoint(m, nose);
     const air = this.craft?.core.flight.state === 'air';
-    nav.arms.update(dt, sim, h, pitch, this.camera, air && inFocus() && (this.trigger || !!gamepad()?.buttons[0]?.pressed), { weapon: w.id, from, to: () => aimPoint(sim, nav.world, from, f) });
+    nav.arms.update(dt, sim, h, pitch, this.camera, air && inFocus() && (this.trigger || !!gamepad()?.buttons[0]?.pressed),
+      { weapon: w.id, from, to: () => aimPoint(sim, nav.world, from, f), flash: this.model.fired });
     const s = this.v4.set(from.x, from.y, from.z).addScaledVector(this.v3.set(f.x, f.y, f.z), REACH);
     this.camera.updateMatrixWorld();
     s.project(this.camera);
