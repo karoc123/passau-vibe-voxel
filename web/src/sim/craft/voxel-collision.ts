@@ -194,16 +194,16 @@ export class VoxelCollision {
   }
 
   // The gear follows the cap. Its raw voxel must not stop the belly while on that support or rising out of it.
-  wheelSweep(p: Vec3, d: Vec3, lifting = false): Sweep {
+  wheelSweep(p: Vec3, d: Vec3, capRise?: number): Sweep {
     const here = this.voxelGround(p.x, p.z);
     if (here === null) return 'loading';
-    if (lifting) {
+    if (capRise !== undefined) {
       const bottom = p.y - this.radius;
       if (bottom >= here) return this.sweep(p, d);
       const cap = this.surface(p.x, p.z);
       if (!cap) return 'loading';
-      // Once airborne, only the old support may be cleared. A higher column ahead still collides normally.
-      return this.sweep(p, d, this.radius, bottom >= cap.ground ? here : -Infinity);
+      // The centre can cross the end of a recessed cap before the belly clears the same raw support.
+      return this.sweep(p, d, this.radius, bottom + capRise >= cap.ground ? here : -Infinity);
     }
     const there = this.voxelGround(p.x + d.x, p.z + d.z);
     if (there === null) return 'loading';

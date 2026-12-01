@@ -208,7 +208,7 @@ export interface PlaneWorld {
   H: number; // the map's top (meta.H)
   // a cube of half side r (absent: the fuselage's) from p moved by d
   sweep(p: Vec3, d: Vec3, r?: number): Sweep;
-  wheelSweep?(p: Vec3, d: Vec3, lifting?: boolean): Sweep;
+  wheelSweep?(p: Vec3, d: Vec3, capRise?: number): Sweep;
   surface(x: number, z: number): { ground: number; top: number } | null;
   support?(x: number, z: number, under: number): number | null;
   // the water's surface at (x, z); -1: no water; null: not known yet (its tile not in)
@@ -411,8 +411,9 @@ export class PlaneFlight {
         wheels = true;
       }
     }
-    const lifting = !!c.GEAR && ny > p.y && p.y - c.RADIUS <= w.H;
-    const fuselage = lifting ? w.wheelSweep?.(p, d, true) : undefined;
+    // The belly has already cleared part of any wheel step, so only allow the remaining rise.
+    const gear = c.GEAR, lifting = gear && ny > p.y && p.y - c.RADIUS <= w.H;
+    const fuselage = lifting ? w.wheelSweep?.(p, d, Math.max(0, gear.step - (gear.height - c.RADIUS))) : undefined;
     const s = this.sweepWings(fuselage ?? w.sweep(p, d), d, w);
     if (s === 'loading') return false;
     if (!s.hit) {
@@ -742,14 +743,14 @@ export interface CollisionLike extends WaterColumns {
   built?: { all(x0: number, z0: number, x1: number, z1: number): boolean };
   solidTop?(x: number, z: number, under: number): number | null;
   sweep(p: Vec3, d: Vec3, r?: number): Sweep;
-  wheelSweep?(p: Vec3, d: Vec3, lifting?: boolean): Sweep;
+  wheelSweep?(p: Vec3, d: Vec3, capRise?: number): Sweep;
   surface(x: number, z: number): { ground: number; top: number } | null;
 }
 export function collisionWorld(c: CollisionLike, H: number): PlaneWorld {
   return {
     W: c.width, D: c.depth, H,
     sweep: (p, d, r) => c.sweep(p, d, r),
-    ...(c.wheelSweep ? { wheelSweep: (p: Vec3, d: Vec3, lifting?: boolean) => c.wheelSweep!(p, d, lifting) } : {}),
+    ...(c.wheelSweep ? { wheelSweep: (p: Vec3, d: Vec3, capRise?: number) => c.wheelSweep!(p, d, capRise) } : {}),
     surface: (x, z) => c.surface(x, z),
     ...(c.solidTop ? { support: (x: number, z: number, under: number) => c.solidTop!(x, z, under) } : {}),
     water: (x, z) => waterTop(c, x, z),

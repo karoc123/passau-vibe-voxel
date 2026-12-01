@@ -130,7 +130,21 @@ export async function runGyroplaneRealChecks(meta: Meta): Promise<Check[]> {
     const lift = await run(f, w, col, 1, () => ({ turn: 0, pitch: 0.7, throttle: 1 }), (q) => q.state === 'crashed');
     const onCap = { name: 'gyroplane_takeoff_on_cap', pass: lift.events.some((e) => e.type === 'takeoff') &&
       f.state === 'air' && f.p.y > y + 1, detail: { state: f.state, climb: r1(f.p.y - y), events: JSON.stringify(lift.events) } };
-    return [brakeCheck, runwayCheck, onCap];
+    const transitions = [];
+    // A few brake release times put takeoff before, on and after the rising edge of the cap.
+    for (const seconds of [0.8, 0.85, 0.9, 1.05]) {
+      f.reset(start);
+      await run(f, w, col, 5, () => ({ turn: 0, pitch: 0, throttle: 1 }), (q) => q.v >= 10.3 || q.state !== 'ground');
+      const braking = await run(f, w, col, seconds, () => ({ turn: 0, pitch: -1, throttle: 1 }), (q) => q.state !== 'ground');
+      const brakedOnGround = f.state === 'ground' && f.p.x > 793 && !braking.events.length;
+      const takeoff = await run(f, w, col, 6, () => ({ turn: 0, pitch: 1, throttle: 1 }), (q) => q.state !== 'ground');
+      const lifted = takeoff.events.some((e) => e.type === 'takeoff'), liftX = f.p.x, liftY = f.p.y;
+      const flight = lifted ? await run(f, w, col, 1, () => ({ turn: 0, pitch: 1, throttle: 1 }), (q) => q.state !== 'air') : null;
+      transitions.push({ seconds, liftX: r1(liftX), state: f.state, rise: r1(f.p.y - liftY),
+        pass: brakedOnGround && lifted && f.state === 'air' && f.p.y > liftY + 1 && !flight?.events.length });
+    }
+    const combined = { name: 'gyroplane_lifts_after_braking', pass: transitions.every((t) => t.pass), detail: { transitions: JSON.stringify(transitions) } };
+    return [brakeCheck, runwayCheck, onCap, combined];
   } finally { col.release(); }
 }
 
