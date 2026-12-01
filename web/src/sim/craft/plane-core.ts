@@ -56,9 +56,9 @@ export class PlaneCore implements CraftCore<PlaneInput, PlaneEvent, PlaneDrawn, 
   }
 
   reset(spot: CraftSpot) {
-    const f = this.flight, water = !!spot.water;
-    f.reset({ x: spot.x, y: spot.y ?? 0, z: spot.z, heading: spot.h, speed: spot.speed, water });
-    f.engine = water ? 0 : this.cfg.RESPAWN_THROTTLE;
+    const f = this.flight, water = !!spot.water, ground = !!spot.ground && !!this.cfg.GEAR;
+    f.reset({ x: spot.x, y: spot.y ?? 0, z: spot.z, heading: spot.h, speed: spot.speed, water, ground });
+    f.engine = water || ground ? 0 : this.cfg.RESPAWN_THROTTLE;
     f.events.length = 0;
     this.keep();
   }

@@ -559,6 +559,10 @@ stalls and sinks. Touch the water slowly (≤ 130 km/h, sinking ≤ 3 m/s, wings
 came down and you are on foot beside it (T puts only a flying plane back, at a safe pose ~3 s earlier). The flight is `web/src/sim/craft/plane-flight.ts` (no DOM, fixed step, all numbers in `PLANE`), checked by
 `tools/plane.mjs`; the mode is `nav/plane.ts`.
 
+**Gyroplane** starts on a clear strip of ground near the view. It seats a pilot and a passenger in tandem.
+Use the same flight controls. On the ground, raise the throttle and pull the nose up after rolling. Lower the nose
+while rolling after touchdown to brake. The main rotor spins with forward speed, while the rear propeller provides thrust.
+
 **Jet** in the same panel: a small aerobatic trainer, started in the air only (it needs no runway and cannot land).
 The same keys, but A/D roll (200°/s; let go and the bank holds, within ~35° of level the wings level themselves) and
 W/S pitch about the wings (hold S for a loop); let go and it holds its path, so a turn is bank and pull. ~450 km/h

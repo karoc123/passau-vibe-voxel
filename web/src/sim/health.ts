@@ -56,6 +56,7 @@ export const HEALTH: HealthTuning = frozen({
     boat: tough(120, 0.5, 1, 1, 0.4, 10), jetski: tough(80, 0.65, 1, 1, 0.5, 9),
     hovercraft: tough(150, 0.5, 1, 1, 0.3, 11), helicopter: tough(150, 0.5, 1, 1, 0.3, 10),
     paraglider: tough(40, 1, 1, 1, 1, 12), drone: tough(30, 1, 1, 0, 0, 8), floatplane: tough(100, 0.6, 1, 1, 0.3, 14),
+    gyroplane: tough(80, 0.7, 1, 1, 0.4, 12),
     jet: tough(120, 0.5, 1, 1, 0.25, 14), fighter: tough(130, 0.5, 1, 1, 0.3, 14),
     gunship: tough(200, 0.4, 1, 1, 0.3, 10),
   }),

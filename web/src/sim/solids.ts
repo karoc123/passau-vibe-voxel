@@ -11,7 +11,7 @@ import { BODY_HEAD, BODY_R } from './figure';
 import { CRAFT_SCALE, GLIDER_HEIGHT, HOVER_HEIGHT, type CraftKind } from './craft/craft-motion';
 import { PROBE_REACH } from './craft/craft-collision';
 import { BOAT, JETSKI } from './craft/boat-motion';
-import { FIGHTER, JET, PLANE } from './craft/plane-flight';
+import { FIGHTER, GYROPLANE, JET, PLANE } from './craft/plane-flight';
 import { VEHICLE_IDS, VEHICLES, vehicleOf } from './vehicles';
 import type { CraftCore } from './craft/craft-core';
 import type { VoxelCollision } from './craft/voxel-collision';
@@ -93,6 +93,7 @@ const HEAVY = {
   boat: { hx: BOAT.beam / 2, hz: BOAT.length / 2, y0: -0.5, top: 1.5 },
   jetski: { hx: JETSKI.beam / 2, hz: JETSKI.length / 2, y0: -JETSKI.draft, top: 1.05 },
   floatplane: { hx: 1.4, hz: 3.6, y0: -PLANE.FLOAT_H, top: 1.3 },
+  gyroplane: { hx: 0.8, hz: 2.55, fwd: -0.3, y0: -GYROPLANE.GEAR.height, top: 1.35 },
   jet: { hx: 0.8, hz: 4.5, fwd: 0.1, y0: -JET.FLOAT_H, top: 0.9 },
   fighter: { hx: 0.55, hz: 3.9, y0: -FIGHTER.FLOAT_H, top: 1.5 },
 } satisfies Record<Exclude<CraftType, 'drone' | 'paraglider'>, Shape>;

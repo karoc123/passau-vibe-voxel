@@ -5,6 +5,7 @@ import type { SimClient } from '../client/sim-client';
 import type { EntityRef } from '../sim/contract/ids';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import { CORES } from '../sim/craft/cores';
+import type { PlaneDrawn } from '../sim/craft/plane-core';
 import { CRAFT_SCALE, type CraftKind } from '../sim/craft/craft-motion';
 import { VoxelCollision } from '../sim/craft/voxel-collision';
 import { ChaseRig, clearShare, followAngle } from './chase-rig';
@@ -32,9 +33,12 @@ const VIEW: Record<string, { back: number; up: number; look: number }> = {
   helicopter: { back: 17 * CS, up: 6 * CS, look: 1.2 * CS },
   gunship: { back: 22, up: 7.5, look: 1.5 },
   boat: { back: 9.5, up: 3.4, look: 1 },
+  gyroplane: { back: 8, up: 2.8, look: 1.1 },
 };
 // the seat not seen held for this long after boarding: refused late or lost before the first snapshot
 const SEAT_MS = 2500;
+
+type RidePose = Pose & Partial<RoadPose> & { attitude?: Pick<PlaneDrawn, 'fwd' | 'up'> };
 
 type Riding = { ref: EntityRef & { kind: 'car' | 'craft' }; type: string; label: string; at: number; seen: boolean };
 
@@ -47,7 +51,7 @@ export class PassengerMode implements PlayerCraft {
   // the seat gone under the player: on foot near the last pose (the walk's tiles awaited)
   private out = false;
   private col: VoxelCollision | null = null;
-  private last: (Pose & Partial<RoadPose>) | null = null;
+  private last: RidePose | null = null;
   private seatView = false;
   // the camera's near plane before the seat view shortened it
   private savedNear: number | null = null;
@@ -59,6 +63,7 @@ export class PassengerMode implements PlayerCraft {
   private readonly pos = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
   private readonly off = new THREE.Vector3();
+  private readonly seatLeft = new THREE.Vector3();
   // the mount at the seat held (null: none), the aim on it, the mouse's trigger
   private gun: Mount | null = null;
   private readonly aim = new GunAim();
@@ -253,9 +258,12 @@ export class PassengerMode implements PlayerCraft {
       fov = 70;
       document.body.classList.toggle('gun-stop', this.aim.stop);
     } else if (this.seatView) {
-      // (at the own seat's eyes, turned with the craft's heading)
       const e = place ? seatEye(place) : { x: 0, y: v.look, z: 0 };
-      this.pos.set(e.x, e.y, e.z).applyAxisAngle(UP, p.h).add(this.at.set(p.x, p.y, p.z));
+      if (p.attitude) {
+        const { fwd, up } = p.attitude;
+        this.pos.copy(fwd).multiplyScalar(e.z).addScaledVector(up, e.y).addScaledVector(this.seatLeft.crossVectors(up, fwd), e.x);
+      } else this.pos.set(e.x, e.y, e.z).applyAxisAngle(UP, p.h);
+      this.pos.add(this.at.set(p.x, p.y, p.z));
       this.at.copy(this.pos).add(dir);
       fov = 70;
     } else {
@@ -286,7 +294,7 @@ export class PassengerMode implements PlayerCraft {
   }
 
   // where the car or craft is drawn this frame, or null when it is not seen
-  private poseNow(): (Pose & Partial<RoadPose>) | null {
+  private poseNow(): RidePose | null {
     const R = this.riding, sim = this.sim;
     if (!R || !sim) return null;
     if (R.ref.kind === 'car') {
@@ -295,7 +303,8 @@ export class PassengerMode implements PlayerCraft {
     }
     const c = sim.crafts().find((q) => q.id === R.ref.id);
     if (!c) return null;
-    const d = c.core.drawn(sim.time.alpha) as Pose;
+    const d = c.core.drawn(sim.time.alpha) as Pose | PlaneDrawn;
+    if ('p' in d) return { x: d.p.x, y: d.p.y, z: d.p.z, h: d.heading, attitude: d };
     return { x: d.x, y: d.y, z: d.z, h: d.h };
   }
 

@@ -19,7 +19,7 @@ export type SpecialEvent = 'landed' | 'splash';
 export interface DroneEvent { kind: 'impact'; hit: ImpactKind; speed: number }
 /** the floatplane's, the jet's and the combat plane's (sim/craft/plane-flight.ts) */
 export type PlaneEvent =
-  | { type: 'skim' | 'touchdown' | 'takeoff' | 'bump' }
+  | { type: 'skim' | 'touchdown' | 'groundTouchdown' | 'takeoff' | 'bump' }
   | { type: 'crash'; what: string; kmh: number }
   | { type: 'respawn'; throttle: number };
 
@@ -32,6 +32,7 @@ export interface CraftEvents {
   paraglider: SpecialEvent;
   drone: DroneEvent;
   floatplane: PlaneEvent;
+  gyroplane: PlaneEvent;
   jet: PlaneEvent;
   fighter: PlaneEvent;
   gunship: SpecialEvent;
@@ -49,7 +50,7 @@ export interface PowerState { fuel?: number; dead?: true }
 /** what the motion's last step did (sim/craft/craft-motion.ts) */
 export type CraftStep = 'moving' | 'blocked' | 'loading' | 'landed' | 'splash';
 /** where the plane is (sim/craft/plane-flight.ts) */
-export type PlaneState = 'air' | 'water' | 'crashed';
+export type PlaneState = 'air' | 'water' | 'ground' | 'crashed';
 
 /** the boat's motion (sim/craft/boat-motion.ts BoatMotion): position (y: the waterline), heading, m/s on the water,
  * rad/s, the hull's pitch and roll, its clock (the bobbing), a column under it not loaded */
@@ -117,6 +118,7 @@ export interface CraftStates {
   paraglider: SpecialCoreState;
   drone: DroneCoreState;
   floatplane: PlaneCoreState;
+  gyroplane: PlaneCoreState;
   jet: PlaneCoreState;
   fighter: PlaneCoreState;
   gunship: SpecialCoreState;

@@ -6,7 +6,7 @@ import type { Nav } from './nav';
 import { CraftLink, type CraftContext, type CraftEnv, type CraftSpot, type PlayerCraft } from './craft';
 import type { CraftView } from '../client/sim-client';
 import type { PlaneCore, PlaneDrawn } from '../sim/craft/plane-core';
-import { FIGHTER, JET, PLANE, type PlaneConfig } from '../sim/craft/plane-flight';
+import { collisionWorld, FIGHTER, findGyroplaneStart, GYROPLANE, JET, PLANE, type PlaneConfig } from '../sim/craft/plane-flight';
 import { mountOf, mountPoint, SEATS, type Mount } from '../sim/seats';
 import { REACH, weaponById } from '../sim/weapons';
 import { aimPoint } from './gunner';
@@ -20,7 +20,7 @@ import { ModePanel } from './mode-panel';
 import { nearestRiver, waterTop } from '../sim/river';
 import './plane.css';
 
-// The plane mode: the glue round the world sim's plane (CraftLink 'floatplane' | 'jet' | 'fighter': its core,
+// The plane mode: the glue round the world sim's plane (CraftLink 'floatplane' | 'jet' | 'fighter' | 'gyroplane': its core,
 // sim/craft/plane-core.ts round plane-flight.ts, stepped on the world's clock with its collision; the local player its
 // pilot): the panel, the input (keyboard, touch, gamepad), the chase camera, the model, the crash's tint and shake. Three aircraft, picked by the panel's buttons: the floatplane
 // (PLANE: in the air where the camera is, or afloat on the river nearest the view), the aerobatic jet (JET: in the
@@ -43,9 +43,9 @@ const Z = new THREE.Vector3(0, 0, 1);
 
 // the aircraft: the flight's numbers (plane-flight.ts, the same on a server) and what only the viewer needs
 type Chase = { back: number; up: number; look: number; lag: number; rollLag: number; fov: (v: number) => number };
-type Look = CraftLook<'floatplane'> | CraftLook<'jet'> | CraftLook<'fighter'>;
+type Look = CraftLook<'floatplane'> | CraftLook<'jet'> | CraftLook<'fighter'> | CraftLook<'gyroplane'>;
 interface Aircraft { id: AircraftId; cfg: PlaneConfig; label: string; model: () => Look; chase: Chase; help: [keys: string, touch: string] }
-type AircraftId = 'floatplane' | 'jet' | 'fighter';
+type AircraftId = 'floatplane' | 'jet' | 'fighter' | 'gyroplane';
 const AIRCRAFT: Record<AircraftId, Aircraft> = {
   floatplane: { id: 'floatplane', cfg: PLANE, label: 'plane', model: () => craftLook('floatplane'),
     chase: { back: 14, up: 4, look: 30, lag: 4, rollLag: 3, fov: (v) => clamp(56 + (v - 25) * 0.33, 56, 74) },
@@ -55,6 +55,10 @@ const AIRCRAFT: Record<AircraftId, Aircraft> = {
     chase: { back: 17, up: 3.5, look: 40, lag: 5, rollLag: 4, fov: (v) => clamp(60 + (v - 50) * 0.2, 60, 78) },
     help: ['A/D roll · W/S nose down/up (hold S for a loop) · let go: it holds its path · Space/Shift throttle up and down (top 15 %: afterburner) · X out (high up: under a paraglider) · T last safe point',
       'Left thumb: sideways to roll, up/down for the nose; let go and it holds its path. Right slider: throttle.'] },
+  gyroplane: { id: 'gyroplane', cfg: GYROPLANE, label: 'gyroplane', model: () => craftLook('gyroplane'),
+    chase: { back: 9, up: 3, look: 14, lag: 4, rollLag: 3, fov: (v) => clamp(55 + (v - 12) * 0.35, 55, 66) },
+    help: ['A/D steer · W/S nose down/up · Space/Shift throttle · S to lift off after rolling · nose down to brake on the ground · X out · T last safe point',
+      'Left thumb: sideways to steer, up/down for the nose. Raise the throttle with the right slider and pull the nose up after rolling. Nose down brakes on the ground.'] },
   fighter: { id: 'fighter', cfg: FIGHTER, label: 'combat plane', model: () => craftLook('fighter'),
     chase: { back: 14, up: 3.5, look: 40, lag: 5, rollLag: 3.5, fov: (v) => clamp(56 + (v - 25) * 0.3, 56, 74) },
     help: ['A/D turn · W/S nose down/up · left mouse button: fire (aim with the nose: the dot) · Space/Shift throttle up and down · X out (high up: under a paraglider) · T last safe point',
@@ -66,7 +70,7 @@ const readInvert = () => { try { return localStorage.getItem(INVERT_KEY) === '1'
 export class PlaneMode implements PlayerCraft {
   readonly id = 'plane';
   readonly view = 'own';
-  readonly boards = ['floatplane', 'jet', 'fighter'] as const;
+  readonly boards = ['floatplane', 'jet', 'fighter', 'gyroplane'] as const;
   private readonly nav: Nav;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly target: THREE.Vector3;
@@ -87,6 +91,7 @@ export class PlaneMode implements PlayerCraft {
   private readonly enterWater: HTMLButtonElement;
   private readonly enterJet: HTMLButtonElement;
   private readonly enterFighter: HTMLButtonElement;
+  private readonly enterGyroplane: HTMLButtonElement;
   // the combat plane's gun: its mount, the trigger held (the mouse's, the touch button's), the gunsight's dot and the
   // touch button
   private gun: Mount | null = null;
@@ -103,7 +108,7 @@ export class PlaneMode implements PlayerCraft {
   private throttle = 0.6;
   private invert = readInvert();
   private phase: 'off' | 'loading' | 'flying' = 'off';
-  private start: { x: number; z: number; y: number; heading: number; water: boolean } | null = null;
+  private start: { x: number; z: number; y: number; heading: number; water: boolean; at: number } | null = null;
   private crashAt = -1e9;
   private readonly cam = { yaw: 0, pitch: 0, fwd: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0) };
   private readonly fwd = new THREE.Vector3();
@@ -122,6 +127,7 @@ export class PlaneMode implements PlayerCraft {
     this.enterWater = P.button('Plane on the river', () => this.toggle(true, AIRCRAFT.floatplane));
     this.enterJet = P.button('Jet', () => this.toggle(false, AIRCRAFT.jet));
     this.enterFighter = P.button('Combat plane', () => this.toggle(false, AIRCRAFT.fighter));
+    this.enterGyroplane = P.button('Gyroplane', () => this.toggle(false, AIRCRAFT.gyroplane));
     this.telemetry = P.line('telemetry');
     this.rig = new ChaseRig(camera);
     this.use(AIRCRAFT.floatplane);
@@ -194,6 +200,7 @@ export class PlaneMode implements PlayerCraft {
     if (this.phase !== 'off') { this.nav.flyUp(); return; }
     const pos = this.camera.position, look = this.target.clone().sub(pos);
     let x = pos.x, z = pos.z, heading = Math.atan2(look.x, look.z);
+    if (type.id === 'gyroplane') ({ x, z } = this.target);
     if (water) {
       const r = nearestRiver(this.env.river() ?? [], this.target.x, this.target.z);
       if (!r) { this.panel.say('No river near the view', 2500); return; }
@@ -211,8 +218,8 @@ export class PlaneMode implements PlayerCraft {
       this.rig.begin(ENTER_MS);
     }
     // (clear of the map's wall: ~5 s of flight at the start's speed)
-    const c = this.type.cfg, m = c.EDGE + Math.max(230, 5 * c.RESPAWN_SPEED);
-    this.start = { x: clamp(s.x, m, this.meta.W - m), z: clamp(s.z, m, this.meta.D - m), y: s.y ?? 200, heading: s.h ?? 0, water: !!s.water && c.WATER_SPEED > 0 };
+    const c = this.type.cfg, m = c.EDGE + (this.type.id === 'gyroplane' ? 5 : Math.max(230, 5 * c.RESPAWN_SPEED));
+    this.start = { x: clamp(s.x, m, this.meta.W - m), z: clamp(s.z, m, this.meta.D - m), y: s.y ?? 200, heading: s.h ?? 0, water: !!s.water && c.WATER_SPEED > 0, at: performance.now() };
     if (s.water) { this.start.x = s.x; this.start.z = s.z; }
     this.phase = 'loading';
     this.keys.clear();
@@ -232,6 +239,13 @@ export class PlaneMode implements PlayerCraft {
       if (found === null) return;
       if (!found) { this.panel.say('No open water here: starting in the air', 3000); s.water = false; return; }
       this.link.put({ x: found.x, y: found.water + this.type.cfg.FLOAT_H, z: found.z, h: found.heading, water: true });
+      this.throttle = 0;
+    } else if (this.type.id === 'gyroplane') {
+      const t = this.link.sim!.tuning.gyroplane;
+      const found = findGyroplaneStart(collisionWorld(col, this.meta.H), s.x, s.z, s.heading, t);
+      if (found === null && performance.now() - s.at < 8000) return;
+      if (!found) { this.panel.say('No clear ground near the view', 2500); this.nav.flyUp(); return; }
+      this.link.put({ x: found.x, y: found.y, z: found.z, h: found.heading, ground: true });
       this.throttle = 0;
     } else {
       let top = 0;
@@ -258,9 +272,9 @@ export class PlaneMode implements PlayerCraft {
   }
 
   // into a plane left in the world (afloat, landed, or gliding down with its lever back)
-  board(craft: CraftView) {
+  board(craft: CraftView, from?: PlayerCraft) {
     const type = craft.type;
-    if (this.phase !== 'off' || (type !== 'floatplane' && type !== 'jet' && type !== 'fighter') || !this.link.sim || !this.nav.enterCraft(this)) return false;
+    if (this.phase !== 'off' || (type !== 'floatplane' && type !== 'jet' && type !== 'fighter' && type !== 'gyroplane') || !this.link.sim || !this.nav.enterCraft(this, from)) return false;
     this.use(AIRCRAFT[type]);
     this.link.open(type);
     this.link.board(craft.id);
@@ -353,6 +367,7 @@ export class PlaneMode implements PlayerCraft {
       } else if (e.type === 'respawn') { this.throttle = e.throttle; }
       else if (e.type === 'skim') this.panel.say('Careful!', 1500);
       else if (e.type === 'touchdown') this.panel.say('On the water', 2000);
+      else if (e.type === 'groundTouchdown') this.panel.say('On the ground', 2000);
       else if (e.type === 'takeoff') this.panel.say('Airborne', 1500);
       else if (e.type === 'bump') this.panel.say('Bump', 1200);
     }
@@ -450,8 +465,8 @@ export class PlaneMode implements PlayerCraft {
     this.enterButton.textContent = active ? `Exit ${this.type.label}` : 'Plane';
     const canStart = this.nav.canStartCraft && !!this.link.sim;
     this.enterButton.disabled = !active && !canStart;
-    this.enterWater.hidden = this.enterJet.hidden = this.enterFighter.hidden = active;
-    this.enterJet.disabled = this.enterFighter.disabled = !canStart;
+    this.enterWater.hidden = this.enterJet.hidden = this.enterFighter.hidden = this.enterGyroplane.hidden = active;
+    this.enterJet.disabled = this.enterFighter.disabled = this.enterGyroplane.disabled = !canStart;
     this.enterWater.disabled = !canStart || !this.env.river()?.length;
     const pct = Math.round(this.throttle * 100);
     (this.slider.querySelector('.fill') as HTMLElement).style.height = `${pct}%`;
@@ -468,7 +483,7 @@ export class PlaneMode implements PlayerCraft {
     ModePanel.text(P.status, msg);
     if (!on || !f || !c) { this.telemetry.textContent = ''; return; }
     const su = this.link.col?.surface(f.p.x, f.p.z);
-    const where = f.state === 'water' ? 'on the water' : su ? `${Math.round(f.p.y - f.cfg.RADIUS - su.ground)} m AGL` : `${Math.round(f.p.y)} m`;
+    const where = f.state === 'water' ? 'on the water' : f.state === 'ground' ? 'on the ground' : su ? `${Math.round(f.p.y - f.cfg.RADIUS - su.ground)} m AGL` : `${Math.round(f.p.y)} m`;
     const g = f.cfg.AEROBATIC && f.state === 'air' ? ` · ${f.load.toFixed(1)} g` : '';
     ModePanel.text(this.telemetry, `${Math.round(f.v * 3.6)} km/h · ${where}${g} · throttle ${pct}%`);
   }

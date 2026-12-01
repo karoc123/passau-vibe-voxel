@@ -27,7 +27,7 @@ for (let i = 0; i < args.length; i++) if (args[i] === '--set') {
   if (type !== 'floatplane') jet[k] = +v;
 }
 const t0 = performance.now();
-const out = [...(type !== 'jet' ? PC.runPlaneChecks(cfg) : []), ...(type !== 'floatplane' ? JC.runJetChecks(jet) : [])];
+const out = [...(type === 'all' ? PC.runGyroplaneChecks() : []), ...(type !== 'jet' ? PC.runPlaneChecks(cfg) : []), ...(type !== 'floatplane' ? JC.runJetChecks(jet) : [])];
 const D = `${web}/public/data/`;
 if (fs.existsSync(`${D}meta.json`) && fs.existsSync(`${D}tiles/1`)) {
   const RC = await imp('checks/plane-real.ts');

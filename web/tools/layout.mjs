@@ -158,10 +158,10 @@ const frames = (P, n = 3) => P.evaluate((n) => new Promise((done) => { const f =
 // ------------------------------------------------------------------ the situations
 const centre = (P, sel) => P.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; }, sel);
 const T = (P, f, arg, ms = 60000) => P.waitForFunction(f, arg, { timeout: ms }).then(() => true, () => false);
-const toMap = async (P) => {
+const toMap = async (P, focus = SQUARE) => {
   await P.evaluate(() => { window.__map.full.isOpen && window.__map.full.close?.(); window.__three.nav.setOrbit(); });
   await T(P, () => window.__three.nav.mode === 'orbit' && !window.__three.nav.craft, null, 20000);
-  await P.evaluate((s) => { const T = window.__three; T.controls.target.set(s.x, 14, s.z); T.camera.position.set(s.x, 70, s.z + 60); T.camera.lookAt(T.controls.target); }, SQUARE);
+  await P.evaluate((s) => { const T = window.__three; T.controls.target.set(s.x, 14, s.z); T.camera.position.set(s.x, 70, s.z + 60); T.camera.lookAt(T.controls.target); }, focus);
   await wait(600);
 };
 const inCraft = (P, shell, type) => T(P, ([shell, type]) => window.__three.nav.craft?.id === shell && window.__sim.craftOf()?.type === type && window.__sim.craftOf().placed, [shell, type]);
@@ -171,8 +171,8 @@ const enter = (shell, type, at) => async (P) => {
   return inCraft(P, shell, type ?? shell);
 };
 // (as a player gets one: ☰, then its entry among the menu's vehicles, by a real tap or click)
-const fromMenu = (label, shell, type) => async (P, touch) => {
-  await toMap(P);
+const fromMenu = (label, shell, type, focus) => async (P, touch) => {
+  await toMap(P, focus);
   const b = await centre(P, '#menu-button'), entry = P.locator('#menu button.menu-entry', { hasText: new RegExp(`^${label}$`) });
   await (touch ? P.touchscreen.tap(b.x, b.y) : P.mouse.click(b.x, b.y));
   // (the vehicles in a tab of their own: chosen first, as a player does)
@@ -305,6 +305,15 @@ const SITUATIONS = [
   { name: 'at the boat\'s gun', into: nextSeat, thumb: holdFires, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'the jet ski', into: fromMenu('Jet ski', 'boat', 'jetski'), touch: ['#boat-drift-button', '#board-button'],
     reset: true, fuel: true, help: ['jetski', /steer.*drift/i, /stick|thumb/i] },
+  { name: 'the gyroplane on a meadow', into: async (P, touch) =>
+    (await fromMenu('Gyroplane', 'plane', 'gyroplane', { x: 773, z: 688 })(P, touch)) &&
+      T(P, () => window.__sim.craftOf()?.core.flight.state === 'ground', null, 5000),
+    touch: ['#plane-throttle', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['gyroplane', /steer.*lift off/i, /throttle/i] },
+  { name: 'on the gyroplane rear seat', into: async (P) => (await nextSeat(P)) && T(P, () => {
+    const p = window.__three.nav.mapPose();
+    return p && [p.x, p.y, p.z, p.h].every(Number.isFinite);
+  }, null, 5000), thumb: viewSwaps, touch: ['#board-button', '#seat-button', '#view-button'],
+    help: ['passenger', /look/i, /look/i] },
   { name: 'the floatplane', into: plane('floatplane', 0), touch: ['#plane-throttle', '#board-button'], reset: true, fuel: true, help: ['floatplane', /throttle/i, /throttle/i] },
   { name: 'the jet', into: plane('jet', 1), touch: ['#plane-throttle', '#board-button'], reset: true, fuel: true, help: ['jet', /throttle/i, /throttle/i] },
   { name: 'the combat plane', into: plane('fighter', 2), touch: ['#plane-throttle', '.plane-fire', '#board-button'], reset: true, fuel: true, help: ['fighter', /fire/i, /fire/i] },

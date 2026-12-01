@@ -25,7 +25,7 @@ export interface Radii { car: number; air: number; person: number; other: number
 const CAR_R = 400, AIR_CAR_R = 1000, PERSON_R = 200, OTHER_R = 1050;
 // (each type said: one forgotten would be seen from afar with the street's cars cut short under it)
 const AIRCRAFT: Record<CraftType, boolean> = { boat: false, jetski: false, hovercraft: false, helicopter: true, gunship: true, paraglider: true, drone: true,
-  floatplane: true, jet: true, fighter: true };
+  floatplane: true, gyroplane: true, jet: true, fighter: true };
 
 /** the radii of a host whose street life reaches activeR m; one number (a tool's, ?interest=): that for everything */
 export function radii(activeR: number, one?: number): Radii {

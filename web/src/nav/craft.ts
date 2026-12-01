@@ -101,6 +101,7 @@ const ALOFT: { [K in CraftType]: ((core: CoreOf<K>) => boolean) | null } = {
   boat: null, jetski: null, hovercraft: null, paraglider: null, drone: null,
   helicopter: (c) => !c.motion.grounded, gunship: (c) => !c.motion.grounded,
   floatplane: (c) => c.flight.aloft,
+  gyroplane: (c) => c.flight.aloft,
   jet: (c) => c.flight.aloft,
   fighter: (c) => c.flight.aloft,
 };

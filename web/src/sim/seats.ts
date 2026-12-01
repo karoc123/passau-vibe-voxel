@@ -112,6 +112,7 @@ export const SEATS: {
     paraglider: seats('pilot', at(0, 0.87 - GLIDER_HEIGHT, -0.05)),
     drone: seats('pilot', null),
     floatplane: seats('pilot', at(0.2, 0.2, 1.2)),
+    gyroplane: seats('pilot', at(0, 0.1, 0.86, 1.25), [at(0, 0.19, -0.02, 1.25)]),
     jet: seats('pilot', at(0, -0.3, 1.9, 1.5)),
     fighter: seats('pilot', at(0, 0.3, 0.2, 1.5), [], FIGHTER_GUN),
     gunship: seats('pilot', at(-0.5, -0.15, 2.3), [{ mount: doorGun(1), legs: 1.1 }, { mount: doorGun(-1), legs: 1.1 }, at(0, -0.15, -1.35)]),

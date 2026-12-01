@@ -26,6 +26,15 @@ import { waterTop, type WaterColumns } from '../river';
 
 const D = Math.PI / 180;
 // Read-only (DEFAULT_TUNING.plane, sim/tuning.ts); tools/plane.mjs --set flies a copy that differs.
+interface GroundGear {
+  height: number;
+  rollingDrag: number;
+  brake: number;
+  step: number;
+  sink: number;
+  bank: number;
+}
+
 export const PLANE = frozen({
   STEP: 1 / 60, // s, the fixed step
   MAX_STEPS: 6, // a frame
@@ -94,6 +103,7 @@ export const PLANE = frozen({
   TAXI_TURN: 35 * D, // rad/s, at 4..12 m/s
   V_TAKEOFF: 27, // m/s (97 km/h): with the stick pulled (pitch > 0.2) it lifts off
   BUMP_SPEED: 12, // m/s: afloat, into a bank slower than this stops it; faster, a crash
+  GEAR: null as GroundGear | null,
   WATER_LIFT: 1.2, // m: afloat, the sweep is made this much higher (a 1 m step in the river's voxels is no wall)
   // T: back at a safe pose
   SAFE_EVERY: 0.5, // s: a safe pose recorded this often while SAFE_AGL over the column's top (or afloat, slow)
@@ -177,6 +187,19 @@ export const FIGHTER: PlaneConfig = frozen({
   RESPAWN_SPEED: 50,
 });
 
+export const GYROPLANE = frozen({
+  ...PLANE,
+  THRUST: 4.8, SPOOL: 3.8, CD0: 0.0040, KI: 0.65,
+  V_STALL: 12, STALL_FADE: 0.28, N_MAX: 2, V_MIN: 4, V_MAX: 48,
+  BANK_MAX: 38 * D, BANK_FOLLOW: 3, ROLL_RATE: 55 * D,
+  PITCH_RATE: 16 * D, ALPHA_STALL: 12 * D,
+  RADIUS: 0.67, WING_X: 3.25, WING_Y: 1.95, WING_Z: 0, WING_R: 0.28,
+  FLOAT_H: 0.93, WATER_SPEED: 0,
+  GEAR: frozen({ height: 0.92, rollingDrag: 0.60, brake: 3.8, step: 0.45, sink: 3.8, bank: 14 * D }),
+  BUMP_SPEED: 7, TAXI_TURN: 43 * D, V_TAKEOFF: 15,
+  RESPAWN_SPEED: 25, RESPAWN_AGL: 26,
+});
+
 // (its input, PlaneInput: contract/inputs.ts)
 
 export interface PlaneWorld {
@@ -194,7 +217,7 @@ export interface PlaneWorld {
 }
 
 // (where it is, PlaneState, and what it tells its pilot, PlaneEvent: contract/crafts.ts)
-export interface PlanePose { x: number; y: number; z: number; heading: number; speed?: number; water?: boolean }
+export interface PlanePose { x: number; y: number; z: number; heading: number; speed?: number; water?: boolean; ground?: boolean }
 type Safe = Required<PlanePose>;
 
 // the wings' cubes, as shares of the way out to the tip (no voxel's room between them and the fuselage's)
@@ -231,7 +254,7 @@ export class PlaneFlight {
   lying = false;
   private readonly clock: FixedStep;
   private readonly safe: SafeTrail<Safe>;
-  private start: Safe = { x: 0, y: 0, z: 0, heading: 0, speed: 0, water: false };
+  private start: Safe = { x: 0, y: 0, z: 0, heading: 0, speed: 0, water: false, ground: false };
   private readonly d = vec3();
   private readonly q = vec3();
   // the aerobatic law's attitude: the path's direction and the lift's (across it); heading, gamma, bank derived
@@ -261,7 +284,9 @@ export class PlaneFlight {
   }
 
   reset(pose: PlanePose) {
-    this.start = { x: pose.x, y: pose.y, z: pose.z, heading: pose.heading, speed: pose.speed ?? (pose.water ? 0 : this.cfg.RESPAWN_SPEED), water: !!pose.water };
+    const ground = !!pose.ground && !!this.cfg.GEAR;
+    this.start = { x: pose.x, y: pose.y, z: pose.z, heading: pose.heading,
+      speed: pose.speed ?? (pose.water || ground ? 0 : this.cfg.RESPAWN_SPEED), water: !!pose.water, ground };
     this.safe.reset();
     this.t = this.clock.acc = 0;
     this.place(this.start);
@@ -273,12 +298,12 @@ export class PlaneFlight {
     this.heading = s.heading;
     this.gamma = this.bank = this.pitchRate = this.roll = 0;
     this.v = s.speed;
-    this.state = s.water ? 'water' : 'air';
+    this.state = s.ground ? 'ground' : s.water ? 'water' : 'air';
     this.drop = 0;
     this.lying = false;
     this.stalled = this.atEdge = false;
     this.load = 1;
-    this.aoa = this.alphaWant();
+    this.aoa = s.ground ? 0 : this.alphaWant();
     this.syncFrame(true);
   }
 
@@ -340,14 +365,14 @@ export class PlaneFlight {
     }
     const snapshot = [this.p.x, this.p.y, this.p.z, this.heading, this.gamma, this.bank, this.v, this.engine, this.pitchRate, this.roll];
     this.engine += (clamp(input.throttle, 0, 1) - this.engine) * (1 - Math.exp(-c.SPOOL * dt));
-    const ok = this.state === 'air' ? this.fly(input, dt, w) : this.float(input, dt, w);
+    const ok = this.state === 'air' ? this.fly(input, dt, w) : this.state === 'water' ? this.float(input, dt, w) : this.rollOnGround(input, dt, w);
     this.waiting = !ok;
     if (!ok) {
       [this.p.x, this.p.y, this.p.z, this.heading, this.gamma, this.bank, this.v, this.engine, this.pitchRate, this.roll] = snapshot;
       return false;
     }
     const da = c.ALPHA_RATE * dt;
-    this.aoa += clamp((this.alphaWant() - this.aoa) * Math.min(1, c.ALPHA_FOLLOW * dt), -da, da);
+    this.aoa += clamp(((this.state === 'ground' ? 0 : this.alphaWant()) - this.aoa) * Math.min(1, c.ALPHA_FOLLOW * dt), -da, da);
     this.t += dt;
     if (this.safe.due(this.t)) this.record(w);
     return true;
@@ -367,17 +392,32 @@ export class PlaneFlight {
     const d = scale(this.velocity(this.d), dt);
     this.edge(d, ceil, w);
     const p = this.p, ny = p.y + d.y;
-    let touch = false;
+    let touch = false, wheels = false;
     if (ny - c.FLOAT_H < w.H + 2) {
       const wl = w.water(p.x + d.x, p.z + d.z);
       if (wl === null) return false;
       if (wl >= 0 && ny - c.FLOAT_H <= wl) { d.y = wl + c.FLOAT_H - p.y; touch = true; }
+    }
+    if (!touch && c.GEAR && d.y <= 0 && ny - c.GEAR.height <= w.H) {
+      const floor = groundHeight(w, p.x + d.x, p.z + d.z);
+      if (floor === null) return false;
+      if (floor !== undefined && ny - c.GEAR.height <= floor && ny >= floor &&
+          Math.abs(this.bank) <= c.GEAR.bank && -this.v * Math.sin(this.gamma) <= c.GEAR.sink) {
+        d.y = floor + c.GEAR.height - p.y;
+        wheels = true;
+      }
     }
     const s = this.sweepWings(w.sweep(p, d), d, w);
     if (s === 'loading') return false;
     if (!s.hit) {
       add(p, d);
       if (touch) this.touchdown();
+      else if (wheels) {
+        this.state = 'ground';
+        this.gamma = this.pitchRate = this.roll = 0;
+        this.stalled = false;
+        this.events.push({ type: 'groundTouchdown' });
+      }
       return true;
     }
     const len = length(d);
@@ -385,7 +425,7 @@ export class PlaneFlight {
     if (s.hit === 'city edge') return true;
     if (s.hit === 'ceiling') { this.gamma = Math.min(this.gamma, 0); this.syncFrame(); return true; }
     const sink = -v * Math.sin(this.gamma);
-    if (s.axis === 2 && sink < c.SKIM_SINK && v >= c.V_STALL) {
+    if (!c.GEAR && s.axis === 2 && sink < c.SKIM_SINK && v >= c.V_STALL) {
       this.gamma = Math.max(this.gamma, c.SKIM_PITCH);
       this.syncFrame();
       this.v *= c.SKIM_KEEP;
@@ -418,7 +458,7 @@ export class PlaneFlight {
     const s = w.sweep(p, d);
     if (s === 'loading') return;
     addScaled(p, d, s.hit ? Math.max(0, s.fraction - 0.002 / length(d)) : 1);
-    if (this.state === 'air') this.crash('vehicle'); else if (this.state === 'water') this.bump('vehicle');
+    if (this.state === 'air') this.crash('vehicle'); else if (this.state === 'water' || this.state === 'ground') this.bump('vehicle');
   }
 
   // the stick asks a bank and the path's climb or dive (the load factor holding it in a turn); returns the load factor
@@ -517,6 +557,31 @@ export class PlaneFlight {
     return true;
   }
 
+  private rollOnGround(input: PlaneInput, dt: number, w: PlaneWorld) {
+    const c = this.cfg, gear = c.GEAR!, p = this.p, v = this.v;
+    this.heading -= clamp(input.turn, -1, 1) * c.TAXI_TURN * Math.min(v / 3, 1, 10 / Math.max(v, 1)) * dt;
+    const brake = gear.brake * clamp(-input.pitch, 0, 1), drag = gear.rollingDrag + c.CD0 * v * v + brake;
+    this.v = Math.max(0, v + (this.engine * c.THRUST - drag) * dt);
+    this.bank *= Math.exp(-7 * dt);
+    this.load = 1;
+    const d = scale(set(this.d, Math.sin(this.heading), 0, Math.cos(this.heading)), this.v * dt);
+    this.edge(d, Infinity, w);
+    const floor = groundHeight(w, p.x + d.x, p.z + d.z);
+    if (floor === null) return false;
+    if (floor === undefined || Math.abs(floor + gear.height - p.y) > gear.step) { this.bump('ground'); return true; }
+    d.y = floor + gear.height - p.y;
+    const s = this.sweepWings(w.sweep(p, d), d, w);
+    if (s === 'loading') return false;
+    if (s.hit && s.hit !== 'city edge') { this.bump(s.hit); return true; }
+    add(p, d);
+    if (this.v >= c.V_TAKEOFF && input.pitch > 0.2) {
+      this.state = 'air';
+      this.gamma = 5 * D;
+      this.events.push({ type: 'takeoff' });
+    }
+    return true;
+  }
+
   private bump(what: string) {
     if (this.v > this.cfg.BUMP_SPEED) { this.crash(what); return; }
     if (this.v > 0.5) this.events.push({ type: 'bump' });
@@ -583,13 +648,13 @@ export class PlaneFlight {
     const k = this.safe.find((_, t) => t <= now - c.SAFE_AGE);
     const s = { ...(this.safe.get(k) ?? this.start) };
     this.safe.cut(k + 1);
-    if (!s.water) {
+    if (!s.water && !s.ground) {
       const top = w.surface(s.x, s.z)?.top ?? s.y - c.RESPAWN_AGL;
       s.y = Math.min(w.H + c.CEILING - 10, Math.max(s.y, top + c.RESPAWN_AGL));
       s.speed = Math.max(c.RESPAWN_SPEED, Math.min(s.speed, levelTop(c) * 0.8));
     } else s.speed = 0;
     this.place(s);
-    this.engine = s.water ? 0 : c.RESPAWN_THROTTLE;
+    this.engine = s.water || s.ground ? 0 : c.RESPAWN_THROTTLE;
     this.safe.wait(this.t);
     this.events.push({ type: 'respawn', throttle: this.engine });
     return true;
@@ -600,13 +665,51 @@ export class PlaneFlight {
     this.safe.wait(this.t);
     let ok = false;
     if (this.state === 'water') ok = this.v < 15;
+    else if (this.state === 'ground') ok = this.v < 6;
     else if (this.state === 'air' && !this.stalled) {
       const s = w.surface(this.p.x, this.p.z);
       ok = !!s && this.p.y - s.top >= c.SAFE_AGL;
     }
     if (!ok) return;
-    this.safe.push({ x: this.p.x, y: this.p.y, z: this.p.z, heading: this.heading, speed: this.v, water: this.state === 'water' }, this.t);
+    this.safe.push({ x: this.p.x, y: this.p.y, z: this.p.z, heading: this.heading, speed: this.v, water: this.state === 'water', ground: this.state === 'ground' }, this.t);
   }
+}
+
+// A landing surface must be exposed ground. Roofs, trees and water are obstacles to the wheels.
+function groundHeight(w: PlaneWorld, x: number, z: number) {
+  if (w.built && !w.built(x, z, x + 1, z + 1)) return undefined;
+  const s = w.surface(x, z), water = w.water(x, z);
+  if (!s || water === null) return null;
+  if (water >= 0 || s.top - s.ground > 0.25) return undefined;
+  return s.ground;
+}
+
+/** Find a flat, dry takeoff strip near the view, with room for the rotor. Null when tiles are still loading. */
+export function findGyroplaneStart(w: PlaneWorld, x: number, z: number, heading: number, c: PlaneConfig = GYROPLANE): PlanePose | false | null {
+  if (!c.GEAR) return false;
+  let loading = false;
+  const reach = c.WING_X + c.WING_R;
+  const runway = Array.from({ length: 28 }, (_, i) => i * 2 - 2);
+  for (const r of [0, 14, 28, 42, 56]) for (let a = 0; a < (r ? 8 : 1); a++) {
+    const px = x + r * Math.cos(a * Math.PI / 4), pz = z + r * Math.sin(a * Math.PI / 4);
+    if (px < c.EDGE + reach || pz < c.EDGE + reach || px > w.W - c.EDGE - reach || pz > w.D - c.EDGE - reach) continue;
+    const y = groundHeight(w, px, pz);
+    if (y === null) { loading = true; continue; }
+    if (y === undefined) continue;
+    for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+      const h = heading + turn * Math.PI / 4, sh = Math.sin(h), ch = Math.cos(h);
+      const fits = (d: number) => [-reach, 0, reach].every((side) => {
+        const qx = px + sh * d + ch * side, qz = pz + ch * d - sh * side;
+        if (qx < c.EDGE || qx > w.W - c.EDGE || qz < c.EDGE || qz > w.D - c.EDGE) return false;
+        const floor = groundHeight(w, qx, qz);
+        if (floor === null) loading = true;
+        return floor !== null && floor !== undefined && Math.abs(floor - y) < 0.8;
+      });
+      if (runway.every(fits))
+        return { x: px, y: y + c.GEAR.height, z: pz, heading: h, ground: true };
+    }
+  }
+  return loading ? null : false;
 }
 
 // The world as the viewer's collision gives it (voxel-collision.ts, structurally, so this file needs no DOM): its sweep

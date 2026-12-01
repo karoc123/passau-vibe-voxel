@@ -21,6 +21,7 @@ export const FUEL: FuelTuning = frozen({
   hovercraft: frozen({ full: 210, idle: 0.1 }),
   helicopter: frozen({ full: 120, idle: 0.1 }),
   floatplane: frozen({ full: 240, idle: 0.1 }),
+  gyroplane: frozen({ full: 215, idle: 0.1 }),
   jet: frozen({ full: 150, idle: 0.1 }),
   fighter: frozen({ full: 240, idle: 0.1 }),
   gunship: frozen({ full: 150, idle: 0.1 }),

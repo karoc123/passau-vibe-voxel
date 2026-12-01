@@ -27,6 +27,7 @@ globalThis.addEventListener ??= () => {};
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
+const { GYROPLANE } = await imp('src/sim/craft/plane-flight.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
 const { fromBox } = await imp('src/sim/walk-bounds.ts');
@@ -152,10 +153,10 @@ const beside = (id, side, d, along = 0) => {
   const b = craftBox(craft(id).type, craft(id).core.pose), c = Math.cos(b.h), s = Math.sin(b.h), a = side * (b.r + d);
   return { x: b.x + a * c + along * s, z: b.z - a * s + along * c };
 };
-const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type]) => {
+const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type], extra = {}) => {
   walk(p, x - 15, z);
   await tick(3);
-  p.c.send({ kind: 'request', request: { kind: 'craft', type, spot: { x, y, z, h } } });
+  p.c.send({ kind: 'request', request: { kind: 'craft', type, spot: { x, y, z, h, ...extra } } });
   await tick(30);
   return p.c.craftOf();
 };
@@ -499,6 +500,7 @@ for (const [id, vt, X, type = vt, Z = 200] of [[9003, 'van', 340], [9004, 'campe
     ['helicopter', 60, 220, G + SPAWN_HEIGHT.helicopter, 0, [[0, 0, 1]]],
     ['hovercraft', 120, 220, G + SPAWN_HEIGHT.hovercraft, 0, [[0, 0, 1], [1, 0, 0]]],
     ['boat', 470, 30, G - 1, 0, [[1, 0.3, 0]]],
+    ['gyroplane', 170, 190, G + 20, 0, [[1, 0.3, 0]]],
     ['floatplane', 200, 230, G + 20, 0, [[1, 0, 0]]],
     ['jet', 260, 230, G + 20, 0, [[1, 0.3, 0]]],
     ['fighter', 380, 230, G + 20, 0, [[1, 0.3, 0], [0, 1, 0]]],
@@ -543,6 +545,29 @@ for (const [id, vt, X, type = vt, Z = 200] of [[9003, 'van', 340], [9004, 'campe
   check(remote?.type === 'jetski' && seatOf(P)?.role === 'pilot' && stayed && SEATS.craft.jetski.length === 1 &&
     roll > 0.27 && gap < 0.03 && bankGap < 0.01 && !rider?.onFoot && seesHead(W, P.name, [1, 0.3, 0]) === null,
   `the jet ski's single rider stays visible on its saddle as it banks (roll ${roll.toFixed(2)}, hips ${gap.toFixed(3)} m off, hull angle differs by ${bankGap.toFixed(3)} rad)`);
+  if (c) host.sim.removeCraft(c.id);
+}
+
+// Two players ride the exposed tandem seats of the gyroplane as it rolls off the ground.
+{
+  const P = add('Gyro pilot'), R = add('Gyro passenger'), V = add('Gyro observer'), W = watch(V);
+  const c = await spawn(P, 'gyroplane', 45, 180, Math.PI / 2, G + GYROPLANE.GEAR.height, { ground: true });
+  const started = c?.core.flight.state === 'ground';
+  if (c) {
+    const near = beside(c.id, 1, 0.7);
+    walk(R, near.x, near.z);
+    await tick(3);
+    await board(R, c.id);
+  }
+  V.c.send({ kind: 'view', view: { focus: { x: 95, z: 180 } } });
+  P.c.send({ kind: 'seatInput', role: 'pilot', input: { throttle: 1, pitch: 0.7, turn: 0 } });
+  await tick(125);
+  const flying = !!c && craft(c.id)?.core.flight.aloft;
+  const pilot = shownFigure(W, P.name), passenger = shownFigure(W, R.name);
+  const between = pilot && passenger ? pilot.group.position.distanceTo(passenger.group.position) : 0;
+  check(started && flying && aboard(R, c.id) && between > 0.8 && between < 1 &&
+    seesHead(W, P.name, [1, 0, 0]) === null && seesHead(W, R.name, [1, 0, 0]) === null,
+  `a player boards the rear gyroplane seat and both occupants are visible in flight (${between.toFixed(2)} m apart)`);
   if (c) host.sim.removeCraft(c.id);
 }
 
@@ -592,7 +617,11 @@ for (const [id, vt, X, type = vt, Z = 200] of [[9003, 'van', 340], [9004, 'campe
       await tick(6);
       beside2 = { x: X, z: Z + 1.6 };
     } else {
-      const c = type === 'boat' ? await spawn(S, type, 470, 30, 0, G - 1) : await spawn(S, type, X, Z, 0);
+      const starts = {
+        boat: [470, 30, 0, G - 1],
+        gyroplane: [X, Z, 0, G + GYROPLANE.GEAR.height, { ground: true }],
+      };
+      const c = await spawn(S, type, ...(starts[type] ?? [X, Z, 0]));
       id = c?.id;
       if (c) beside2 = beside(id, 1, 0.5);
     }

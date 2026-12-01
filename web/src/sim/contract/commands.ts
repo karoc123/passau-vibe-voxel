@@ -113,4 +113,4 @@ export type ModeRequest =
 
 /** where a craft is put down: x, z, heading h, a height for one that starts in the air or afloat, a speed along h for
  * one that starts moving, water: afloat (the floatplane) */
-export interface CraftSpot { x: number; y?: number; z: number; h: number; speed?: number; water?: boolean }
+export interface CraftSpot { x: number; y?: number; z: number; h: number; speed?: number; water?: boolean; ground?: boolean }
