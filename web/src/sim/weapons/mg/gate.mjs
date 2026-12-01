@@ -10,7 +10,6 @@ import { imp, sessionLink, synthData, wallTick } from '../../../../tools/lib.mjs
 
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');
-const { sandbox } = await imp('src/sim/modes/sandbox.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { hello } = await imp('src/sim/hello.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
@@ -30,7 +29,7 @@ const world = {
 const traffic = () => ({ roads: [], peds: [], ctrls: [] });
 const sim = new WorldSim(traffic());
 sim.setWorld(world, null, world);
-const server = new SimServer(sim, sandbox(), null, { nodes: () => [], ready: async () => () => {} });
+const server = new SimServer(sim, null, { nodes: () => [], ready: async () => () => {} });
 server.interest = 200;
 server.trackEdits();
 let edits = 0;

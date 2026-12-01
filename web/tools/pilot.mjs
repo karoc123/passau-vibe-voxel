@@ -181,7 +181,7 @@ W.host.dispose();
 // ---- the real data (when there): the Oberhaus's plane at a player in the open 300 m north of the camp, two minutes
 if (hasData()) {
   const real = readHostData(DATA), host = nodeHost(DATA, { world: 'tiles', physics: { bodies: false }, tuning: tuning(false) }, real), sim = host.sim;
-  const O = sim.mode.camps[0], link = sessionLink(host.connect('a')), c = new MirrorSimClient(new CloneLink(link), structuredClone(real.traffic), null, host.hello);
+  const O = sim.campPlaces[0], link = sessionLink(host.connect('a')), c = new MirrorSimClient(new CloneLink(link), structuredClone(real.traffic), null, host.hello);
   const tick = async (n) => { for (let i = 0; i < n; i++) { simMs += STEP * 1000; c.update(STEP); host.update(STEP); link.deliver(); await settle(); } };
   const x = O.x, z = O.z - 300;
   c.send({ kind: 'view', view: { focus: { x, z } } });

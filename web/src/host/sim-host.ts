@@ -3,7 +3,7 @@
 // Node server (host/node.ts). The WorldSim (sim/world-sim.ts) with its road physics' loader (Rapier, the tiles through
 // the host's TileCache), its crafts' world (the same TileCache, the clock), its ground and water, the river boats' timetable,
 // and the world's edits: set up here (core/world-edits.ts initWorldEdits), each one told to the sim (its box; the road
-// physics loaded on the first unless asked not to), and the game mode (sim/mode.ts: ?mode=, by default the sandbox).
+// physics loaded on the first unless asked not to).
 // Its options are the host's (a page's: host/start.ts hostStart, from its URL). The host connects the page's session,
 // its player named by the server (SimServer.connect); the page holds only the client
 // (client/sim-client.ts SimClient). The data comes in loaded and everything outside is a port (HostPorts: the node
@@ -19,9 +19,7 @@ import type { WaterColumns } from '../sim/river';
 import { SimServer } from '../sim/server/sim-server';
 import { radii } from '../sim/server/interest';
 import { ACTIVE_R } from '../sim/road-net';
-import type { GameMode } from '../sim/mode';
-import type { CampPlace } from '../sim/camps';
-import { sandbox } from '../sim/modes/sandbox';
+import { CAMPS, type CampPlace } from '../sim/camps';
 import type { Ground } from '../sim/traffic';
 import type { Tuning } from '../sim/tuning';
 import type { VoxelRay } from '../sim/weapons/weapon';
@@ -70,9 +68,7 @@ export interface HostOptions {
   /** the road physics loaded at once, in the background (the page's host: always, host/start.ts); without, when first
    * wanted: a car's seat asked for (refused while it loads: WorldSim enterSeat) or an edit with bodies */
   eager?: boolean;
-  /** the game mode, by id (?mode=; MODES; without, or unknown: the sandbox) */
-  mode?: string;
-  /** the sandbox's edits to the world's voxels allowed (?dig=1) */
+  /** the players may edit the world's voxels (a tool's: no page sends an edit) */
   edits?: boolean;
   /** the radius (m) of the street life round each player (?active=; without: sim/road-net.ts ACTIVE_R) */
   activeR?: number;
@@ -81,15 +77,12 @@ export interface HostOptions {
   interest?: number;
   /** vehicles placed for the taking round the players (sim/stands.ts; without: true) */
   stands?: boolean;
-  /** the enemy camps (?camps=0: none; without: the mode's own). A tool that measures goes without, so its numbers stay
+  /** the enemy camps (?camps=0: none; without: sim/camps.ts CAMPS). A tool that measures goes without, so its numbers stay
    * comparable */
   camps?: readonly CampPlace[];
   /** the world's tuning (without: the default; a tool's own numbers, its stands' times shortened) */
   tuning?: Tuning;
 }
-
-/** the game modes a host can make, by id */
-const MODES: Record<string, (opts: { edits: boolean; camps?: readonly CampPlace[] }) => GameMode> = { sandbox };
 
 /** the world sim and its server (sim/server/sim-server.ts: the commands, the snapshots; dispose: the host's listener on
  * the world's edits removed, the road physics let go: WorldSim.dispose) */
@@ -99,7 +92,7 @@ export function hostSim(data: HostData, ports: HostPorts, opts: HostOptions) {
   const { meta } = data, N = meta.tiles.N, cache = ports.tiles, level = meta.tiles.levels.find((l) => l.s === 1)!;
   const sim = new WorldSim(data.traffic, { seed: opts.seed, loadPhysics: (tuning) => loadLifePhysics(meta, tuning, opts.physics, ports),
     crafts: { meta, cache, now: ports.now }, activeR: opts.activeR,
-    stands: opts.stands ?? true, tuning: opts.tuning });
+    stands: opts.stands ?? true, tuning: opts.tuning, camps: opts.camps ?? CAMPS, edits: opts.edits });
   sim.setWorld(opts.world, opts.world, opts.world);
   if (opts.time) sim.setTime(opts.time.hour, opts.time.day);
   // (the world's edits: through the one TileCache; the people over a hole in them fall, the cars near them are bodies;
@@ -113,11 +106,9 @@ export function hostSim(data: HostData, ports: HostPorts, opts: HostOptions) {
   const boats = data.boats;
   if (boats instanceof Promise) boats.then((bd) => sim.setBoats(bd)).catch((e) => ports.log('boats', e));
   else if (boats) sim.setBoats(boats);
-  let make = MODES[opts.mode ?? 'sandbox'];
-  if (!make) { ports.log(`no game mode ${opts.mode}; the sandbox`); make = MODES.sandbox; }
   // (the build goes into the hello each session is told: SimServer.hello; the edits' nodes made ready in the world's
   // TileCache: SimServer's default EditTiles; the listener and the road physics gone with the server, SimServer.dispose)
-  const server = new SimServer(sim, make({ edits: !!opts.edits, camps: opts.camps }), build);
+  const server = new SimServer(sim, build);
   server.interest = radii(opts.activeR ?? ACTIVE_R, opts.interest);
   server.onDispose(() => { unlisten(); sim.dispose(); });
   return server;

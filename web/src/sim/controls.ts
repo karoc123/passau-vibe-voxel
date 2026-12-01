@@ -1,0 +1,57 @@
+// What may be turned from outside the sim: by the orbit menu through a player's request today, by a round's game
+// master later. Controls, not rules: whatever is in the world may be used by whoever is there. No three.js, no DOM
+// (tools/core-deps.mjs).
+import type { ControlRequest, CraftSpot } from './contract/commands';
+import type { CraftId, CraftType, PlayerId, Seat } from './contract/ids';
+import type { Craft } from './craft/craft-core';
+import type { WalkPose } from './contract/pose';
+
+/** the face of the world sim the controls turn (WorldSim's) */
+export interface WorldControls {
+  /** the craft the player pilots, or null */
+  craftOf(player: PlayerId): Craft | null;
+  /** a new craft of type, not yet put down (throws without a craft world) */
+  addCraft(type: CraftType): Craft;
+  /** craft id put down at spot */
+  placeCraft(id: CraftId, spot: CraftSpot): void;
+  /** craft id taken out of the world (its pilot leaves it first) */
+  removeCraft(id: CraftId): void;
+  /** the player into seat as enterSeat takes it (free, the one held left first); false: not */
+  sit(player: PlayerId, seat: Seat): boolean;
+  /** the player on foot: their avatar put down at pose, the player its walker (one held: put down there again);
+   * false: not (the seat held could not be left) */
+  walk(player: PlayerId, pose: WalkPose): boolean;
+  /** the world's time of day (hour) and day of the year (without: kept), the same for every player */
+  setTime(hour: number, day?: number): void;
+  /** the player's car back on the road; false: they drive none */
+  resetDriver(player: PlayerId): boolean;
+  /** an NPC enemy put down a few metres ahead of the player on foot, a guard, a lookout or on a patrol round there
+   * (false: the player is not on foot); pilot: an enemy plane called to where the player is (false: nowhere for it) */
+  addNpc(player: PlayerId, duty: 'guard' | 'patrol' | 'lookout' | 'pilot'): boolean;
+}
+
+/** a player's request turned on w: true, done; false, it could not be (no craft flown, not on foot, ...) */
+export function control(w: WorldControls, player: PlayerId, r: ControlRequest): boolean {
+  switch (r.kind) {
+    case 'craft': {
+      try {
+        const c = w.addCraft(r.type);
+        const ok = w.sit(player, { entity: { kind: 'craft', id: c.id }, role: 'pilot', index: 0 });
+        if (ok) w.placeCraft(c.id, r.spot); else w.removeCraft(c.id);
+        return ok;
+      } catch (e) { console.warn('craft', e); return false; }
+    }
+    case 'placeCraft': {
+      const c = w.craftOf(player);
+      if (c) w.placeCraft(c.id, r.spot);
+      return !!c;
+    }
+    // (a wreck of any type stays where it is)
+    case 'resetCraft': { const c = w.craftOf(player); return !!c?.placed && !c.core.tank.wrecked && !!c.core.unstick?.(c.collision); }
+    case 'resetDriver': return w.resetDriver(player);
+    case 'dropCraft': { const c = w.craftOf(player); if (c) w.removeCraft(c.id); return !!c; }
+    case 'walk': return w.walk(player, r.pose);
+    case 'setTime': w.setTime(r.hour, r.day); return true;
+    case 'npc': return w.addNpc(player, r.duty);
+  }
+}

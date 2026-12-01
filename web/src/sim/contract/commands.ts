@@ -37,11 +37,11 @@ export type SimCommand = PlayerCommand;
  *   leaveSeat     out of the seat held: the avatar gone, the car parked where it is, the craft left where it is,
  *                 hands off (its core's neutral); with pose (a vehicle's
  *                 seat left), out on foot there in the same tick: the player's avatar put down at pose, kept within
- *                 Tuning.walk.board of the vehicle (as the mode's walk; the mode's mayEnter asked)
- *   request       what the player asks of the game mode (ModeRequest: a craft made, put down again, reset or
- *                 dropped; the car reset), granted or refused by it; its outcome a result of the request's kind
- *   edit          a change to the world's voxels (op: core/world-edits.ts), made if the game mode allows it (mayEdit:
- *                 sim/mode.ts). The host holds it until the level-1 nodes it touches are in (sim/server/sim-server.ts
+ *                 Tuning.walk.board of the vehicle (as the request's walk)
+ *   request       a control the player turns (ControlRequest, sim/controls.ts: a craft made, put down again, reset
+ *                 or dropped; the car reset; ...); its outcome a result of the request's kind
+ *   edit          a change to the world's voxels (op: core/world-edits.ts), made if the host was started with edits
+ *                 (a tool's: no page sends one). The host holds it until the level-1 nodes it touches are in (sim/server/sim-server.ts
  *                 EditTiles) and then sends it on: it is applied at the start of the next tick run after that, so a
  *                 tick or more after the commands sent with it. Its outcome (ref: the client's number for it; nodes:
  *                 the level-1 nodes it changed) goes to the session it came through
@@ -61,7 +61,7 @@ export type PlayerCommand =
   | ({ kind: 'seatInput'; seq?: number; tick?: number } & SeatInput)
   | { kind: 'changeSeat' }
   | { kind: 'leaveSeat'; pose?: WalkPose }
-  | { kind: 'request'; request: ModeRequest }
+  | { kind: 'request'; request: ControlRequest }
   | { kind: 'edit'; op: WorldOp; ref?: number }
   | { kind: 'fire'; slot: number; h: number; pitch: number; to?: { x: number; y: number; z: number } }
   | { kind: 'signal'; car: number }
@@ -79,7 +79,7 @@ type SeatInput = { role: 'driver'; input: CarInput } | { role: 'pilot'; input: P
  * at the tick it was applied before; a seat's: its role; an edit's: its ref and the level-1 nodes it changed; a
  * refusal's reason, when it is one a client may wait out (Refusal) */
 export interface CommandResult {
-  tick: number; kind: Exclude<PlayerCommand['kind'], 'request' | 'fire' | 'signal'> | ModeRequest['kind']; ok: boolean; role?: Role; ref?: number; nodes?: [number, number][];
+  tick: number; kind: Exclude<PlayerCommand['kind'], 'request' | 'fire' | 'signal'> | ControlRequest['kind']; ok: boolean; role?: Role; ref?: number; nodes?: [number, number][];
   reason?: Refusal;
 }
 
@@ -101,7 +101,7 @@ export type Refusal = 'loading' | 'failed' | 'taken' | 'far';
  *   npc          an NPC enemy put down a few metres ahead of the player on foot (where the host has them): a guard
  *                or a lookout facing them, or a patrol walking a loop round the spot; or, pilot, wherever the player
  *                is, an enemy plane called to guard that place (the menu's Debug) */
-export type ModeRequest =
+export type ControlRequest =
   | { kind: 'craft'; type: CraftType; spot: CraftSpot }
   | { kind: 'placeCraft'; spot: CraftSpot }
   | { kind: 'resetCraft' }

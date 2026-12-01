@@ -100,7 +100,7 @@ dead.P.host.dispose();
 // the real data: the Oberhaus's lookout and a helicopter 60 m over the ground 205 m off towards the old town (within the camp's wake, beyond its unseen)
 if (hasData()) {
   const real = readHostData(DATA), host = nodeHost(DATA, { world: 'tiles', physics: { bodies: false } }, real), sim = host.sim;
-  const C = sim.mode.camps.find((c) => c.lookout), K = C.lookout, d = 205;
+  const C = sim.campPlaces.find((c) => c.lookout), K = C.lookout, d = 205;
   // (the ground under the helicopter read once the host has it: the lookout's own hold covers it)
   const tx = K.x + Math.sin(K.h) * d, tz = K.z + Math.cos(K.h) * d;
   const P = await pilot({ x: tx, y: 200, z: tz }, host, structuredClone(real.traffic)), n = P.lookout();

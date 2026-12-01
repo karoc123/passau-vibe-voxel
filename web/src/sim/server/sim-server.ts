@@ -1,8 +1,7 @@
-// The server side of a SimClient (client/sim-client.ts; ADR 0008): the world sim, the game mode made
-// (sim/mode.ts; by default the sandbox, sim/modes/sandbox.ts) and given to it, and the connections to it: one Session
+// The server side of a SimClient (client/sim-client.ts; ADR 0008): the world sim and the connections to it: one Session
 // each (docs/adr/0009-layers-and-owners.md). An edit is a player's command like the others, held here until the
 // level-1 nodes it touches are in the world's TileCache (EditTiles: core/world-edits.ts ready), then sent on to the
-// sim, which applies it in its next tick if the mode allows it (WorldSim.apply, mayEdit). Run in a Web Worker on its
+// sim, which applies it in its next tick if the host allows edits (WorldSim.apply, edits). Run in a Web Worker on its
 // own clock, or by a Node tool. No three.js, no DOM (tools/core-deps.mjs).
 //   SimServer  the world's: hello (what each session is told first: sim/contract/hello.ts; the protocol, the data build
 //              the host loaded, the tuning a page runs with); connect(player) a session for a player the host names (or a new id); update (the
@@ -32,8 +31,6 @@ import type { CraftEventOf } from '../contract/crafts';
 import { EVENT_TICKS, type DriveNote } from '../contract/events';
 import type { PlayerId, Role, Seat } from '../contract/ids';
 import type { Ack, DriverSnapshot, EditNote, Snapshot } from '../contract/snapshot';
-import type { GameMode } from '../mode';
-import { sandbox } from '../modes/sandbox';
 import type { WorldSim } from '../world-sim';
 
 type Edit = Extract<SimCommand, { kind: 'edit' }>;
@@ -71,12 +68,10 @@ export class SimServer {
   /** what a session is told when it connects (Session.hello): this code's protocol, the build, the sim's tuning */
   readonly hello: Hello;
 
-  /** mode: the game's rules (the sim's from now on: WorldSim.mode; null: none, every seat may be taken, every request
-   * and edit refused); build: the data build the host loaded (host/sim-host.ts hostSim: checkBuild; null: none said);
+  /** build: the data build the host loaded (host/sim-host.ts hostSim: checkBuild; null: none said);
    * tiles: where an edit's nodes are made ready (the world's TileCache) */
-  constructor(readonly sim: WorldSim, mode: GameMode | null = sandbox(), build: DataBuild | null = null,
+  constructor(readonly sim: WorldSim, build: DataBuild | null = null,
     private readonly tiles: EditTiles = WORLD_TILES) {
-    sim.mode = mode;
     this.hello = hello(build, sim.tuning);
     sim.beforeTick = (tick) => { for (const s of this.sessions) s.due(tick); };
     this.disposers.push(() => { sim.beforeTick = null; });
@@ -161,14 +156,14 @@ export class SimServer {
   }
 
   /** (Session.send) an edit held until its nodes are in (after the edits sent before it), then sent on to the sim for
-   * its next tick; its outcome the session's (Session.edited), its nodes let go once it is applied. One the mode
-   * refuses now (WorldSim.mayEdit) holds no nodes: the sim refuses it in its tick, its outcome the same way */
+   * its next tick; its outcome the session's (Session.edited), its nodes let go once it is applied. One the host
+   * refuses (WorldSim.edits) holds no nodes: the sim refuses it in its tick, its outcome the same way */
   holdEdit(from: Session, cmd: Edit) {
     const send = (release: () => void) => {
       if (!this.sessions.has(from)) { release(); return; }
       this.sim.send(from.player, cmd, (_tick, r) => { release(); if (r) { for (const [tx, ty] of r.nodes ?? []) from.edits?.mine.add(`${tx}_${ty}`); from.edited(r); } });
     };
-    if (this.sim.mayEdit(from.player, cmd.op)) this.hold(cmd.op, send);
+    if (this.sim.edits) this.hold(cmd.op, send);
     else this.held = this.held.then(() => send(() => {}));
   }
 

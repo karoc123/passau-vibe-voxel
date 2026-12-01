@@ -17,8 +17,8 @@ block; builds on [ADR 0008](0008-server-vision.md).
   a wall) is a wreck where it came down: once it lies still those in it are on foot beside it, in the water
   swimming. No craft is put back in the air after a crash; the reset key is for a whole one only. A crash passes on
   a share of at most the vehicle's whole health, so one crash alone never kills a healthy player in it. A player at 0 is down, then back after a few seconds at full health where they last stood on the ground; the
-  page follows the host's word. A game mode may change how long, where, and whether a vehicle wrecks; there is no
-  mode-as-data layer (the owner's call).
+  page follows the host's word. How long a player is down is tuning; there is no mode-as-data layer (the owner's
+  call; game modes are gone: ADR 0036).
 - Health crosses only when it changes, and only to sessions that see the life (their own player always); a life at
   full health is never sent.
 
