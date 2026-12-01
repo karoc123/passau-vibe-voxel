@@ -6,7 +6,8 @@ import { FIGURE_SCALE as S } from '../sim/figure';
 // the gait: a stride (both legs, one cycle) of 2 (STEP_M + STEP_V * v) m, the legs swinging up to WALK_SWING rad at a
 // walk (WALK m/s) and RUN_SWING at a run (RUN m/s and on), leaning LEAN rad forward at a run; the speed eased over V_S s
 // (the stride as long as the figure's legs: at the walk's speed shorter legs step faster, the feet not sliding)
-export const STEP_M = 0.55 * S, STEP_V = 0.12 * S, WALK = 2.2, RUN = 6.5, WALK_SWING = 0.5, RUN_SWING = 0.9, LEAN = 0.15, V_S = 0.2;
+export const STEP_M = 0.55 * S, STEP_V = 0.12 * S, WALK = 2.2, RUN = 6.5, LEAN = 0.15, V_S = 0.2;
+const WALK_SWING = 0.5, RUN_SWING = 0.9;
 // a speed past this (m/s) between two ticks is a jump of the walk (put down elsewhere), not a gait
 export const V_MAX = 12;
 // the figure's frame as a grown-up's, drawn at S of it (sim/figure.ts): its feet at 0, +z ahead; the hips, shoulders,
@@ -23,4 +24,18 @@ export const GEO = {
 /** how far (rad) the legs swing either way at v m/s: none standing, WALK_SWING at a walk, RUN_SWING at a run */
 export function swingAt(v: number) {
   return v <= WALK ? WALK_SWING * Math.min(1, v / WALK) : WALK_SWING + (RUN_SWING - WALK_SWING) * Math.min(1, (v - WALK) / (RUN - WALK));
+}
+
+// a body hit: flashing towards HIT_RED for HIT_MS ms, flinching up to FLINCH rad away from the blow
+const FLINCH = 0.28;
+export const HIT_MS = 100, HIT_RED = new THREE.Color('#ff5544');
+/** what a figure was hit by: until when it shows (ms, performance.now), the way the blow went (unit, on the map) */
+export interface Struck { hitUntil?: number; hx?: number; hz?: number }
+/** how much a figure at heading h shows its hit at t (ms): k (0..1), the lean (rad, x forward, z sideways) into out */
+export function flinch(d: Struck, h: number, t: number, out: { k: number; x: number; z: number }) {
+  out.k = d.hitUntil === undefined ? 0 : Math.max(0, Math.min(1, (d.hitUntil - t) / HIT_MS));
+  const f = FLINCH * out.k, s = Math.sin(h), c = Math.cos(h), x = d.hx ?? 0, z = d.hz ?? 0;
+  out.x = (x * s + z * c) * f;
+  out.z = -(x * c - z * s) * f;
+  return out;
 }

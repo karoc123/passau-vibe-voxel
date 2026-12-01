@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WeaponId } from '../../sim/contract/ids';
+import { Sparks } from './sparks';
 import type { WeaponEvent, WeaponView } from './weapon-view';
 
 // A tracer is drawn slower than a bullet flies: at 900 m/s it would cross a street in a frame and never be seen.
@@ -43,16 +44,9 @@ export function bulletView(id: WeaponId, model: () => THREE.Object3D, recoil = 1
     mesh.name = `${id}-muzzle-flash`;
     flashes.push({ mesh, t: 0, r: 0, mounted: false });
   }
-  // the sparks: position, velocity and age per spark, drawn as points
-  const pos = new Float32Array(SPARKS * 3), vel = new Float32Array(SPARKS * 3), age = new Float32Array(SPARKS).fill(Infinity);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setDrawRange(0, 0);
-  const sparks = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffc060, size: 3, sizeAttenuation: false, transparent: true,
-    depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-  sparks.frustumCulled = false;
-  group.add(sparks);
-  let nextSpark = 0, nextTracer = 0, nextFlash = 0;
+  const sparks = new Sparks(SPARKS, SPARK_S, GRAVITY, 0xffc060);
+  group.add(sparks.points);
+  let nextTracer = 0, nextFlash = 0;
 
   const sizeFlash = (f: Flash, away: number) => {
     if (f.mounted) {
@@ -89,15 +83,7 @@ export function bulletView(id: WeaponId, model: () => THREE.Object3D, recoil = 1
     T.s = 0;
     T.mesh.quaternion.setFromUnitVectors(FORWARD, T.dir);
   };
-  const spark = (at: THREE.Vector3, back: THREE.Vector3) => {
-    for (let k = 0; k < SPARKS_PER_HIT; k++) {
-      const i = nextSpark++ % SPARKS, v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5).normalize()
-        .addScaledVector(back, 0.8).normalize().multiplyScalar(SPARK_V * (0.4 + Math.random()));
-      pos.set([at.x, at.y, at.z], 3 * i);
-      vel.set([v.x, v.y, v.z], 3 * i);
-      age[i] = Math.random() * 0.1;
-    }
-  };
+  const spark = (at: THREE.Vector3, back: THREE.Vector3) => sparks.burst(at, back, SPARKS_PER_HIT, SPARK_V, 0.1);
 
   const streak = (from: THREE.Vector3, to: THREE.Vector3, hit: boolean, own: boolean) => {
     tracer(from, to, hit, own ? TRACER_L : THEIR_L);
@@ -136,20 +122,7 @@ export function bulletView(id: WeaponId, model: () => THREE.Object3D, recoil = 1
         T.mesh.scale.set(w, w, Math.max(L, 1e-3));
         if (T.s >= T.len) T.mesh.visible = false;
       }
-      let n = 0;
-      for (let i = 0; i < SPARKS; i++) {
-        if (age[i] >= SPARK_S) continue;
-        age[i] += dt;
-        if (age[i] >= SPARK_S) continue;
-        vel[3 * i + 1] -= GRAVITY * dt;
-        // (the live sparks packed to the front: the draw range is their count)
-        pos[3 * n] = pos[3 * i] + vel[3 * i] * dt; pos[3 * n + 1] = pos[3 * i + 1] + vel[3 * i + 1] * dt; pos[3 * n + 2] = pos[3 * i + 2] + vel[3 * i + 2] * dt;
-        if (n !== i) { vel.copyWithin(3 * n, 3 * i, 3 * i + 3); age[n] = age[i]; age[i] = Infinity; }
-        n++;
-      }
-      nextSpark = n;
-      geo.setDrawRange(0, n);
-      geo.attributes.position.needsUpdate = true;
+      sparks.update(dt);
     },
   };
 }

@@ -17,9 +17,6 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemySpec>> = {
 /** the package of a mind's kind */
 export const enemyOf = <M extends Brain>(m: M) => ENEMIES[m.kind] as unknown as EnemySpec<M>;
 
-/** the kinds a crowd is made of (those put down anywhere, with no post) */
-export const CROWD: readonly EnemyKind[] = (Object.keys(ENEMIES) as EnemyKind[]).filter((k) => !!ENEMIES[k].mind);
-
 // (a guard is put down at a post with its own mind: the camps and the debug request make one; the enemy plane's
 // pilot aims as a guard does)
 export { aimFrom, newMind, type Duty } from './guard/guard-mind';

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FIGURE_SCALE as S } from '../../sim/figure';
 import { FLOAT } from '../../sim/swim';
-import { GEO, HIP, LEAN, RUN, SHOULDER, swingAt, WALK } from '../figure-frame';
+import { flinch, GEO, HIP, HIT_RED, LEAN, RUN, SHOULDER, swingAt, WALK, type Struck } from '../figure-frame';
 import { setCount } from '../meshes';
 import type { EnemyLook } from './look';
 
@@ -16,8 +16,8 @@ const SWIM_TILT = 1.3;
 
 const SHOES = new THREE.MeshStandardMaterial({ color: '#202020', roughness: 0.9 });
 
-/** what is drawn of one: where (its feet, heading), its eased speed and gait phase */
-export interface CrowdPose { x: number; y: number; z: number; h: number; v: number; ph: number }
+/** what is drawn of one: where (its feet, heading), its eased speed and gait phase, its last hit */
+export interface CrowdPose extends Struck { x: number; y: number; z: number; h: number; v: number; ph: number }
 
 interface Batch {
   readonly cap: number;
@@ -46,7 +46,8 @@ function batch(group: THREE.Group, cap: number, shadow: boolean): Batch {
 }
 
 const M = { root: new THREE.Matrix4(), body: new THREE.Matrix4(), limb: new THREE.Matrix4(), local: new THREE.Matrix4(), q: new THREE.Quaternion(),
-  e: new THREE.Euler(), p: new THREE.Vector3(), s: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), c: new THREE.Color(), g: new THREE.Color() };
+  e: new THREE.Euler(), p: new THREE.Vector3(), s: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), c: new THREE.Color(), g: new THREE.Color(),
+  hit: { k: 0, x: 0, z: 0 } };
 const COLORS = new Map<string, THREE.Color>();
 const colour = (hex: string) => { let c = COLORS.get(hex); if (!c) COLORS.set(hex, c = new THREE.Color(hex)); return c; };
 
@@ -78,7 +79,8 @@ export class CrowdView {
     if (down) { rx = -Math.PI / 2; y = d.y + 0.15 * S; } else if (swim) { rx = SWIM_TILT; y = d.y + FLOAT - (0.2 + HIP) * S; }
     M.root.compose(M.p.set(d.x, y, d.z), M.q.setFromEuler(M.e.set(rx, d.h, 0, 'YXZ')), M.one);
     const lean = down || swim ? 0 : (sprint ? SPRINT_LEAN : LEAN) * Math.max(run, sprint ? 1 : 0.3);
-    M.local.compose(M.p.set(0, 0, 0), M.q.setFromEuler(M.e.set(lean, 0, 0)), M.s.setScalar(S * look.scale));
+    const hit = flinch(d, d.h, t, M.hit), back = down || swim ? 0 : 1;
+    M.local.compose(M.p.set(0, 0, 0), M.q.setFromEuler(M.e.set(lean + back * hit.x, 0, back * hit.z)), M.s.setScalar(S * look.scale));
     M.body.multiplyMatrices(M.root, M.local);
     const legs = down ? 0 : swing * s, arms = down ? -2.6 : swim ? -Math.PI + s * 1.2 : warn && !look.glow ? -DRAWN_BACK
       : sprint ? 0.9 * swing * s : -REACH + 0.15 * s;
@@ -87,15 +89,17 @@ export class CrowdView {
     this.limb(b.armL, i, 0.29, SHOULDER, sprint ? -arms : arms, 0);
     this.limb(b.armR, i, -0.29, SHOULDER, arms, 0);
     b.torso.setMatrixAt(i, M.body); b.head.setMatrixAt(i, M.body); b.hair.setMatrixAt(i, M.body);
-    // (one that warns with a glow: its shirt pulsing towards it)
+    // (one that warns with a glow: its shirt pulsing towards it; one just hit: all of it flashing red)
     let shirt = colour(look.shirt);
     if (warn && look.glow && !down) {
       const k = 0.5 + 0.5 * Math.sin(t * PULSE);
       shirt = M.c.copy(shirt).lerp(M.g.copy(colour(look.glow)), 0.6 * k).multiplyScalar(1 + 0.6 * k);
     }
-    b.torso.setColorAt(i, shirt); b.armL.setColorAt(i, shirt); b.armR.setColorAt(i, shirt);
-    b.head.setColorAt(i, colour(look.skin)); b.hair.setColorAt(i, colour(look.hair));
-    b.legL.setColorAt(i, colour(look.trousers)); b.legR.setColorAt(i, colour(look.trousers));
+    const tint = (part: THREE.InstancedMesh, c: THREE.Color) =>
+      part.setColorAt(i, hit.k ? M.g.copy(c).lerp(HIT_RED, 0.75 * hit.k).multiplyScalar(1 + 0.7 * hit.k) : c);
+    tint(b.torso, shirt); tint(b.armL, shirt); tint(b.armR, shirt);
+    tint(b.head, colour(look.skin)); tint(b.hair, colour(look.hair));
+    tint(b.legL, colour(look.trousers)); tint(b.legR, colour(look.trousers));
   }
 
   end() {

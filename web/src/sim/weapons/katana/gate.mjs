@@ -88,7 +88,8 @@ check(Math.abs(held().rotation.y - idle) > 0.45 && Math.abs(carry.rotation.y - o
   'an accepted sweep visibly accelerates through the held and nearby carried models');
 playerView.update(0.4, [], eye, false);
 observerView.update(0.4, show(), eye, false);
-check(held().rotation.y === idle && carry.rotation.y === otherIdle, 'both weapon models settle after the swing');
+// (the held one at rest still sways a little)
+check(Math.abs(held().rotation.y - idle) < 0.05 && carry.rotation.y === otherIdle, 'both weapon models settle after the swing');
 
 for (let i = 0; i < 12; i++) { swing(S, Math.PI); tick(); }
 check(attacks(S).length === 1, 'repeated commands cannot swing during cooldown');

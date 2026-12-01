@@ -575,9 +575,11 @@ function feelHealth(now: number) {
   const body = s?.role === 'driver' ? S.driver()?.body : null, tank = s?.role === 'pilot' ? craft?.core.tank.share ?? null
     : body ? (body.fuel ?? LEVELS) / LEVELS : null;
   const k = healthHud.set(own, e ? { key, type, h: S.health(key) } : null, tank, now);
-  if (k > 0 && !nav.onMap) {
+  // (a hurt shakes the eyes, and so does a blow landed: the hit is felt, not only seen)
+  const punch = Math.max(0.12 * k, weapons?.punch ?? 0);
+  if (punch > 0 && !nav.onMap) {
     shaken.copy(camera.position);
-    shake(camera.position, 0.12 * k, now);
+    shake(camera.position, punch, now);
     shaken.subVectors(camera.position, shaken);
   }
   nav.held = own?.hp === 0;

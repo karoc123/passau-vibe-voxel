@@ -55,6 +55,13 @@ export class WeaponsView {
     this.heldScene.add(this.hand, this.sun, this.sky);
   }
 
+  /** how far (m) the page's own last hit shakes the eyes now */
+  get punch() {
+    let p = 0;
+    for (const v of this.views.values()) p = Math.max(p, v.punch ?? 0);
+    return p;
+  }
+
   /** the page's player fired weapon, looking as camera does */
   fired(weapon: WeaponId, camera: THREE.Camera) {
     const v = this.views.get(weapon);

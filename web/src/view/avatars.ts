@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import type { AvatarState } from '../sim/contract/snapshot';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import { STEP } from '../sim/road-net';
-import { FIGURE_SCALE as S, FIGURE_TOP } from '../sim/figure';
+import { CHEST, FIGURE_SCALE as S, FIGURE_TOP } from '../sim/figure';
 import { FLOAT } from '../sim/swim';
 import { weaponById } from '../sim/weapons';
 import type { WeaponId } from '../sim/contract/ids';
-import { ARM, GEO, HIP, LABEL_UP, LEAN, RUN, SHOULDER, STEP_M, STEP_V, swingAt, V_MAX, V_S, WALK } from './figure-frame';
+import { ARM, flinch, GEO, HIP, HIT_MS, HIT_RED, LABEL_UP, LEAN, RUN, SHOULDER, STEP_M, STEP_V, swingAt, V_MAX, V_S, WALK, type Struck } from './figure-frame';
+import { Blood } from './blood';
 import { CrowdView } from './enemies/crowd-view';
 import { ENEMY_LOOKS } from './enemies';
 
@@ -20,7 +21,7 @@ const SHADOW = 30;
 
 /** where a player's figure is drawn (its feet, heading) and what it carries from frame to frame: its gait's phase,
  * its speed eased (input reaches the host unevenly: a tick without a step would stop the legs), its last frame drawn */
-interface Drawn extends RoadPose { ph: number; v: number; frame: number; arm?: WeaponId; down?: boolean }
+interface Drawn extends RoadPose, Struck { ph: number; v: number; frame: number; arm?: WeaponId; down?: boolean }
 
 /** an avatar's drawn pose d eased dt s towards where it is between its ticks (a tick its walker's input missed
  * stands still: this keeps it walking on) */
@@ -67,7 +68,7 @@ class Figure {
   /** the right hand's grip, at the end of the right arm, kept level ahead whatever the arm does: a gun added here is
    * held, its barrel along +z */
   readonly hand = new THREE.Group();
-  private readonly mats: THREE.Material[];
+  private readonly mats: THREE.MeshStandardMaterial[];
 
   constructor(readonly look: Look) {
     const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
@@ -88,9 +89,10 @@ class Figure {
     this.group.add(this.body, this.label);
   }
 
-  /** at d (eased speed d.v, gait phase d.ph, armed: d.arm a weapon), walking or swimming */
-  pose(d: Drawn, swim: boolean, armed: boolean, down = false) {
-    const G = this.group, B = this.body, [l, r] = this.legs, [al, ar] = this.arms;
+  /** at d (eased speed d.v, gait phase d.ph, armed: d.arm a weapon, its last hit as of t ms), walking or swimming */
+  pose(d: Drawn, swim: boolean, armed: boolean, down: boolean, t: number) {
+    const G = this.group, B = this.body, [l, r] = this.legs, [al, ar] = this.arms, hit = flinch(d, d.h, t, SW.hit);
+    for (const m of this.mats) m.emissive.copy(HIT_RED).multiplyScalar(0.6 * hit.k);
     if (down) { // on its back along its heading, the limbs splayed
       G.position.set(d.x, d.y + 0.15 * S, d.z);
       G.quaternion.setFromEuler(SW.e.set(-Math.PI / 2, d.h, 0, 'YXZ'));
@@ -113,7 +115,7 @@ class Figure {
     const run = Math.min(1, Math.max(0, (d.v - WALK) / (RUN - WALK))), swing = swingAt(d.v), s = Math.sin(d.ph);
     G.position.set(d.x, d.y + 0.04 * S * swing * Math.abs(s), d.z);
     G.rotation.set(0, d.h, 0);
-    B.rotation.set(LEAN * run, 0, 0);
+    B.rotation.set(LEAN * run + hit.x, 0, hit.z);
     l.rotation.x = swing * s; r.rotation.x = -swing * s;
     al.rotation.x = armed ? -AIM_LEFT : -0.8 * swing * s; ar.rotation.x = armed ? -AIM : 0.8 * swing * s;
     al.rotation.z = armed ? -0.35 : 0;
@@ -123,6 +125,7 @@ class Figure {
   /** seated at s: feet as if standing there, turned as q; the legs reaching forward legs rad from hanging, the hands on
    * the knees */
   sit(s: Seated) {
+    for (const m of this.mats) m.emissive.setScalar(0);
     const G = this.group, [l, r] = this.legs, [al, ar] = this.arms;
     G.position.copy(s.at);
     G.quaternion.copy(s.q);
@@ -141,7 +144,7 @@ class Figure {
 export interface Seated { player: string; at: THREE.Vector3; q: THREE.Quaternion; legs: number }
 /** the hips' height over a figure's feet */
 export const HIPS = HIP * S;
-const SWIM_TILT = 1.3, SW = { e: new THREE.Euler(), v: new THREE.Vector3() };
+const SWIM_TILT = 1.3, SW = { e: new THREE.Euler(), v: new THREE.Vector3(), hit: { k: 0, x: 0, z: 0 } };
 
 
 /** the other players on foot, a figure each by player at their avatar's pose, and those riding along, sitting in their
@@ -153,7 +156,24 @@ export class Avatars {
   private readonly crowd = new CrowdView();
   private readonly figures = new Map<string, Figure>();
   private readonly drawnBy = new Map<number, Drawn & { player: string }>();
+  private readonly blood = new Blood();
   private frame = 0;
+
+  /** an avatar hit by a blow from at: flashing, flinching, bleeding at to (none: its chest) */
+  struck(id: number, at: THREE.Vector3Like, to?: THREE.Vector3Like) {
+    const d = this.drawnBy.get(id);
+    if (!d) return;
+    const x = d.x - at.x, z = d.z - at.z, l = Math.hypot(x, z) || 1;
+    d.hitUntil = performance.now() + HIT_MS;
+    d.hx = x / l; d.hz = z / l;
+    this.bleed(at, to ?? { x: d.x, y: d.y + CHEST, z: d.z });
+  }
+
+  /** a body bleeding at to, struck from at */
+  bleed(at: THREE.Vector3Like, to: THREE.Vector3Like) {
+    if (!this.blood.mesh.parent) this.group.add(this.blood.mesh);
+    this.blood.burst(at, to);
+  }
 
   /** the frame's drawing of avatars (all but me's and those of seated, the players in a vehicle), a (0..1) of the way
    * from their tick before to their tick; at: where an avatar is between its ticks (TrafficMirror avatarPose). The
@@ -189,11 +209,12 @@ export class Avatars {
       const look = p.enemy && ENEMY_LOOKS[p.enemy];
       if (look && look.crowd) this.crowd.push(d, look, !!p.swim, !!p.down, !!p.warn, (d.x - V.x) ** 2 + (d.z - V.z) ** 2 < SHADOW * SHADOW, t);
       else {
-        this.figureOf(av.player).pose(d, !!p.swim, d.arm !== undefined && !!weaponById(d.arm), !!p.down);
+        this.figureOf(av.player).pose(d, !!p.swim, d.arm !== undefined && !!weaponById(d.arm), !!p.down, t);
         here.add(av.player);
       }
     }
     this.crowd.end();
+    this.blood.update(dt);
     for (const [id, d] of this.drawnBy) if (d.frame !== this.frame) this.drawnBy.delete(id);
     for (const [player, f] of this.figures) if (!here.has(player)) { this.group.remove(f.group); f.dispose(); this.figures.delete(player); }
   }

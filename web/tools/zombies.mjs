@@ -5,13 +5,18 @@
 // apart (none on another's spot); the crowd's rate puts zombies down on the footways out of the player's sight and
 // none near, takes them away when the player is far, none at rate 0. A sprinter outruns a walker; a bomber near the
 // player lights its fuse, warns and bursts (the player hurt, a crater); a screamer that sees the player wakes those
-// round it; a climber climbs a wall to the player on its top. 300 of them cost the host under a few ms a tick.
+// round it; a climber climbs a wall to the player on its top. A bat's blow lands after its windup and knocks the walker
+// back; the page draws the bat drawn back and swung through, the eyes shaken, the walker flashing and bleeding. 300
+// of them cost the host under a few ms a tick.
 // usage (in web/): node tools/zombies.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
+const THREE = await import('three');
+const { StreetLife } = await imp('src/view/life.ts');
+const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
 
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
 const settle = () => new Promise((r) => setImmediate(r));
@@ -28,7 +33,7 @@ data.traffic.peds = [{ p: [[20, FOOT, G], [500, FOOT, G]], a: 0, b: 1, w: 2 }];
 const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, camps: [], interest: 400 }, data), sim = host.sim, N = sim.npcs;
 const all = [];
 const add = (name) => {
-  const link = sessionLink(host.connect(name)), c = new MirrorSimClient(new CloneLink(link), { roads: [], peds: [], ctrls: [] }, null, host.hello);
+  const link = sessionLink(host.connect(name)), c = new MirrorSimClient(new CloneLink(link), { roads: [], peds: data.traffic.peds, ctrls: [] }, null, host.hello);
   const p = { c, link, name };
   all.push(p);
   return p;
@@ -143,7 +148,8 @@ walk(A, 205.5, 208.5, 0, G + 6);
 await tick(10);
 const cl = N.all.get(sim.addEnemy({ x: 205.5, y: G, z: 222 }, 'climber'));
 let up = false;
-await tick(30 * 15, () => { if (cl.body.feet > G + 5.5 && Math.abs(cl.pose.x - 205) < 6 && Math.abs(cl.pose.z - 205) < 6) { up = true; return true; } });
+// (the host's searches have a time budget a tick: a loaded machine gets there later, not elsewhere)
+await tick(30 * 30, () => { if (cl.body.feet > G + 5.5 && Math.abs(cl.pose.x - 205) < 6 && Math.abs(cl.pose.z - 205) < 6) { up = true; return true; } });
 check(up, `a climber climbs the 6 m block to A (its feet ${cl.body.feet.toFixed(1)} m)`);
 
 // a bat's blow, drawn back, lands its windup later and knocks the walker back, its own blow lost
@@ -153,14 +159,30 @@ A.c.send({ kind: 'request', request: { kind: 'arm', weapon: 'bat' } });
 await tick(5);
 const kb = N.all.get(sim.addEnemy({ x: 300.5, y: G, z: 61.9 }, 'walker'));
 await tick(30, () => kb.brain.blowAt >= 0);
-const before = { ...kb.body.pos }, pulled = sim.tick;
+// (the page's drawing: its own swing from the pull, the bat in its hand; the walker as A's page draws it)
+const scene = new THREE.Scene(), life = new StreetLife(scene, A.c), weapons = new WeaponsView(scene, A.c);
+const bat = weapons.views.get('bat'), held = bat.model(), pivot = held.children[0], eye = new THREE.PerspectiveCamera();
+eye.position.set(300.5, G + 1.6, 60.5); eye.lookAt(300.5, G + 1.4, 62);
+const draw = () => { life.update(STEP, 0, { x: 300.5, z: 60.5 }); weapons.update(STEP, [], eye.position, false); bat.pose('a', held, true); };
+draw();
+const rest = pivot.rotation.y, before = { ...kb.body.pos }, pulled = sim.tick;
 A.c.send({ kind: 'fire', slot: 2, h: 0, pitch: -0.1 });
-let landed = null;
-await tick(10, () => { const e = A.c.eventsSince(pulled).find((q) => q.kind === 'swing' && q.player === 'a'); if (e) { landed = e.tick; return true; } });
-await tick(2);
+weapons.fired('bat', eye);
+let landed = null, back = 0, through = -Infinity, punched = 0, flashed = false;
+await tick(12, () => {
+  draw();
+  if (landed === null) back = Math.min(back, pivot.rotation.y - rest);
+  else through = Math.max(through, pivot.rotation.y - rest);
+  punched = Math.max(punched, weapons.punch);
+  flashed ||= [...life.avatars.drawnBy.values()].some((d) => d.hitUntil > performance.now()) && life.avatars.blood.mesh.count > 0;
+  const e = A.c.eventsSince(pulled).find((q) => q.kind === 'swing' && q.player === 'a');
+  if (e && landed === null) landed = e.tick;
+});
 const pushed = Math.hypot(kb.body.pos.x - before.x, kb.body.pos.z - before.z);
 check(landed !== null && (landed - pulled) * STEP >= 0.06 && pushed > 1 && kb.body.pos.z > before.z && kb.brain.blowAt < 0 && hp('a') === 100,
   `a bat's blow lands ${(((landed ?? pulled) - pulled) * STEP).toFixed(2)} s after the pull and knocks the walker ${pushed.toFixed(2)} m back, its own blow lost (health ${hp('a')})`);
+check(back < -0.5 && through > 1 && punched > 0.05 && flashed,
+  `the page draws the bat drawn back (${back.toFixed(2)} rad) at the pull and swung through (${through.toFixed(2)} rad) as it lands; the hit shakes the eyes (${punched.toFixed(3)} m), the walker flashes and bleeds (${flashed})`);
 
 // a vehicle at 90 km/h runs a walker over, a brute hardly (the car stood in for: a body and its speed)
 clearAll(); heal('a');

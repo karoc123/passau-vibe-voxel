@@ -59,9 +59,8 @@ export interface Volley {
   impacts: { entity: EntityRef; share: number }[];
 }
 
-/** a close weapon's fan of rays (sim/weapons/melee.ts): how far it reaches (m), its half angle (rad), its rays and how
- * long the swing is drawn (s) */
-export interface Fan { readonly reach: number; readonly arc: number; readonly rays: number; readonly seconds: number }
+/** a close weapon's fan of rays (sim/weapons/melee.ts): how far it reaches (m), its half angle (rad), its rays */
+export interface Fan { readonly reach: number; readonly arc: number; readonly rays: number }
 
 export interface Weapon {
   id: WeaponId;
