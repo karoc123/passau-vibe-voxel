@@ -235,7 +235,7 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
     ],
   },
   tractor: {
-    id: 'tractor', name: 'Tractor', len: 4.12, paint: '#51804b',
+    id: 'tractor', name: 'Tractor', len: 4.12, paint: '#457446',
     chase: { back: 9.5, up: 4.3 },
     build: {
       half: { x: 0.94, y: 1.03, z: 1.98 }, mass: 3400,

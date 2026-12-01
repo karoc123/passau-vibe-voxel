@@ -180,7 +180,7 @@ foot.hookShot(world);
 const held7 = !!foot.hook, off7 = foot.anchor ? { x: foot.anchor.x - 220, z: foot.anchor.z - 90 } : null;
 let lineOff = 0, remoteOff = 0, movingSeen = 0, reeled7 = 0;
 // B renders the car ahead of the point in A's message, as can happen when their render clocks differ.
-observer.solids = () => things.map((s) => ({ ...s, z: s.z + 2 }));
+observer.solidsOf = (id) => things.filter((s) => s.id === id).map((s) => ({ ...s, z: s.z + 2 }));
 while (foot.hook && reeled7 < 4) {
   ct += STEP; reeled7 += STEP;
   drive(220, 90, 12, ct);
@@ -193,7 +193,7 @@ while (foot.hook && reeled7 < 4) {
   if (foot.hook) lineOff = Math.max(lineOff, Math.hypot(foot.anchor.x - 220 - off7.x, foot.anchor.z - (90 + 12 * ct) - off7.z));
 }
 check(movingSeen > 10 && remoteOff < 1e-6, 'B attaches the line to the car as drawn on B’s page');
-observer.solids = () => [];
+observer.solidsOf = () => [];
 const on7 = foot.roof()?.id, z7 = foot.pos.z - (90 + 12 * ct);
 for (let i = 0; i < 1.5 / STEP; i++) { ct += STEP; drive(220, 90, 12, ct); frame(); }
 const carZ = 90 + 12 * ct;
