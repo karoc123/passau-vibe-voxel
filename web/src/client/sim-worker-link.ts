@@ -5,7 +5,7 @@
 import type { SimLink } from './sim-client';
 import type { SimCommand } from '../sim/contract/commands';
 import type { Snapshot } from '../sim/contract/snapshot';
-import type { FromWorker, ToWorker } from '../sim/contract/worker';
+import type { FromWorker, HostStats, ToWorker } from '../sim/contract/worker';
 import type { Hello } from '../sim/contract/hello';
 
 export class WorkerLink implements SimLink {
@@ -44,10 +44,11 @@ export class WorkerLink implements SimLink {
 
 function receive(link: WorkerLink | SocketLink, m: FromWorker) {
   if (m.kind === 'hello') { if (link instanceof SocketLink) link.keep(m.hello.resume?.token ?? null); link.onHello(m.hello); }
-  else if (m.kind === 'pong') { if (link instanceof SocketLink) link.pong(m.t); }
+  else if (m.kind === 'pong') { if (link instanceof SocketLink) link.pong(m.t, m.host); }
   else if (m.kind === 'snapshot') {
     link.times.push(m.ms);
     if (link.times.length > 600) link.times.splice(0, 300);
+    if (link instanceof SocketLink) link.rxNpcs = m.snapshot.npcs?.length ?? 0;
     link.onSnapshot(m.snapshot);
   }
 }
@@ -85,6 +86,13 @@ export class SocketLink implements SimLink {
   readonly times: number[] = [];
   /** the round trip to the host, ms: the median of the last PINGS (null: none measured on this connection yet) */
   rtt: number | null = null;
+  /** the host's last tick summary, received on pong (null: none received yet) */
+  hostStats: HostStats | null = null;
+  /** incoming snapshot rate (kbps) and NPC count from the latest snapshot */
+  rxKbps = 0;
+  rxNpcs = 0;
+  private rxBytes = 0;
+  private rxT0 = 0;
   private rtts: number[] = [];
   private pinger: ReturnType<typeof setInterval> | null = null;
 
@@ -109,8 +117,9 @@ export class SocketLink implements SimLink {
   }
 
   /** (receive) a host's answer to a ping */
-  pong(t: number) {
+  pong(t: number, host?: HostStats) {
     if (!Number.isFinite(t)) return;
+    if (host) this.hostStats = host;
     this.rtts.push(Math.max(0, performance.now() - t));
     if (this.rtts.length > PINGS) this.rtts.shift();
     const s = [...this.rtts].sort((a, b) => a - b), h = s.length >> 1;
@@ -130,12 +139,26 @@ export class SocketLink implements SimLink {
     };
     ws.onmessage = (e: MessageEvent<string>) => {
       if (this.closed) return;
+      const now = performance.now();
+      if (!this.rxT0) this.rxT0 = now;
+      if (typeof e.data === 'string') this.rxBytes += e.data.length;
+      const elapsed = now - this.rxT0;
+      if (elapsed >= 1000) {
+        this.rxKbps = Math.round((this.rxBytes * 8) / elapsed);
+        this.rxBytes = 0;
+        this.rxT0 = now;
+      }
       for (const m of JSON.parse(e.data) as FromWorker[]) receive(this, m);
     };
     ws.onclose = () => {
       if (this.closed || ws !== this.ws) return;
       this.early = [];
       this.rtt = null;
+      this.hostStats = null;
+      this.rxKbps = 0;
+      this.rxNpcs = 0;
+      this.rxBytes = 0;
+      this.rxT0 = 0;
       this.rtts = [];
       this.onStatus({ up: false, lost: this.ever });
       this.timer = setTimeout(() => { this.timer = null; if (!this.closed) this.open(); }, RETRY_MS);

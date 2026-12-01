@@ -26,7 +26,7 @@ const SWIM = 1.8, WADE = 0.45;
 const AIR_STEER = 10, AIR_PACE = 3;
 
 /** what a walker stands on: the voxels, the water read from them where there are any */
-export type WalkWorld = Ground & Partial<Pick<World, 'waterColumn'>>;
+export type WalkWorld = Ground & Partial<Pick<World, 'waterColumn' | 'waterLevel' | 'hasColumn'>>;
 /** a frame's stride (x, z m) for a walker facing yaw that may go d m, null: none */
 export type Want = (yaw: number, d: number) => { x: number; z: number } | null;
 
@@ -63,7 +63,7 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
   private stall = 0;
   private readonly reelV = { x: 0, y: 0, z: 0 };
 
-  constructor(readonly pos: P, protected readonly world: () => WalkWorld | null) {
+  constructor(readonly pos: P, protected readonly world: () => WalkWorld | null, private readonly eyeClear = true) {
     this.wet = new Wet(world);
   }
 
@@ -213,7 +213,7 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
   // pushed out of what moved into the walker, then one collision-checked horizontal step (none: null), sliding along
   // walls and cars; true if it stepped
   private stepBy(m: { x: number; z: number } | null) {
-    return walkFrame(this.wet, this.pos, this.feet, m, this.near, this.step, this.top);
+    return walkFrame(this.wet, this.pos, this.feet, m, this.near, this.step, this.top, this.eyeClear);
   }
 
   // on a roof: carried along with what it is on (a car driving off with the walker on top), turned with it
@@ -275,8 +275,9 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
   private drift(dt: number) {
     const C = this.carry;
     if (!C.x && !C.z) return;
-    // (the water stops it within a metre or two)
-    const k = Math.exp(-(this.swimming ? 3 : AIR_DRAG) * dt);
+    // Ground friction stops carry quickly; water and air keep momentum longer.
+    const drag = this.swimming ? 3 : this.airborne ? AIR_DRAG : 18;
+    const k = Math.exp(-drag * dt);
     C.x *= k; C.z *= k;
     if (!this.stepBy({ x: C.x * dt, z: C.z * dt }) || Math.hypot(C.x, C.z) < 0.05) C.x = C.z = 0;
   }
