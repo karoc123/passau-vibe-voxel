@@ -80,7 +80,7 @@ const watch = (p) => {
   scene.add(crafts);
   lives.push(life);
   views.push([new CraftsView(crafts), p.c]);
-  return { scene, life };
+  return { scene, life, crafts };
 };
 // what a ray from `from` to `to` meets first in page W's scene that is drawn and not glass seen through
 const ray = new THREE.Raycaster();
@@ -116,7 +116,7 @@ const sitting = (W, p, name, id, s = 1) => {
   const f = W.life.avatars.figure(name), c = p.c.crafts().find((o) => o.id === id);
   if (!f || !c) return null;
   W.scene.updateMatrixWorld(true);
-  const d = c.core.drawn(p.c.time.alpha), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-d.pitch, d.h, d.bank, 'YXZ')).invert();
+  const d = c.core.drawn(p.c.time.alpha), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-d.pitch, d.h, d.bank ?? d.roll, 'YXZ')).invert();
   const local = (v) => v.sub(new THREE.Vector3(d.x, d.y, d.z)).applyQuaternion(q).divideScalar(s);
   const hips = f.group.localToWorld(new THREE.Vector3(0, HIPS, 0)), label = f.label.getWorldPosition(new THREE.Vector3());
   return { hips: local(hips.clone()), top: local(f.group.localToWorld(new THREE.Vector3(0, HIPS + TOP, 0))), legs: f.legs[0].rotation.x,
@@ -369,7 +369,7 @@ const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type]) => {
     if (!f || !c || !seat) { worst = Infinity; continue; }
     scene.updateMatrixWorld(true);
     const d = c.core.drawn(P.c.ownAlpha), e = sent.core.drawn(P.c.time.alpha), place = seatPlace('craft', c.type, seat[3]);
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-d.pitch, d.h, d.bank, 'YXZ')).invert();
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-d.pitch, d.h, d.bank ?? d.roll, 'YXZ')).invert();
     const hips = f.group.localToWorld(new THREE.Vector3(0, HIPS, 0)).sub(new THREE.Vector3(d.x, d.y, d.z)).applyQuaternion(q);
     worst = Math.max(worst, hips.distanceTo(new THREE.Vector3(place.x, place.y, place.z)));
     apart = Math.max(apart, Math.hypot(d.x - e.x, d.z - e.z));
@@ -520,6 +520,30 @@ for (const [id, vt, X, type = vt, Z = 200] of [[9003, 'van', 340], [9004, 'campe
   }
   check(seen.every(([, l]) => l === null) && pilotPlace('drone') === null,
     `another page sees each craft's pilot through its glass, none in a drone (${seen.map(([t, l]) => `${t}: ${l ?? 'seen'}`).join('; ')})`);
+}
+
+// The single rider banks with the hull on another page while their pilot seat remains the only seat.
+{
+  const P = add('Ski rider'), V = add('Ski observer'), W = watch(V);
+  const c = await spawn(P, 'jetski', 452, 24, Math.PI / 2, G - 1);
+  const at = pilotPlace('jetski');
+  V.c.send({ kind: 'view', view: { focus: { x: 457, z: 24 } } });
+  P.c.send({ kind: 'seatInput', role: 'pilot', input: { throttle: 1, steer: 0, drift: false } });
+  await tick(28);
+  P.c.send({ kind: 'seatInput', role: 'pilot', input: { throttle: 1, steer: 1, drift: false } });
+  await tick(24);
+  const remote = V.c.crafts().find((o) => o.id === c?.id), roll = remote?.core.drawn(V.c.time.alpha).roll ?? 0;
+  const rider = c && sitting(W, V, P.name, c.id), figure = shownFigure(W, P.name);
+  const gap = rider?.hips.distanceTo(new THREE.Vector3(at.x, at.y, at.z)) ?? Infinity;
+  const hull = W.crafts.children.find((o) => o.visible && figure && o.position.distanceTo(figure.group.position) < 0.8);
+  const bankGap = figure && hull ? figure.group.quaternion.angleTo(hull.quaternion) : Infinity;
+  P.c.send({ kind: 'changeSeat' });
+  await tick(3);
+  const stayed = P.c.results('changeSeat').some((r) => !r.ok);
+  check(remote?.type === 'jetski' && seatOf(P)?.role === 'pilot' && stayed && SEATS.craft.jetski.length === 1 &&
+    roll > 0.27 && gap < 0.03 && bankGap < 0.01 && !rider?.onFoot && seesHead(W, P.name, [1, 0.3, 0]) === null,
+  `the jet ski's single rider stays visible on its saddle as it banks (roll ${roll.toFixed(2)}, hips ${gap.toFixed(3)} m off, hull angle differs by ${bankGap.toFixed(3)} rad)`);
+  if (c) host.sim.removeCraft(c.id);
 }
 
 // every craft type, as its seats' table has them: each passenger's seat a place of its own in its look, within its box,

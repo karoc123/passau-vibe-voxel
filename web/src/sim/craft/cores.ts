@@ -12,6 +12,7 @@ import { PlaneCore } from './plane-core';
 
 export const CORES = {
   boat: (t: ClientTuning) => new BoatCore(t.boat, t.fuel.boat),
+  jetski: (t: ClientTuning) => new BoatCore(t.jetski, t.fuel.jetski),
   hovercraft: (t: ClientTuning) => new SpecialCore('hovercraft', t.craft, t.fuel.hovercraft),
   helicopter: (t: ClientTuning) => new SpecialCore('helicopter', t.craft, t.fuel.helicopter),
   paraglider: (t: ClientTuning) => new SpecialCore('paraglider', t.craft),

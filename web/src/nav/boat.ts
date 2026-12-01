@@ -31,23 +31,26 @@ const BACK = 9.5, UP = 3.4, AHEAD = 8; // the chase camera: behind and over the 
 const INTRO_MS = 900;
 
 type Phase = 'off' | 'finding' | 'on';
+const WATERCRAFT = ['boat', 'jetski'] as const;
+type Watercraft = typeof WATERCRAFT[number];
+const LABEL: Record<Watercraft, string> = { boat: 'Boat', jetski: 'Jet ski' };
 
 export class BoatMode implements PlayerCraft {
   readonly id = 'boat';
   readonly view = 'own';
-  readonly boards = ['boat'] as const;
+  readonly boards = WATERCRAFT;
   private readonly nav: Nav;
   private readonly target: THREE.Vector3;
   private readonly meta: Meta;
   private readonly env: CraftEnv;
   // the boat in the world sim while the player is in it (its client, its own collision)
-  private readonly link: CraftLink<'boat'>;
-  private readonly model: CraftLook<'boat'>;
+  private readonly link: CraftLink<Watercraft>;
+  private readonly models: Record<Watercraft, CraftLook<Watercraft>>;
   private readonly touch: TouchSticks;
   private readonly drift = new HoldButton('boat-drift-button', 'Drift', 'Drift (hold)');
   private readonly keys = new HeldKeys(KEYS);
   private readonly panel: ModePanel;
-  private readonly action: HTMLButtonElement;
+  private readonly actions: Record<Watercraft, HTMLButtonElement>;
   private readonly speed: HTMLDivElement;
   private readonly rig: ChaseRig;
   private phase: Phase = 'off';
@@ -63,13 +66,16 @@ export class BoatMode implements PlayerCraft {
   constructor(ctx: CraftContext) {
     const { nav, camera, target, meta, host, canvas, env } = ctx;
     this.nav = nav; this.target = target; this.meta = meta; this.env = env;
-    this.link = new CraftLink(ctx, 'boat');
-    this.model = craftLook('boat');
-    nav.actors.add(this.model.group);
+    this.link = new CraftLink<Watercraft>(ctx, 'boat');
+    this.models = { boat: craftLook('boat'), jetski: craftLook('jetski') };
+    for (const model of Object.values(this.models)) nav.actors.add(model.group);
     this.rig = new ChaseRig(camera);
     this.touch = new TouchSticks(canvas, { camera: 'right' });
     const P = this.panel = new ModePanel(host, 'boat', 'Drive a boat', ctx.offer);
-    this.action = P.button('Boat', () => this.toggle());
+    this.actions = {
+      boat: P.button(LABEL.boat, () => this.toggle('boat')),
+      jetski: P.button(LABEL.jetski, () => this.toggle('jetski')),
+    };
     this.speed = P.line('speed');
     addEventListener('keydown', (e) => {
       if (this.phase === 'off' || !gameKey(e)) return;
@@ -89,15 +95,15 @@ export class BoatMode implements PlayerCraft {
   get mapPose() { return this.pose; }
 
   // the panel's button: into the boat (from the map or a ride), or out of it
-  toggle() {
+  private toggle(type: Watercraft) {
     if (this.phase !== 'off') this.nav.flyUp();
-    else this.enter();
+    else this.enter(undefined, type);
   }
 
   // into the boat at (x, z) heading h (tools), else on the water nearest the map's focus, facing downstream
-  enter(at?: CraftSpot) {
+  enter(at?: CraftSpot, type: Watercraft = 'boat') {
     if (this.phase !== 'off' || !this.link.sim || !this.nav.enterCraft(this)) return false;
-    this.link.open();
+    this.link.open(type);
     this.start = at ? { x: at.x, z: at.z, h: at.h, t0: performance.now() } : null;
     this.phase = 'finding';
     this.panel.silence();
@@ -107,8 +113,9 @@ export class BoatMode implements PlayerCraft {
 
   // into a boat left in the world, or from its gun (from: the gunner's shell)
   board(craft: CraftView, from?: PlayerCraft) {
+    if (craft.type !== 'boat' && craft.type !== 'jetski') return false;
     if (this.phase !== 'off' || !this.link.sim || !this.nav.enterCraft(this, from)) return false;
-    this.link.open();
+    this.link.open(craft.type);
     this.link.board(craft.id);
     this.panel.silence();
     this.go(craft.core.pose.h, craft.core.pose.y);
@@ -139,7 +146,7 @@ export class BoatMode implements PlayerCraft {
     const c = this.phase === 'on' ? this.craft : null;
     if (!c) return;
     const d = c.core.drawn(this.link.alpha);
-    this.model.draw(c, { dt, alpha: this.link.alpha, night: this.env.night(), now: performance.now() });
+    this.models[this.link.type].draw(c, { dt, alpha: this.link.alpha, night: this.env.night(), now: performance.now() });
     this.chase(d, dt);
   }
 
@@ -164,7 +171,7 @@ export class BoatMode implements PlayerCraft {
       if (now - s.t0 > GIVE_UP_MS) { this.panel.say('No water found near here.', 2500); this.nav.flyUp(); }
       return;
     }
-    const at = findSpawn(col, s.x, s.z, s.h, SPAWN_REACH, this.link.sim!.tuning.boat);
+    const at = findSpawn(col, s.x, s.z, s.h, SPAWN_REACH, this.link.sim!.tuning[this.link.type]);
     if (!at) { this.panel.say('No open water near here.', 2500); this.nav.flyUp(); return; }
     this.link.spawn(at);
     this.go(at.h, at.y);
@@ -183,15 +190,18 @@ export class BoatMode implements PlayerCraft {
   leave() {
     this.link.close();
     this.phase = 'off';
-    this.model.hide();
+    this.models[this.link.type].hide();
     this.touch.setActive(false);
     this.keys.clear();
     this.drift.release();
     this.rig.end();
   }
 
-  readonly help: Help = { id: 'boat', keys: 'W/S throttle and reverse · A/D steer · Space drift · C: to the gun · T unstick · X get out',
-    touch: 'Left thumb: drag up for throttle, down to reverse, sideways to steer. Hold the right button to drift. The menu\'s Back to a safe spot puts the boat back on open water.' };
+  get help(): Help {
+    const type = this.link.type, gun = type === 'boat' ? ' · C: to the gun' : '';
+    return { id: type, keys: `W/S throttle and reverse · A/D steer · Space drift${gun} · T unstick · X get out`,
+      touch: "Left thumb: drag up for throttle, down to reverse, sideways to steer. Hold the right button to drift. The menu's Back to a safe spot puts you back on open water." };
+  }
 
   reset() {
     if (this.phase === 'on') this.link.reset();
@@ -224,7 +234,7 @@ export class BoatMode implements PlayerCraft {
     const pos = this.pos.copy(eye).addScaledVector(off, clearShare(this.link.col!.sweep(eye, off), off, 0.25, 0.4));
     if (now < this.shakeUntil) shake(pos, this.shakeA * (this.shakeUntil - now) / 450, now);
     const at = new THREE.Vector3(d.x + Math.sin(d.h) * AHEAD, base + 1.2, d.z + Math.cos(d.h) * AHEAD);
-    const cam = this.rig.place(pos, this.rig.look(pos, at), 60 + 8 * clamp(Math.abs(m.speed) / 18.5, 0, 1), dt);
+    const cam = this.rig.place(pos, this.rig.look(pos, at), 60 + 8 * clamp(Math.abs(m.speed) / m.cfg.vmax, 0, 1), dt);
     // (the shadow fit and the fog read the target: as the ride's)
     this.target.copy(cam.position).addScaledVector(cam.getWorldDirection(this.look), 10);
   }
@@ -232,8 +242,12 @@ export class BoatMode implements PlayerCraft {
   private draw() {
     const on = this.phase === 'on', active = this.phase !== 'off', P = this.panel, note = P.saying;
     P.active = active;
-    ModePanel.text(this.action, active ? 'Exit boat' : 'Boat');
-    this.action.disabled = !active && (!this.nav.canStartCraft || !this.link.sim);
+    for (const type of WATERCRAFT) {
+      const action = this.actions[type], here = active && this.link.type === type;
+      action.hidden = active && !here;
+      action.disabled = !here && (!this.nav.canStartCraft || !this.link.sim);
+      ModePanel.text(action, here ? `Exit ${LABEL[type].toLowerCase()}` : LABEL[type]);
+    }
     P.details.hidden = !active && !note;
     this.speed.hidden = !on;
     ModePanel.text(P.status, this.phase === 'finding' ? 'Looking for water…' : on && !inFocus() ? PAUSED :

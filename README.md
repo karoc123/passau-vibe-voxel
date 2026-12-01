@@ -543,6 +543,9 @@ opens the menu (Back to orbit mode exits); touch and gamepad as the car. Up to ~
 the bridges. The motion is `web/src/sim/craft/boat-motion.ts` (no DOM, fixed step), checked headless by `tools/boat.mjs`;
 the mode is `nav/boat.ts`. The river boats (`view/boats.ts`) neither collide with nor avoid it.
 
+Choose **Jet ski** in the same menu for one rider. It uses the boat controls, accelerates to about 76 km/h, and
+leans into much tighter turns. Its bow lifts when you accelerate.
+
 ## Plane
 
 Choose **Plane** among the menu's **Vehicles** (from the map view) to fly a small floatplane from where the camera is, or **Plane on

@@ -17,6 +17,7 @@ export type FuelTuning = Readonly<Record<Exclude<CraftType, 'paraglider' | 'dron
 export const FUEL: FuelTuning = frozen({
   car: frozen({ full: 300, idle: 0.1 }),
   boat: frozen({ full: 180, idle: 0.1 }),
+  jetski: frozen({ full: 140, idle: 0.1 }),
   hovercraft: frozen({ full: 210, idle: 0.1 }),
   helicopter: frozen({ full: 120, idle: 0.1 }),
   floatplane: frozen({ full: 240, idle: 0.1 }),

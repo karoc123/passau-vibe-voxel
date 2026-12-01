@@ -30,4 +30,4 @@ export interface Seat { entity: EntityRef; role: Role; index: number }
 export type VehicleId = 'car' | 'city' | 'coupe' | 'classic' | 'police' | 'electric' | 'fireEngine' | 'tractor' | 'ape' | 'van' | 'pickup' | 'offroad' | 'bus' | 'moto' | 'camper';
 
 /** a player craft's type (sim/craft/cores.ts CORES: the core WorldSim makes for it) */
-export type CraftType = 'boat' | 'hovercraft' | 'helicopter' | 'paraglider' | 'drone' | 'floatplane' | 'jet' | 'fighter' | 'gunship';
+export type CraftType = 'boat' | 'jetski' | 'hovercraft' | 'helicopter' | 'paraglider' | 'drone' | 'floatplane' | 'jet' | 'fighter' | 'gunship';

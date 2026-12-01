@@ -23,7 +23,7 @@
 // and tools/plane.mjs --set do.
 import { frozen } from '../core/frozen';
 import { RIDE, type RideTuning } from './vehicles';
-import { BOAT, type BoatTuning } from './craft/boat-motion';
+import { BOAT, JETSKI, type BoatTuning } from './craft/boat-motion';
 import { FIGHTER, JET, PLANE, type PlaneConfig } from './craft/plane-flight';
 import { CRAFT, type CraftTuning } from './craft/craft-motion';
 import { DRONE, type DroneTuning } from './craft/fpv-flight';
@@ -97,6 +97,7 @@ const PILOT: PilotTuning = frozen({ sight: 900, leash: 900, appear: 1100, circle
 export interface Tuning {
   readonly ride: RideTuning;
   readonly boat: BoatTuning;
+  readonly jetski: BoatTuning;
   readonly plane: PlaneConfig;
   readonly jet: PlaneConfig;
   readonly fighter: PlaneConfig;
@@ -116,9 +117,9 @@ export interface Tuning {
 /** the parts the page runs as the host does, so the host sends them in its hello: the crafts' motion laws and tanks
  * (a mirror's and a prediction's cores are made with them) and the cars' ride and tank (the driver's own car run
  * ahead). Not the host's own (presence, walk, health, stands, npc, lookout, camps, pilot): they would only lengthen every hello */
-export type ClientTuning = Pick<Tuning, 'ride' | 'boat' | 'plane' | 'jet' | 'fighter' | 'craft' | 'drone' | 'fuel'>;
+export type ClientTuning = Pick<Tuning, 'ride' | 'boat' | 'jetski' | 'plane' | 'jet' | 'fighter' | 'craft' | 'drone' | 'fuel'>;
 
-export const DEFAULT_TUNING: Tuning = frozen({ ride: RIDE, boat: BOAT, plane: PLANE, jet: JET, fighter: FIGHTER, craft: CRAFT, drone: DRONE,
+export const DEFAULT_TUNING: Tuning = frozen({ ride: RIDE, boat: BOAT, jetski: JETSKI, plane: PLANE, jet: JET, fighter: FIGHTER, craft: CRAFT, drone: DRONE,
   presence: PRESENCE, walk: WALK_BOUNDS, health: HEALTH, stands: STANDS, fuel: FUEL,
   npc: NPC, lookout: LOOKOUT, camps: CAMPS, pilot: PILOT });
 

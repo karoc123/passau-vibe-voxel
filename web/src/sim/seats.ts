@@ -106,6 +106,7 @@ export const SEATS: {
   },
   craft: {
     boat: seats('pilot', at(-0.45, 1.05, -0.2, 1.1), [{ mount: BOAT_GUN, legs: 1.1 }]),
+    jetski: seats('pilot', at(0, 0.88, -0.48, 0.5)),
     hovercraft: seats('pilot', at(-0.5, 2.3, 3.0, 1.45), rows(20, [1.55, 0.85, -0.85, -1.55], 1.0, 3.55, 0.82)),
     helicopter: seats('pilot', scaled(HELI, at(-0.4, 0.03, 1.4)), [scaled(HELI, at(0.45, 0.05, 0.3))]),
     paraglider: seats('pilot', at(0, 0.87 - GLIDER_HEIGHT, -0.05)),

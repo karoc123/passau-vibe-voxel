@@ -26,6 +26,7 @@ export type PlaneEvent =
 /** a craft's events by its type */
 export interface CraftEvents {
   boat: BoatEvent;
+  jetski: BoatEvent;
   hovercraft: SpecialEvent;
   helicopter: SpecialEvent;
   paraglider: SpecialEvent;
@@ -110,6 +111,7 @@ export interface PlaneCoreState extends PowerState {
 /** a craft's core state on the wire, by its type */
 export interface CraftStates {
   boat: BoatCoreState;
+  jetski: BoatCoreState;
   hovercraft: SpecialCoreState;
   helicopter: SpecialCoreState;
   paraglider: SpecialCoreState;

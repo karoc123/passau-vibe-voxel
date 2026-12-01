@@ -98,7 +98,7 @@ export interface CraftContext {
 // them (Nav.getOut). Every type says, so a new one cannot forget it. null: no seat in it is ever in the air (on the
 // water or the ground; the drone is flown from afar; the paraglider is the canopy itself)
 const ALOFT: { [K in CraftType]: ((core: CoreOf<K>) => boolean) | null } = {
-  boat: null, hovercraft: null, paraglider: null, drone: null,
+  boat: null, jetski: null, hovercraft: null, paraglider: null, drone: null,
   helicopter: (c) => !c.motion.grounded, gunship: (c) => !c.motion.grounded,
   floatplane: (c) => c.flight.aloft,
   jet: (c) => c.flight.aloft,

@@ -10,7 +10,7 @@ import { COACH_LENGTH, COACH_WIDTH } from './coaches';
 import { BODY_HEAD, BODY_R } from './figure';
 import { CRAFT_SCALE, GLIDER_HEIGHT, HOVER_HEIGHT, type CraftKind } from './craft/craft-motion';
 import { PROBE_REACH } from './craft/craft-collision';
-import { BOAT } from './craft/boat-motion';
+import { BOAT, JETSKI } from './craft/boat-motion';
 import { FIGHTER, JET, PLANE } from './craft/plane-flight';
 import { VEHICLE_IDS, VEHICLES, vehicleOf } from './vehicles';
 import type { CraftCore } from './craft/craft-core';
@@ -91,6 +91,7 @@ const HEAVY = {
   helicopter: { hx: 1.09 * CS, hz: 4.22 * CS, fwd: -2.12 * CS, y0: -1.09 * CS, top: 1.6 * CS },
   gunship: { hx: 1.3, hz: 6.1, fwd: -2.6, y0: -1.3, top: 1.8 },
   boat: { hx: BOAT.beam / 2, hz: BOAT.length / 2, y0: -0.5, top: 1.5 },
+  jetski: { hx: JETSKI.beam / 2, hz: JETSKI.length / 2, y0: -JETSKI.draft, top: 1.05 },
   floatplane: { hx: 1.4, hz: 3.6, y0: -PLANE.FLOAT_H, top: 1.3 },
   jet: { hx: 0.8, hz: 4.5, fwd: 0.1, y0: -JET.FLOAT_H, top: 0.9 },
   fighter: { hx: 0.55, hz: 3.9, y0: -FIGHTER.FLOAT_H, top: 1.5 },

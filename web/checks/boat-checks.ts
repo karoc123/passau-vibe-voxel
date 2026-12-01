@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { Meta } from '../src/core/meta';
-import { BOAT, BoatMotion, findSpawn, type BoatWorld } from '../src/sim/craft/boat-motion';
+import { BOAT, JETSKI, BoatMotion, findSpawn, type BoatWorld } from '../src/sim/craft/boat-motion';
 import type { BoatInput } from '../src/sim/contract/inputs';
 import { downstream, nearestRiver } from '../src/sim/river';
 import type { Check } from './check';
@@ -85,6 +85,39 @@ export async function runBoatChecks(): Promise<Check[]> {
       const after1 = b.speed;
       drive(b, c, { throttle: 0, steer: 0, drift: false }, 9);
       out.push({ name: 'boat_coast', pass: after1 < BOAT.vmax - 3 && b.speed >= 0 && b.speed < 3, detail: { kmh_after_1s: r2(after1 * 3.6), kmh_after_10s: r2(b.kmh), x: r2(b.x) } });
+    }
+
+    {
+      const ski = new BoatMotion(JETSKI), boat = new BoatMotion();
+      const start = findSpawn(c, 24, 110, Math.PI / 2, 0, JETSKI);
+      ski.reset(start!);
+      boat.reset(start!);
+      drive(ski, c, GAS, 0.75);
+      drive(boat, c, GAS, 0.75);
+      const launch = ski.drawn(), launchSpeed = ski.speed, boatLaunch = boat.speed;
+      const straight = drive(ski, c, GAS, 8.25);
+      out.push({ name: 'jetski_launch', pass: straight.offWater === 0 && ski.speed > BOAT.vmax * 1.08 &&
+          ski.speed <= JETSKI.vmax + 0.01 && launchSpeed > boatLaunch * 1.35 && launch.pitch > 0.12 && launch.pitch < 0.22,
+        detail: { kmh: r2(ski.kmh), launch_mps: r2(launchSpeed), boat_launch_mps: r2(boatLaunch), pitch_deg: deg(launch.pitch) } });
+
+      const turning = (b: BoatMotion, steer: number) => {
+        b.reset({ x: 65, y: 4, z: 128, h: Math.PI / 2 });
+        b.vx = 13;
+        const run = drive(b, c, { ...GAS, steer }, 1.3);
+        return { angle: Math.abs(wrap(b.h - Math.PI / 2)), radius: Math.abs(b.speed / b.yaw), roll: b.drawn().roll, ...run };
+      };
+      const right = turning(ski, 1), left = turning(ski, -1), baseline = turning(boat, 1);
+      out.push({ name: 'jetski_tight_turn', pass: right.angle > baseline.angle * 1.7 && right.radius < baseline.radius * 0.7 &&
+          right.roll > 0.32 && left.roll < -0.32 && right.offWater === 0 && left.offWater === 0,
+        detail: { radius: r2(right.radius), boat_radius: r2(baseline.radius), right_deg: deg(right.roll), left_deg: deg(left.roll) } });
+
+      const collide = (x: number, z: number, h: number) => {
+        ski.reset({ x, y: 4, z, h });
+        return drive(ski, c, GAS, 3);
+      };
+      const bank = collide(35, 198, 0), pier = collide(106, 153, Math.PI / 2);
+      out.push({ name: 'jetski_shore_and_pier', pass: [bank, pier].every((r) => r.maxBump > 5 && r.offWater === 0 && r.loading === 0),
+        detail: { bank_mps: r2(bank.maxBump), pier_mps: r2(pier.maxBump) } });
     }
 
     // a full right turn at speed: the heading goes clockwise (h falls), the circle a few boat lengths; tighter drifting

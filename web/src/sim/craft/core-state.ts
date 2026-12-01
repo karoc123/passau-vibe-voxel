@@ -28,7 +28,7 @@ export const NOT_ON_THE_WIRE: Record<CraftType, readonly string[]> = (() => {
     'flight.safe', 'flight.start', 'flight.clock', // T's trail and the steps' (the server's)
     'flight.d', 'flight.q']; // the steps' scratch
   return {
-    boat, hovercraft: special, helicopter: special, gunship: special, paraglider: [...special, TANKLESS], floatplane: plane, jet: plane, fighter: plane,
+    boat, jetski: boat, hovercraft: special, helicopter: special, gunship: special, paraglider: [...special, TANKLESS], floatplane: plane, jet: plane, fighter: plane,
     drone: [...COMMON, TANKLESS, 'next', 'glide', 'out', // the steps', drawn()'s scratch
       'flight.rotationAxis', 'flight.rotationDelta', 'flight.acceleration', 'flight.displacement', 'flight.impactNormal',
       'flight.priorAttitude', 'flight.priorVelocity', // the steps' scratch

@@ -8,12 +8,14 @@ import { gunshipLook } from './gunship/gunship-look';
 import { floatplaneLook } from './floatplane/floatplane-look';
 import { helicopterLook } from './helicopter/helicopter-look';
 import { hovercraftLook } from './hovercraft/hovercraft-look';
+import { jetskiLook } from './jetski/jetski-look';
 import { jetLook } from './jet/jet-look';
 import { paragliderLook } from './paraglider/paraglider-look';
 import { wrecked } from './wreck';
 
 const LOOKS: { readonly [K in CraftType]: () => CraftLook<K> } = {
   boat: boatLook,
+  jetski: jetskiLook,
   hovercraft: hovercraftLook,
   helicopter: helicopterLook,
   paraglider: paragliderLook,
