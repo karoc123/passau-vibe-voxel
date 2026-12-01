@@ -18,7 +18,7 @@ import { wreckSmoke } from './wreck-smoke';
 import { CHEST, FIGURE_SCALE as S, FIGURE_TOP, RIDE_SIT, RIDE_UP } from '../sim/figure';
 import { PoliceLights } from './police-signals';
 import { HookLine } from './hook-line';
-import { HOOK, holdAt, lineInReach } from '../sim/hook';
+import { holdAt, lineInReach } from '../sim/hook';
 import { AVATAR_SHAPE, carShape, COACH_SHAPE, craftSolids, solidAt, vesselShape, type Solid } from '../sim/solids';
 
 // The street life's presentation: the world sim's traffic (sim/world-sim.ts, headless, on its fixed tick; read through
@@ -217,7 +217,7 @@ export class StreetLife {
       const figure = this.avatars.figure(hook.player);
       if (!figure) continue;
       const from = figure.hand.getWorldPosition(this.lineOrigin);
-      const moving = hook.hold && holdAt(this.solids(from, HOOK.range + HOOK.slack, true), hook.hold)?.anchor;
+      const moving = hook.hold && holdAt(this.solidsOf(hook.hold.id), hook.hold)?.anchor;
       const to = moving && lineInReach(from, moving) ? moving : hook.at;
       let line = this.lines.get(hook.player);
       if (!line) {
@@ -600,7 +600,7 @@ export class StreetLife {
   /** the solid things within r m of near as drawn this frame (the walker meets what it sees; sim/solids.ts): the
    * cars, the train coaches, the other players on foot, the crafts standing about but the local player's own. The
    * crowd is not solid: people walk the footways in thousands and step round nobody, so they would wall the walker in */
-  solids(near: { x: number; z: number }, r = 25, includeOwnCraft = false): Solid[] {
+  solids(near: { x: number; z: number }, r = 25): Solid[] {
     const out: Solid[] = [], by = (x: number, z: number) => Math.abs(x - near.x) < r && Math.abs(z - near.z) < r;
     for (const c of this.traffic.roadVehicles()) {
       const d = this.drawnCars.get(c.id);
@@ -616,12 +616,28 @@ export class StreetLife {
       const q = B!.previous.find((o) => o.kind === p.kind && o.id === p.id) ?? p;
       out.push(solidAt(vesselShape(p), { x: lerp(p.x, q.x, back), y: lerp(p.y, q.y, back), z: lerp(p.z, q.z, back), h: p.heading + wrapAngle(q.heading - p.heading) * back }, `${p.kind}${p.id}`));
     }
-    const me = this.client.player, own = includeOwnCraft ? this.client.craftOf() : null;
+    const me = this.client.player;
     for (const c of this.client.crafts()) {
-      if (!c.placed || (!includeOwnCraft && c.pilot !== null && c.pilot === me)) continue;
-      const p = (own?.id === c.id ? own : c).core.pose;
-      if (by(p.x, p.z)) craftSolids(c.type, p, out, `craft${c.id}`);
+      const p = c.core.pose;
+      if (c.placed && (c.pilot === null || c.pilot !== me) && by(p.x, p.z)) craftSolids(c.type, p, out, `craft${c.id}`);
     }
+    return out;
+  }
+
+  /** The drawn solids of one thing, by its solid id. A held line asks this every frame, so it does not gather the
+   * whole neighbourhood the way solids() does. */
+  solidsOf(id: string): Solid[] {
+    const out: Solid[] = [], n = Number(id.replace(/^[a-z]+/, ''));
+    if (id.startsWith('car')) {
+      const c = this.traffic.roadVehicles().find((q) => q.id === n), d = c && this.drawnCars.get(n);
+      if (c && d && d.frame === this.frame) out.push(solidAt(carShape(c), d, id));
+    } else if (id.startsWith('coach')) {
+      const c = this.coaches.find((q) => q.id === id.slice(5));
+      if (c) out.push(solidAt(COACH_SHAPE, { x: c.x, y: c.y, z: c.z, h: c.heading }, id));
+    } else if (id.startsWith('craft')) {
+      const own = this.client.craftOf(), c = own?.id === n ? own : this.client.crafts().find((q) => q.id === n);
+      if (c?.placed) craftSolids(c.type, c.core.pose, out, id);
+    } else return this.solids({ x: 0, z: 0 }, Infinity).filter((s) => s.id === id);
     return out;
   }
 
