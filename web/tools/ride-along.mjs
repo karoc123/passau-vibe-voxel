@@ -313,6 +313,8 @@ const enter = async (type) => {
 };
 // m over the street the aircraft is put for the low way out: under it no canopy has its 4 m to open in
 const LOW = 7;
+// Starting beside the test's traffic car can put an aircraft against a roof before it gains enough speed to hurt its pilot.
+const dryCrash = { x: 7950, y: 23, z: 2742, h: Math.PI / 2 };
 for (const type of AIRCRAFT) {
   // X low in the air, where no canopy fits: P is beside the aircraft's boxes at its height in that frame (read in the
   // frame X is taken, against the aircraft as the page has it), not on the street under it, and falls onto it
@@ -343,20 +345,26 @@ for (const type of AIRCRAFT) {
   // others over the street): its wreck stays there and the page has P on foot beside it, hurt and standing, in the
   // river swimming -- not back in the air at a safe point (owner 2026-11-29)
   if (lc?.core.flight) {
-    const wet = type === 'floatplane', at = wet ? { x: BOAT.x, z: BOAT.z, y: await P.evaluate((q) => window.__three.nav.world.waterColumn(q.x, q.z)?.water ?? null, BOAT) } : s;
+    const wet = type === 'floatplane';
+    const at = wet ? { ...BOAT, y: await P.evaluate((q) => window.__three.nav.world.waterColumn(q.x, q.z)?.water ?? null, BOAT) } : dryCrash;
     const inPlane = await enter(type), c = inPlane && at.y !== null && sim.crafts.get(sim.seat(pid)?.entity.id);
     // (whole before it: the falls and crashes before this one are not this crash's harm)
     sim.lives.heal(`player:${pid}`);
     // (over the river low and along it: from 25 m up it came down on the bank, 22 m on)
-    if (c) sim.placeCraft(c.id, { ...c.core.pose, x: at.x, z: at.z, ground: false, ...(wet ? { y: at.y + 10, h: BOAT.h, speed: 10 } : { y: at.y + 25, speed: c.core.cfg.GEAR ? 0 : 12 }) });
+    if (c) {
+      const speed = wet ? 10 : c.core.cfg.GEAR ? 0 : 12;
+      sim.placeCraft(c.id, { ...at, y: at.y + (wet ? 10 : 25), speed });
+    }
     const afoot = !!c && await P.waitForFunction((w) => {
-      const n = window.__three.nav, f = n.foot;
-      return n.onFoot && !n.enteringWalk && window.__sim.seat()?.role === 'walker' && (w ? f.swimming : f.vy === 0) ? { x: f.pos.x, z: f.pos.z, swim: f.swimming, hp: window.__sim.health(`player:${window.__sim.player}`)?.hp ?? null } : false;
+      const n = window.__three.nav, f = n.foot, sim = window.__sim;
+      const hp = sim.health(`player:${sim.player}`)?.hp;
+      return n.onFoot && !n.enteringWalk && sim.seat()?.role === 'walker' && (w ? f.swimming : f.vy === 0) && hp != null
+        ? { x: f.pos.x, z: f.pos.z, swim: f.swimming, hp } : false;
     }, wet, { timeout: 40000 }).then((h) => h.jsonValue(), () => null);
     const w = c ? c.core.pose : null, off = afoot && w ? Math.hypot(afoot.x - w.x, afoot.z - w.z) : NaN, wreck = !!c && sim.crafts.has(c.id) && sim.wrecked({ kind: 'craft', id: c.id });
-    if (c && !afoot) log(`not out of the crashed ${type}: ${JSON.stringify(await P.evaluate(() => { const n = window.__three.nav; const f = n.foot; return { mode: n.mode, shell: n.craft?.id ?? null, seat: window.__sim.seat(), swim: f.swimming, x: f.pos.x, z: f.pos.z, feet: f.feet, vy: f.vy, on: f.on?.id ?? null, water: n.world.waterColumn(f.pos.x, f.pos.z)?.water ?? null, pending: n.enteringWalk }; }))}, host ${JSON.stringify(sim.players.get(pid)?.walk?.pose)}, the wreck ${JSON.stringify(c.core.pose)} ${c.core.flight.state}`);
+    if (c && !afoot) log(`not out of the crashed ${type}: ${JSON.stringify(await P.evaluate(() => { const n = window.__three.nav; const f = n.foot; return { hp: window.__sim.health(`player:${window.__sim.player}`)?.hp ?? null, mode: n.mode, shell: n.craft?.id ?? null, seat: window.__sim.seat(), swim: f.swimming, x: f.pos.x, z: f.pos.z, feet: f.feet, vy: f.vy, on: f.on?.id ?? null, water: n.world.waterColumn(f.pos.x, f.pos.z)?.water ?? null, pending: n.enteringWalk }; }))}, host walk ${JSON.stringify(sim.players.get(pid)?.walk?.pose)}, start ${JSON.stringify(at)}, the wreck ${JSON.stringify(c.core.pose)} ${c.core.flight.state}`);
     check(!!afoot && wreck && c.core.flight.state === 'crashed' && Math.hypot(w.x - at.x, w.z - at.z) < 60 && off < 10 && afoot.hp > 0 && afoot.hp < 100 && afoot.swim === wet,
-      `the ${type} crashed ${wet ? 'into the river' : 'by the cathedral'}: its wreck lies there (${wreck}, ${w ? Math.hypot(w.x - at.x, w.z - at.z).toFixed(0) : '?'} m from where it dropped), P on foot ${Number.isFinite(off) ? off.toFixed(1) : '?'} m from it${wet ? `, swimming (${afoot?.swim})` : ''}, health ${afoot?.hp ?? '?'}`);
+      `the ${type} crashed ${wet ? 'into the river' : 'by the cathedral'}: its wreck lies there (${wreck}, ${w ? Math.hypot(w.x - at.x, w.z - at.z).toFixed(0) : '?'} m from where it dropped), P on foot ${Number.isFinite(off) ? off.toFixed(1) : '?'} m from it${wet ? `, swimming (${afoot?.swim})` : ''}, health ${afoot?.hp ?? '?'} (host ${sim.lives.hp(`player:${pid}`) ?? 'full'})`);
     if (c) sim.removeCraft(c.id);
   }
   const inIt = await enter(type);
