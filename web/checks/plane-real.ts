@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { Meta } from '../src/core/meta';
-import { collisionWorld, findRunwayStart, GYROPLANE, PlaneFlight, type PlaneConfig, type PlaneWorld } from '../src/sim/craft/plane-flight';
+import { craftOf } from '../src/sim/crafts';
+import { collisionWorld, findRunwayStart, PlaneFlight, type PlaneConfig, type PlaneWorld } from '../src/sim/craft/plane-flight';
 import type { PlaneEvent } from '../src/sim/contract/crafts';
 import type { PlaneInput } from '../src/sim/contract/inputs';
 import { waterTop } from '../src/sim/river';
@@ -96,10 +97,10 @@ function danube(col: VoxelCollision) {
 }
 
 export async function runGyroplaneRealChecks(meta: Meta): Promise<Check[]> {
-  const c = GYROPLANE, col = fetchedCollision(meta, { radius: c.RADIUS, horizon: c.HORIZON });
+  const c = craftOf('gyroplane').tuning.law, col = fetchedCollision(meta, { radius: c.RADIUS, horizon: c.HORIZON });
   try {
     const w = collisionWorld(col, meta.H), x = 773, z = 688;
-    const start = await known(col, x, z, () => findRunwayStart(w, x, z, Math.PI / 2));
+    const start = await known(col, x, z, () => findRunwayStart(w, x, z, Math.PI / 2, c));
     if (!start) throw new Error('no gyroplane start near Schalding');
     const f = new PlaneFlight(c);
     // Across this cap seam the wheels step down by about 0.27 m while the raw ground stays level.
@@ -149,7 +150,7 @@ export async function runGyroplaneRealChecks(meta: Meta): Promise<Check[]> {
 }
 
 export async function runGyroplaneObstacleCheck(): Promise<Check> {
-  const c = GYROPLANE, x = 28.75;
+  const c = craftOf('gyroplane').tuning.law, x = 28.75;
   const { meta, collision } = await makeWorld({
     size: [80, 80],
     ground: (x, z) => x >= 30 && z < 40 ? 12 : 10,

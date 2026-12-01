@@ -17,7 +17,7 @@ const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
 const { SEATS, mountOf, mountPoint } = await imp('src/sim/seats.ts');
 const { aimPoint } = await imp('src/nav/gunner.ts');
 const { Arms } = await imp('src/nav/arms.ts');
-const { FIGHTER } = await imp('src/sim/craft/plane-flight.ts');
+const FIGHTER = (await imp('src/sim/crafts/index.ts')).craftOf('fighter').tuning.law;
 const { weaponById } = await imp('src/sim/weapons/index.ts');
 
 const log = process.argv.includes('--log');

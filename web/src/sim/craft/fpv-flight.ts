@@ -12,7 +12,7 @@ import {
 
 // (its input, FlightInput: contract/inputs.ts)
 
-// all the numbers, in one place: read-only (DEFAULT_TUNING.drone, sim/tuning.ts); a drone given others differs
+// all the numbers, in one place: read-only (Tuning.crafts); a drone given others differs
 export const DRONE = frozen({
   gravity: 9.81, // m/s²
   hover: 0.39, // the throttle that holds it in the air (the sticks' rest: nav/fpv.ts)

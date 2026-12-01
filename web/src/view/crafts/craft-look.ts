@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CraftView } from '../../client/sim-client';
-import type { CraftType } from '../../sim/contract/ids';
-import type { CoreOf } from '../../sim/craft/cores';
+import type { CraftFamilies, CraftType } from '../../sim/contract/ids';
+import type { CoreOf } from '../../sim/crafts';
 
 // A craft type's look is a package of its own (view/crafts/<type>/, listed once in index.ts): its model and what
 // moves on it. The same draw runs for the craft the local player flies (its shell), another player's and one left in
@@ -22,6 +22,27 @@ export interface CraftLook<K extends CraftType = CraftType> {
   /** out of sight (left by its shell, or gone): what trails behind it let go of */
   hide(): void;
 }
+
+/** the icon of the health bar of the vehicle the player is in */
+type CraftIcon = 'boat' | 'plane' | 'helicopter';
+/** a shell's help: its keys ('key what · key what'), what the thumbs do */
+export type CraftHelp = readonly [keys: string, touch: string];
+/** a plane's chase camera: back and up from it, how far ahead it looks (m), how fast it follows its path and its roll
+ * (/s), its field of view at a speed (m/s) */
+export interface PlaneChase { back: number; up: number; look: number; lag: number; rollLag: number; fov: (v: number) => number }
+/** a special craft's: back and up from it, at what it looks (m over the model's origin); the feet `drop` m under the
+ * motion's point (the paraglider's is the pilot's middle) */
+interface SpecialChase { back: number; up: number; look: number; drop: number }
+// what a family's shell asks of each of its crafts besides its look (a boat's and the drone's shells have their own)
+interface FamilyShow {
+  boat: unknown; drone: unknown;
+  plane: { help: CraftHelp; chase: PlaneChase };
+  special: { help: CraftHelp; chase: SpecialChase };
+}
+
+/** what a craft is to the page: a new look of it, what the menu, the panel and the bar call it, its bar's icon, and
+ * what its family's shell asks */
+export type CraftShow<K extends CraftType> = { look: () => CraftLook<K>; name: string; icon: CraftIcon } & FamilyShow[CraftFamilies[K]];
 
 /** a box of colour hex, w x h x l round x, y, z (turned rx about x, then rz about z), vertex-coloured to be merged */
 export function box(w: number, h: number, l: number, x: number, y: number, z: number, hex: number, rx = 0, rz = 0) {

@@ -41,7 +41,7 @@ const camp = { name: 'test', x: C.x, z: C.z, h: -Math.PI / 2 };
 // tank lasts)
 const H = DEFAULT_TUNING.health;
 const tuning = (long) => ({ ...DEFAULT_TUNING, camps: { ...DEFAULT_TUNING.camps, squad: [1], wake: 300, sleep: 400, unseen: 80 },
-  health: { ...H, player: { ...H.player, max: 1e6 } }, ...(long ? { fuel: { ...DEFAULT_TUNING.fuel, fighter: { ...DEFAULT_TUNING.fuel.fighter, full: 1e5 } } } : {}) });
+  health: { ...H, player: { ...H.player, max: 1e6 } }, ...(long ? { crafts: { ...DEFAULT_TUNING.crafts, fighter: { ...DEFAULT_TUNING.crafts.fighter, tank: { ...DEFAULT_TUNING.crafts.fighter.tank, full: 1e5 } } } } : {}) });
 
 // a host with the camp and player A; its shots and hits by the plane's pilot noted
 function world(long = false) {

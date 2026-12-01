@@ -8,7 +8,8 @@ import { imp } from './lib.mjs';
 
 const { makeWorld, fetchedCollision } = await imp('checks/world.ts');
 const { craftWorld, CRAFT_RADIUS, SPAWN_HEIGHT } = await load('sim/craft/craft-collision.ts');
-const { CraftMotion, CRAFT } = await load('sim/craft/craft-motion.ts');
+const { CraftMotion } = await load('sim/craft/craft-motion.ts');
+const { craftOf } = await load('sim/crafts/index.ts'), law = (kind) => craftOf(kind).tuning.law;
 const { meta } = await makeWorld({
   size: [128, 128],
   ground: (_x, z) => z < 40 ? 5 : 6,
@@ -27,7 +28,7 @@ async function craft(kind) {
   const col = fetchedCollision(meta, { radius: CRAFT_RADIUS[kind] });
   for (let i = 0; i < 1000; i++) {
     col.prefetch({ x: 64, y: 0, z: 64 }, { x: 0, y: 0, z: 0 });
-    if (col.surface(64, 64)) return { motion: new CraftMotion(kind), world: craftWorld(kind, col) };
+    if (col.surface(64, 64)) return { motion: new CraftMotion(kind, law(kind)), world: craftWorld(kind, col) };
     await new Promise((done) => setTimeout(done, 5));
   }
   throw new Error('Synthetic craft collision tiles did not load');
@@ -79,7 +80,7 @@ check('hovercraft glides on with the throttle let go', glideResult === 'moving' 
 
 // (each kind on the helicopter's law, from the height it is put down at: its skids on the ground, not in it)
 for (const kind of ['helicopter', 'gunship']) {
-  const heli = await craft(kind), H = CRAFT[kind], top = H.accel / H.drag;
+  const heli = await craft(kind), H = law(kind), top = H.accel / H.drag;
   heli.motion.reset({ x: 64, y: 6 + SPAWN_HEIGHT[kind], z: 50 }, 0);
   run(heli, 2.5, { lift: 1 });
   const altitude = heli.motion.p.y;
@@ -149,11 +150,11 @@ glider.motion.reset({ x: 64, y: 8, z: 30 }, Math.PI, 8);
 check('paraglider reports a water landing', run(glider, 4, { drive: -1 }) === 'splash');
 
 // the wire state: each craft type
-const { CORES } = await load('sim/craft/cores.ts');
+const { CRAFT_TYPES, makeCore } = await load('sim/crafts/index.ts');
 const { DEFAULT_TUNING } = await load('sim/tuning.ts');
 const { stir, wireGaps, aliased } = await load('sim/craft/core-state.ts');
-for (const type of Object.keys(CORES)) {
-  const core = CORES[type](DEFAULT_TUNING), copy = CORES[type](DEFAULT_TUNING);
+for (const type of CRAFT_TYPES) {
+  const core = makeCore(type, DEFAULT_TUNING.crafts), copy = makeCore(type, DEFAULT_TUNING.crafts);
   core.reset({ x: 64, y: 20, z: 64, h: 0.3, speed: 5 });
   stir(type, core);
   const state = core.save();

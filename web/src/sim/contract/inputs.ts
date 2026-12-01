@@ -42,7 +42,7 @@ export interface PlaneInput {
   throttle: number; // 0..1, the lever
 }
 
-/** what a pilot sends (seatInput): the input of their craft's type (sim/craft/cores.ts checks it is every core's) */
+/** what a pilot sends (seatInput): the input of their craft's type (sim/crafts/index.ts checks it is every core's) */
 export type PilotInput = BoatInput | CraftInput | DroneInput | PlaneInput;
 
 /** the frame's time once the sim's update has run (fixed once a frame, every

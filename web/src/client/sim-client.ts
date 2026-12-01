@@ -26,7 +26,7 @@ import type { Car, TrafficData } from '../sim/types';
 import type { CraftCore, CraftWorld } from '../sim/craft/craft-core';
 import { Prediction } from './predict';
 import { CarPrediction, type OwnCar } from './predict-car';
-import { CORES } from '../sim/craft/cores';
+import { makeCore } from '../sim/crafts';
 import type { CommandResult, SimCommand } from '../sim/contract/commands';
 import type { CraftEventOf } from '../sim/contract/crafts';
 import type { CraftId, CraftType, PlayerId, Role, Seat, WeaponId } from '../sim/contract/ids';
@@ -466,7 +466,7 @@ export class MirrorSimClient implements SimClient {
     const L = this.craftList, seen = new Set<CraftId>();
     for (const c of s.crafts) {
       let m = L.get(c.id);
-      if (!m) { L.set(c.id, m = { id: c.id, type: c.type, pilot: c.pilot, placed: c.placed, wreck: false, core: CORES[c.type](this.tuning) }); m.core.load(c.core); }
+      if (!m) { L.set(c.id, m = { id: c.id, type: c.type, pilot: c.pilot, placed: c.placed, wreck: false, core: makeCore(c.type, this.tuning.crafts) }); m.core.load(c.core); }
       m.pilot = c.pilot;
       m.placed = c.placed;
       m.wreck = this.lives.get(`craft:${c.id}`)?.hp === 0;

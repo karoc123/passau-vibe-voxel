@@ -27,7 +27,7 @@ globalThis.addEventListener ??= () => {};
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
-const { GYROPLANE } = await imp('src/sim/craft/plane-flight.ts');
+const GYROPLANE = (await imp('src/sim/crafts/index.ts')).craftOf('gyroplane').tuning.law;
 const { STEP } = await imp('src/sim/road-net.ts');
 const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
 const { fromBox } = await imp('src/sim/walk-bounds.ts');
@@ -40,7 +40,8 @@ const { FIGURE_SCALE: FS } = await imp('src/sim/figure.ts');
 const HEAD = 0.75 * FS, TOP = 0.97 * FS;
 const { CraftsView } = await imp('src/view/crafts/crafts-view.ts');
 const { Boarding } = await imp('src/nav/board.ts');
-const { SEATS, plainSeat, placeOf, seatEye, SEAT_NEAR } = await imp('src/sim/seats.ts');
+const { SEATS, plainSeat, placeOf } = await imp('src/sim/seats.ts');
+const { seatEye, SEAT_NEAR } = await imp('src/sim/seat-spec.ts');
 const seatPlace = (kind, type, index) => placeOf(SEATS[kind][type], { role: 'passenger', index });
 const pilotPlace = (type) => placeOf(SEATS.craft[type], { role: 'pilot', index: 0 });
 const { VEHICLES } = await imp('src/sim/vehicles.ts');

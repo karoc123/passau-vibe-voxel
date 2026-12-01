@@ -29,5 +29,14 @@ export interface Seat { entity: EntityRef; role: Role; index: number }
 /** a road vehicle's type (sim/vehicles.ts VEHICLES: its build, its look) */
 export type VehicleId = 'car' | 'city' | 'coupe' | 'classic' | 'police' | 'electric' | 'fireEngine' | 'tractor' | 'ape' | 'van' | 'pickup' | 'offroad' | 'bus' | 'moto' | 'camper';
 
-/** a player craft's type (sim/craft/cores.ts CORES: the core WorldSim makes for it) */
-export type CraftType = 'boat' | 'jetski' | 'hovercraft' | 'helicopter' | 'paraglider' | 'drone' | 'floatplane' | 'gyroplane' | 'jet' | 'fighter' | 'gunship' | 'airship';
+/** each player craft's type (its package, sim/crafts/) and its family: the core it runs, so what it tells its pilot
+ * and what of it crosses the wire (contract/crafts.ts) */
+export interface CraftFamilies {
+  boat: 'boat'; jetski: 'boat';
+  hovercraft: 'special'; helicopter: 'special'; paraglider: 'special'; gunship: 'special'; airship: 'special';
+  drone: 'drone';
+  floatplane: 'plane'; gyroplane: 'plane'; jet: 'plane'; fighter: 'plane';
+}
+/** a player craft's type */
+export type CraftType = keyof CraftFamilies;
+export type CraftFamily = CraftFamilies[CraftType];

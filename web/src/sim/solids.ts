@@ -8,17 +8,14 @@ import type { CraftType, VehicleId } from './contract/ids';
 import type { Pose, RoofSpot } from './contract/pose';
 import { COACH_LENGTH, COACH_WIDTH } from './coaches';
 import { BODY_HEAD, BODY_R } from './figure';
-import { AIRSHIP_SIZE, CRAFT_SCALE, GLIDER_HEIGHT, HOVER_HEIGHT, type CraftKind } from './craft/craft-motion';
+import type { CraftKind } from './craft/craft-motion';
 import { PROBE_REACH } from './craft/craft-collision';
-import { BOAT, JETSKI } from './craft/boat-motion';
-import { FIGHTER, GYROPLANE, JET, PLANE } from './craft/plane-flight';
+import { byCraft } from './crafts';
 import { VEHICLE_IDS, VEHICLES, vehicleOf } from './vehicles';
 import type { CraftCore } from './craft/craft-core';
 import type { VoxelCollision } from './craft/voxel-collision';
+import type { Shape } from './shape';
 
-/** a box upright on a pose: half its width (hx) and length (hz, along the heading; its middle fwd m ahead of the
- * pose), from y0 to top m over the pose's y */
-export interface Shape { hx: number; hz: number; fwd?: number; y0?: number; top: number; roof?: false }
 /** a shape placed: its middle x, z, heading h, from y to y + top; id: the same thing from frame to frame (what a
  * walker on its roof rides on); roof false: never stood on */
 export interface Solid { x: number; y: number; z: number; h: number; hx: number; hz: number; top: number; id?: string; roof?: false }
@@ -80,39 +77,16 @@ export function carShape(c: { vt?: VehicleId; bus: boolean; len: number }): Shap
   return { ...s, hz: s.hz * c.len / t.len };
 }
 
-// The crafts standing in the world, as others meet them: the hovercraft's skirt and the helicopters' cabins and tails
-// (their collision's probes and cube, sim/craft/craft-collision.ts), the boat's hull, the planes' fuselages from the
-// floats' or the belly's bottom (the box a walker boards and a shot hits) and their wings, a flat box at their tips'
-// height (their flight's own wing cubes, plane-flight.ts WING_*; view/crafts/*/ draws them so)
-const CS = CRAFT_SCALE.helicopter;
-// (every craft type but the light ones, LIGHT below: one forgotten would be boarded and hit as a small craft's box)
-const HEAVY = {
-  hovercraft: { hx: 2.9, hz: 6.4, y0: -HOVER_HEIGHT, top: 3.1 },
-  helicopter: { hx: 1.09 * CS, hz: 4.22 * CS, fwd: -2.12 * CS, y0: -1.09 * CS, top: 1.6 * CS },
-  gunship: { hx: 1.3, hz: 6.1, fwd: -2.6, y0: -1.3, top: 1.8 },
-  airship: { hx: AIRSHIP_SIZE.gondolaHalfWidth, hz: AIRSHIP_SIZE.gondolaHalfLength, y0: AIRSHIP_SIZE.gondolaBottom, top: AIRSHIP_SIZE.gondolaTop },
-  boat: { hx: BOAT.beam / 2, hz: BOAT.length / 2, y0: -0.5, top: 1.5 },
-  jetski: { hx: JETSKI.beam / 2, hz: JETSKI.length / 2, y0: -JETSKI.draft, top: 1.05 },
-  floatplane: { hx: 1.4, hz: 3.6, y0: -PLANE.FLOAT_H, top: 1.3 },
-  gyroplane: { hx: 0.8, hz: 2.55, fwd: -0.3, y0: -GYROPLANE.GEAR.height, top: 1.35 },
-  jet: { hx: 0.8, hz: 4.5, fwd: 0.1, y0: -JET.FLOAT_H, top: 0.9 },
-  fighter: { hx: 0.55, hz: 3.9, y0: -FIGHTER.FLOAT_H, top: 1.5 },
-} satisfies Record<Exclude<CraftType, 'drone' | 'paraglider'>, Shape>;
-export const CRAFT_SHAPES: Partial<Record<CraftType, Shape>> = HEAVY;
-const WINGS: Partial<Record<CraftType, Shape>> = {
-  airship: { hx: AIRSHIP_SIZE.envelopeRadius, hz: AIRSHIP_SIZE.envelopeHalfLength - 1, y0: AIRSHIP_SIZE.envelopeCenter - AIRSHIP_SIZE.envelopeRadius,
-    top: AIRSHIP_SIZE.envelopeCenter + AIRSHIP_SIZE.envelopeRadius },
-  floatplane: { hx: PLANE.WING_X + 0.25, hz: 0.75, fwd: PLANE.WING_Z, y0: PLANE.WING_Y - 0.25, top: PLANE.WING_Y + 0.25 },
-  jet: { hx: JET.WING_X + 0.2, hz: 1.35, fwd: -0.9, y0: JET.WING_Y - 0.25, top: JET.WING_Y + 0.25 },
-  fighter: { hx: FIGHTER.WING_X + 0.1, hz: 0.85, fwd: FIGHTER.WING_Z, y0: FIGHTER.WING_Y - 0.25, top: FIGHTER.WING_Y + 0.25 },
-};
-// The light crafts: they meet the solid things as the others do, but are none themselves (a car, the walker, another
-// craft, a vessel would take a drone for a wall): what meets them pushes them aside. The drone's frame and props; the
-// paraglider's pilot in the harness and its canopy (an arc boxed whole, as its probes reach it)
-const LIGHT: Partial<Record<CraftType, readonly Shape[]>> = {
-  drone: [{ hx: 0.18, hz: 0.18, y0: -0.06, top: 0.06 }],
-  paraglider: [{ hx: 0.45, hz: 0.6, y0: -GLIDER_HEIGHT, top: 0.9 }, { hx: 5, hz: 1.3, fwd: 0.15, y0: 4.2, top: 7.5 }],
-};
+// The crafts standing in the world, as others meet them (each its package's: its body, the box a walker boards and a
+// shot hits, its wings; a light one's boxes, none of them solid to others: what meets it pushes it aside)
+const SOLIDS = byCraft((c) => c.solid);
+/** each craft's body but a light one's */
+export const CRAFT_SHAPES: Partial<Record<CraftType, Shape>> = {};
+const WINGS: Partial<Record<CraftType, Shape>> = {}, LIGHT: Partial<Record<CraftType, readonly Shape[]>> = {};
+for (const [type, s] of Object.entries(SOLIDS) as [CraftType, (typeof SOLIDS)[CraftType]][]) {
+  if ('light' in s) LIGHT[type] = s.light;
+  else { CRAFT_SHAPES[type] = s.body; if (s.wings) WINGS[type] = s.wings; }
+}
 const MEETS: Partial<Record<CraftType, readonly Shape[]>> = {};
 /** the boxes a craft of type meets the solid things with (none: it meets none), level */
 export function meetShapes(type: CraftType): readonly Shape[] {

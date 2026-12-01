@@ -2,7 +2,8 @@ import type { SimClient } from '../client/sim-client';
 import type { Vec3 } from '../core/vec';
 import type { Pose } from '../sim/contract/pose';
 import { BODY_HEAD, BODY_R } from '../sim/figure';
-import { inArc, type Mount } from '../sim/seats';
+import { inArc } from '../sim/seats';
+import type { Mount } from '../sim/seat-spec';
 import { REACH } from '../sim/weapons';
 import { trace, type Body, type VoxelRay } from '../sim/weapons/weapon';
 

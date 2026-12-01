@@ -25,7 +25,7 @@ import { waterTop, type WaterColumns } from '../river';
 // decreases); pitch +1 is nose up (plane.ts maps the flight convention and "Invert pitch" onto it).
 
 const D = Math.PI / 180;
-// Read-only (DEFAULT_TUNING.plane, sim/tuning.ts); tools/plane.mjs --set flies a copy that differs.
+// Read-only (Tuning.crafts); tools/plane.mjs --set flies a copy that differs.
 interface GroundGear {
   height: number;
   rollingDrag: number;
@@ -120,85 +120,6 @@ export const PLANE = frozen({
   BANK_TRIM: 0,
 });
 export type PlaneConfig = typeof PLANE;
-
-// The small aerobatic jet (a two-seat trainer, ~9 m, single engine): the floatplane's core with its own numbers and the
-// aerobatic flight law. Fast (level top ~450 km/h, dives to ~630), it bleeds speed in hard pulls (induced drag at up
-// to 7 g), stalls at ~190 km/h and sharper than the floatplane, rolls at 200 deg/s. No floats: any water is a splash.
-export const JET: PlaneConfig = frozen({
-  ...PLANE,
-  THRUST: 5.6, // ~0.57 g at full throttle (the last 15 % drawn as the afterburner)
-  SPOOL: 1.2, // a turbine spools up slower than a propeller
-  CD0: 0.000358, // level top at full throttle sqrt(THRUST / CD0) = 125 m/s (450 km/h)
-  KI: 12,
-  V_STALL: 46, // m/s (166 km/h)
-  STALL_FADE: 0.2,
-  N_MAX: 7,
-  V_MAX: 175, // m/s (630 km/h, a dive's limit)
-  ROLL_RATE: 200 * D,
-  ROLL_ACCEL: 520 * D,
-  BANK_LEVEL: 1.2,
-  BANK_TRIM: 35 * D,
-  PITCH_RATE: 34 * D, // about the wings: a full pull at ~400 km/h is a loop ~400 m high
-  PITCH_FOLLOW: 5,
-  PITCH_ACCEL: 70 * D, // (~10 g/s of onset at 400 km/h)
-  ALPHA_STALL: 12 * D,
-  CEILING: 560, // (VoxelCollision's ceiling is meta.H + 600): room for a loop over the city
-  CEILING_FADE: 200,
-  RADIUS: 1.2,
-  WING_X: 3.4, // (the tip tanks)
-  WING_Y: -0.25,
-  WING_Z: -0.9, // (swept back)
-  WING_R: 0.35,
-  HORIZON: 3, // s; VoxelCollision fetches along the path, so ~375 m ahead at the top speed leaves no gap
-  SKIM_SINK: 5,
-  FLOAT_H: 1.3, // (no floats: the belly; over RADIUS, so that water is met before the ground under it)
-  WATER_SPEED: 0, // any touch of water is a crash
-  RESPAWN_AGL: 120,
-  RESPAWN_SPEED: 100,
-  RESPAWN_THROTTLE: 0.8,
-  AEROBATIC: true,
-});
-
-// The combat plane (a single-seat fighter on floats, ~10 m): the floatplane's core and flight law with its own
-// numbers. Faster and stiffer than the floatplane (level top ~270 km/h, 4.5 g, rolls at 110 deg/s, banks to 75 deg), so
-// it turns inside the Danube's and the Inn's valleys (~90 m at 55 m/s, full bank); it still takes off from water. Its
-// gun is aimed by flying it: the pilot's seat's mount (sim/seats.ts) follows the nose.
-export const FIGHTER: PlaneConfig = frozen({
-  ...PLANE,
-  THRUST: 6.2, // level top at full throttle sqrt(THRUST / CD0) = 75 m/s (270 km/h)
-  SPOOL: 3,
-  KI: 5.5,
-  V_STALL: 26, // m/s (94 km/h)
-  N_MAX: 4.5,
-  V_MAX: 115,
-  BANK_MAX: 75 * D,
-  BANK_FOLLOW: 4,
-  ROLL_RATE: 110 * D,
-  ROLL_ACCEL: 420 * D,
-  PITCH_RATE: 32 * D,
-  PITCH_FOLLOW: 6,
-  PITCH_ACCEL: 80 * D,
-  ALPHA_STALL: 13 * D,
-  WING_X: 4.6,
-  WING_Y: 0.1, // (a low wing)
-  WING_Z: 0.4,
-  WATER_SPEED: 38,
-  V_TAKEOFF: 29,
-  RESPAWN_SPEED: 50,
-});
-
-export const GYROPLANE = frozen({
-  ...PLANE,
-  THRUST: 4.8, SPOOL: 3.8, CD0: 0.0040, KI: 0.65,
-  V_STALL: 12, STALL_FADE: 0.28, N_MAX: 2, V_MIN: 4, V_MAX: 48,
-  BANK_MAX: 38 * D, BANK_FOLLOW: 3, ROLL_RATE: 55 * D,
-  PITCH_RATE: 16 * D, ALPHA_STALL: 12 * D,
-  RADIUS: 0.67, WING_X: 3.25, WING_Y: 1.95, WING_Z: 0, WING_R: 0.28,
-  FLOAT_H: 0.93, WATER_SPEED: 0,
-  GEAR: frozen({ height: 0.92, rollingDrag: 0.60, brake: 3.8, step: 0.45, sink: 3.8, bank: 14 * D }),
-  BUMP_SPEED: 7, TAXI_TURN: 43 * D, V_TAKEOFF: 15,
-  RESPAWN_SPEED: 25, RESPAWN_AGL: 26,
-});
 
 // (its input, PlaneInput: contract/inputs.ts)
 
@@ -708,7 +629,7 @@ function wheelSurface(w: PlaneWorld, x: number, z: number, ceiling: number) {
 }
 
 /** Find a flat, dry takeoff strip near the view, with room for the rotor. Null when tiles are still loading. */
-export function findRunwayStart(w: PlaneWorld, x: number, z: number, heading: number, c: PlaneConfig = GYROPLANE): PlanePose | false | null {
+export function findRunwayStart(w: PlaneWorld, x: number, z: number, heading: number, c: PlaneConfig): PlanePose | false | null {
   if (!c.GEAR) return false;
   let loading = false;
   const reach = c.WING_X + c.WING_R;

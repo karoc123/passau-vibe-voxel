@@ -7,26 +7,39 @@
 //   helloMismatch, checkHello  what differs (null: nothing); the error a client refuses with
 import type { DataBuild } from '../core/data-contract';
 import { PROTOCOL, type Hello } from './contract/hello';
+import { CRAFT_TYPES, type CraftTunings } from './crafts';
 import { DEFAULT_TUNING, type ClientTuning, type Tuning } from './tuning';
 
 export function clientTuning(t: Tuning): ClientTuning {
-  const { ride, boat, jetski, plane, gyroplane, jet, fighter, craft, drone, fuel } = t;
-  return { ride, boat, jetski, plane, gyroplane, jet, fighter, craft, drone, fuel };
+  const { ride, crafts, fuel } = t;
+  return { ride, crafts, fuel };
 }
 
 const CLIENT_DEFAULTS = clientTuning(DEFAULT_TUNING);
-const DEFAULT_GROUPS = new Map(Object.entries(CLIENT_DEFAULTS).map(([key, group]) => [key, JSON.stringify(group)]));
+// each default group's JSON (a craft's by its type), so a hello compares without stringifying the defaults again
+const DEFAULT_JSON = new Map<unknown, string>([
+  ...Object.values(CLIENT_DEFAULTS).map((g) => [g, JSON.stringify(g)] as const),
+  ...Object.values(CLIENT_DEFAULTS.crafts).map((g) => [g, JSON.stringify(g)] as const),
+]);
+const differs = (group: unknown, base: unknown) => group !== base && JSON.stringify(group) !== DEFAULT_JSON.get(base);
 
-/** Shared defaults need no bytes. A customized group is sent whole, including its nested values. */
-export function hello(build: DataBuild | null, t: Tuning = DEFAULT_TUNING): Hello & { tuning: Partial<ClientTuning> } {
-  const tuning = Object.fromEntries(Object.entries(clientTuning(t)).filter(([key, group]) =>
-    group !== CLIENT_DEFAULTS[key as keyof ClientTuning] && JSON.stringify(group) !== DEFAULT_GROUPS.get(key))) as Partial<ClientTuning>;
+/** the tuning a hello carries: the groups that differ from the shared defaults, a craft's by its type */
+export type HelloTuning = Partial<Omit<ClientTuning, 'crafts'>> & { crafts?: Partial<CraftTunings> };
+
+/** Shared defaults need no bytes. A customized group is sent whole, including its nested values (a craft's alone). */
+export function hello(build: DataBuild | null, t: Tuning = DEFAULT_TUNING): Hello & { tuning: HelloTuning } {
+  const c = clientTuning(t), tuning: { -readonly [G in keyof HelloTuning]: HelloTuning[G] } = {};
+  if (differs(c.ride, CLIENT_DEFAULTS.ride)) tuning.ride = c.ride;
+  if (differs(c.fuel, CLIENT_DEFAULTS.fuel)) tuning.fuel = c.fuel;
+  const crafts = CRAFT_TYPES.filter((k) => differs(c.crafts[k], CLIENT_DEFAULTS.crafts[k]));
+  if (crafts.length) tuning.crafts = Object.fromEntries(crafts.map((k) => [k, c.crafts[k]]));
   return { protocol: PROTOCOL, build: build && { formatVersion: build.formatVersion, buildId: build.buildId }, tuning };
 }
 
 /** The client restores the shared defaults after it has accepted the host's protocol. */
 export function readTuning(h: Hello): ClientTuning {
-  return { ...CLIENT_DEFAULTS, ...h.tuning as Partial<ClientTuning> };
+  const t = h.tuning as HelloTuning;
+  return { ...CLIENT_DEFAULTS, ...t, crafts: { ...CLIENT_DEFAULTS.crafts, ...t.crafts } };
 }
 
 /** what differs between the host's hello and the client's own, said; null if they match (the tuning is the host's) */

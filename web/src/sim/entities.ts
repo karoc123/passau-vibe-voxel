@@ -8,7 +8,7 @@
 // (EntityRef, Role, Seat: contract/ids.ts)
 import type { EntityKind, EntityRef, Role, Seat } from './contract/ids';
 import type { Pose } from './contract/pose';
-import type { SeatSpec } from './seats';
+import type { SeatSpec } from './seat-spec';
 
 const NONE: readonly SeatSpec[] = Object.freeze([]);
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CraftView } from '../../../client/sim-client';
-import type { CoreOf } from '../../../sim/craft/cores';
-import { parts, placeYXZ, type CraftFrame, type CraftLook } from '../craft-look';
+import type { CoreOf } from '../../../sim/crafts';
+import { parts, placeYXZ, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
 
 class JetskiLook implements CraftLook<'jetski'> {
   readonly group = new THREE.Group();
@@ -31,4 +31,8 @@ class JetskiLook implements CraftLook<'jetski'> {
   hide() { this.group.visible = false; }
 }
 
-export const jetskiLook = () => new JetskiLook();
+export const show: CraftShow<'jetski'> = {
+  look: () => new JetskiLook(),
+  name: 'Jet ski',
+  icon: 'boat',
+};

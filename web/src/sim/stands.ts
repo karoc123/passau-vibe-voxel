@@ -14,7 +14,8 @@ import type { Berth } from './boat-traffic';
 import { findSpawn, type BoatPose } from './craft/boat-motion';
 import { craftWorld, SPAWN_HEIGHT } from './craft/craft-collision';
 import type { CraftKind } from './craft/craft-motion';
-import { FIGHTER, PLANE } from './craft/plane-flight';
+import { craftOf } from './crafts';
+
 import { VoxelCollision } from './craft/voxel-collision';
 import { CAR_COLOURS } from './flow';
 import { at } from './path';
@@ -22,6 +23,9 @@ import type { Tuning } from './tuning';
 import type { Road } from './types';
 import { trafficType } from './vehicles';
 import { laneOffset } from './road-net';
+
+// (the floatplanes' bottoms over the water: the floats', the combat plane's)
+const FLOAT_H = { floatplane: craftOf('floatplane').tuning.law.FLOAT_H, fighter: craftOf('fighter').tuning.law.FLOAT_H };
 
 
 
@@ -321,13 +325,13 @@ export class Stands {
     };
     const boat = (p: BoatPose | null, score: number) => {
       if (!p || !C.at(p.x, p.z)) return;
-      const back = open(p) ? p : findSpawn(col, p.x, p.z, p.h + Math.PI, 0, this.w.tuning.boat);
+      const back = open(p) ? p : findSpawn(col, p.x, p.z, p.h + Math.PI, 0, this.w.tuning.crafts.boat.law);
       if (back && open(back)) boats.push({ spot: { x: back.x, y: back.y, z: back.z, h: back.h }, score });
     };
     for (const b of this.berths) {
       if (b.x < x0 || b.y < z0 || b.x >= x1 || b.y >= z1) continue;
       for (const d of [30, -30]) {
-        const h = Math.atan2(b.dx, b.dy), p = findSpawn(col, b.x + b.dx * d, b.y + b.dy * d, h, 8, this.w.tuning.boat);
+        const h = Math.atan2(b.dx, b.dy), p = findSpawn(col, b.x + b.dx * d, b.y + b.dy * d, h, 8, this.w.tuning.crafts.boat.law);
         boat(p, -1);
       }
     }
@@ -341,7 +345,7 @@ export class Stands {
         break;
       }
       if (land > BANK) continue;
-      const p = findSpawn(col, x, z, Math.atan2(ax, az) + Math.PI / 2, 2, this.w.tuning.boat);
+      const p = findSpawn(col, x, z, Math.atan2(ax, az) + Math.PI / 2, 2, this.w.tuning.crafts.boat.law);
       boat(p, land);
     }
     pick('craft', 'boat', boats);
@@ -358,12 +362,12 @@ export class Stands {
         while (run < RUN_MAX && wet(x + sx * run, z + sz * run)) run += 6;
         if (run < RUN) continue;
         while (side < SIDE_MAX && wet(x + sz * side, z - sx * side) && wet(x - sz * side, z + sx * side)) side += 6;
-        if (side >= SIDE) planes.push({ spot: { x, y: q.water + PLANE.FLOAT_H, z, h, water: true }, score: -(run + 2 * side) });
+        if (side >= SIDE) planes.push({ spot: { x, y: q.water + FLOAT_H.floatplane, z, h, water: true }, score: -(run + 2 * side) });
       }
     }
     pick('craft', 'floatplane', planes);
     // (the combat plane on the same water, its own stand clear of the floatplane's)
-    pick('craft', 'fighter', planes.map((c) => ({ ...c, spot: { ...c.spot, y: c.spot.y - PLANE.FLOAT_H + FIGHTER.FLOAT_H } })));
+    pick('craft', 'fighter', planes.map((c) => ({ ...c, spot: { ...c.spot, y: c.spot.y - FLOAT_H.floatplane + FLOAT_H.fighter } })));
     yield;
 
     // the hovercraft: room on the bank, facing the water nearest

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CraftView } from '../../../client/sim-client';
-import type { CoreOf } from '../../../sim/craft/cores';
-import { HOVER_HEIGHT } from '../../../sim/craft/craft-motion';
-import { box, parts, placeYXZ, Spin, type CraftFrame, type CraftLook } from '../craft-look';
+import type { CoreOf } from '../../../sim/crafts';
+import { HOVER_HEIGHT, type SpecialLaw } from '../../../sim/craft/craft-motion';
+import { box, parts, placeYXZ, Spin, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
 
 // A passenger hovercraft (Griffon 2000 class, about 20 seats), small enough for the Danube, the Inn and the wider
 // streets: 12.8 x 5.8 m on its skirt, the cabin 6.6 m long with a window to every row, 4.1 m to the fan ducts' top over
@@ -140,7 +140,7 @@ class HovercraftLook implements CraftLook<'hovercraft'> {
     this.fans[1].rotation.z = -a;
     this.blur.opacity = Math.min(0.3, this.fan.rate / 120);
     // the vanes swing the jet to the side the craft turns to
-    const rudder = 0.45 * Math.max(-1, Math.min(1, m.yaw / m.cfg.hovercraft.yaw));
+    const rudder = 0.45 * Math.max(-1, Math.min(1, m.yaw / (m.cfg as SpecialLaw<'hovercraft'>).yaw));
     for (const v of this.rudders) v.rotation.y = rudder;
     this.radar.rotation.y = this.scan.step(on ? 3 : 0, 2, dt);
     for (const { mat, base } of this.lights) mat.color.copy(base).multiplyScalar(on ? 0.35 + 2.4 * night : 0.15);
@@ -149,4 +149,10 @@ class HovercraftLook implements CraftLook<'hovercraft'> {
   hide() { this.group.visible = false; }
 }
 
-export const hovercraftLook = () => new HovercraftLook();
+export const show: CraftShow<'hovercraft'> = {
+  look: () => new HovercraftLook(),
+  name: 'Hovercraft',
+  icon: 'boat',
+  chase: { back: 22, up: 7.5, look: 1.8, drop: 0 },
+  help: ['W/S thrust and reverse · A/D steer (it drifts) · X get out', 'Left stick: thrust, reverse and steer.'],
+};

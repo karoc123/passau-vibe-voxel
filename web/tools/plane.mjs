@@ -4,7 +4,7 @@
 // if it is there, through the real VoxelCollision (node files read from disk) and its water: the Danube flown from
 // the west edge to the Altstadt 60 m over its water by a simple follower (no crash), and a landing on it, a taxi and a
 // takeoff.
-// The jet (PLANE's core with JET's numbers and the aerobatic law: checks/jet-checks.ts): top speed, stall, roll rate, loop,
+// The jet (PLANE's core with its package's numbers and the aerobatic law: checks/jet-checks.ts): top speed, stall, roll rate, loop,
 // inverted, turn, smooth pitch, the map's wall, crash and T's reset, fuzz; on the real data a low pass over the Danube
 // and the Altstadt at ~400 km/h, the collision tiles fetched as the viewer fetches them (no wait once under way).
 // usage (in web/): node tools/plane.mjs [--type floatplane|jet] [--json] [--set KEY=VALUE ...] (--set: the types run);
@@ -20,7 +20,7 @@ const RC = await imp('checks/plane-real.ts');
 const args = process.argv.slice(2);
 const type = args.includes('--type') ? args[args.indexOf('--type') + 1] : 'all';
 if (!['all', 'floatplane', 'jet'].includes(type)) throw new Error(`--type floatplane | jet, not ${type}`);
-const cfg = { ...PF.PLANE }, jet = { ...PF.JET };
+const cfg = { ...PF.PLANE }, jet = { ...(await imp('src/sim/crafts/index.ts')).craftOf('jet').tuning.law };
 for (let i = 0; i < args.length; i++) if (args[i] === '--set') {
   const [k, v] = args[++i].split('=');
   if (!(k in cfg)) throw new Error(`no PLANE.${k}`);

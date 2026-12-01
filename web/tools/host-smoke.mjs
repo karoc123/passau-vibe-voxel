@@ -204,13 +204,16 @@ if (JSON.stringify(host.hello) !== JSON.stringify(mine)) fail.push(`hello: the h
 const HELLO_BYTES = 6000, helloBytes = JSON.stringify(host.hello).length;
 if (helloBytes > HELLO_BYTES) fail.push(`hello: ${helloBytes} bytes of JSON, over ${HELLO_BYTES}`);
 for (const k of ['presence', 'walk', 'health', 'stands']) if (k in host.hello.tuning) fail.push(`hello: carries the host's own tuning ${k}`);
-const heli = { ...DEFAULT_TUNING.craft.helicopter, accel: DEFAULT_TUNING.craft.helicopter.accel + 1 }, craft = { ...DEFAULT_TUNING.craft, helicopter: heli };
-const gyroplane = { ...DEFAULT_TUNING.gyroplane, GEAR: { ...DEFAULT_TUNING.gyroplane.GEAR, height: 1.15 } };
-const fuel = { ...DEFAULT_TUNING.fuel, airship: null };
-const custom = { ...DEFAULT_TUNING, craft, gyroplane, fuel };
+const C = DEFAULT_TUNING.crafts, heli = { ...C.helicopter, law: { ...C.helicopter.law, accel: C.helicopter.law.accel + 1 } };
+const gyroplane = { ...C.gyroplane, law: { ...C.gyroplane.law, GEAR: { ...C.gyroplane.law.GEAR, height: 1.15 } } };
+const crafts = { ...C, helicopter: heli, gyroplane, airship: { ...C.airship, tank: null } };
+const fuel = { car: { ...DEFAULT_TUNING.fuel.car, full: 200 } };
+const custom = { ...DEFAULT_TUNING, crafts, fuel };
 const override = hello(build, custom);
-if (Object.keys(mine.tuning).length || Object.keys(override.tuning).sort().join(',') !== 'craft,fuel,gyroplane')
-  fail.push('hello: includes default tuning groups or omits customized ones');
+// (a craft's alone: one changed craft is not every craft's numbers in every hello)
+if (Object.keys(mine.tuning).length || Object.keys(override.tuning).sort().join(',') !== 'crafts,fuel' ||
+  Object.keys(override.tuning.crafts).sort().join(',') !== 'airship,gyroplane,helicopter')
+  fail.push('hello: includes default tuning groups or crafts, or omits customized ones');
 const link = { send() {}, close() {} }, overridePage = new MirrorSimClient(new CloneLink(link), structuredClone(raw), null, mine);
 link.onHello(override);
 await overridePage.hello;
@@ -243,7 +246,7 @@ const transports = {
 };
 const cases = [['matching', mine, null], ['protocol', { ...mine, protocol: mine.protocol + 1 }, 'protocol'],
   ['build', { ...mine, build: { ...build, buildId: `${build?.buildId}-other` } }, 'data build'], ['no build', { ...mine, build: null }, 'data build'],
-  ['other tuning', hello(build, { ...DEFAULT_TUNING, craft }), null]];
+  ['other tuning', hello(build, { ...DEFAULT_TUNING, crafts }), null]];
 let helloChecks = 0;
 for (const [tn, make] of Object.entries(transports)) {
   for (const [cn, h, word] of cases) {

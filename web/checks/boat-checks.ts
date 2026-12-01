@@ -1,11 +1,14 @@
 import { Vector3 } from 'three';
 import type { Meta } from '../src/core/meta';
-import { BOAT, JETSKI, BoatMotion, findSpawn, type BoatWorld } from '../src/sim/craft/boat-motion';
+import { craftOf } from '../src/sim/crafts';
+import { BOAT, BoatMotion, findSpawn, type BoatWorld } from '../src/sim/craft/boat-motion';
 import type { BoatInput } from '../src/sim/contract/inputs';
 import { downstream, nearestRiver } from '../src/sim/river';
 import type { Check } from './check';
 import { makeWorld } from './world';
 import type { VoxelCollision } from '../src/sim/craft/voxel-collision';
+
+const JETSKI = craftOf('jetski').tuning.law;
 
 // Headless checks of the player's boat (boat-motion.ts; web/tools/boat.mjs). On a synthetic world written as real node
 // files (world.ts makeWorld) and read by the real VoxelCollision: a channel of water at 4 m (x 16..240,

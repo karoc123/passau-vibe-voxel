@@ -43,7 +43,7 @@ import { inArc, mountOf, mountPoint, SEATS, seatsAfter } from './seats';
 import { vehicleOf, VEHICLES } from './vehicles';
 import { Stands } from './stands';
 import type { Craft, CraftWorld } from './craft/craft-core';
-import { CORES, type CoreOf } from './craft/cores';
+import { makeCore, type CoreOf } from './crafts';
 import { PlaneCore } from './craft/plane-core';
 import { CEILING, VoxelCollision } from './craft/voxel-collision';
 import type { CommandResult, CraftSpot, PlayerCommand, Refusal, View } from './contract/commands';
@@ -68,8 +68,10 @@ import { newPilot, think as fly, type Pilot } from './pilot-mind';
 import type { Vec3 } from '../core/vec';
 import { Tank } from './tank';
 import { FLOAT } from './swim';
-import { lifeKey, Lives, type DamageKind, type Life, type Toughness } from './health';
-import { besideSolids, bodyClear, carried, carShape, COACH_SHAPE, craftSolids, headroom, lightSolids, meetShapes, meetSolids, onRoof, overlap, pushOut, roofSpot, roofUnder, solidAt, vesselShape, WALKER_R, WALKER_STEP, type Shape, type Solid, type Walls } from './solids';
+import { lifeKey, Lives, type Life } from './health';
+import type { DamageKind, Toughness } from './toughness';
+import type { Shape } from './shape';
+import { besideSolids, bodyClear, carried, carShape, COACH_SHAPE, craftSolids, headroom, lightSolids, meetShapes, meetSolids, onRoof, overlap, pushOut, roofSpot, roofUnder, solidAt, vesselShape, WALKER_R, WALKER_STEP, type Solid, type Walls } from './solids';
 import { WRECK_COL, type BoatPose } from './contract/agents';
 import { stepProjectile } from './weapons/projectile';
 import { aimDir, Trigger, type Body, type MapBox, type Projectile, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
@@ -1547,7 +1549,7 @@ export class WorldSim {
   addCraft<K extends CraftType>(type: K): Craft<CoreOf<K>> {
     const env = this.opts.crafts;
     if (!env) throw new Error('WorldSim: no craft world');
-    const core = CORES[type](this.tuning) as CoreOf<K>;
+    const core = makeCore(type, this.tuning.crafts);
     const c: CraftState = { id: this.nextCraft++, type, core, collision: new VoxelCollision(env.meta, env.cache, env.now, core.reach),
       pilot: null, placed: false, input: core.neutral };
     (this.crafts as Map<CraftId, CraftState>).set(c.id, c);
@@ -1721,7 +1723,7 @@ export class WorldSim {
         const p1 = core.pose;
         this.crashed(c, stepped && Math.hypot(p1.x - x0, p1.y - y0, p1.z - z0) < 1e-3);
       }
-      // (a core of its type's events: sim/craft/cores.ts asserts the contract's are the cores'; only its pilot reads
+      // (a core of its type's events: sim/crafts/index.ts asserts the contract's are the cores'; only its pilot reads
       // them, so those of a craft no player pilots are not sent)
       if (core.events.length) for (const e of core.events.splice(0)) if (c.pilot !== null && this.players.has(c.pilot)) this.due.push({ kind: 'craft', entity: { kind: 'craft', id: c.id }, ...{ craft: c.type, e } as CraftEventOf });
     }

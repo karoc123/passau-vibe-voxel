@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { CraftView } from '../../../client/sim-client';
-import type { CoreOf } from '../../../sim/craft/cores';
+import type { CoreOf } from '../../../sim/crafts';
 import { mountOf, SEATS } from '../../../sim/seats';
-import { parts, placeYXZ, type CraftFrame, type CraftLook, type Part } from '../craft-look';
+import { parts, placeYXZ, type CraftFrame, type CraftLook, type Part, type CraftShow } from '../craft-look';
 
 // A medium twin in olive (UH-60/NH90 class), written in metres, so that it reads as bigger than the light one beside
 // it. Its doors stand open; each door's MG sits a little ahead of and under the gunner's eyes (sim/seats.ts), so that
@@ -33,7 +33,15 @@ class GunshipLook implements CraftLook<'gunship'> {
   hide() { this.group.visible = false; }
 }
 
-export const gunshipLook = () => new GunshipLook();
+export const show: CraftShow<'gunship'> = {
+  look: () => new GunshipLook(),
+  name: 'Military helicopter',
+  icon: 'helicopter',
+  chase: { back: 22, up: 7.5, look: 1.5, drop: 0 },
+  // (no hover hold: its pilot flies for its door gunners, who ride along)
+  help: ['W/S nose down and up · A/D turn · Q/E sideways · Space climb · Shift descend · let go: it hovers · X get out',
+    'Left stick: forward, back and turn. Right stick: climb, descend, slide.'],
+};
 
 function gunship(group: THREE.Group, part: Part) {
   const OLIVE = 0x4b5535, DARK_OLIVE = 0x353d27, DARK = 0x23282a, METAL = 0x4a5257, GUN = 0x1c1f20;

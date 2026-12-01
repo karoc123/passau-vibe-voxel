@@ -33,7 +33,7 @@ export interface BoatPose { x: number; y: number; z: number; h: number }
 export interface BoatDrawn extends BoatPose { pitch: number; roll: number }
 // (its events, BoatEvent: contract/crafts.ts)
 
-// all the numbers, in one place: read-only (DEFAULT_TUNING.boat, sim/tuning.ts); a boat given others differs
+// all the numbers, in one place: read-only (Tuning.crafts); a boat given others differs
 export const BOAT = frozen({
   length: 6.4, beam: 2.3, // m: the hull's outline (what collides)
   draft: 0.5, freeboard: 2.0, // m under and over the waterline that must be clear (a bridge's deck over it does not count)
@@ -60,15 +60,6 @@ export const BOAT = frozen({
   wallFriction: 0.8, // of the speed along it kept in a bump
 });
 export type BoatTuning = typeof BOAT;
-
-export const JETSKI: BoatTuning = frozen({
-  ...BOAT,
-  length: 3.2, beam: 1.25, draft: 0.35, freeboard: 1.8,
-  vmax: 21, vrev: 4, thrust: 9.5,
-  turn: 1.8, turnFull: 4.5, turnResponse: 8, grip: 5.2, driftGrip: 1.5,
-  bankGain: 0.04, bankLimit: 0.48,
-  pitchAccel: 0.02, pitchLimit: 0.21,
-});
 
 const SAFE_EVERY = 0.5, SAFE_KEEP = 20;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

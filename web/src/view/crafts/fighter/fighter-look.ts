@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CraftView } from '../../../client/sim-client';
-import type { CoreOf } from '../../../sim/craft/cores';
+import { clamp } from '../../../core/num';
+import type { CoreOf } from '../../../sim/crafts';
 import { mountOf, SEATS } from '../../../sim/seats';
-import { FIGHTER } from '../../../sim/craft/plane-flight';
-import { box, orient, type CraftFrame, type CraftLook } from '../craft-look';
+import { craftOf } from '../../../sim/crafts';
+import { box, orient, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
 
 // A single-seat fighter on one main float and two under its wing tips, ~9 m long, 9.2 m span, nose +z, the main
 // float's bottom FLOAT_H under the flight's point. Olive over grey, a long dark cowling with a yellow ring and the two
@@ -26,7 +27,7 @@ class FighterLook implements CraftLook<'fighter'> {
   private readonly up = new THREE.Vector3();
 
   constructor() {
-    const floatH = FIGHTER.FLOAT_H, y0 = -floatH + 1.55; // the fuselage's floor over the main float's bottom
+    const floatH = craftOf('fighter').tuning.law.FLOAT_H, y0 = -floatH + 1.55; // the fuselage's floor over the main float's bottom
     const { at: muzzle } = mountOf(SEATS.craft.fighter, { role: 'pilot', index: 0 })!;
     const wy = y0 + 0.15; // the low wing (the flight's WING_Y)
     const parts = [
@@ -141,4 +142,11 @@ class FighterLook implements CraftLook<'fighter'> {
   hide() { this.group.visible = false; this.burstTime = 0; }
 }
 
-export const fighterLook = () => new FighterLook();
+export const show: CraftShow<'fighter'> = {
+  look: () => new FighterLook(),
+  name: 'Combat plane',
+  icon: 'plane',
+  chase: { back: 14, up: 3.5, look: 40, lag: 5, rollLag: 3.5, fov: (v) => clamp(56 + (v - 25) * 0.3, 56, 74) },
+  help: ['A/D turn · W/S nose down/up · left mouse button: fire (aim with the nose: the dot) · Space/Shift throttle up and down · X out (high up: under a paraglider) · T last safe point',
+    'Left thumb: sideways to turn, up/down for the nose. Fire button: the gun, aimed with the nose (the dot). Right slider: throttle.'],
+};

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { CraftView } from '../../../client/sim-client';
 import { AIRSHIP_SIZE } from '../../../sim/craft/craft-motion';
-import type { CoreOf } from '../../../sim/craft/cores';
+import type { CoreOf } from '../../../sim/crafts';
 import { mountOf, SEATS } from '../../../sim/seats';
-import { parts, placeYXZ, Spin, type CraftFrame, type CraftLook } from '../craft-look';
+import { parts, placeYXZ, Spin, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
 
 const S = AIRSHIP_SIZE;
 const TEAL = 0x2a766d, CREAM = 0xf0dec0, CANVAS = 0xe7d2ab, DARK = 0x282f33, METAL = 0x87938c;
@@ -81,4 +81,11 @@ class AirshipLook implements CraftLook<'airship'> {
   hide() { this.group.visible = false; }
 }
 
-export const airshipLook = () => new AirshipLook();
+export const show: CraftShow<'airship'> = {
+  look: () => new AirshipLook(),
+  name: 'Airship',
+  icon: 'plane',
+  chase: { back: 24, up: 6.5, look: 3.1, drop: 0 },
+  help: ['W/S forward and back · A/D turn · Q/E sideways · Space climb · Shift descend · let go: it hovers · X get out',
+    'Left stick: forward, back and turn. Right stick: climb, descend and slide.'],
+};

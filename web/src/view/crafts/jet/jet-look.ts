@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CraftView } from '../../../client/sim-client';
-import type { CoreOf } from '../../../sim/craft/cores';
-import { box, orient, type CraftFrame, type CraftLook } from '../craft-look';
+import { clamp } from '../../../core/num';
+import type { CoreOf } from '../../../sim/crafts';
+import { box, orient, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
 
 // A small two-seat aerobatic trainer in red and
 // white, ~9 m long, 7.6 m span, nose +z, its belly at y = -1.3 (the flight's point is the fuselage's cube's centre).
@@ -114,4 +115,11 @@ class JetLook implements CraftLook<'jet'> {
   }
 }
 
-export const jetLook = () => new JetLook();
+export const show: CraftShow<'jet'> = {
+  look: () => new JetLook(),
+  name: 'Jet',
+  icon: 'plane',
+  chase: { back: 17, up: 3.5, look: 40, lag: 5, rollLag: 4, fov: (v) => clamp(60 + (v - 50) * 0.2, 60, 78) },
+  help: ['A/D roll · W/S nose down/up (hold S for a loop) · let go: it holds its path · Space/Shift throttle up and down (top 15 %: afterburner) · X out (high up: under a paraglider) · T last safe point',
+    'Left thumb: sideways to roll, up/down for the nose; let go and it holds its path. Right slider: throttle.'],
+};
