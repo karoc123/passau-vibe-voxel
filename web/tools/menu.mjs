@@ -199,11 +199,12 @@ const mid = (a) => a.toSorted((x, y) => x - y)[a.length >> 1] ?? LAG, link = mid
 check(pingA !== null && pingB !== null && pingA < 40 && pingB >= 2 * LAG - 5 && pingB - pingA <= link + 30,
   `the ping shown is the socket's round trip: B over a link of ${2 * LAG} ms more (held ${link.toFixed(0)}) shows ${pingB} ms, A ${pingA} ms`);
 const C = await page('C', `play&${Q}`, true);
+// The empty ping field can render before the solo session starts, especially while the two online pages still draw.
+await C.waitForFunction(() => window.__sim?.tick > 30, null, { timeout: 300000 });
 const alone = await C.waitForFunction(() => document.querySelector('#perf .ping')?.textContent, null, { timeout: 60000 }).then((h) => h.jsonValue()).catch(() => null);
 check(alone === 'alone, no ping', `a page alone shows no number: ${alone}`);
 // hidden 2 s: the world's ticks (30 a second) stop; shown 1 s: about 30 more from there (how far behind the page
 // draws them is its frame rate's: a few frames a second under the other gates)
-await C.waitForFunction(() => window.__sim?.tick > 30, null, { timeout: 60000 }).catch(() => {});
 const ticks = () => C.evaluate(() => ({ tick: window.__sim.tick }));
 await C.evaluate(() => window.__hide(true));
 await C.waitForTimeout(300);

@@ -1,4 +1,7 @@
+import { CORES } from '../src/sim/craft/cores';
+import { PlaneCore } from '../src/sim/craft/plane-core';
 import { findGyroplaneStart, GYROPLANE, PLANE, PlaneFlight, type PlaneConfig, type PlaneWorld } from '../src/sim/craft/plane-flight';
+import { DEFAULT_TUNING } from '../src/sim/tuning';
 import type { PlaneEvent } from '../src/sim/contract/crafts';
 import type { PlaneInput } from '../src/sim/contract/inputs';
 import type { Check } from './check';
@@ -89,6 +92,19 @@ export function runGyroplaneChecks(): Check[] {
 export function runPlaneChecks(c: PlaneConfig = PLANE): Check[] {
   const out: Check[] = [];
   const add = (name: string, pass: boolean, detail: Record<string, unknown>) => out.push({ name, pass, detail });
+
+  // Both flight laws divide by airspeed, including the first step of a stationary airborne placement.
+  const airborne: Record<string, boolean> = {};
+  for (const [type, make] of Object.entries(CORES)) {
+    const core = make(DEFAULT_TUNING);
+    if (!(core instanceof PlaneCore)) continue;
+    const f = core.flight, cfg = f.cfg, w = open(cfg);
+    core.reset({ x: 100, y: 80, z: 1500, h: Math.PI / 2, speed: 0 });
+    const moved = f.step(HANDS_OFF(0), cfg.STEP, w);
+    airborne[type] = moved && f.state === 'air' && f.p.x > 100 && f.p.y < 80 &&
+      [f.p.x, f.p.y, f.p.z, f.heading, f.v].every(Number.isFinite);
+  }
+  add('stationary_airborne_placement', Object.values(airborne).every(Boolean), airborne);
 
   // level: hands off at 60 % for 30 s: height and heading held, the speed settles at thrust = drag
   {

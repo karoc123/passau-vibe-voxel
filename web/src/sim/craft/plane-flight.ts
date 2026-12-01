@@ -286,8 +286,10 @@ export class PlaneFlight {
 
   reset(pose: PlanePose) {
     const ground = !!pose.ground && !!this.cfg.GEAR;
+    const onSurface = pose.water || ground;
+    const speed = pose.speed ?? (onSurface ? 0 : this.cfg.RESPAWN_SPEED);
     this.start = { x: pose.x, y: pose.y, z: pose.z, heading: pose.heading,
-      speed: pose.speed ?? (pose.water || ground ? 0 : this.cfg.RESPAWN_SPEED), water: !!pose.water, ground };
+      speed: onSurface ? speed : Math.max(speed, this.cfg.V_MIN), water: !!pose.water, ground };
     this.safe.reset();
     this.t = this.clock.acc = 0;
     this.place(this.start);
