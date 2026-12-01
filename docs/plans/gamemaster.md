@@ -36,7 +36,7 @@ good move to an ADR (ADR 0036 holds the first ones).
 | enemy camps: their places | built |
 | put down a craft, an NPC enemy, call an enemy plane | built (orbit menu) |
 | players may edit voxels | built (off; tools and building later) |
-| pickup density; a weapon tried out with rounds without end | built (host option; orbit menu) |
+| pickup density, ammunition limited or not | next (equipment) |
 | spawns by enemy kind, hordes | with the enemy packages |
 | infection over the round, acoustic waves | with the infection |
 | traffic density, crowd density | wanted |
