@@ -6,7 +6,7 @@ const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { weaponIn } = await imp('src/sim/weapons/index.ts');
 const { flight } = await imp('src/sim/weapons/projectile.ts');
-const { BOLT_SECONDS, BOLT_SPEED, CROSSBOW_CYCLE } = await imp('src/sim/weapons/crossbow/crossbow.ts');
+const { BOLT_SECONDS } = await imp('src/sim/weapons/crossbow/crossbow.ts');
 const { Arms } = await imp('src/nav/arms.ts');
 const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
 const { crossbowView } = await imp('src/view/weapons/crossbow/crossbow-view.ts');
@@ -109,7 +109,7 @@ try {
   await tick(3);
   check(guard.state !== 'post' || guard.cue !== null, 'an ordinary gunshot in the same place does alert that guard');
 
-  const travel = 30 / BOLT_SPEED, run = 4;
+  const travel = 30 * BOLT_SECONDS / weapon.range, run = 4;
   const moveStart = host.sim.tick;
   fire(N, Math.PI / 2, 0.073);
   fire(L, Math.atan2(30, run * travel), 0.073);
@@ -123,7 +123,7 @@ try {
   check(miss?.hit === 'world' && hp(U) === 100 && lead?.hit?.id === R.seat().entity.id && hp(R) === 100 - weapon.damage.points,
     'leading a moving target hits, while firing at its original position misses');
 
-  const cycleStart = host.sim.tick, cycleTicks = Math.round(CROSSBOW_CYCLE / STEP);
+  const cycleStart = host.sim.tick, cycleTicks = Math.round(1 / (weapon.rate * STEP));
   fire(E, Math.PI / 2, 0.6);
   await tick();
   const long = events(E, E, cycleStart).find((e) => e.kind === 'launch');

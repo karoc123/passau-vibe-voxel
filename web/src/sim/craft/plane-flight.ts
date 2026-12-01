@@ -209,6 +209,7 @@ export interface PlaneWorld {
   // a cube of half side r (absent: the fuselage's) from p moved by d
   sweep(p: Vec3, d: Vec3, r?: number): Sweep;
   surface(x: number, z: number): { ground: number; top: number } | null;
+  support?(x: number, z: number, under: number): number | null;
   // the water's surface at (x, z); -1: no water; null: not known yet (its tile not in)
   water(x: number, z: number): number | null;
   // is all of [x0, x1) x [z0, z1) built (core/built.ts all: a block not built is walled as the map's edge)? absent: the
@@ -559,6 +560,14 @@ export class PlaneFlight {
 
   private rollOnGround(input: PlaneInput, dt: number, w: PlaneWorld) {
     const c = this.cfg, gear = c.GEAR!, p = this.p, v = this.v;
+    const floorHere = wheelSurface(w, p.x, p.z, p.y - gear.height + gear.step);
+    if (floorHere === null) return false;
+    if (floorHere === undefined || p.y - (floorHere + gear.height) > gear.step + 1e-6) {
+      this.state = 'air';
+      this.v = Math.max(v, c.V_MIN);
+      this.gamma = -20 * D;
+      return true;
+    }
     this.heading -= clamp(input.turn, -1, 1) * c.TAXI_TURN * Math.min(v / 3, 1, 10 / Math.max(v, 1)) * dt;
     const brake = gear.brake * clamp(-input.pitch, 0, 1), drag = gear.rollingDrag + c.CD0 * v * v + brake;
     this.v = Math.max(0, v + (this.engine * c.THRUST - drag) * dt);
@@ -566,7 +575,7 @@ export class PlaneFlight {
     this.load = 1;
     const d = scale(set(this.d, Math.sin(this.heading), 0, Math.cos(this.heading)), this.v * dt);
     this.edge(d, Infinity, w);
-    const floor = groundHeight(w, p.x + d.x, p.z + d.z);
+    const floor = wheelSurface(w, p.x + d.x, p.z + d.z, p.y - gear.height + gear.step);
     if (floor === null) return false;
     if (floor === undefined || Math.abs(floor + gear.height - p.y) > gear.step) { this.bump('ground'); return true; }
     d.y = floor + gear.height - p.y;
@@ -684,6 +693,14 @@ function groundHeight(w: PlaneWorld, x: number, z: number) {
   return s.ground;
 }
 
+// A parked aircraft can be supported by a deck, including one covered by another structure.
+function wheelSurface(w: PlaneWorld, x: number, z: number, ceiling: number) {
+  const s = w.surface(x, z), water = w.water(x, z);
+  if (!s || water === null) return null;
+  const under = s.top <= ceiling ? s.top : Math.max(s.ground, w.support?.(x, z, ceiling) ?? s.ground);
+  return water >= 0 && water >= under ? undefined : under;
+}
+
 /** Find a flat, dry takeoff strip near the view, with room for the rotor. Null when tiles are still loading. */
 export function findGyroplaneStart(w: PlaneWorld, x: number, z: number, heading: number, c: PlaneConfig = GYROPLANE): PlanePose | false | null {
   if (!c.GEAR) return false;
@@ -718,6 +735,7 @@ export interface CollisionLike extends WaterColumns {
   width: number;
   depth: number;
   built?: { all(x0: number, z0: number, x1: number, z1: number): boolean };
+  solidTop?(x: number, z: number, under: number): number | null;
   sweep(p: Vec3, d: Vec3, r?: number): Sweep;
   surface(x: number, z: number): { ground: number; top: number } | null;
 }
@@ -726,6 +744,7 @@ export function collisionWorld(c: CollisionLike, H: number): PlaneWorld {
     W: c.width, D: c.depth, H,
     sweep: (p, d, r) => c.sweep(p, d, r),
     surface: (x, z) => c.surface(x, z),
+    ...(c.solidTop ? { support: (x: number, z: number, under: number) => c.solidTop!(x, z, under) } : {}),
     water: (x, z) => waterTop(c, x, z),
     ...(c.built ? { built: (x0: number, z0: number, x1: number, z1: number) => c.built!.all(x0, z0, x1, z1) } : {}),
   };

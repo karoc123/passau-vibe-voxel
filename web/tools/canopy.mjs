@@ -19,7 +19,7 @@ const { sandbox } = await imp('src/sim/modes/sandbox.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { hello } = await imp('src/sim/hello.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
-const { GLIDER_HEIGHT, CRAFT, rotorcraft } = await imp('src/sim/craft/craft-motion.ts');
+const { GLIDER_HEIGHT, CRAFT, hoverAircraft } = await imp('src/sim/craft/craft-motion.ts');
 const { CORES } = await imp('src/sim/craft/cores.ts');
 const { WALK_BOUNDS, boundWalk, letGo } = await imp('src/sim/walk-bounds.ts');
 const { CraftLink, AIRCRAFT } = await imp('src/nav/craft.ts');
@@ -33,7 +33,8 @@ const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.lo
 
 // flat ground, its top at y 10; a wall 80 m high off to one side (x 200..204), where nothing else here flies
 const G = 10, WALL = { x0: 200, x1: 204, z0: 150, z1: 250, y0: G, y1: G + 80, mat: 'wall' };
-const { meta } = await makeWorld({ size: [256, 256], ground: () => G, boxes: [WALL] });
+const pond = (x, z) => x >= 36 && x < 96 && z >= 44 && z < 76;
+const { meta } = await makeWorld({ size: [256, 256], ground: () => G, surface: (x, z) => pond(x, z) ? 'water' : 'grass', boxes: [WALL] });
 const cache = new TileCache({ N: meta.tiles.N, load: (p) => fetchGzip(`data/tiles/${p}`) });
 const traffic = () => ({ roads: [], peds: [], ctrls: [] });
 const sim = new WorldSim(traffic(), { crafts: { meta, cache, now: () => performance.now() } });
@@ -154,7 +155,10 @@ check(seatsOk && sim.crafts.size === 1 && sim.avatars.size === 0 && bCrafts().le
 // lever taken for a paraglider's input left it hanging in the air). The wing flies: forward at about its trim speed,
 // sinking at about its glide's rate, turned by its own input.
 const HANDS = { turn: 1, drive: 1, lift: 1, side: 1 }, LEVER = { turn: 1, pitch: 1, throttle: 1 };
-const HELD = { boat: { throttle: 1, steer: 1, drift: true }, hovercraft: HANDS, helicopter: HANDS, gunship: HANDS, drone: null, floatplane: LEVER, jet: LEVER, fighter: LEVER };
+const WATER = { throttle: 1, steer: 1, drift: true };
+const HELD = { boat: WATER, jetski: WATER, hovercraft: HANDS, helicopter: HANDS, gunship: HANDS, airship: HANDS,
+  drone: null, floatplane: LEVER, gyroplane: LEVER, jet: LEVER, fighter: LEVER };
+const loading = (c) => c.result === 'loading' || c.motion?.waiting === true || c.flight?.waiting === true;
 const others = Object.keys(CORES).filter((t) => t !== 'paraglider'), P = CRAFT.paraglider;
 check(others.every((t) => t in HELD), `every craft type has its controls in this gate (${others.filter((t) => !(t in HELD)).join(', ') || 'all'})`);
 const flown = [];
@@ -164,17 +168,19 @@ for (const type of others.filter((t) => t in HELD)) {
   const from = new CraftLink(ctx, type);
   await null;
   from.open();
-  from.spawn({ x: 60, y: G + 300, z: 60, h: Math.PI / 2, speed: 20 });
+  const watercraft = HELD[type] === WATER;
+  from.spawn({ x: 60, y: watercraft ? G : G + 300, z: 60, h: Math.PI / 2, speed: type === 'airship' ? 7 : 20 });
   for (let i = 0; i < 6; i++) { from.input(HELD[type]); tick(); }
   // (till it flies: the tiles round it are in then, and the wing opened under it steps from its first tick)
-  for (let i = 0; i < 400 && !(from.craft && sim.crafts.get(from.craft.id).core.result !== 'loading'); i++) { from.input(HELD[type]); tick(); await new Promise((r) => setTimeout(r, 2)); }
+  for (let i = 0; i < 400 && !(from.craft && !loading(sim.crafts.get(from.craft.id).core)); i++) { from.input(HELD[type]); tick(); await new Promise((r) => setTimeout(r, 2)); }
   const id = from.craft?.id, at = from.craft?.core.pose ?? { x: 60, y: G + 300, z: 60 };
   // (its last controls stamped for page ticks to come, as a page that runs ahead of its host's ticks sends them, and
   // the wing's own a few ticks late, as a network bunches them)
   for (let k = 1; k <= 4; k++) A.link.send([{ kind: 'seatInput', role: 'pilot', input: HELD[type], seq: 1e9 + k, tick: A.c.page + k }]);
   from.close();
   glider.open();
-  glider.spawn({ x: at.x, y: at.y - 40, z: at.z, h: Math.PI / 2, speed: 16 });
+  // The watercraft seats exercise input isolation, with the next craft placed high by this fixture.
+  glider.spawn({ x: at.x, y: watercraft ? G + 260 : at.y - 40, z: at.z, h: Math.PI / 2, speed: 16 });
   for (let i = 0; i < 6; i++) { tick(); await new Promise((r) => setTimeout(r, 2)); }
   // (a step waiting for a tile of its collision's is not taken: the tiles given time to come, and only the ticks
   // stepped counted)
@@ -210,8 +216,8 @@ for (const type of [...AIRCRAFT, 'drone']) {
   const from = new CraftLink(ctx, type);
   await null;
   from.open();
-  from.spawn({ x: 60, y: G + LOW, z: 60, h: Math.PI / 2, speed: 20 });
-  for (let i = 0; i < 400 && !(from.craft && sim.crafts.get(from.craft.id).core.result !== 'loading'); i++) { from.input(HELD[type]); tick(); await new Promise((r) => setTimeout(r, 2)); }
+  from.spawn({ x: 60, y: G + LOW, z: 60, h: Math.PI / 2, speed: type === 'airship' ? 7 : 20 });
+  for (let i = 0; i < 400 && !(from.craft && !loading(sim.crafts.get(from.craft.id).core)); i++) { from.input(HELD[type]); tick(); await new Promise((r) => setTimeout(r, 2)); }
   const c = from.craft;
   if (!c) { lows.push(`NOT ${type}: no craft`); continue; }
   const pose = { ...c.core.pose }, boxes = craftMeets(type, pose), at = besideSolids(world, boxes);
@@ -251,19 +257,21 @@ const stepped = async (n, each, c) => {
   let k = 0;
   for (let i = 0; i < 3000 && k < n; i++) {
     each(); tick();
-    if ((c ?? wingOf())?.core.result !== 'loading' && (c ?? wingOf())) k++; else await new Promise((r) => setTimeout(r, 2));
+    const craft = c ?? wingOf();
+    if (craft && !loading(craft.core)) k++; else await new Promise((r) => setTimeout(r, 2));
   }
   return k === n;
 };
 const bails = [], coasts = [];
 for (const type of AIRCRAFT) {
-  const heli = rotorcraft(type), SEC = Math.round(1 / STEP);
-  for (const [how, held] of Object.entries(heli ? FLYING : { ahead: HELD[type] })) {
-    const from = new CraftLink(ctx, type), input = heli ? { ...HANDS_OFF, ...held } : held;
+  const poweredHover = hoverAircraft(type), SEC = Math.round(1 / STEP);
+  for (const [how, held] of Object.entries(poweredHover ? FLYING : { ahead: HELD[type] })) {
+    const from = new CraftLink(ctx, type), input = poweredHover ? { ...HANDS_OFF, ...held } : held;
     await null;
     from.open();
     // (backwards from further in: the world ends at x 0)
-    from.spawn({ x: held.drive < 0 ? 120 : 30, y: G + 150, z: 128, h: Math.PI / 2, speed: heli && !held.drive ? 0 : held.drive < 0 ? -8 : 18 });
+    const startSpeed = poweredHover && !held.drive ? 0 : held.drive < 0 ? -8 : 18;
+    from.spawn({ x: held.drive < 0 ? 120 : 30, y: G + 150, z: 128, h: Math.PI / 2, speed: type === 'airship' ? startSpeed * 0.45 : startSpeed });
     for (let i = 0; i < 400 && !from.craft; i++) { from.input(input); tick(); }
     const c = from.craft && sim.crafts.get(from.craft.id);
     if (!c || !await stepped(SEC, () => from.input(input), c)) { bails.push(`NOT ${type} ${how}: no craft`); continue; }
@@ -279,7 +287,7 @@ for (const type of AIRCRAFT) {
     let near = Infinity, seen = 0, at1 = null, v1 = 0, v3 = 0;
     // (a plane left flies on at its own speed and is put back where it comes down: followed for 2 s, a helicopter
     // till it has sunk past the wing and beyond)
-    const ticks = (heli ? 8 : 2) * SEC;
+    const ticks = (poweredHover ? 8 : 2) * SEC;
     const flew = await stepped(ticks, () => {
       const w = wingOf();
       if (w && w.core.result !== 'loading') { near = Math.min(near, Math.hypot(w.core.pose.x - c.core.pose.x, w.core.pose.z - c.core.pose.z)); seen++; }
@@ -290,7 +298,7 @@ for (const type of AIRCRAFT) {
     const beside = across >= bailClear(type) - 0.01 && Math.abs(along) < 0.5 && Math.abs(at.y - foot0) < 0.01 && away > 1 && at.speed <= 16.01;
     const ok = flew && beside && near > need && c.pilot === null && A.c.seat()?.role === 'pilot';
     bails.push(`${ok ? '' : 'NOT '}${type} ${how}: ${across.toFixed(1)} m beside (clear from ${bailClear(type).toFixed(1)}), ${away.toFixed(1)} m/s away, nearest ${near.toFixed(1)} (reach ${need.toFixed(1)})`);
-    if (heli && speed > 5) {
+    if (poweredHover && type !== 'airship' && speed > 5) {
       // (in the way it flew: its first second's way along its velocity as it was left)
       const way = at1 ? ((at1.x - p0.x) * v.x + (at1.z - p0.z) * v.z) / speed : 0, sunk = p0.y - c.core.pose.y;
       // (a turn's speed across the nose goes sooner than the speed along it; a brake to a hover left a third after
@@ -304,8 +312,8 @@ for (const type of AIRCRAFT) {
     tick();
   }
 }
-const helis = AIRCRAFT.filter(rotorcraft);
-check(helis.length >= 2 && !bails.some((f) => f.startsWith('NOT')), `out of every aircraft high up (each helicopter from every way of flying: ${helis.join(', ')}), the paraglider opens beside it, clear of it and flying off, and neither's reach comes into the other's after (${bails.join('; ')})`);
+const helis = AIRCRAFT.filter((type) => type === 'helicopter' || type === 'gunship');
+check(helis.length >= 2 && !bails.some((f) => f.startsWith('NOT')), `out of every aircraft high up (hovering aircraft from every way of flying: ${AIRCRAFT.filter(hoverAircraft).join(', ')}), the paraglider opens beside it, clear of it and flying off, and neither's reach comes into the other's after (${bails.join('; ')})`);
 check(coasts.length >= 8 * helis.length && !coasts.some((f) => f.startsWith('NOT')), `each helicopter left in the air flies on the way it flew, slowing and sinking (${coasts.join('; ')})`);
 
 // A canopy opens only clear of the voxels (special-craft.ts openAt): in the open and 12 m from the wall it fits, 4 m

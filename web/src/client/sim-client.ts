@@ -42,7 +42,7 @@ import { VEHICLES } from '../sim/vehicles';
 import { Timetable, type CoachPose } from '../sim/coaches';
 import { drawnBodyPose } from '../sim/body-pose';
 import { SeatReads } from '../sim/seat-reads';
-import { checkHello } from '../sim/hello';
+import { checkHello, readTuning } from '../sim/hello';
 import type { ClientTuning } from '../sim/tuning';
 import type { Hello } from '../sim/contract/hello';
 
@@ -227,6 +227,7 @@ export class MirrorSimClient implements SimClient {
   readonly hello: Promise<Hello>;
   // the host's hello: taken (it matched), or refused (the link closed); settle: the hello's promise
   private greeted: Hello | null = null;
+  private hostTuning: ClientTuning | null = null;
   private refused: Error | null = null;
   private settle!: { ok: (h: Hello) => void; fail: (e: Error) => void };
   private queue: SimCommand[] = [];
@@ -288,6 +289,7 @@ export class MirrorSimClient implements SimClient {
     if (e) { this.refuse(e); return; }
     const again = this.greeted;
     this.greeted = h;
+    this.hostTuning = readTuning(h);
     if (again) { this.restart(!!h.resume?.resumed); return; }
     // (one sent before a first try that failed was dropped with it)
     if (this.myName) this.send({ kind: 'name', name: this.myName });
@@ -328,9 +330,8 @@ export class MirrorSimClient implements SimClient {
   }
 
   get tuning(): ClientTuning {
-    if (!this.greeted) throw new Error('sim-client: the tuning read before the host\'s hello');
-    // (the protocol matched: the host's hello carries a ClientTuning)
-    return this.greeted.tuning as ClientTuning;
+    if (!this.hostTuning) throw new Error('sim-client: the tuning read before the host\'s hello');
+    return this.hostTuning;
   }
 
   get player(): PlayerId | null { return this.last?.player.id ?? null; }

@@ -9,9 +9,9 @@ import type { DataBuild } from '../../core/data-contract';
 /** the wire protocol's number, bumped by hand: when what crosses changes shape or meaning (a field of a snapshot, a
  * command, an event, a worker message or a craft's wire state in sim/contract/ added, renamed, removed or read
  * differently; or the sim's code a mirror re-runs: the path maths behind CarState, a core's load), so that a client
- * and a host of different code refuse each other instead of drawing nonsense. Not for the data (that is build) nor
- * for the tuning's numbers (the hello carries them) */
-export const PROTOCOL = 66;
+ * and a host of different code refuse each other instead of drawing nonsense. Shared default tuning is part of the protocol. A host's
+ * overrides travel in the hello. Data is tracked by build. */
+export const PROTOCOL = 67;
 
 /** what a host says when a session connects (SimServer.hello; the worker's FromWorker 'hello') */
 export interface Hello {
@@ -19,8 +19,7 @@ export interface Hello {
   protocol: number;
   /** the data build the host loaded (meta.json world; null: a build older than scripts/world_id.py) */
   build: DataBuild | null;
-  /** the parts of its sim's tuning the page runs with (sim/tuning.ts ClientTuning: typed there, as the tuning's types
-   * are the sim's, which the contract does not import) */
+  /** The client tuning groups the host overrides. A missing group uses the protocol's shared defaults. */
   tuning: unknown;
   /** a network host's (host/ws.ts): the token this session's page joins with again after its connection drops, to
    * come back as the same player, and whether this session is such a coming back (the player's seat and name kept).

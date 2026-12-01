@@ -193,18 +193,29 @@ const { hostStart } = await load('host/start.ts'), { goldenHour, dayOfDate } = a
 }
 
 // the hello, through every transport
-const { hello } = await load('sim/hello.ts'), { checkBuild } = await load('core/data-contract.ts');
+const { hello, clientTuning } = await load('sim/hello.ts'), { checkBuild } = await load('core/data-contract.ts');
 const { DEFAULT_TUNING } = await load('sim/tuning.ts');
 const { MirrorSimClient, CloneLink } = await load('client/sim-client.ts');
 const { WorkerLink } = await load('client/sim-worker-link.ts');
 const host = r1.server, build = checkBuild(data.meta, () => {}), mine = hello(build);
 if (!build) fail.push('hello: the data has no build (meta.json world)');
 if (JSON.stringify(host.hello) !== JSON.stringify(mine)) fail.push(`hello: the host's ${JSON.stringify(host.hello)}, the client's ${JSON.stringify(mine)}`);
-// (a page's hello, sent each time a page connects: the tuning's client parts are about 4 KB of JSON)
+// Send overrides only when connecting. The decoder restores every other client tuning group.
 const HELLO_BYTES = 6000, helloBytes = JSON.stringify(host.hello).length;
 if (helloBytes > HELLO_BYTES) fail.push(`hello: ${helloBytes} bytes of JSON, over ${HELLO_BYTES}`);
 for (const k of ['presence', 'walk', 'health', 'stands']) if (k in host.hello.tuning) fail.push(`hello: carries the host's own tuning ${k}`);
 const heli = { ...DEFAULT_TUNING.craft.helicopter, accel: DEFAULT_TUNING.craft.helicopter.accel + 1 }, craft = { ...DEFAULT_TUNING.craft, helicopter: heli };
+const gyroplane = { ...DEFAULT_TUNING.gyroplane, GEAR: { ...DEFAULT_TUNING.gyroplane.GEAR, height: 1.15 } };
+const fuel = { ...DEFAULT_TUNING.fuel, airship: null };
+const custom = { ...DEFAULT_TUNING, craft, gyroplane, fuel };
+const override = hello(build, custom);
+if (Object.keys(mine.tuning).length || Object.keys(override.tuning).sort().join(',') !== 'craft,fuel,gyroplane')
+  fail.push('hello: includes default tuning groups or omits customized ones');
+const link = { send() {}, close() {} }, overridePage = new MirrorSimClient(new CloneLink(link), structuredClone(raw), null, mine);
+link.onHello(override);
+await overridePage.hello;
+if (JSON.stringify(overridePage.tuning) !== JSON.stringify(clientTuning(custom)))
+  fail.push('hello: nested gyroplane, fuel or craft tuning differed after crossing to the client');
 // (a stand-in for the Web Worker: its messages cloned and answered a turn later, through greet and handle)
 globalThis.location ??= { href: 'http://localhost/' };
 // (its clock: tick(), once a frame here)
@@ -246,7 +257,7 @@ for (const [tn, make] of Object.entries(transports)) {
       if (got.error) fail.push(`${what}: refused: ${got.error.message}`);
       else if (JSON.stringify(got.ok) !== JSON.stringify(host.hello)) fail.push(`${what}: took ${JSON.stringify(got.ok)}`);
       else if (client.tick <= 0) fail.push(`${what}: no snapshot taken`);
-      else if (JSON.stringify(client.tuning) !== JSON.stringify(host.hello.tuning)) fail.push(`${what}: the client runs with a tuning not the host's`);
+      else if (JSON.stringify(client.tuning) !== JSON.stringify(clientTuning(DEFAULT_TUNING))) fail.push(`${what}: the client runs with a tuning not the host's`);
       session.leave();
     } else {
       if (!got.error) fail.push(`${what}: taken, not refused`);
@@ -259,5 +270,5 @@ for (const [tn, make] of Object.entries(transports)) {
 }
 if (verbose) console.log(`  ${T.cars.length} cars, ${T.people.length} people, tick ${r1.server.sim.tick}; road physics loaded in ${w.loadMs.toFixed(0)} ms`);
 if (fail.length) { console.log(fail.join('\n')); console.log(`FAIL host-smoke: ${fail.length} problem(s)`); process.exit(1); }
-console.log(`PASS host-smoke: hostSim through host/node.ts, 2 sessions x ${FRAMES} frames, every snapshot alike directly and through sim.worker.ts handle; a car's seat refused while the host loads the road physics, taken once it is in (${(w.loadMs / 1000).toFixed(1)} s), an eager host's loaded at its start; the hello taken or refused through 2 transports (${helloChecks} cases); an edit as a command: ${ed.nodes} node(s), applied ${ed.ticks} tick(s) after it was sent, its outcome its session's alone, refused by a mode without mayEdit, the host's listeners gone with dispose (its tile world's too; the road physics' too)`);
+console.log(`PASS host-smoke: hostSim through host/node.ts, 2 sessions x ${FRAMES} frames, every snapshot alike directly and through sim.worker.ts handle; a car's seat refused while the host loads the road physics, taken once it is in (${(w.loadMs / 1000).toFixed(1)} s), an eager host's loaded at its start; the hello taken or refused through 2 transports (${helloChecks} cases), default hello ${helloBytes} bytes and nested overrides preserved; an edit as a command: ${ed.nodes} node(s), applied ${ed.ticks} tick(s) after it was sent, its outcome its session's alone, refused by a mode without mayEdit, the host's listeners gone with dispose (its tile world's too; the road physics' too)`);
 process.exit(0);
