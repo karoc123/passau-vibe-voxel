@@ -614,7 +614,8 @@ helicopter 3, a car up to 3, a bus 30) where the driver's or pilot's steering ca
 craft comes to rest; anyone may take the controls); if the craft is taken away you are put on foot where it was.
 Players in orbit mode cannot board.
 
-On foot you carry two weapon slots: **1** the machine gun, **2** the grenade launcher; 1/2 or the wheel switch.
+On foot, **1** selects the machine gun, **2** the grenade launcher, and **3** the revolver. The wheel cycles through them.
+The revolver fires six heavy shots before it reloads automatically. The weapon label shows the rounds and reload.
 The left button fires (held: the MG about 10 shots a second, the launcher one grenade each 1.5 s),
 the right button fires the grappling hook at what you look at (up to 80 m: you
 are reeled there; a vehicle, moving or not, holds it too and you are put on its roof, riding along; at nothing the
@@ -624,7 +625,7 @@ the thumbs fire the grappling hook (under the paraglider too). At a wheel or in 
 does not turn it. A tap on the left half picks whom to follow. The host decides each shot and each
 grenade's flight from your eyes as it has them; the others nearby see the gun in your hand, the flash, tracer and
 sparks, the grenade's arc and its blast. A grenade blows a crater of about 3 m into whatever it hits, the same for
-every player (also one who joins later) and kept until the host restarts. Nobody is hurt yet.
+every player (also one who joins later) and kept until the host restarts.
 
 ## Known limits
 

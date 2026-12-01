@@ -1,0 +1,14 @@
+import { trace, type Weapon } from '../weapon';
+
+const RANGE = 120;
+
+export const revolver: Weapon = {
+  id: 'revolver',
+  slot: 3,
+  name: 'Revolver',
+  rate: 3,
+  magazine: { size: 6, reload: 1.8 },
+  range: RANGE,
+  damage: { kind: 'bullet', points: 36 },
+  fire: (world, from, dir) => trace(world, from, dir, RANGE),
+};

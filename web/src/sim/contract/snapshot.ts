@@ -8,7 +8,7 @@ import type { BodyWire, BoatsWire, CarState, CarWire, PersonWire } from './agent
 import type { CommandResult } from './commands';
 import type { CraftStates, PowerState } from './crafts';
 import type { SimEvent } from './events';
-import type { CraftId, CraftType, PlayerId, Seat } from './ids';
+import type { CraftId, CraftType, PlayerId, Seat, WeaponId } from './ids';
 import type { HookLineSample, RoadPose, WalkPose } from './pose';
 
 /** a craft put down: what its shell or the page's drawing reads (core: its core's state, of its type: contract/crafts.ts,
@@ -83,7 +83,7 @@ export interface TimeOfDay { hour: number; day: number }
 /** a session's player (id: the host names it, sim/server/sim-server.ts SimServer.connect) and its reads; results since
  * the last snapshot (what their seat's entity did: events); ack: the session's last seat input taken (its seq, the
  * tick it was applied in: the state here is that of tick, after it) */
-export interface PlayerReads { id: PlayerId; seat: Seat | null; driver: DriverSnapshot | null; results: CommandResult[]; ack: Ack | null }
+export interface PlayerReads { id: PlayerId; seat: Seat | null; driver: DriverSnapshot | null; results: CommandResult[]; ack: Ack | null; magazines?: [WeaponId, number][] }
 
 export interface SeenHook extends HookLineSample { player: PlayerId; craft?: CraftId }
 

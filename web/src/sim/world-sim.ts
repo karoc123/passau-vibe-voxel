@@ -1492,6 +1492,8 @@ export class WorldSim {
 
   // The driver's car: the road physics' (loadPhysics)
   /** the player's car now, or null while they drive none (what its driver is to be told: the car's drive events) */
+  magazines(player: PlayerId) { return this.players.get(player)?.trigger?.magazines(this.clock) ?? []; }
+
   driverSnapshot(player: PlayerId): DriverSnapshot | null { return this.phys?.driverSnapshot(player) ?? null; }
 
   // ------------------------------------------------------------------ the player crafts (sim/craft/craft-core.ts)

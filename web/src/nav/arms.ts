@@ -2,13 +2,13 @@ import type * as THREE from 'three';
 import type { SimClient } from '../client/sim-client';
 import type { WeaponId } from '../sim/contract/ids';
 import type { Vec3 } from '../core/vec';
-import { weaponById, weaponIn } from '../sim/weapons';
-import { aimDir, SLOTS } from '../sim/weapons/weapon';
+import { FOOT_WEAPONS, weaponById, weaponIn } from '../sim/weapons';
+import { aimDir } from '../sim/weapons/weapon';
 import type { WeaponsView } from '../view/weapons/weapons-view';
 
 /** the player's weapons on foot: the slot in hand and the trigger (held: the weapon fires at its rate) */
 export class Arms {
-  slot = 1;
+  slot = FOOT_WEAPONS[0].slot;
   trigger = false;
   /** the drawing of the shots (main.ts), which shows the page's own flash at once */
   view: WeaponsView | null = null;
@@ -18,12 +18,18 @@ export class Arms {
   private once = false;
 
   select(slot: number) {
-    if (slot >= 1 && slot <= SLOTS) this.slot = slot;
+    if (weaponIn(slot)) this.slot = slot;
   }
 
   /** the next slot (step 1) or the one before (-1), round */
   cycle(step: number) {
-    this.slot = (((this.slot - 1 + step) % SLOTS) + SLOTS) % SLOTS + 1;
+    const at = FOOT_WEAPONS.findIndex((w) => w.slot === this.slot), n = FOOT_WEAPONS.length;
+    this.slot = FOOT_WEAPONS[((at + step) % n + n) % n].slot;
+  }
+
+  rounds(sim: SimClient | null) {
+    const w = weaponIn(this.slot);
+    return w?.magazine ? sim?.rounds(w.id) ?? w.magazine.size : null;
   }
 
   /** one shot, as soon as the weapon may fire */
@@ -37,11 +43,12 @@ export class Arms {
     const w = gun ? weaponById(gun.weapon) : weaponIn(this.slot);
     if (!w || !sim) { this.once = false; return; }
     if (!(this.trigger || held || this.once) || this.wait > 0) return;
+    if (w.magazine && sim.rounds(w.id) === 0) return;
     this.once = false;
     this.wait += 1 / w.rate;
     const slot = w.slot ?? 0;
     sim.send(gun ? { kind: 'fire', slot, h, pitch, to: gun.to() } : { kind: 'fire', slot, h, pitch });
     if (gun?.from) this.view?.firedFromMount(w.id, gun.from, aimDir(h, pitch));
-    else if (!gun) this.view?.fired(w.id, camera);
+    else if (!gun && !w.magazine) this.view?.fired(w.id, camera);
   }
 }

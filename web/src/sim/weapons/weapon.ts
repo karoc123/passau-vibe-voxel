@@ -4,9 +4,6 @@ import type { Vec3 } from '../../core/vec';
 import type { EntityRef, WeaponId } from '../contract/ids';
 import type { DamageKind } from '../health';
 
-/** the slots a player holds weapons in, numbered from 1 (keys 1, 2) */
-export const SLOTS = 2;
-
 /** the world's voxels as a ray sees them: the distance along unit d from o to the first solid voxel (Infinity: none
  * within max); hold: the voxels within r m of these points (map x, z) kept loaded, those of the call before let go */
 export interface VoxelRay {
@@ -46,12 +43,14 @@ export interface Projectile {
 
 export interface Weapon {
   id: WeaponId;
-  /** the foot slot (1..SLOTS), if it can be carried */
+  /** the numbered foot slot, if it can be carried */
   slot?: number;
   /** what the page shows the player */
   name: string;
   /** shots a second at most: the host's limit and a held trigger's pace */
   rate: number;
+  /** A finite group of shots followed by an automatic reload (seconds). */
+  magazine?: { size: number; reload: number };
   /** how far (m, on the map) its shot gets from where it left at most: there it ends, having hit nothing. A shot
    * without an end costs the host its whole flight, and the voxels kept loaded round every shooter reach this far */
   range: number;
@@ -108,18 +107,42 @@ function boxHit(o: Vec3, d: Vec3, b: Body): number {
 /** a player's triggers: how many shots each weapon has in hand. A weapon's rate refills them, up to one and what SLACK
  * s of its rate give, so commands that reach the host bunched (a page's frames, the network) are not refused while the
  * rate over a while holds */
+interface Magazine {
+  size: number;
+  left: number;
+  readyAt: number;
+}
+
 export class Trigger {
-  private readonly held = new Map<WeaponId, { n: number; at: number }>();
+  private readonly held = new Map<WeaponId, { n: number; at: number; magazine?: Magazine }>();
   /** whether w may fire at clock now (s); it is then spent */
   pull(w: Weapon, now: number) {
     let s = this.held.get(w.id);
-    const most = 1 + SLACK * w.rate;
-    if (!s) this.held.set(w.id, s = { n: most, at: now });
+    const most = 1 + SLACK * w.rate, config = w.magazine;
+    if (!s) {
+      s = { n: most, at: now, ...(config && { magazine: { size: config.size, left: config.size, readyAt: 0 } }) };
+      this.held.set(w.id, s);
+    }
+    const clip = s.magazine;
+    if (clip?.left === 0) {
+      if (now + 1e-9 < clip.readyAt) return false;
+      clip.left = clip.size;
+    }
     s.n = Math.min(most, s.n + (now - s.at) * w.rate);
     s.at = now;
     if (s.n < 1) return false;
     s.n--;
+    if (clip && config && --clip.left === 0) clip.readyAt = now + config.reload;
     return true;
+  }
+
+  /** Only the magazines below capacity, for their player's private HUD. */
+  magazines(now: number): [WeaponId, number][] {
+    const out: [WeaponId, number][] = [];
+    for (const [id, { magazine: clip }] of this.held) {
+      if (clip && clip.left < clip.size && (clip.left > 0 || now + 1e-9 < clip.readyAt)) out.push([id, clip.left]);
+    }
+    return out;
   }
 }
 // (the MG's 10 a second: two in hand; a slow weapon's command taken up to this early)

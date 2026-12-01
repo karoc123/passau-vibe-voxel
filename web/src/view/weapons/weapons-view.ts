@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { SimClient } from '../../client/sim-client';
 import type { Pose } from '../../sim/contract/pose';
 import type { WeaponId } from '../../sim/contract/ids';
-import { weaponIn } from '../../sim/weapons';
+import { weaponById, weaponIn } from '../../sim/weapons';
 import { WEAPON_VIEWS } from './index';
 import type { WeaponEvent, WeaponView } from './weapon-view';
 
@@ -28,7 +28,7 @@ export class WeaponsView {
   private readonly views = new Map<WeaponId, WeaponView>();
   private seen: number;
   // where the page's player last fired from (null: not yet, in this view)
-  private muzzle: THREE.Vector3 | null = null;
+  private muzzle: { weapon: WeaponId; point: THREE.Vector3 } | null = null;
   // the gun in the hand: drawn over the frame with a camera of its own (never in the walls, nor smeared by the TAA)
   private readonly heldScene = new THREE.Scene();
   private readonly heldCamera = new THREE.PerspectiveCamera(65, 1, 0.01, 10);
@@ -60,9 +60,10 @@ export class WeaponsView {
     if (!v?.fired) return;
     const dir = camera.getWorldDirection(new THREE.Vector3()), right = new THREE.Vector3().crossVectors(dir, camera.up).normalize();
     const up = new THREE.Vector3().crossVectors(right, dir);
-    this.muzzle = camera.position.clone().addScaledVector(right, RIGHT).addScaledVector(up, -DOWN).addScaledVector(dir, AHEAD);
-    v.fired(this.muzzle.clone(), dir);
-    this.kick = 1;
+    const point = camera.position.clone().addScaledVector(right, RIGHT).addScaledVector(up, -DOWN).addScaledVector(dir, AHEAD);
+    this.muzzle = { weapon, point };
+    v.fired(point.clone(), dir);
+    this.kick = v.recoil ?? 1;
   }
 
   /** Flash from the mount as drawn while its shot is on the way to the host. */
@@ -72,14 +73,19 @@ export class WeaponsView {
 
   /** the frame's events and effects; avatars: the others on foot as drawn, each given the gun in their hand; eye:
    * where the frame is seen from */
-  update(dt: number, avatars: readonly ArmedAvatar[], eye: THREE.Vector3, swimming: boolean) {
+  update(dt: number, avatars: readonly ArmedAvatar[], eye: THREE.Vector3, swimming: boolean, held?: { slot: number; camera: THREE.Camera }) {
     const C = this.client;
     for (const e of C.eventsSince(this.seen)) {
       if (!('weapon' in e)) continue;
-      const own = e.player === C.player;
-      // (the host's shot leaves from the eyes; the page's own is drawn from its muzzle, where its flash was)
-      const fromMuzzle = own && this.muzzle && (e.kind === 'shot' || e.kind === 'launch') && !e.mounted;
-      this.views.get(e.weapon)?.event(fromMuzzle ? { ...e, at: this.muzzle!.clone() } as WeaponEvent : e, own);
+      let own = e.player === C.player;
+      const footFire = (e.kind === 'shot' || e.kind === 'launch') && !e.mounted;
+      if (own && footFire && weaponById(e.weapon)?.magazine) {
+        // A reloading weapon only flashes and recoils after the host accepts the shot.
+        if (held && weaponIn(held.slot)?.id === e.weapon) this.fired(e.weapon, held.camera);
+        else own = false;
+      }
+      const muzzle = own && footFire && this.muzzle?.weapon === e.weapon ? this.muzzle.point : null;
+      this.views.get(e.weapon)?.event(muzzle ? { ...e, at: muzzle.clone() } as WeaponEvent : e, own);
     }
     this.seen = C.tick;
     for (const v of this.views.values()) v.update(dt, eye);

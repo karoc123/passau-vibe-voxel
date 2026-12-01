@@ -669,7 +669,8 @@ renderer.setAnimationLoop(frameLoop({
       life.update(dt, daylight.night, camera.position, camera); // (the viewer: last frame's camera)
     }
     craftsView?.update(sim, dt, daylight.night, nav.craftView);
-    weapons?.update(dt, life?.group.visible ? life.avatarsDrawn() : [], camera.position, nav.swimming);
+    weapons?.update(dt, life?.group.visible ? life.avatarsDrawn() : [], camera.position, nav.swimming,
+      nav.onFoot ? { slot: nav.arms.slot, camera } : undefined);
     pieces?.update(dt);
   },
   // the cameras on them (the ride's, a craft's own; the map's controls), and the mode shown
@@ -682,7 +683,7 @@ renderer.setAnimationLoop(frameLoop({
       if (document.body.dataset.nav === 'orbit') uprightHint();
       document.body.dataset.nav = nav.mode;
     }
-    armsHud.set(nav.arms.slot);
+    armsHud.set(nav.arms.slot, nav.arms.rounds(sim));
     help.update(now);
     feelHealth(now);
     showIncoming(now);

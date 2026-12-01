@@ -291,6 +291,30 @@ const weaponSwaps = async (P) => {
   const now = await slot(), name = await P.evaluate(() => document.querySelector('#arms .slots .on')?.textContent);
   return now !== was && new RegExp(`^${now} `).test(name ?? '') ? null : `a tap on the weapon's name does not take the next one (slot ${was} to ${now}, shown ${JSON.stringify(name)})`;
 };
+const revolverOnFoot = async (P, touch) => {
+  await toMap(P);
+  await P.evaluate(() => void window.__three.nav.toggleWalk(false));
+  if (!(await afoot(P))) return false;
+  if (touch) {
+    await P.evaluate(() => window.__three.nav.releaseMouse());
+    await T(P, () => !document.pointerLockElement);
+    const slots = P.locator('#arms .slots');
+    for (let i = 0; i < 2; i++) await slots.tap();
+  } else await P.keyboard.press('Digit3');
+  return T(P, () => /^3 Revolver.*6\/6/.test(document.querySelector('#arms .slots .on')?.textContent ?? ''), null, 3000);
+};
+const revolverReloads = async (P) => {
+  const cdp = await P.context().newCDPSession(P), t0 = await P.evaluate(() => window.__sim.tick);
+  try {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 420, y: 170 }] });
+    const reloading = await T(P, (since) => /^3 Revolver.*Reloading/.test(document.querySelector('#arms .slots .on')?.textContent ?? '') &&
+      window.__sim.eventsSince(since).filter((e) => e.kind === 'shot' && e.player === window.__sim.player && e.weapon === 'revolver').length === 6, t0, 8000);
+    return reloading ? null : 'a held touch did not fire six revolver shots and show Reloading';
+  } finally {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  }
+};
 const viewSwaps = async (P) => {
   const seat = () => P.evaluate(() => window.__crafts.find((c) => c.id === 'passenger').seatView), was = await seat(), p = await centre(P, '#view-button');
   await P.touchscreen.tap(p.x, p.y);
@@ -307,6 +331,8 @@ const SITUATIONS = [
     touch: null, out: (P) => P.evaluate(() => window.__map.full.toggle()) },
   { name: 'on foot', into: async (P) => { await toMap(P); await P.evaluate(() => void window.__three.nav.toggleWalk(false)); return afoot(P); }, thumb: async (P) => (await mapsOpen(P)) ?? hooksFire(P),
     touch: ['#jump-button', '#hook-button', '#hook-button-left'], menu: true, help: ['walk', ...FOOT_HELP] },
+  { name: 'on foot with the revolver', into: revolverOnFoot, thumb: revolverReloads,
+    touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
   { name: 'following a car', into: async (P) => {
     await toMap(P);
     await P.evaluate(() => { const T = window.__three, c = window.__life.nearest('car', T.controls.target, null); if (c) T.nav.startRide(c); });

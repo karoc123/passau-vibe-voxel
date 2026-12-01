@@ -9,6 +9,8 @@ export type WeaponEvent = Extract<SimEvent, { weapon: WeaponId }>;
 export interface WeaponView {
   readonly id: WeaponId;
   readonly group: THREE.Object3D;
+  /** First-person recoil strength relative to the machine gun. */
+  readonly recoil?: number;
   /** an event of this weapon from the host; own: the page's player's (its flash was drawn when fired) */
   event(e: WeaponEvent, own: boolean): void;
   /** The page's player pulled the trigger. Draw it immediately from the muzzle along dir. */
