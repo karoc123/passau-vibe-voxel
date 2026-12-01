@@ -8,11 +8,14 @@
 // whole every tick for as long as they lay near: 7 bodies were 57 kB/s). A craft likewise: one standing where the host
 // placed it would otherwise cost its whole state every tick to everyone near. No three.js, no DOM.
 import type { BoatPose, BoatsWire, BoatView, BodyDraw, BodyPose, BodyWire, CarState, CarWire, PersonState, PersonWire, SlimPose } from './contract/agents';
-import type { VehicleId } from './contract/ids';
+import { ENEMY_KINDS, type VehicleId } from './contract/ids';
 import type { RoadPose, WalkPose } from './contract/pose';
-import { NPC_ARM, NPC_ARMED, NPC_DOWN, NPC_MOVING, NPC_SWIM, type AvatarState, type PickupWire, type AvatarWire, type CarBody, type CraftState, type DetachedWire, type HealthWire,
+import { NPC_ARM, NPC_ARMED, NPC_DOWN, NPC_KIND, NPC_KIND_SHIFT, NPC_MOVING, NPC_SWIM, NPC_WARN, type AvatarState, type PickupWire, type AvatarWire, type CarBody, type CraftState, type DetachedWire, type HealthWire,
   type NpcWire, type PlayerReads, type Snapshot } from './contract/snapshot';
 import { PH_RIDE, PH_WALK, STEP } from './road-net';
+
+// (every kind must fit the flags' kind bits)
+if (ENEMY_KINDS.length > NPC_KIND >> NPC_KIND_SHIFT) throw new Error('ENEMY_KINDS outgrew the NPC_KIND bits');
 
 // an NPC's heading may turn by TURN rad before it is sent again; far, it is sent every FAR_TICKS-th tick at most, when
 // it drifted past FAR_DRIFT m or turned FAR_TURN rad (a figure a few pixels tall)
@@ -181,7 +184,8 @@ export class AgentWire {
    * sample sent before holds: within DRIFT, turned less than TURN rad, doing the same. Far (past the page's close
    * look), only every FAR_TICKS-th tick, by FAR_DRIFT. One standing is not sent at all */
   npc(id: number, pose: WalkPose, prev: WalkPose, tick: number, far: boolean): NpcWire | null {
-    const flags = (pose.moving ? NPC_MOVING : 0) | (pose.swim ? NPC_SWIM : 0) | (pose.down ? NPC_DOWN : 0) | (pose.arm === NPC_ARM ? NPC_ARMED : 0);
+    const flags = (pose.moving ? NPC_MOVING : 0) | (pose.swim ? NPC_SWIM : 0) | (pose.down ? NPC_DOWN : 0) | (pose.arm === NPC_ARM ? NPC_ARMED : 0)
+      | (pose.warn ? NPC_WARN : 0) | (pose.enemy ? (ENEMY_KINDS.indexOf(pose.enemy) + 1) << NPC_KIND_SHIFT : 0);
     const w: NpcWire = [id, Math.round(pose.x * CM), Math.round(pose.y * CM), Math.round(pose.z * CM), Math.round(pose.h * 1000),
       Math.round((pose.x - prev.x) / STEP * CM), Math.round((pose.z - prev.z) / STEP * CM), flags];
     const h = this.npcs.get(id);
@@ -428,9 +432,10 @@ function full(p: SlimPose): BodyPose {
 
 // an NPC's sample reckoned on by ticks (the tick it was sent at: 0; a dead one lies still)
 const npcPose = (w: NpcWire, ticks: number): WalkPose => {
-  const f = w[7], t = f & NPC_DOWN ? 0 : Math.max(-1, ticks) * STEP;
+  const f = w[7], t = f & NPC_DOWN ? 0 : Math.max(-1, ticks) * STEP, kind = ENEMY_KINDS[((f & NPC_KIND) >> NPC_KIND_SHIFT) - 1];
   return { x: (w[1] + w[5] * t) / CM, y: w[2] / CM, z: (w[3] + w[6] * t) / CM, h: w[4] / 1000, moving: !!(f & NPC_MOVING),
-    ...(f & NPC_SWIM ? { swim: true } : {}), ...(f & NPC_DOWN ? { down: true } : {}), ...(f & NPC_ARMED ? { arm: NPC_ARM } : {}) };
+    ...(f & NPC_SWIM ? { swim: true } : {}), ...(f & NPC_DOWN ? { down: true } : {}), ...(f & NPC_ARMED ? { arm: NPC_ARM } : {}),
+    ...(kind ? { enemy: kind } : {}), ...(f & NPC_WARN ? { warn: true } : {}) };
 };
 
 // what of a car out of the traffic changes as it goes (sent less often while its body is drawn)

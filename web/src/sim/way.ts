@@ -41,10 +41,11 @@ export class WalkGrid {
   /** the cells read */
   cells = 0;
 
-  /** the grid round the walker at (x, z), its soles at feet, wide enough for the goal (gx, gz) within MAX_SIDE */
-  constructor(private readonly w: WayWorld, x: number, z: number, feet: number, gx: number, gz: number) {
+  /** the grid round the walker at (x, z), its soles at feet, wide enough for the goal (gx, gz) within side cells (at
+   * most MAX_SIDE); drop: m its way may go down from one cell to the next */
+  constructor(private readonly w: WayWorld, x: number, z: number, feet: number, gx: number, gz: number, private readonly drop = DROP, side = MAX_SIDE) {
     const lo = (a: number, b: number) => Math.floor(Math.min(a, b)) - MARGIN, hi = (a: number, b: number) => Math.floor(Math.max(a, b)) + MARGIN;
-    const side = Math.min(MAX_SIDE, Math.max(hi(x, gx) - lo(x, gx), hi(z, gz) - lo(z, gz)) + 1);
+    side = Math.min(side, MAX_SIDE, Math.max(hi(x, gx) - lo(x, gx), hi(z, gz) - lo(z, gz)) + 1);
     // (the window centred between start and goal, the start always in it)
     const cx = Math.floor(Math.max(Math.min((x + gx) / 2, x + side / 2 - MARGIN / 2), x - side / 2 + MARGIN / 2));
     const cz = Math.floor(Math.max(Math.min((z + gz) / 2, z + side / 2 - MARGIN / 2), z - side / 2 + MARGIN / 2));
@@ -69,33 +70,25 @@ export class WalkGrid {
   // the floor of cell k, read from a floor at f if it has not been yet
   private cell(k: number, f: number) {
     if (this.read[k]) return this.floor[k];
-    const n = this.n, x = this.x0 + (k % n) + 0.5, z = this.z0 + ((k / n) | 0) + 0.5, w = this.w;
+    const n = this.n;
     this.cells++;
-    this.read[k] = 1;
-    if (!w.loaded(x, z)) { this.partial = true; return NaN; }
-    const sup = w.support(x, z, f + STEP);
-    if (sup < f - DROP || w.blocked(x, z, Math.max(sup, f + STEP), Math.max(sup, f) + WALKER_HEAD)) return NaN;
-    const s = w.surface(x, z);
-    if (s !== null && s > sup) this.read[k] = 2;
-    return this.floor[k] = sup;
+    const v = readCell(this.w, this.x0 + (k % n) + 0.5, this.z0 + ((k / n) | 0) + 0.5, f, this.drop, this.floor, this.read, k);
+    if (this.read[k] === UNLOADED) this.partial = true;
+    return v;
   }
 
   // whether a walker goes from cell a straight on to its neighbour b (a diagonal: past both cells beside it)
   private passes(a: number, b: number) {
-    const fa = this.floor[a], fb = this.cell(b, fa);
-    if (Number.isNaN(fb) || fb - fa > STEP || fa - fb > DROP) return false;
+    const fa = this.floor[a];
+    if (!steps(fa, this.cell(b, fa), this.drop)) return false;
     const n = this.n, di = (b % n) - (a % n), dj = ((b / n) | 0) - ((a / n) | 0);
-    if (di && dj) {
-      const p = this.cell(a + di, fa), q = this.cell(a + dj * n, fa);
-      if (Number.isNaN(p) || Number.isNaN(q) || Math.abs(p - fa) > STEP || Math.abs(q - fa) > STEP) return false;
-    }
-    return true;
+    return !(di && dj) || besideClear(this.cell(a + di, fa), this.cell(a + dj * n, fa), fa);
   }
 
   /** the way from map point (x, z) to (gx, gz): the points to walk to in turn (each a cell's middle, the straight
    * stretches between them shortened to their ends), the goal's cell last, or the reached cell nearest the goal when
-   * the goal is out of reach or outside the window; null: the start is no floor */
-  way(x: number, z: number, gx: number, gz: number): { x: number; z: number }[] | null {
+   * the goal is out of reach, outside the window or past the most cells searched; null: the start is no floor */
+  way(x: number, z: number, gx: number, gz: number, most = Infinity): { x: number; z: number }[] | null {
     const n = this.n, F = this.floor, s = this.at(x, z);
     if (s < 0 || Number.isNaN(F[s])) return null;
     const ti = Math.max(0, Math.min(n - 1, Math.floor(gx) - this.x0)), tj = Math.max(0, Math.min(n - 1, Math.floor(gz) - this.z0));
@@ -105,14 +98,15 @@ export class WalkGrid {
     heap.size = 0;
     g[s] = 0;
     heap.push(s, h(s));
-    let best = s, bestH = h(s);
+    let best = s, bestH = h(s), taken = 0;
     while (heap.size) {
       const c = heap.pop();
       if (done[c]) continue;
       done[c] = 1;
       const hc = h(c);
       if (hc < bestH) { best = c; bestH = hc; }
-      if (hc === 0) break;
+      // (most: cells taken at most, the way then to the one nearest the goal: a crowd's searches each bounded)
+      if (hc === 0 || ++taken >= most) break;
       const i = c % n, j = (c / n) | 0;
       for (let d = 0; d < 8; d++) {
         const di = DIR_I[d], dj = DIR_J[d];
@@ -200,3 +194,141 @@ class Heap {
 }
 
 const SEARCH_HEAP = new Heap();
+
+// a cell's read: 1 read (its floor, NaN or not, is its floor), 2 and in water, 3 its column not loaded
+const UNLOADED = 3;
+
+// the floor of the cell at (x, z) (its index k in floor and read) as a walker on a floor at f comes to it: at most a
+// step up or drop down, headroom over it; NaN none
+function readCell(w: WayWorld, x: number, z: number, f: number, drop: number, floor: Float32Array, read: Uint8Array, k: number) {
+  read[k] = 1;
+  if (!w.loaded(x, z)) { read[k] = UNLOADED; return NaN; }
+  const sup = w.support(x, z, f + STEP);
+  if (sup < f - drop || w.blocked(x, z, Math.max(sup, f + STEP), Math.max(sup, f) + WALKER_HEAD)) return NaN;
+  const s = w.surface(x, z);
+  if (s !== null && s > sup) read[k] = 2;
+  return floor[k] = sup;
+}
+
+// whether a walker steps from a floor at a to one at b
+const steps = (a: number, b: number, drop: number) => !Number.isNaN(a) && !Number.isNaN(b) && b - a <= STEP && a - b <= drop;
+// whether the two cells beside a diagonal step from a floor at f are floor within a step of it
+const besideClear = (p: number, q: number, f: number) => !Number.isNaN(p) && !Number.isNaN(q) && Math.abs(p - f) <= STEP && Math.abs(q - f) <= STEP;
+
+// a flow field's cells (m a side) and their count a side: FLOW_SIDE * FLOW_CELL m round its goal
+const FLOW_CELL = 2, FLOW_SIDE = 48, FLOW_CELLS = FLOW_SIDE * FLOW_SIDE;
+const BACK = [1, 0, 3, 2, 7, 6, 5, 4];
+
+// The way to one goal for every walker round it at once: a crowd after the same player asks it each its next step
+// instead of each searching a grid of its own. The costs spread out from the goal over cells of FLOW_CELL m by the
+// walk's rules (each cell's floor read as the walker coming to the goal would step from it), made a share at a time
+// (build) so a tick takes only so many cells. A walker outside it, or on a floor it did not read, finds its way
+// itself.
+export class FlowField {
+  /** the goal (its feet at gy), the window's corner; when it was made (s) */
+  gx = 0;
+  gz = 0;
+  x0 = 0;
+  z0 = 0;
+  madeAt = -Infinity;
+  /** made to its end and not touched by an edit since: what it says is walkable */
+  ready = false;
+  /** an edit touched the window: it no longer says what is walkable */
+  stale = false;
+  private building = false;
+  private w: WayWorld | null = null;
+  private drop = DROP;
+  private readonly heap = new Heap();
+  private readonly floor = new Float32Array(FLOW_CELLS);
+  private readonly cost = new Float32Array(FLOW_CELLS);
+  // each cell's step towards the goal (a DIR index), -1 none
+  private readonly dir = new Int8Array(FLOW_CELLS);
+  private readonly read = new Uint8Array(FLOW_CELLS);
+  private readonly done = new Uint8Array(FLOW_CELLS);
+
+  private at(x: number, z: number) {
+    const i = Math.floor((x - this.x0) / FLOW_CELL), j = Math.floor((z - this.z0) / FLOW_CELL);
+    return i < 0 || j < 0 || i >= FLOW_SIDE || j >= FLOW_SIDE ? -1 : i + j * FLOW_SIDE;
+  }
+
+  /** whether the window covers any of box [x0, z0, x1, z1) */
+  covers(b: readonly [number, number, number, number]) {
+    const span = FLOW_SIDE * FLOW_CELL;
+    return b[0] < this.x0 + span && b[2] > this.x0 && b[1] < this.z0 + span && b[3] > this.z0;
+  }
+
+  /** whether it is made (or being made) for a goal within a cell of (x, z) */
+  serves(x: number, z: number) { return (this.ready || this.building) && Math.abs(x - this.gx) < FLOW_CELL && Math.abs(z - this.gz) < FLOW_CELL; }
+
+  /** begun anew for the goal (gx, gz), its floor at gy, on w; drop: m a step may go down */
+  begin(w: WayWorld, gx: number, gz: number, gy: number, drop: number) {
+    Object.assign(this, { w, gx, gz, drop, ready: false, stale: false, building: true });
+    const half = (FLOW_SIDE >> 1) * FLOW_CELL;
+    this.x0 = Math.floor(gx / FLOW_CELL) * FLOW_CELL - half;
+    this.z0 = Math.floor(gz / FLOW_CELL) * FLOW_CELL - half;
+    this.floor.fill(NaN); this.cost.fill(Infinity); this.dir.fill(-1); this.read.fill(0); this.done.fill(0);
+    this.heap.size = 0;
+    const s = this.at(gx, gz), x = this.x0 + (s % FLOW_SIDE + 0.5) * FLOW_CELL, z = this.z0 + (((s / FLOW_SIDE) | 0) + 0.5) * FLOW_CELL;
+    const f = w.loaded(x, z) ? w.support(x, z, gy + STEP) : NaN;
+    // (the goal's floor as its walker has it: a player on a roof the voxels' top there)
+    this.floor[s] = Number.isNaN(f) || f < gy - drop ? gy : f;
+    this.read[s] = 1; this.cost[s] = 0;
+    this.heap.push(s, 0);
+  }
+
+  /** made on by at most most cells, made at now (s): whether it is made to its end */
+  build(now: number, most: number) {
+    const w = this.w, heap = this.heap;
+    if (!w || !this.building) return this.ready;
+    for (let taken = 0; heap.size && taken < most;) {
+      const c = heap.pop();
+      if (this.done[c]) continue;
+      this.done[c] = 1;
+      taken++;
+      const fc = this.floor[c], i = c % FLOW_SIDE, j = (c / FLOW_SIDE) | 0;
+      for (let d = 0; d < 8; d++) {
+        const di = DIR_I[d], dj = DIR_J[d], a = i + di, b = j + dj, k = a + b * FLOW_SIDE;
+        if (a < 0 || b < 0 || a >= FLOW_SIDE || b >= FLOW_SIDE || this.done[k]) continue;
+        // (the walker steps from k to c: the way is read backwards from the goal)
+        const fk = this.cell(w, k, fc);
+        if (!steps(fk, fc, this.drop)) continue;
+        if (di && dj && !besideClear(this.cell(w, c + di, fc), this.cell(w, c + dj * FLOW_SIDE, fc), fc)) continue;
+        const cost = this.cost[c] + ((di && dj ? DIAG : 1) * FLOW_CELL + Math.max(0, fc - fk) * UP) * (this.read[k] === 2 ? WET : 1);
+        if (cost < this.cost[k]) { this.cost[k] = cost; this.dir[k] = BACK[d]; heap.push(k, cost); }
+      }
+    }
+    if (heap.size) return false;
+    this.building = false; this.ready = true; this.madeAt = now;
+    return true;
+  }
+
+  /** the point a walker at (x, z), its soles at feet, walks to next (out); false: none here (outside the window, on
+   * another floor, no way from it) */
+  steer(x: number, z: number, feet: number, out: { x: number; z: number }) {
+    const c = this.ready && !this.stale ? this.at(x, z) : -1;
+    if (c < 0 || !(Math.abs(feet - this.floor[c]) <= 2)) return false;
+    const d = this.dir[c];
+    if (d < 0) {
+      if (this.cost[c] !== 0) return false;
+      out.x = this.gx; out.z = this.gz;
+      return true;
+    }
+    out.x = this.x0 + (c % FLOW_SIDE + DIR_I[d] + 0.5) * FLOW_CELL;
+    out.z = this.z0 + (((c / FLOW_SIDE) | 0) + DIR_J[d] + 0.5) * FLOW_CELL;
+    return true;
+  }
+
+  // (a cell is floor only if a walker stands on all of it: its quarters' middles each within a step of its floor and
+  // clear over it. A wall thinner than a cell, between two middles, would be walked into)
+  private cell(w: WayWorld, k: number, f: number) {
+    if (this.read[k]) return this.floor[k];
+    const x = this.x0 + (k % FLOW_SIDE + 0.5) * FLOW_CELL, z = this.z0 + (((k / FLOW_SIDE) | 0) + 0.5) * FLOW_CELL, q = FLOW_CELL / 4;
+    const v = readCell(w, x, z, f, this.drop, this.floor, this.read, k);
+    if (Number.isNaN(v)) return v;
+    for (let i = 0; i < 4; i++) {
+      const qx = x + (i & 1 ? q : -q), qz = z + (i & 2 ? q : -q), sup = w.support(qx, qz, v + STEP);
+      if (Math.abs(sup - v) > STEP || w.blocked(qx, qz, Math.max(sup, v) + STEP, Math.max(sup, v) + WALKER_HEAD)) return this.floor[k] = NaN;
+    }
+    return v;
+  }
+}

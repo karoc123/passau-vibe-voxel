@@ -63,7 +63,11 @@ import { Kit } from './kit';
 import { Loot } from './loot';
 import { Npcs } from './npcs';
 import { BODY_HEAD, BODY_R, CHEST, EYE, RIDER_TOP } from './figure';
-import { aimFrom, cue, newMind, think, type Duty, type Senses } from './npc-mind';
+import { aimFrom, newMind, type Duty } from './enemies/guard/guard-mind';
+import type { Brain } from './enemies/enemy';
+import { Foes } from './enemies/foes';
+import { ENEMIES } from './enemies';
+import type { EnemyKind } from './contract/ids';
 import { Camps } from './camps';
 import { Built } from '../core/built';
 import { CellHash } from '../core/cell-hash';
@@ -200,7 +204,28 @@ export class WorldSim {
   /** what is found lying about (sim/loot.ts); its density a control */
   readonly loot: Loot;
   /** the NPCs on foot (sim/npcs.ts), drawn as avatars */
-  readonly npcs = new Npcs();
+  readonly npcs = new Npcs<Brain>();
+  /** the enemies on foot: their minds, what they are told, the crowd round the players (sim/enemies/) */
+  readonly foes: Foes = new Foes({
+    npcs: this.npcs,
+    peds: () => this.traffic.peds,
+    prey: () => this.prey(),
+    clear: (eyes, at, sight) => this.clearLine(eyes, at, sight),
+    fire: (n, eyes, dir) => {
+      const g = n.arm && weaponById(n.arm);
+      if (g && n.trigger.pull(g, this.clock)) this.shoot(`npc${n.id}`, { kind: 'avatar', id: n.id }, g, eyes, dir);
+    },
+    strike: (n, player, points) => this.struck(n, player, points),
+    burst: (at, b) => {
+      // (drawn as a grenade's: no projectile of its own to end)
+      this.due.push({ kind: 'blast', weapon: 'launcher', player: 'world', projectile: -1, at: { x: at.x, y: at.y, z: at.z }, r: b.crater });
+      this.blast(at, { kind: 'blast', points: b.points, reach: b.reach });
+      try { this.damaged.push({ player: 'world', op: crater(at.x, at.y + 0.5, at.z, b.crater) }); } catch { /* (no world to edit) */ }
+    },
+    alarm: (squad) => this.camps?.alarm(squad, this.clock),
+    floor: (x, z, top) => (this.npcs.world?.waterColumn(x, z) ? this.npcs.world.support(x, z, top) : undefined),
+    add: (at, kind) => this.addEnemy(at, kind),
+  }, () => this.rnd());
   private readonly npcSolids = new CellHash<Solid>(16);
   /** the enemy camps manned at campPlaces (sim/camps.ts), made on the first tick with places */
   camps: Camps | null = null;
@@ -240,6 +265,23 @@ export class WorldSim {
         : { kind, x, z, h: p.h + Math.PI };
       this.addNpc({ x, y, z }, undefined, duty);
       return true;
+    },
+    addEnemies: (player, kind, count) => {
+      const W = this.players.get(player)?.walk;
+      if (this.seat(player)?.role !== 'walker' || !W || !ENEMIES[kind].mind) return false;
+      const p = W.pose;
+      for (let i = 0; i < count; i++) {
+        // (a few in a cluster ahead, not on one spot)
+        const a = p.h + (i ? (this.rnd() - 0.5) * 1.2 : 0), d = NPC_AHEAD * 2 + (i ? this.rnd() * 4 : 0);
+        const x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d;
+        this.addEnemy({ x, y: this.ground?.support(x, z, p.y + 2) ?? p.y, z }, kind);
+      }
+      return true;
+    },
+    setCrowd: (rate, horde) => {
+      this.foes.rate = rate;
+      if (horde !== undefined) this.foes.horde = horde;
+      if (!(rate > 0)) this.foes.clear();
     },
     resetDriver: (player) => {
       if (this.seat(player)?.role !== 'driver' || !this.phys) return false;
@@ -364,11 +406,20 @@ export class WorldSim {
     }
   }
 
-  /** an NPC on foot put down standing at (x, y, z) (y: its soles), walking at speed m/s; with a duty, an enemy that
-   * keeps it (sim/npc-mind.ts), else one that only walks where it is sent; its avatar's id */
+  /** an NPC on foot put down standing at (x, y, z) (y: its soles), walking at speed m/s; with a duty, a guard that
+   * keeps it (sim/enemies/guard/), else one that only walks where it is sent; its avatar's id */
   addNpc(at: { x: number; y: number; z: number }, speed?: number, duty?: Duty, squad: number | null = null) {
-    const id = this.nextAvatar++;
-    this.npcs.add(id, at, speed, duty ? newMind(duty, this.clock, duty.kind === 'lookout' ? this.tuning.lookout : this.tuning.npc, squad) : null);
+    const id = this.nextAvatar++, G = ENEMIES.guard;
+    if (duty) this.npcs.add(id, at, speed ?? G.speed, newMind(duty, this.clock, duty.kind === 'lookout' ? this.tuning.lookout : this.tuning.npc, squad), G);
+    else this.npcs.add(id, at, speed);
+    return id;
+  }
+
+  /** an enemy of a kind with no post (the crowd's: sim/enemies/) put down standing at (x, y, z); its avatar's id */
+  addEnemy(at: { x: number; y: number; z: number }, kind: EnemyKind) {
+    const id = this.nextAvatar++, E = ENEMIES[kind];
+    if (!E.mind) throw new Error(`addEnemy: a ${kind} has a post`);
+    this.npcs.add(id, at, E.speed, E.mind(this.clock, () => this.rnd()), E);
     return id;
   }
 
@@ -484,7 +535,8 @@ export class WorldSim {
     traffic();
     for (const P of this.players.values()) if (P.walk?.on) this.carryOn(P.walk);
     this.lap?.('traffic');
-    if (this.npcs.all.size) { this.minds(); this.stepNpcs(); }
+    this.foes.crowdTick(now, this.playerSpots());
+    if (this.npcs.all.size) { this.foes.think(this.clock); this.stepNpcs(foci); }
     this.lap?.('npcs');
     this.harm();
     this.lap?.('harm');
@@ -838,8 +890,7 @@ export class WorldSim {
     if (!life || !damage) return;
     this.hurt(life, damage.kind, damage.points * share);
     // An NPC hit from outside its view still turns toward its attacker.
-    const m = life.kind === 'npc' && this.players.has(by) ? this.npcs.all.get(life.id)?.mind : null;
-    if (m) cue(m, { ...from }, by);
+    if (life.kind === 'npc' && this.players.has(by)) this.foes.hit(life.id, from, by);
   }
 
   private fly() {
@@ -867,12 +918,9 @@ export class WorldSim {
   // a player's shot or blast at `at`: the NPCs within their hearing go to look (their own shots alarm no one: the
   // squad is told otherwise)
   private heard(by: PlayerId, at: Vec3) {
-    if (!this.players.has(by)) return;
-    for (const n of this.npcs.all.values()) {
-      const m = n.mind;
-      if (m && !m.cue && n.dead === null && Math.hypot(n.pose.x - at.x, n.pose.z - at.z) <= m.k.hear) cue(m, { x: at.x, y: at.y, z: at.z });
-    }
+    if (this.players.has(by)) this.foes.heard(at);
   }
+
 
   // the camps at campPlaces manned and let sleep, each player counted once where they are (their body or vehicle,
   // else where they look)
@@ -881,7 +929,7 @@ export class WorldSim {
     if (!places?.length) return;
     if (this.camps?.places !== places) {
       const N = this.npcs;
-      for (const [id, n] of N.all) if (n.mind && n.mind.squad !== null) N.all.delete(id);
+      for (const [id, n] of N.all) if (n.brain?.squad != null) N.all.delete(id);
       this.camps = new Camps({
         man: (x, z, duty, squad) => {
           const w = N.world;
@@ -894,12 +942,17 @@ export class WorldSim {
         plane: (id) => { const e = this.enemies.get(id); return e === undefined ? 'gone' : e === 'lost' ? 'lost' : 'up'; },
       }, places, this.tuning.camps);
     }
+    this.camps.update(now, this.playerSpots());
+  }
+
+  // where each player is, once: their body or vehicle, else where they look
+  private playerSpots() {
     const at: { x: number; z: number }[] = [];
     for (const P of this.players.values()) {
       const p = P.seat ? this.entities.pose(P.seat.entity) : null;
       if (p) at.push(p); else if (P.view) at.push(P.view.focus);
     }
-    this.camps.update(now, at);
+    return at;
   }
 
   /** the blasts' craters since the last call, for the host to hold their nodes in and hand back (damage) */
@@ -1198,12 +1251,12 @@ export class WorldSim {
   }
 
   // the NPCs' step: the solid things of the tick put in cells once, after the last of them moved, for all of them
-  private stepNpcs() {
+  private stepNpcs(foci: readonly { x: number; z: number }[]) {
     const H = this.npcSolids;
     let x = 0, z = 0, r = 0;
     H.clear();
     this.solids((px, pz, R) => { x = px; z = pz; r = R; return true; }, (s) => H.add(s, x, z, r));
-    this.npcs.tick(STEP, (px, pz) => H.at(px, pz));
+    this.npcs.tick(STEP, (px, pz) => H.at(px, pz), foci);
   }
 
   // the player on foot (a request's walk): their avatar put down at pose (one held: there again, nothing drawn between);
@@ -1309,7 +1362,10 @@ export class WorldSim {
   private toughness(life: Life): Toughness | null {
     const H = this.tuning.health;
     if (life.kind === 'player') return this.players.has(life.id) ? H.player : null;
-    if (life.kind === 'npc') return this.npcs.all.get(life.id)?.dead === null ? H.npc : null;
+    if (life.kind === 'npc') {
+      const n = this.npcs.all.get(life.id);
+      return n?.dead === null ? (n.kind ? ENEMIES[n.kind].toughness : H.npc) : null;
+    }
     if (life.kind === 'car') { const c = this.carById(life.id); return c ? H.car[vehicleOf(c).id] : null; }
     const c = this.crafts.get(life.id);
     return c ? H.craft[c.type] : null;
@@ -1333,7 +1389,11 @@ export class WorldSim {
     }
     if (was > 0 && hp === 0) {
       if (life.kind === 'player') this.goDown(life.id);
-      else if (life.kind === 'npc') this.npcs.kill(life.id);
+      else if (life.kind === 'npc') {
+        const n = this.npcs.all.get(life.id);
+        this.npcs.kill(life.id);
+        if (n) this.foes.died(n);
+      }
       else this.wreck(life);
     }
   }
@@ -1466,49 +1526,26 @@ export class WorldSim {
     if (!W.fall && !p.swim && !W.on && !this.lives.down.has(player) && (under === undefined || Math.abs(p.y - under) < 0.5)) this.safe.set(player, p);
   }
 
-  // ------------------------------------------------------------------ the NPCs' minds (sim/npc-mind.ts)
-  // Each NPC with a duty thinks once a tick, before the walk steps it: what it sees is the host's (the players, on foot
-  // or in a vehicle, as this sim has them, the voxels between), what it fires is a player's MG fired as theirs is.
+  // ------------------------------------------------------------------ the enemies on foot (sim/enemies/)
 
-  private minds() {
-    const MG = weaponById('mg'), N = this.npcs, V = this.voxels, prey = this.prey();
-    for (const n of N.all.values()) {
-      const m = n.mind;
-      if (!m || n.dead !== null) continue;
-      const me = n.pose, eyes = { x: me.x, y: me.y + EYE, z: me.z };
-      // (a clear line from its eyes to where it aims within its sight: the weapons' voxel ray)
-      const clear = (at: Vec3) => {
-        const d = { x: at.x - eyes.x, y: at.y - eyes.y, z: at.z - eyes.z }, L = Math.hypot(d.x, d.y, d.z);
-        if (L > m.k.sight) return false;
-        if (!V || L < 1e-6) return true;
-        d.x /= L; d.y /= L; d.z /= L;
-        // (voxels not yet loaded are no clear line: a ray through them meets nothing)
-        return (!V.ready || V.ready(eyes, d, L)) && V.raycast(eyes, d, L) >= L - 0.3;
-      };
-      const senses: Senses = {
-        nearest: () => {
-          let best: { player: PlayerId; at: Vec3 } | null = null, bd = Infinity;
-          for (const q of prey) {
-            const d = Math.hypot(q.at.x - me.x, q.at.z - me.z);
-            if (d < bd && clear(q.at)) { bd = d; best = { player: q.player, at: { ...q.at } }; }
-          }
-          return best;
-        },
-        sees: (player) => { const q = prey.find((r) => r.player === player); return q && clear(q.at) ? { ...q.at } : null; },
-      };
-      const was = m.state, act = think(m, { x: me.x, y: me.y, z: me.z, walking: n.goal !== null }, senses, this.clock, MG?.rate ?? 10);
-      // (one that notices a player alarms its squad: the fight comes from several sides)
-      if (was !== 'attack' && m.state === 'attack' && m.squad !== null && m.seen) {
-        this.camps?.alarm(m.squad, this.clock);
-        for (const o of N.all.values()) if (o !== n && o.dead === null && o.mind?.squad === m.squad) cue(o.mind, m.seen, m.target);
-      }
-      n.speed = act.speed;
-      n.face = act.face ?? null;
-      const g = act.goal;
-      if (g === null && n.goal) N.goTo(n.id, null);
-      else if (g && (!n.goal || Math.hypot(g.x - n.goal.x, g.z - n.goal.z) > REGOAL)) N.goTo(n.id, g);
-      if (act.fire && MG && n.trigger.pull(MG, this.clock)) this.shoot(`npc${n.id}`, { kind: 'avatar', id: n.id }, MG, eyes, aimFrom(eyes, act.fire, this.rnd, m.k));
-    }
+  // whether the line from eyes to at is clear of the voxels and within sight m (voxels not yet loaded are no clear
+  // line: a ray through them meets nothing)
+  private clearLine(eyes: Vec3, at: Vec3, sight: number) {
+    const V = this.voxels, d = { x: at.x - eyes.x, y: at.y - eyes.y, z: at.z - eyes.z }, L = Math.hypot(d.x, d.y, d.z);
+    if (L > sight) return false;
+    if (!V || L < 1e-6) return true;
+    d.x /= L; d.y /= L; d.z /= L;
+    return (!V.ready || V.ready(eyes, d, L)) && V.raycast(eyes, d, L) >= L - 0.3;
+  }
+
+  // NPC n's blow of points at player: on foot it hurts them, in a vehicle the vehicle (half: its body takes it); seen
+  // as a contact by whom it struck
+  private struck(n: { id: number; pose: { x: number; y: number; z: number } }, player: PlayerId, points: number) {
+    const s = this.seat(player), at = { x: n.pose.x, y: n.pose.y + EYE, z: n.pose.z };
+    if (!s) return;
+    const walker = s.role === 'walker', life: Life = walker ? { kind: 'player', id: player } : s.entity.kind === 'car' || s.entity.kind === 'craft' ? { kind: s.entity.kind, id: s.entity.id } : { kind: 'player', id: player };
+    this.hurt(life, 'melee', walker ? points : points * 0.5);
+    this.due.push({ kind: 'impact', entity: s.entity, by: { kind: 'avatar', id: n.id }, speed: points, at });
   }
 
   // the players an enemy may attack, not down, where it aims at them: a chest on foot, else the middle of the vehicle's
@@ -1845,7 +1882,6 @@ const NPC_AHEAD = 4, NPC_LOOP = 8;
 // m over which a camp's NPC is put down on the highest ground (above any roof the map has)
 const CAMP_TOP = 1e4;
 // m a goal may move before an NPC walking to it finds its way again (a search each time)
-const REGOAL = 2;
 const to = (v: Vec3, k: number) => ({ x: Math.round(v.x * k) / k, y: Math.round(v.y * k) / k, z: Math.round(v.z * k) / k });
 const vesselAt = (b: BoatPose) => solidAt(vesselShape(b), { x: b.x, y: b.y, z: b.z, h: b.heading }, `${b.kind}${b.id}`);
 

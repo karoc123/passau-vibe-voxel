@@ -53,7 +53,7 @@ try {
   const L = add('leading shooter', X, 120, G, 'crossbow'), R = add('led runner', 42, 120);
   const E = add('high shooter', X, 158, 52, 'crossbow');
   const g = host.sim.addNpc({ x: 8, y: G, z: 8 }, 0, { kind: 'guard', x: 8, z: 8, h: Math.PI });
-  const guard = host.sim.npcs.all.get(g).mind;
+  const guard = host.sim.npcs.all.get(g).brain;
   const fire = (c, h = Math.PI / 2, pitch = 0, slot = 1) => c.send({ kind: 'fire', slot, h, pitch });
   const events = (c, p, since) => c.eventsSince(since).filter((e) => 'weapon' in e && e.weapon === 'crossbow' && e.player === p.player);
   const hp = (c) => c.health(`player:${c.player}`)?.hp ?? 100;

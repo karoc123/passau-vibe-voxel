@@ -1,0 +1,26 @@
+import * as THREE from 'three';
+import { FIGURE_SCALE as S } from '../sim/figure';
+
+// A figure's frame, shared by the players' figures and the enemies': the parts' sizes and its gait.
+
+// the gait: a stride (both legs, one cycle) of 2 (STEP_M + STEP_V * v) m, the legs swinging up to WALK_SWING rad at a
+// walk (WALK m/s) and RUN_SWING at a run (RUN m/s and on), leaning LEAN rad forward at a run; the speed eased over V_S s
+// (the stride as long as the figure's legs: at the walk's speed shorter legs step faster, the feet not sliding)
+export const STEP_M = 0.55 * S, STEP_V = 0.12 * S, WALK = 2.2, RUN = 6.5, WALK_SWING = 0.5, RUN_SWING = 0.9, LEAN = 0.15, V_S = 0.2;
+// a speed past this (m/s) between two ticks is a jump of the walk (put down elsewhere), not a gait
+export const V_MAX = 12;
+// the figure's frame as a grown-up's, drawn at S of it (sim/figure.ts): its feet at 0, +z ahead; the hips, shoulders,
+// the arm's length; a name hangs LABEL_UP over the top of its head
+export const HIP = 0.85, SHOULDER = 1.42, LABEL_UP = 0.35, ARM = 0.6;
+
+const box = (w: number, h: number, l: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, l).translate(x, y + h / 2, z);
+// shared by every figure (a limb hangs from its pivot: its geometry below 0)
+export const GEO = {
+  leg: box(0.17, HIP, 0.2, 0, -HIP, 0), shoe: box(0.18, 0.1, 0.28, 0, -HIP, 0.04), torso: box(0.44, 0.6, 0.26, 0, HIP, 0),
+  arm: box(0.12, ARM, 0.14, 0, -ARM, 0), head: box(0.28, 0.28, 0.28, 0, SHOULDER + 0.04, 0),
+  hair: box(0.3, 0.08, 0.3, 0, SHOULDER + 0.32, 0), cap: box(0.31, 0.1, 0.31, 0, SHOULDER + 0.32, 0), peak: box(0.26, 0.03, 0.16, 0, SHOULDER + 0.32, 0.22),
+};
+/** how far (rad) the legs swing either way at v m/s: none standing, WALK_SWING at a walk, RUN_SWING at a run */
+export function swingAt(v: number) {
+  return v <= WALK ? WALK_SWING * Math.min(1, v / WALK) : WALK_SWING + (RUN_SWING - WALK_SWING) * Math.min(1, (v - WALK) / (RUN - WALK));
+}

@@ -26,8 +26,9 @@ export type AvatarWire = Omit<AvatarState, 'prev'> & { prev?: WalkPose };
 /** an NPC as a snapshot carries a sample of it, which the page reckons on at its velocity (sim/agent-wire.ts): its
  * avatar's id, its feet (cm), heading (1e-3 rad), velocity on the map (cm/s), what it does (NPC_* bits) */
 export type NpcWire = [id: number, x: number, y: number, z: number, h: number, vx: number, vz: number, flags: number];
-/** an NPC's flags: walking, swimming, lying dead, armed (the weapon NPC_ARM drawn in its hand) */
-export const NPC_MOVING = 1, NPC_SWIM = 2, NPC_DOWN = 4, NPC_ARMED = 8, NPC_ARM = 'mg';
+/** an NPC's flags: walking, swimming, lying dead, armed (the weapon NPC_ARM drawn in its hand), warning; its enemy
+ * kind's place in ENEMY_KINDS plus one in the NPC_KIND bits from NPC_KIND_SHIFT (0: a plain NPC) */
+export const NPC_MOVING = 1, NPC_SWIM = 2, NPC_DOWN = 4, NPC_ARMED = 8, NPC_WARN = 16, NPC_KIND_SHIFT = 5, NPC_KIND = 15 << 5, NPC_ARM = 'mg';
 
 /** a car out of the traffic as a snapshot carries it: whole when new to the session, then its id and the keys that
  * changed (null: one it has no more) */

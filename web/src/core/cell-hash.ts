@@ -17,6 +17,10 @@ export class CellHash<T> {
   private nodeZ = new Int32Array(256);
   private item = new Int32Array(256);
   private nodes = 0;
+  // each item's last query (near: an item over several cells met once)
+  private seen = new Int32Array(64);
+  private query = 0;
+  private asking = false;
 
   /** cell: m a side */
   constructor(private readonly cell: number) {}
@@ -30,7 +34,7 @@ export class CellHash<T> {
   /** t, there within the square of half side r round (x, z) */
   add(t: T, x: number, z: number, r: number) {
     const i = this.items.length;
-    if (i === this.x.length) { this.x = grow(this.x); this.z = grow(this.z); this.r = grow(this.r); }
+    if (i === this.x.length) { this.x = grow(this.x); this.z = grow(this.z); this.r = grow(this.r); this.seen = grow(this.seen); }
     this.items.push(t);
     this.x[i] = x; this.z[i] = z; this.r[i] = r;
     const k = 1 / this.cell, x0 = Math.floor((x - r) * k), x1 = Math.floor((x + r) * k), z0 = Math.floor((z - r) * k), z1 = Math.floor((z + r) * k);
@@ -53,6 +57,29 @@ export class CellHash<T> {
       if (Math.abs(this.x[i] - x) < r && Math.abs(this.z[i] - z) < r) (out ??= []).push(this.items[i]);
     }
     return out ?? NONE;
+  }
+
+  /** each thing whose middle is within r of (x, z), once, to fn */
+  near(x: number, z: number, r: number, fn: (t: T) => void) {
+    const k = 1 / this.cell, x0 = Math.floor((x - r) * k), x1 = Math.floor((x + r) * k), z0 = Math.floor((z - r) * k), z1 = Math.floor((z + r) * k);
+    const q = ++this.query, r2 = r * r;
+    // (a wide ask over few things: each thing once instead of every cell; an ask from within fn too, which would
+    // overwrite the marks of the ask it is in)
+    if (this.asking || (x1 - x0 + 1) * (z1 - z0 + 1) > this.items.length) {
+      for (let i = 0, n = this.items.length; i < n; i++) if ((this.x[i] - x) ** 2 + (this.z[i] - z) ** 2 <= r2) fn(this.items[i]);
+      return;
+    }
+    this.asking = true;
+    try {
+      for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
+        for (let n = this.head[bucket(cx, cz)]; n !== -1; n = this.next[n]) {
+          const i = this.item[n];
+          if (this.nodeX[n] !== cx || this.nodeZ[n] !== cz || this.seen[i] === q) continue;
+          this.seen[i] = q;
+          if ((this.x[i] - x) ** 2 + (this.z[i] - z) ** 2 <= r2) fn(this.items[i]);
+        }
+      }
+    } finally { this.asking = false; }
   }
 }
 

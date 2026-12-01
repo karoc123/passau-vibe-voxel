@@ -129,6 +129,7 @@ export class StreetLife {
       this.group.add(this.boats.group);
     }
     this.viewer = { x: viewer.x, z: viewer.z, y: viewer.y };
+    this.avatars.viewer = this.viewer;
     this.viewOn = !!camera;
     if (camera) {
       camera.updateMatrixWorld();

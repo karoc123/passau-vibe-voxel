@@ -9,7 +9,7 @@
 import type { WorldOp } from '../../core/layers';
 import type { CarInput, PilotInput } from './inputs';
 import type { WalkPose } from './pose';
-import type { EntityRef, CraftType, Role, VehicleId, WeaponId } from './ids';
+import type { EnemyKind, EntityRef, CraftType, Role, VehicleId, WeaponId } from './ids';
 
 /** what the page sends: a player's command to the world sim (PlayerCommand) */
 export type SimCommand = PlayerCommand;
@@ -108,6 +108,10 @@ export type Refusal = 'loading' | 'failed' | 'taken' | 'far';
  *   npc          an NPC enemy put down a few metres ahead of the player on foot (where the host has them): a guard
  *                or a lookout facing them, or a patrol walking a loop round the spot; or, pilot, wherever the player
  *                is, an enemy plane called to guard that place (the menu's Debug)
+ *   enemy        enemies of a kind with no post (a zombie: sim/enemies/), count of them, put down a few metres
+ *                ahead of the player on foot (the menu's Debug)
+ *   crowd        the crowd of enemies round the players: its rate (0: none, the crowd taken away; 1: the usual) and
+ *                the chance a group of it is a horde (without: kept)
  *   arm          the weapon put in its slot of the player's kit to try it out (the orbit menu's): its rounds have
  *                no end from then on */
 export type ControlRequest =
@@ -119,6 +123,8 @@ export type ControlRequest =
   | { kind: 'walk'; pose: WalkPose }
   | { kind: 'setTime'; hour: number; day?: number }
   | { kind: 'npc'; duty: 'guard' | 'patrol' | 'lookout' | 'pilot' }
+  | { kind: 'enemy'; enemy: EnemyKind; count?: number }
+  | { kind: 'crowd'; rate: number; horde?: number }
   | { kind: 'arm'; weapon: WeaponId };
 
 /** where a craft is put down: x, z, heading h, a height for one that starts in the air or afloat, a speed along h for

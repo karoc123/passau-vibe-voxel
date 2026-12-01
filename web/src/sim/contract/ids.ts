@@ -11,6 +11,10 @@ export type CraftId = number;
 /** a weapon (sim/weapons/index.ts WEAPONS: its package's id) */
 export type WeaponId = string;
 
+/** what an enemy on foot is (sim/enemies/: its package; the order is the wire's, new ones appended) */
+export const ENEMY_KINDS = ['guard', 'walker', 'sprinter', 'screamer', 'brute', 'bomber', 'climber'] as const;
+export type EnemyKind = typeof ENEMY_KINDS[number];
+
 /** what an entity is; numbered per kind. An avatar is a player's own body on foot (never one of the crowd): made by
  * the game mode on a walk request, gone when its walker leaves it */
 export type EntityKind = 'car' | 'person' | 'craft' | 'avatar';

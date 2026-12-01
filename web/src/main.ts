@@ -44,6 +44,7 @@ import { banner, toast } from './ui/toast';
 import { makeCredits } from './ui/credits';
 import { loadPrefs, makeMenu, preselect, skipStart, startMenu } from './ui/menu';
 import { NameTags } from './ui/name-tags';
+import { makeEnemyMenu } from './ui/enemy-menu';
 import { makeBoardButton, makeHookButtons, makeJumpButton, makeSeatButton, makeViewButton } from './touch/buttons';
 import { Boarding } from './nav/board';
 import { makeArmsHud } from './ui/arms';
@@ -193,6 +194,7 @@ for (const duty of ['guard', 'patrol', 'lookout'] as const) {
     toast(`${w.name} in slot ${KIT_SLOTS.indexOf(w.kit) + 1}, its rounds without end`);
   });
 }
+const enemyMenu = makeEnemyMenu(debugBox, (cmd) => sim?.send(cmd), () => sim?.seat()?.role === 'walker', toast);
 {
   // (an enemy plane comes from out of sight, ~20 s off: from wherever the player is, flying too)
   const b = document.createElement('button');
@@ -537,7 +539,7 @@ async function boot() {
     scene.add(wreckSmoke.mesh);
     hook('__life', life);
     hook('__sim', client);
-    void client.hello.then(() => simLoaded(client), () => {});
+    void client.hello.then(() => { simLoaded(client); enemyMenu.connected(); }, () => {});
   });
   $('#loading').classList.add('hidden');
   hook('__streamer', streamer);

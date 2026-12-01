@@ -104,7 +104,7 @@ function points(g, what) {
   await W.tick(10);
   const id = [...sim.crafts.values()][0]?.id;
   W.each = () => sim.placeCraft(id, spot);
-  const lookout = () => [...sim.npcs.all.values()].find((n) => n.mind?.duty.kind === 'lookout' && n.dead === null);
+  const lookout = () => [...sim.npcs.all.values()].find((n) => n.brain?.duty?.kind === 'lookout' && n.dead === null);
   W.shooter = (by) => { const n = lookout(); return n && by === `npc${n.id}` ? { ...n.pose } : null; };
   // (a camp mans no place in front of a player: the helicopter comes near once its lookout stands)
   for (let i = 0; i < 300 && !lookout(); i++) await W.tick();

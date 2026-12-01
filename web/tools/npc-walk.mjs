@@ -37,7 +37,7 @@ const tick = async () => { B.update(STEP); server.update(STEP); link.deliver(); 
 // the searches timed (grid and A*), the walk's ticks timed
 const N = sim.npcs, search = N.search.bind(N), searches = [];
 N.search = (n) => {
-  const from = { pos: { ...n.body.pos }, feet: n.body.feet, goal: n.goal && { ...n.goal }, tries: n.tries }, t = performance.now();
+  const from = { pos: { ...n.body.pos }, feet: n.body.feet, gait: n.gait, goal: n.goal && { ...n.goal }, tries: n.tries }, t = performance.now();
   search(n);
   searches.push({ ms: performance.now() - t, cells: n.grid?.cells ?? 0, way: n.way.length, from });
 };
@@ -46,7 +46,7 @@ N.search = (n) => {
 const redo = ({ from }, k = 9) => {
   let best = Infinity;
   for (let i = 0; i < k; i++) {
-    const n = { body: { pos: from.pos, feet: from.feet }, goal: from.goal, tries: from.tries };
+    const n = { body: { pos: from.pos, feet: from.feet }, gait: from.gait, goal: from.goal, tries: from.tries };
     const t = performance.now(); search(n); best = Math.min(best, performance.now() - t);
   }
   return best;

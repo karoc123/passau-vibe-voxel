@@ -6,11 +6,17 @@ import { FIGURE_SCALE as S, FIGURE_TOP } from '../sim/figure';
 import { FLOAT } from '../sim/swim';
 import { weaponById } from '../sim/weapons';
 import type { WeaponId } from '../sim/contract/ids';
+import { ARM, GEO, HIP, LABEL_UP, LEAN, RUN, SHOULDER, STEP_M, STEP_V, swingAt, V_MAX, V_S, WALK } from './figure-frame';
+import { CrowdView } from './enemies/crowd-view';
+import { ENEMY_LOOKS } from './enemies';
 
 // The other players on foot, each a figure of its own (owner: on foot always an avatar of its own, never one of the
 // crowd): limbs that swing with its speed and an outfit by player, so two players are told apart and neither is
 // taken for the street life. Kept out of the crowd's instanced meshes: the crowd's caps and counts are the crowd's,
 // and a player in a busy square is drawn all the same. A few players at most: one small group each, no instancing.
+
+// m from the viewer within which a crowd's enemy casts a shadow
+const SHADOW = 30;
 
 /** where a player's figure is drawn (its feet, heading) and what it carries from frame to frame: its gait's phase,
  * its speed eased (input reaches the host unevenly: a tick without a step would stop the legs), its last frame drawn */
@@ -34,11 +40,9 @@ const SKIN = ['#e0b48f', '#c68e62', '#8d5a3b', '#f1c9a5'];
 const hashOf = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
 /** a player's outfit (colours as #rrggbb; cap: the cap's colour or none) */
 interface Look { shirt: string; trousers: string; hair: string; skin: string; cap: string | null }
-// An NPC (the host names its avatar npc<id>): a dark vest, olive trousers and a dark cap, apart from every player's
-// bright shirt at a glance
-const ENEMY: Look = { shirt: '#24271f', trousers: '#4d5236', hair: '#151515', skin: '#c68e62', cap: '#1c1f18' };
+// (an NPC: the host names its avatar npc<id>; one of no kind looks a guard)
 function lookOf(player: string): Look {
-  if (player.startsWith('npc')) return ENEMY;
+  if (player.startsWith('npc')) return ENEMY_LOOKS.guard;
   const m = /^p(\d+)$/.exec(player), n = m ? +m[1] : hashOf(player);
   return {
     shirt: SHIRTS[n % SHIRTS.length], trousers: TROUSERS[(n * 3) % TROUSERS.length], hair: HAIR[(n * 7 + 1) % HAIR.length],
@@ -46,25 +50,9 @@ function lookOf(player: string): Look {
   };
 }
 
-// the gait: a stride (both legs, one cycle) of 2 (STEP_M + STEP_V * v) m, the legs swinging up to WALK_SWING rad at a
-// walk (WALK m/s) and RUN_SWING at a run (RUN m/s and on), leaning LEAN rad forward at a run; the speed eased over V_S s
-// (the stride as long as the figure's legs: at the walk's speed shorter legs step faster, the feet not sliding)
-const STEP_M = 0.55 * S, STEP_V = 0.12 * S, WALK = 2.2, RUN = 6.5, WALK_SWING = 0.5, RUN_SWING = 0.9, LEAN = 0.15, V_S = 0.2;
-// a speed past this (m/s) between two ticks is a jump of the walk (put down elsewhere), not a gait
-const V_MAX = 12;
-// the figure's frame as a grown-up's, drawn at S of it (sim/figure.ts): its feet at 0, +z ahead; the hips, shoulders,
-// the arm's length; a name hangs LABEL_UP over the top of its head
-const HIP = 0.85, SHOULDER = 1.42, LABEL_UP = 0.35, ARM = 0.6;
 // a gun held: the right arm reaching ahead and down to its grip (AIM rad up from hanging), the left under its fore-end
 const AIM = 1.2, AIM_LEFT = 1.0;
 
-const box = (w: number, h: number, l: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, l).translate(x, y + h / 2, z);
-// shared by every figure (a limb hangs from its pivot: its geometry below 0)
-const GEO = {
-  leg: box(0.17, HIP, 0.2, 0, -HIP, 0), shoe: box(0.18, 0.1, 0.28, 0, -HIP, 0.04), torso: box(0.44, 0.6, 0.26, 0, HIP, 0),
-  arm: box(0.12, ARM, 0.14, 0, -ARM, 0), head: box(0.28, 0.28, 0.28, 0, SHOULDER + 0.04, 0),
-  hair: box(0.3, 0.08, 0.3, 0, SHOULDER + 0.32, 0), cap: box(0.31, 0.1, 0.31, 0, SHOULDER + 0.32, 0), peak: box(0.26, 0.03, 0.16, 0, SHOULDER + 0.32, 0.22),
-};
 const SHOES = new THREE.MeshStandardMaterial({ color: '#202020', roughness: 0.9 });
 
 /** one player's figure: limbs pivoting at the hips and shoulders; label: where a name hangs over it; hand: where its
@@ -155,15 +143,14 @@ export interface Seated { player: string; at: THREE.Vector3; q: THREE.Quaternion
 export const HIPS = HIP * S;
 const SWIM_TILT = 1.3, SW = { e: new THREE.Euler(), v: new THREE.Vector3() };
 
-/** how far (rad) the legs swing either way at v m/s: none standing, WALK_SWING at a walk, RUN_SWING at a run */
-function swingAt(v: number) {
-  return v <= WALK ? WALK_SWING * Math.min(1, v / WALK) : WALK_SWING + (RUN_SWING - WALK_SWING) * Math.min(1, (v - WALK) / (RUN - WALK));
-}
 
 /** the other players on foot, a figure each by player at their avatar's pose, and those riding along, sitting in their
  * seats */
 export class Avatars {
   readonly group = new THREE.Group();
+  /** where they are seen from (a crowd's enemy near it casts a shadow) */
+  viewer: { x: number; z: number } = { x: 0, z: 0 };
+  private readonly crowd = new CrowdView();
   private readonly figures = new Map<string, Figure>();
   private readonly drawnBy = new Map<number, Drawn & { player: string }>();
   private frame = 0;
@@ -176,7 +163,9 @@ export class Avatars {
   update(avatars: readonly AvatarState[], me: string | null, seated: ReadonlySet<string>, a: number, dt: number, at: (av: AvatarState, a: number, out: Pose) => Pose,
     sitting: readonly Seated[] = []) {
     this.frame++;
-    const to = { x: 0, y: 0, z: 0, h: 0 }, here = new Set<string>();
+    if (!this.crowd.group.parent) this.group.add(this.crowd.group);
+    this.crowd.begin();
+    const to = { x: 0, y: 0, z: 0, h: 0 }, here = new Set<string>(), t = performance.now(), V = this.viewer;
     for (const s of sitting) {
       if (here.has(s.player)) continue;
       this.figureOf(s.player).sit(s);
@@ -197,9 +186,14 @@ export class Avatars {
       const p = av.pose, q = av.prev, step = Math.hypot(p.x - q.x, p.z - q.z) / STEP;
       d.v += ((p.moving && step < V_MAX ? step : 0) - d.v) * (1 - Math.exp(-dt / V_S));
       d.ph += dt * (av.pose.swim ? (p.moving ? 5 : 2) : 2 * Math.PI * d.v / (2 * (STEP_M + STEP_V * d.v)));
-      this.figureOf(av.player).pose(d, !!p.swim, d.arm !== undefined && !!weaponById(d.arm), !!p.down);
-      here.add(av.player);
+      const look = p.enemy && ENEMY_LOOKS[p.enemy];
+      if (look && look.crowd) this.crowd.push(d, look, !!p.swim, !!p.down, !!p.warn, (d.x - V.x) ** 2 + (d.z - V.z) ** 2 < SHADOW * SHADOW, t);
+      else {
+        this.figureOf(av.player).pose(d, !!p.swim, d.arm !== undefined && !!weaponById(d.arm), !!p.down);
+        here.add(av.player);
+      }
     }
+    this.crowd.end();
     for (const [id, d] of this.drawnBy) if (d.frame !== this.frame) this.drawnBy.delete(id);
     for (const [player, f] of this.figures) if (!here.has(player)) { this.group.remove(f.group); f.dispose(); this.figures.delete(player); }
   }
