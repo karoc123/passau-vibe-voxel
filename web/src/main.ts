@@ -431,8 +431,6 @@ async function boot() {
   // (the session's options, its edits: the page's, its client's, read by the streamer and the page's TileCache)
   const session = sessionOptions(qs), edits = new LiveEdits();
   streamer = new TileStreamer(meta, tileMat, scene, edits);
-  // ?dig=1: a click carves a hole in the city, until the page is loaded again (dig.ts; a developer's switch)
-  if (qs.get('dig') === '1') { const S = streamer; import('./dig').then(({ installDig }) => installDig(S, camera, renderer.domElement, simReady)); }
   prepass = new DepthPrepass(streamer.group, scene);
   prepass.add(tileMat, makeVoxelPrepassMaterial(uniforms));
   prepass.enabled = gfx.now.prepass;

@@ -15,7 +15,6 @@ const { TileCache } = await imp('src/core/tile-cache.ts');
 const { fetchGzip } = await imp('src/fetch.ts');
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');
-const { sandbox } = await imp('src/sim/modes/sandbox.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { hello } = await imp('src/sim/hello.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
@@ -38,7 +37,7 @@ const { meta } = await makeWorld({ size: [256, 256], ground: () => G, surface: (
 const cache = new TileCache({ N: meta.tiles.N, load: (p) => fetchGzip(`data/tiles/${p}`) });
 const traffic = () => ({ roads: [], peds: [], ctrls: [] });
 const sim = new WorldSim(traffic(), { crafts: { meta, cache, now: () => performance.now() } });
-const server = new SimServer(sim, sandbox(), null, { nodes: () => [], ready: async () => () => {} });
+const server = new SimServer(sim, null, { nodes: () => [], ready: async () => () => {} });
 server.interest = 400;
 
 const player = (name, x, z) => {

@@ -43,7 +43,7 @@ console.log(`${nodes.length} nodes round ${mx}_${my}: zmax mean ${(zs.reduce((a,
 for (let w = 0; w < 2; w++) await timeAll(job, 1);
 const whole = await timeAll(job);
 console.log(`meshJob (cols) whole node  ms mean / max  ${stat(whole)}`);
-// an edit re-meshes the node's foliage tile too, and with it the base again without what the grass covers (dig.ts)
+// an edit re-meshes the node's foliage tile too, and with it the base again without what the grass covers
 const fols = nodes.filter((n) => has(`1f/${n.tx}_${n.ty}`));
 for (const n of fols) n.f = TD.decodeTile(raw(`1f/${n.tx}_${n.ty}`), N);
 const fjob = (n) => mesher.meshJob({ ...req.tileRequest(ctx, 1, n.tx, n.ty, true, (k) => k), url: undefined, cols: { ...n.f, ground: n.d.ground }, under: cols(n.d) }, async () => { throw new Error('no file'); });

@@ -43,11 +43,11 @@ and there is no hurry for one: the engine is to be cleanly decoupled first, so t
   (a rising flood, a helicopter extraction, an objective chain, open-ended), the length of a round. Combat could be
   first-person guns, melee, vehicle weapons and temporary destruction; none of it is to be built now. Hence the engine
   is to carry many game variants: the rules of a game (who spawns where, what the city's population is, objectives,
-  what ends a round) are a mode layered on the world sim, not woven into it; the sim offers entities with ids, seats,
+  what ends a round) are layered on the world sim, not woven into it (as its controls: ADR 0036, which replaces the mode layer); the sim offers entities with ids, seats,
   health and items as general mechanisms, and runs on its own clock whether or not anything is drawn.
 - **A vehicle stays in the world when its player gets out** (owner, 2026-11-23): parked cars, floating boats, landed
   helicopters can be taken by another player. It is dropped by the same presence rule as edits (nobody near).
-- **The player on foot is always an avatar of its own** (owner, 2026-11-23), in every mode, sandbox included: an
+- **The player on foot is always an avatar of its own** (owner, 2026-11-23), in the game and when the orbit view puts one down: an
   entity spawned for the player with health and items, never a person of the crowd. Following a crowd person stays as
   an observer camera.
 - **Next proof of the seam: a local server in the browser.** The sim runs in a Web Worker; the page sends commands
@@ -67,6 +67,6 @@ and there is no hurry for one: the engine is to be cleanly decoupled first, so t
 - New gameplay (damage, weapons, police, missions) goes into the sim with ids, not into `nav/` or `view/`.
 - The world sim ticks whether or not a viewer draws it (today `main.ts` gates it on the life being visible; E2 lifts
   that). Events become tick-numbered so several clients can read them.
-- The city's population (traffic, pedestrians, trains) is a setting the mode chooses, not a fixed part of the sim.
+- The city's population (traffic, pedestrians, trains) is a control of the world, not a fixed part of the sim.
 - E2 and E4 model control as seats on an entity (one seat per vehicle for now, the driver's), so co-op roles are an
   addition later, not a rewrite.

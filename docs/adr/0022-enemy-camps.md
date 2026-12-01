@@ -6,7 +6,7 @@ Status: accepted (2026-11-27). Builds on [ADR 0018](0018-npc-enemies.md); answer
 
 - Enemies come from **enemy camps**: a place where a squad keeps watch, a guard and a patrol. The name says that
   enemies are there; "outpost" or "spawner" do not.
-- The places are chosen, listed with the game mode, not found over the map. One for now: the inner courtyard of the
+- The places are chosen, a control of the world (ADR 0036), not found over the map. One for now: the inner courtyard of the
   Veste Oberhaus. The debug request stays as a tool.
 - A camp is manned only when a player comes near, never with a player close enough to watch it appear, and its NPCs
   are taken away once all players are far (their number kept). The squad's size is set when it is manned, by the
@@ -16,7 +16,7 @@ Status: accepted (2026-11-27). Builds on [ADR 0018](0018-npc-enemies.md); answer
   goes to look; one that notices a player alarms its squad. A leash keeps each within reach of its post.
 - Squad sizes, radii, refill and each NPC's numbers (sight, reaction, spread, burst, leash, hearing) are tuning with
   defaults, the host's own: not sent to pages.
-- The sandbox has its camps on; tools that measure the host's tick or bytes start without them.
+- A host has its camps on; tools that measure the host's tick or bytes start without them.
 
 ## Why
 

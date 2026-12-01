@@ -3,7 +3,7 @@
 // fixed tick, its random numbers seeded (Math.random throws while it runs). The traffic runs round the bridge nearest
 // BRIDGE (the World over the level-1 node files, read as needed) with the bodies attached from the start; then, each
 // from a fresh start:
-//   dig    a sphere of r 4 dug out of the deck 6 m ahead of a moving car (core/world-edits.ts apply, as dig.ts does:
+//   dig    a sphere of r 4 dug out of the deck 6 m ahead of a moving car (core/world-edits.ts apply, as a crater does:
 //          core/live-edits.ts, the colliders; heard by the World; told to the world sim, as main.ts does). That car
 //          gets a body, falls through the deck to the ground under it and is a wreck at rest there; the cars behind
 //          fall in too or stop at the rim; people over the hole fall (option A: dropped).
@@ -20,13 +20,12 @@
 // car further than NEAR * 1.15 from an edit. Before the edit (WARM s): no body, no collider, nothing stepped (zero cost).
 //   players  two players by id, each through a session (sim/server/sim-server.ts SimServer.connect: the host stamps the player
 //          on its commands; follow, enterSeat, seatInput, leaveSeat; no physics): the commands wait for
-//          the next update; a player on foot is an avatar of their own (the sandbox's walk), held by them
+//          the next update; a player on foot is an avatar of their own (a request's walk), held by them
 //          alone, where the walk's poses put it; the person and the car followed are kept when the focus moves away; a walk pose 100 m off is taken clamped (Tuning.walk) and
 //          the walk told, a run's step from there is not; the seat taken and left as events (seated, unseated); let go,
 //          both leave with the circle. Over a hole the people fall; two readers of the events
 //          (WorldSim.eventsSince) at different rates get the same ones, each with its tick. A car's seat before the road physics is in refused as loading (its load started; one that fails: as failed), taken once it is in. With the road physics: a car holds one driver (another's enterSeat refused);
-//          the driver out on foot leaves the car parked, back at the wheel leaves the avatar; leaveSeat; a seat
-//          the game mode does not allow (WorldSim.mode: a test mode's mayEnter) refused.
+//          the driver out on foot leaves the car parked, back at the wheel leaves the avatar; leaveSeat.
 //   crafts two players, each the pilot of a craft of the world sim's (a boat, a helicopter; WorldSim addCraft,
 //          placeCraft; enterSeat, seatInput, leaveSeat; its collision over the node files, on the world's clock): a
 //          seat holds one pilot (another's enterSeat refused, the refused keeps their own), each craft takes its own
@@ -47,9 +46,8 @@
 //          snapshots: a drone falling under its pilot's cut throttle hits the ground; its pilot reads the impacts once
 //          (craftEvents), the client's as a second session's of the same player (which sent no input: no ack); a pilot
 //          entering after reads none of them. The driver's notes as
-//          drive events of the car: in players (driverNotes). The game mode (sim/mode.ts) through the client: the
-//          sandbox grants a request (dropCraft: the drone gone) and refuses an edit (edits off); a test mode refuses a
-//          request (craft: none made).
+//          drive events of the car: in players (driverNotes). The controls (sim/controls.ts) through the client: a
+//          request done (dropCraft: the drone gone), an edit refused (the host's edits off).
 //   sessions two players, each through a client of its own session (snapshots through a CloneLink) on one SimServer,
 //          and a second session of one of them (docs/adr/0009-layers-and-owners.md): each client is named its player
 //          by its snapshots, sees only its own results, seat events (craftEvents) and ack; the second session of a
@@ -68,8 +66,8 @@ const BRIDGE = { x: 4381, y: 2703 }, STREET = { x: 6500, y: 2600 }, WARM = 30, H
 
 const meta = readMeta(), N = meta.tiles.N;
 const { STEP } = await load('sim/traffic.ts'), { WorldSim } = await load('sim/world-sim.ts'), { unpackTraffic } = await load('sim/traffic-pack.ts');
-// (a world sim's sessions: a host's, SimServer.connect, with no game mode unless asked; sessions('A', 'B') -> { A, B })
-const { SimServer } = await load('sim/server/sim-server.ts'), { sandbox } = await load('sim/modes/sandbox.ts');
+// (a world sim's sessions: a host's, SimServer.connect; sessions('A', 'B') -> { A, B })
+const { SimServer } = await load('sim/server/sim-server.ts');
 // (a client's own hello for a bare SimServer: no build, as the server says none)
 const { hello } = await load('sim/hello.ts'), ownHello = hello(null);
 const sessionsOf = (sim, ...players) => { const server = new SimServer(sim, null); return Object.fromEntries(players.map((p) => [p, server.connect(p)])); };
@@ -88,7 +86,7 @@ const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 const realRandom = Math.random;
 const noRandom = () => { throw new Error('Math.random in the world sim (it draws from its seeded rng)'); };
 
-// an edit (as dig.ts does it): applied to the world (core/world-edits.ts, over a TileCache of the files: the live edits,
+// an edit (as a crater is): applied to the world (core/world-edits.ts, over a TileCache of the files: the live edits,
 // which the colliders read); the World's source hears of it as the viewer's streamer does (its nodes' columns); the
 // world sim is told the box, as main.ts does
 const frame = LY.frameOf(meta);
@@ -479,8 +477,7 @@ async function players() {
     if (!check(p && c, 'a walking person and a moving car near the bridge')) return;
     const other = T.people.find((q) => q !== p && !q.wait), o0 = other?.s;
     const P0 = T.personPoint(p, 0, { x: 0, y: 0, z: 0 }), at = { x: P0.x, y: P0.z, z: P0.y, h: 0, moving: false };
-    // (A on foot as the sandbox puts a player: their own avatar, by the person A follows)
-    sim.mode = sandbox();
+    // (A on foot as a request puts a player: their own avatar, by the person A follows)
     send('follow', 'A', { entity: { kind: 'person', id: p.id } });
     send('follow', 'B', { entity: { kind: 'car', id: c.id } });
     send('request', 'A', { request: { kind: 'walk', pose: at } });
@@ -611,14 +608,6 @@ async function driverSeat() {
     const back = S.A.results('enterSeat', 'driver')[0]?.ok && sim.seat('A')?.role === 'driver' && !sim.avatars.size;
     S.A.send({ kind: 'leaveSeat' });
     tick(STEP);
-    // a seat the game mode does not allow (its mayEnter): refused, nothing held
-    sim.mode = { id: 'test', request: () => false, mayEnter: (w, player, seat) => !(player === 'B' && seat.entity.kind === 'car') };
-    S.B.send({ kind: 'enterSeat', entity: { kind: 'car', id: c.id } });
-    tick(STEP);
-    const barred = S.B.results('enterSeat', 'driver');
-    check(barred.length === 1 && !barred[0].ok && sim.seat('B') === null && sim.driverSnapshot('B') === null,
-      'seats: a seat the mode does not allow (mayEnter) is refused');
-    sim.mode = null;
     check(switched && back && sim.seat('A') === null && sim.driverSnapshot('A') === null && !phys.controlled(c),
       `seats: a driver out on foot leaves the car parked (${switched}), back at the wheel leaves the avatar (${back}); leaveSeat leaves the car`);
     results.players.seats = 'one';
@@ -875,7 +864,7 @@ async function craftEvents() {
   const w = await craftWorld([['drone', STREET.x, STREET.y, 0, null, aloft(STREET.x, STREET.y, 0, 30)]]);
   if (!w) return;
   // (B's client over its session; B2 a second session of B's, read here; C another player's)
-  // (the host's tiles for the edits: every op touches node 0_0, each hold counted; SimServer's default mode, the sandbox)
+  // (the host's tiles for the edits: every op touches node 0_0, each hold counted)
   const holds = [], tiles = { nodes: () => [[0, 0]], ready: (nodes) => { holds.push(nodes.length); return Promise.resolve(() => {}); } };
   const { sim, crafts: [drone], tick } = w, server = new SimServer(sim, undefined, null, tiles), B = server.connect('B'), B2 = server.connect('B'), C = server.connect('C');
   const link = sessionLink(B);
@@ -908,9 +897,8 @@ async function craftEvents() {
     tick(STEP, null, via);
     check(sim.seat('C')?.entity.id === drone.id && !C.craftEvents().length && sim.eventsSince(-1).some((e) => e.kind === 'craft'),
       'events: another pilot after it reads none of the first\'s');
-    // the game mode, asked through the client: the sandbox (SimServer's default) grants B's request for the drone to
-    // go (B its pilot again first) and refuses an edit (no edits: ?dig=1 off); a test mode refuses B's request for a
-    // craft, asking nothing else of the sim
+    // the controls, turned through the client: B's request for the drone to go (B its pilot again first) is done, an
+    // edit refused (the host's edits off)
     C.send({ kind: 'leaveSeat' });
     client.send({ kind: 'enterSeat', entity: { kind: 'craft', id: drone.id }, role: 'pilot' });
     client.send({ kind: 'request', request: { kind: 'dropCraft' } });
@@ -922,23 +910,9 @@ async function craftEvents() {
     tick(STEP, null, via);
     await new Promise((d) => setTimeout(d, 0));
     const dropped = client.results('dropCraft'), edits = client.results('edit');
-    check(sim.mode.id === 'sandbox' && dropped.length === 1 && dropped[0].ok && !sim.crafts.has(drone.id) && client.crafts().length === 0 &&
+    check(dropped.length === 1 && dropped[0].ok && !sim.crafts.has(drone.id) && client.crafts().length === 0 &&
       client.seat() === null && edit === 'refused' && edits.length === 1 && !edits[0].ok && !holds.length,
-    `events: the sandbox grants a request through the client (the drone dropped: ${!sim.crafts.has(drone.id)}), refuses an edit (${edit}; its nodes held ${holds.length} time(s))`);
-    const asked = [], sandbox = sim.mode;
-    sim.mode = { id: 'test', request: (w, player, r) => { asked.push(`${player}:${r.kind}`); return false; } };
-    client.send({ kind: 'request', request: { kind: 'craft', type: 'drone', spot: { x: STREET.x, y: 100, z: STREET.y, h: 0 } } });
-    tick(STEP, null, via);
-    const made = client.results('craft');
-    check(asked.join() === 'B:craft' && made.length === 1 && !made[0].ok && sim.crafts.size === 0 && client.seat() === null,
-      `events: a test mode refuses a request for a craft (asked ${asked.join()}; none made)`);
-    // the mode's own seating (ModeWorld.sit) asks its mayEnter: a sandbox that lets no seat be taken makes no craft
-    sim.mode = { ...sandbox, mayEnter: () => false };
-    client.send({ kind: 'request', request: { kind: 'craft', type: 'drone', spot: { x: STREET.x, y: 100, z: STREET.y, h: 0 } } });
-    tick(STEP, null, via);
-    const seated = client.results('craft');
-    check(seated.length === 1 && !seated[0].ok && sim.crafts.size === 0 && client.seat() === null,
-      `events: a mode's own seating asks its mayEnter (a craft request with no seat allowed: ${JSON.stringify(seated)}, ${sim.crafts.size} craft(s))`);
+    `events: a request through the client is done (the drone dropped: ${!sim.crafts.has(drone.id)}), refuses an edit (${edit}; its nodes held ${holds.length} time(s))`);
     results.events = { impacts: mine.length, read: 'once' };
   } finally {
     Math.random = realRandom;

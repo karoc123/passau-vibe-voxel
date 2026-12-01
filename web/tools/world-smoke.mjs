@@ -4,7 +4,7 @@
 //      files read from disk) + tile-data.ts only;
 //   2. an L1 build (a 6 x 6 x 4 m wall-coloured box on a flat, empty lot) and an L2 crater (a sphere of r 4 m carved at a
 //      flat road's surface) as WorldOps (project grid, absolute height), routed (routeOps) and composed per node
-//      (layers.ts effectiveColumns), foliage cleared in their shapes as dig.ts does;
+//      (layers.ts effectiveColumns), foliage cleared in their shapes;
 //   3. the touched nodes re-meshed from the columns (mesher.worker.ts meshJob cols; their foliage over them): every
 //      mesh changes;
 //   4. Rapier terrain tiles (physics/rapier/terrain.ts terrainTile, as tools/rapier-car.mjs builds them) from the edited
@@ -94,7 +94,7 @@ log(`road (${road.x}, ${road.y}) ground ${road.g}; lot (${lot.x}, ${lot.y}) grou
 const [rc, rr] = LA.mapToGrid(f, road.x, road.y), [lc, lr] = LA.mapToGrid(f, lot.x - 3, lot.y - 3);
 const BOX = { kind: 'box', col: lc, row: lr, z: LA.cellToAbsZ(f, lot.g), w: 6, d: 6, h: 4, colour: wallId };
 const CRATER = { kind: 'sphere', col: rc, row: rr, z: LA.cellToAbsZ(f, road.g), r: 4, colour: 0 };
-// (the foliage in their shapes cleared, dig.ts)
+// (the foliage in their shapes cleared)
 const clear = (op) => ({ ...op, colour: 0, replace: CO.REPLACE_ALL });
 const L1 = LA.routeOps(f, BUILD, [BOX], nx, ny), L2 = LA.routeOps(f, BUILD, [CRATER], nx, ny);
 const L1f = LA.routeOps(f, BUILD, [clear(BOX)], nx, ny), L2f = LA.routeOps(f, BUILD, [clear(CRATER)], nx, ny);

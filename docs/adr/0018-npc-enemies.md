@@ -15,7 +15,7 @@ Status: accepted (2026-11-27). The fourth game building block; builds on [ADR 00
 - On the wire an NPC is a short sample (place, heading, velocity, what it does) that the page reckons on, as the
   crowd's: sent when the reckoning drifts, seldom far off, never while it stands. The page draws it as an avatar in
   colours of its own.
-- Where NPCs stand is a game mode's choice, later; for now the sandbox puts one down on a debug request.
+- Where NPCs stand is a control of the world (ADR 0036); for now the orbit menu puts one down on a debug request.
 
 ## Why
 

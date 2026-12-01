@@ -4,7 +4,6 @@ import { imp, sessionLink } from '../../../../tools/lib.mjs';
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
-const { sandbox } = await imp('src/sim/modes/sandbox.ts');
 const { hello } = await imp('src/sim/hello.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { weaponIn } = await imp('src/sim/weapons/index.ts');
@@ -27,7 +26,7 @@ const world = {
   },
 };
 sim.setWorld(world, null, world);
-const server = new SimServer(sim, sandbox(), null, { nodes: () => [], ready: async () => () => {} });
+const server = new SimServer(sim, null, { nodes: () => [], ready: async () => () => {} });
 server.trackEdits();
 const all = [];
 let edits = 0;

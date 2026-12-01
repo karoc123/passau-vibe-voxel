@@ -4,15 +4,14 @@
 // (physics/rapier/life-phys.ts, through the loader it is given: Rapier is loaded only when needed). No three.js, no
 // DOM, no fetch (tools/core-deps.mjs).
 //   inputs:   update(dt): the frame's time, run as whole world ticks (STEP; the rest carried to the next update:
-//             FrameTime's alpha); setTime (the world's hour and day: the host's, or a mode's on a player's request);
+//             FrameTime's alpha); setTime (the world's hour and day: the host's, or a player's request);
 //             edited(box, cleared), setBoats, setWorld (ground and
 //             water); the players' commands (sim/contract/commands.ts PlayerCommand, sent for a player id: send; the
 //             host stamps the id, sim/server/sim-server.ts Session), queued and applied in order at the start of the next tick
 //             (apply: the one place a seat is taken or left, and the world's voxels are edited: an edit, if the
-//             mode's mayEdit allows it, core/world-edits.ts applyNow, its nodes held in by the host before);
-//             the crafts made, put down and taken away (addCraft, placeCraft, removeCraft); the game mode (mode:
-//             sim/mode.ts, set by the host: whether a player may take a seat, the players' requests, applied with the
-//             commands; without one, every seat may be taken and every request is refused)
+//             host was started with edits, core/world-edits.ts applyNow, its nodes held in by the host before);
+//             the crafts made, put down and taken away (addCraft, placeCraft, removeCraft); the controls the
+//             players' requests turn (sim/controls.ts), applied with the commands; the enemy camps (campPlaces)
 //   owns:     the world's time of day (hour, day); each player's view (the active circle round the first player's
 //             focus; several circles are interest management, not yet); the seat table (seat: one seat a player, one player a seat; the driver's car's state is the road
 //             physics', a craft's pilot field follows the table); the walks' last poses (bounded: Tuning.walk);
@@ -57,7 +56,8 @@ import { besideBox, boundWalk, reaches, type Box } from './walk-bounds';
 import { boundedLine, HOOK, reelTo } from './hook';
 import { craftBox } from './solids';
 import { seatKey } from './seat-reads';
-import type { GameMode, ModeWorld } from './mode';
+import { control, type WorldControls } from './controls';
+import type { CampPlace } from './camps';
 import { REACH, weaponById, weaponIn } from './weapons';
 import { Npcs } from './npcs';
 import { BODY_HEAD, BODY_R, CHEST, EYE, RIDER_TOP } from './figure';
@@ -187,7 +187,7 @@ export class WorldSim {
   private nextAvatar = 1;
   /** the lives below full health and the players down (sim/health.ts) */
   readonly lives = new Lives();
-  // the vehicles at 0 the mode let be wrecks ("car:12", "craft:3"); the last place each player stood on the ground
+  // the vehicles at 0, wrecks ("car:12", "craft:3"); the last place each player stood on the ground
   private readonly wrecks = new Set<string>();
   private readonly safe = new Map<PlayerId, WalkPose>();
   // the stands' cars' ids: far past any the traffic reaches, so stocking a car never shifts the traffic's own
@@ -197,18 +197,16 @@ export class WorldSim {
   /** the NPCs on foot (sim/npcs.ts), drawn as avatars */
   readonly npcs = new Npcs();
   private readonly npcSolids = new CellHash<Solid>(16);
-  /** the enemy camps the mode lists (sim/camps.ts), made on the first tick with a mode */
+  /** the enemy camps manned at campPlaces (sim/camps.ts), made on the first tick with places */
   camps: Camps | null = null;
   /** the enemy planes (sim/pilot-mind.ts), by craft id: their pilot's name (an NPC's, never a player's: none of the
    * players' presence, sight or bytes counts it), mind and trigger; 'lost': shot down or crashed, till its wreck goes */
   readonly enemies = new Map<CraftId, { name: PlayerId; mind: Pilot; trigger: Trigger } | 'lost'>();
 
-  /** the game mode (sim/mode.ts; the host's: SimServer), asked while the commands are applied; null: none (every
-   * seat may be taken, every request refused) */
-  mode: GameMode | null = null;
-  // what the mode acts through
-  private readonly face: ModeWorld = {
-    seat: (player) => this.seat(player),
+  /** where the enemy camps are (a control: the camps are made again when it is set to other places; none: []) */
+  campPlaces: readonly CampPlace[];
+  // what the players' requests turn
+  private readonly controls: WorldControls = {
     craftOf: (player) => this.craftOf(player),
     addCraft: (type) => this.addCraft(type),
     placeCraft: (id, spot) => this.placeCraft(id, spot),
@@ -242,10 +240,14 @@ export class WorldSim {
 
   /** loadPhysics: makes the road physics with the world's tuning (Rapier initialised, its tiles from a cache or a
    * load); crafts: what the crafts' collisions read (without it, addCraft throws); activeR: the radius (m) of the
-   * street life's circle round each player; stands: vehicles placed for the taking round the players (needs crafts) */
+   * street life's circle round each player; stands: vehicles placed for the taking round the players (needs crafts);
+   * camps: where the enemy camps are (without: none); edits: the players may edit the world's voxels (a tool's) */
   constructor(data: TrafficData, private readonly opts: {
     seed?: number; tuning?: Tuning; loadPhysics?: (tuning: Tuning) => Promise<LifePhysics>; crafts?: CraftWorld; activeR?: number; stands?: boolean;
+    camps?: readonly CampPlace[]; edits?: boolean;
   } = {}) {
+    this.campPlaces = opts.camps ?? [];
+    this.edits = !!opts.edits;
     this.traffic = new Traffic(data, opts.seed ?? DEFAULT_SEED, opts.activeR);
     this.seed = (opts.seed ?? DEFAULT_SEED) >>> 0;
     this.tuning = opts.tuning ?? DEFAULT_TUNING;
@@ -389,7 +391,7 @@ export class WorldSim {
   get time(): FrameTime { return { dt: this.frameDt, tick: this.tick, alpha: this.traffic.acc / STEP }; }
 
   /** the world's time of day (hour, wrapped to 0..24) and day of the year (1..365; without: kept): the host's to
-   * set (at its start; later through a mode, a player's setTime request) */
+   * set (at its start; later through a player's setTime request) */
   setTime(hour: number, day?: number) {
     if (!Number.isFinite(hour)) return;
     this.hour = ((hour % 24) + 24) % 24;
@@ -516,14 +518,11 @@ export class WorldSim {
   // ------------------------------------------------------------------ the players (ADR 0007), keyed by player id
   // A player holds at most one seat on an entity (ADR 0008: control per seat, Seat; the seats of each entity's model:
   // sim/seats.ts SEATS): the driver's of a car, the walker's of the player's avatar, the pilot's of a craft. Taking a
-  // seat (enterSeat) checks it first (the entity there, the seat in its model and free, mayEnter) and, if it may be
+  // seat (enterSeat) checks it first (the entity there, the seat in its model and free) and, if it may be
   // taken, leaves the one held: one command switches seats, with no tick in between where the player holds none;
   // refused, the player keeps theirs. A seat's input (seatInput) is its role's. Following carries no rights. Only
   // players with sim authority come here: a creative camera (orbit, free flight) is the client's and only moves the
   // focus and the viewer (its view: a presence, unseen by the others).
-
-  /** what the game mode acts through (SimServer asks it about edits with it) */
-  get modeWorld() { return this.face; }
 
   /** player's command (player: the host's stamp, never a client's word), applied at the start of the next tick
    * (after those sent before it); taken: told the tick a seat input with a seq is applied in, if the seat held takes
@@ -545,9 +544,9 @@ export class WorldSim {
    * so a vehicle does not go on with the last input sent */
   handsOff(player: PlayerId) { this.queue.push({ player, cmd: { kind: 'handsOff' } }); }
 
-  /** whether the game mode lets player make an edit with op (its mayEdit; none: no), asked when the edit is applied
-   * and by the host before it holds the edit's nodes (sim/server/sim-server.ts holdEdit) */
-  mayEdit(player: PlayerId, op: WorldOp) { return !!this.mode?.mayEdit?.(this.face, player, op); }
+  /** whether the players may edit the world's voxels (a control; on only in a tool's host: no page sends an edit),
+   * asked when an edit is applied and by the host before it holds the edit's nodes (sim/server/sim-server.ts holdEdit) */
+  edits: boolean;
 
   /** the seat the player holds (its entity in the world), or null */
   seat(player: PlayerId): Seat | null {
@@ -589,7 +588,7 @@ export class WorldSim {
         if (car && vehicleOf(car).signal) car.signal = !car.signal;
         break;
       }
-      case 'request': this.result(p, cmd.request.kind, !this.lives.down.has(p) && !!this.mode?.request(this.face, p, cmd.request)); break;
+      case 'request': this.result(p, cmd.request.kind, !this.lives.down.has(p) && control(this.controls, p, cmd.request)); break;
       case 'leaveSeat': {
         if (this.lives.down.has(p)) break;
         // (out onto foot: put down beside what was left, in the same tick, so no tick shows neither)
@@ -620,7 +619,7 @@ export class WorldSim {
       case 'edit': {
         const r: CommandResult = { tick: this.tick, kind: 'edit', ok: false, ref: cmd.ref ?? 0 };
         // (a set of voxels is the host's own op: a page's could name any number of them)
-        if (cmd.op.kind !== 'spans' && this.mayEdit(p, cmd.op)) {
+        if (cmd.op.kind !== 'spans' && this.edits) {
           // (the world's voxels changed now: its listeners hear of it in this tick, the sim's edited among them)
           try { r.nodes = applyEdit(cmd.op); r.ok = r.nodes.length > 0; } catch { r.ok = false; }
           if (r.ok) this.carve(p, cmd.op);
@@ -637,7 +636,6 @@ export class WorldSim {
         break;
       }
       case 'damage': {
-        // (no mode asked: the blast was the weapon's, fired as the rules allowed)
         try {
           if (cmd.op.kind === 'spans') this.crush(cmd.op);
           applyEdit(cmd.op);
@@ -810,10 +808,10 @@ export class WorldSim {
     }
   }
 
-  // the camps the mode lists manned and let sleep, each player counted once where they are (their body or vehicle,
+  // the camps at campPlaces manned and let sleep, each player counted once where they are (their body or vehicle,
   // else where they look)
   private manCamps(now: number) {
-    const places = this.mode?.camps;
+    const places = this.campPlaces;
     if (!places?.length) return;
     if (this.camps?.places !== places) {
       const N = this.npcs;
@@ -861,7 +859,7 @@ export class WorldSim {
 
   // whether player may ask for a seat of entity with role from where they are (true), else why not: on foot (their
   // avatar), a vehicle only within Tuning.walk.board of where the host has the walker, not where the page says (a seat
-  // the mode gives, a craft made, is the mode's to place), however fast the vehicle goes; a passenger's only from foot
+  // a request gives, a craft made, is the request's to place), however fast the vehicle goes; a passenger's only from foot
   // or from another seat of the same vehicle (a player alone goes from the wheel to its gun), not from the map
   private mayBoard(player: PlayerId, entity: EntityRef, role?: Role): boolean | Refusal {
     const held = this.seat(player), W = this.players.get(player)?.walk;
@@ -983,10 +981,9 @@ export class WorldSim {
   }
 
   // a seat of entity (role, index: without, its first) taken, the one held left first; true: held now (also when it
-  // was already); false: gone, no such seat, another's, not allowed (the mode's mayEnter, also when the mode seats the
-  // player itself: ModeWorld.sit), or the role's own refusal (a car: no road physics, a Refusal while it loads or after
+  // was already); false: gone, no such seat, another's, or the role's own refusal (a car: no road physics, a Refusal while it loads or after
   // its load failed, the load started here with the terrain warmed round the car).
-  // The walker's from pose (an avatar's: where the mode's walk puts it down), the
+  // The walker's from pose (an avatar's: where the request's walk puts it down), the
   // driver's as type choice (the car taken shows in driverSnapshot; the terrain round it warmed)
   private enterSeat(player: PlayerId, cmd: { entity: EntityRef; role?: Role; index?: number; choice?: VehicleId; pose?: WalkPose }): boolean | Refusal {
     const seat = cmd.role === 'passenger' && cmd.index === undefined ? this.freePassengerSeat(player, cmd.entity) : this.entities.seat(cmd.entity, cmd.role, cmd.index);
@@ -996,7 +993,6 @@ export class WorldSim {
     if (by !== undefined) return 'taken';
     if (this.lives.down.has(player)) return false;
     if ((seat.role === 'driver' || seat.role === 'pilot') && this.wrecks.has(lifeKey(seat.entity as Life))) return false;
-    if (this.mode?.mayEnter && !this.mode.mayEnter(this.face, player, seat)) return false;
     const id = seat.entity.id;
     if (seat.role === 'walker') {
       if (!cmd.pose) return false;
@@ -1028,7 +1024,7 @@ export class WorldSim {
   }
 
   // The seat switch, the same for every vehicle: the player to the first seat after theirs, in its seats' order, that
-  // enterSeat gives them (another's, a wreck's controls, one the mode refuses: passed over). The seat now held, or
+  // enterSeat gives them (another's, a wreck's controls: passed over). The seat now held, or
   // null: on foot or in none, or no other seat to give (the one held kept)
   private changeSeat(player: PlayerId): Seat | null {
     const held = this.seat(player);
@@ -1144,8 +1140,8 @@ export class WorldSim {
     this.npcs.tick(STEP, (px, pz) => H.at(px, pz));
   }
 
-  // the player on foot (a mode's walk): their avatar put down at pose (one held: there again, nothing drawn between);
-  // else a new one, the player its walker (the seat held left first); false: not seated (the mode's mayEnter)
+  // the player on foot (a request's walk): their avatar put down at pose (one held: there again, nothing drawn between);
+  // else a new one, the player its walker (the seat held left first); false: not seated
   private walk(player: PlayerId, asked: WalkPose) {
     const s = this.seat(player), W = this.players.get(player)?.walk;
     if (!finitePose(asked)) return false;
@@ -1295,10 +1291,9 @@ export class WorldSim {
     }
   }
 
-  // a vehicle at 0 a wreck, unless the mode keeps it going: its controls let go, nobody takes them again; a car of
+  // a vehicle at 0 a wreck: its controls let go, nobody takes them again; a car of
   // the traffic put out of it where it is, charred. Those in it stay: only what reaches them harms them
   private wreck(v: Life & { kind: 'car' | 'craft' }) {
-    if (this.mode?.wrecks && !this.mode.wrecks(this.face, v)) return;
     this.wrecks.add(lifeKey(v));
     if (v.kind === 'craft') { const c = this.craft(v.id); if (c) c.core.tank.wrecked = true; return; }
     const c = this.carById(v.id), T = this.traffic;
@@ -1347,22 +1342,20 @@ export class WorldSim {
     return water >= at.y - 0.5 ? { x: at.x, y: water - FLOAT, z: at.z, h, moving: false, swim: true } : { ...at, h, moving: false };
   }
 
-  // a player down: their controls let go (as a connection lost), back after the mode's time
+  // a player down: their controls let go (as a connection lost), back after Tuning.health.downMs
   private goDown(player: PlayerId) {
-    const ms = this.mode?.downFor ? this.mode.downFor(this.face, player) : this.tuning.health.downMs;
-    this.lives.down.set(player, ms === null ? Infinity : this.clock + ms / 1000);
+    this.lives.down.set(player, this.clock + this.tuning.health.downMs / 1000);
     this.apply({ player, cmd: { kind: 'handsOff' } });
   }
 
-  // a player down back at full health, on foot where they last stood (or the mode says); out of a seat held first
+  // a player down back at full health, on foot where they last stood; out of a seat held first
   private comeBack(player: PlayerId) {
     this.lives.down.delete(player);
     this.lives.heal(lifeKey({ kind: 'player', id: player }));
     const P = this.players.get(player), s = this.seat(player), e = s && this.entities.pose(s.entity);
-    let at: WalkPose | null = this.safe.get(player) ?? P?.walk?.pose ?? (e ? { ...e, moving: false } : null);
-    if (!at) return;
-    if (this.mode?.backAt) at = this.mode.backAt(this.face, player, at);
-    at = { x: at.x, y: at.y, z: at.z, h: at.h, moving: false };
+    const was: WalkPose | null = this.safe.get(player) ?? P?.walk?.pose ?? (e ? { ...e, moving: false } : null);
+    if (!was) return;
+    const at = { x: was.x, y: was.y, z: was.z, h: was.h, moving: false };
     if (s && s.role !== 'walker') this.leaveSeat(player);
     if (this.walk(player, at)) this.due.push({ kind: 'back', player, to: { ...this.players.get(player)!.walk!.pose } });
   }

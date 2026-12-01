@@ -11,7 +11,7 @@ Status: accepted (2026-11-29). Builds on [ADR 0008](0008-server-vision.md), [ADR
   views and the guns all read that one list.
 - The seat switch is one command without arguments, the same for every vehicle with more than one seat, cars
   included. The host takes the player to the first seat after theirs in the list that it can give them; a seat
-  another player holds, a wreck's controls or one the game mode refuses is passed over. Nothing free: refused, the
+  another player holds or a wreck's controls are passed over. Nothing free: refused, the
   seat kept. From a plain passenger's seat (no gun) the round goes on to the seats with a job and the controls first,
   to another plain seat only when they are all held: one is as good as another.
 - The page offers the switch (the C key, the touch button, the help's line: "Change seat") while its snapshot shows

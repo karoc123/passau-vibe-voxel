@@ -28,7 +28,7 @@ name for the others to see, optional, and a frame-rate cap: 30, 60 or unlimited;
 kept in the browser) and the **Help**. **Graphics** (a quality preset, under Advanced each setting; kept in the
 browser); then under **Sandbox** what is granted for trying things out: **Vehicles** (every vehicle there is, put down
 near the view with you in it), **Time & weather** (the day, the hour, the weather; kept in the URL only: on a server
-the day and hour are the world's, changed for everyone where its game mode allows it) and **Debug** (NPCs, the enemy
+the day and hour are the world's, changed for everyone) and **Debug** (NPCs, the enemy
 plane, the frame rate); last **Credits & licences**. Top left beside ☰ are the search and,
 in a vehicle, its status (speed, height, what it has to say); on a phone the search is the map's alone. The frame rate, the triangles drawn
 and the ping are a line under Debug, and on the screen if switched on there: on a desktop at the top right, on a phone
@@ -372,7 +372,7 @@ packages and builds the page itself when the commit changed. By hand, for develo
 cd web
 pnpm install                                 # once: the host needs ws
 tools/wt.sh serve                            # the host on port 5300, every interface; prints the URL to give pages
-tools/wt.sh serve --port 5300 'dig=1&seed=3' # the world's start as a page's URL would give it (?dig=, ?seed=, ?mode=, ...)
+tools/wt.sh serve --port 5300 'seed=3' # the world's start as a page's URL would give it (?seed=, ?camps=, ...)
 tools/wt.sh serve 'active=600'               # the street life's radius round each player in m (default 350)
 tools/wt.sh serve 'interest=1500'            # what each player is sent: the agents, crafts, bodies, events within m (default active + 150)
 tools/wt.sh serve 'every=2'                  # every 2nd tick's snapshot: half the bytes, but drawn motion stops every few frames
@@ -408,11 +408,10 @@ Every query parameter the viewer reads (`web/src/main.ts`, `focus.ts`, `settings
 | `crop=R`, `crop=x0,z0,x1,z1`, `crop=fit` | a tiny scene: only the tiles within R m / that box / round the `focus=` object ("Agent tools") |
 | `date=M-D`, `hour=`, `weather=clear\|cloudy\|rain\|snow` | the day, the hour (decimal) and the weather; the viewer writes them back as they change |
 | `ui=0` | no panels (for screenshots) |
-| `server=ws://host:port` | join the world of a network host (`tools/wt.sh serve`) instead of playing alone; bare `server`: this page's machine, port 5300. The world's start (`seed`, `dig`, `mode`, `date`, `hour`, `lifephys`) is then the host's; no start menu |
+| `server=ws://host:port` | join the world of a network host (`tools/wt.sh serve`) instead of playing alone; bare `server`: this page's machine, port 5300. The world's start (`seed`, `date`, `hour`, `lifephys`) is then the host's; no start menu |
 | `play` | alone, without the start menu (the tools, a shared link) |
 | `seed=` | the street life's random seed (default: a new one each load) |
 | `autores=1\|0` | measure resolution and detail once even under automation (`1`) or never (`0`; `autores.ts`) |
-| `dig=1` | a click carves a hole in the city until the page is reloaded (`dig.ts`, a developer's switch) |
 | `lifephys=0` | no Rapier bodies for traffic cars near edits (they drive on over a hole; see Driving) |
 | `lpnear=`, `lpmax=` | debug knobs of those bodies: the reach round an edit in m (default 60), the most bodies (default 60) |
 | `res=`, `detail=`, `shadow=`, `ao=`, `bloom=`, `tilt=`, `refl=`, `grade=`, `lod=0\|1\|2\|4\|8`, `lodpx=`, `prepass=`, `occl=`, `dist=`, `taa=` | the graphics settings (the menu's Graphics), each described in `web/src/settings.ts`; the URL wins over what the visitor stored |

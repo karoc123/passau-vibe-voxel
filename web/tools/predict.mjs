@@ -19,7 +19,6 @@ const { TileCache } = await imp('src/core/tile-cache.ts');
 const { fetchGzip } = await imp('src/fetch.ts');
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');
-const { sandbox } = await imp('src/sim/modes/sandbox.ts');
 const { MirrorSimClient } = await imp('src/client/sim-client.ts');
 const { hello } = await imp('src/sim/hello.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
@@ -57,7 +56,7 @@ async function fly(type, spot, script, hook = () => {}, link0 = {}) {
   const now = () => t * 1000;
   const sim = new WorldSim(traffic(link0.roads), { crafts: { meta, cache: tiles(), now } });
   sim.traffic.t = link0.t ?? 0;
-  const server = new SimServer(sim, sandbox(), null, { nodes: () => [], ready: async () => () => {} });
+  const server = new SimServer(sim, null, { nodes: () => [], ready: async () => () => {} });
   server.interest = 400;
   const session = server.connect('a'), cache = tiles();
   let hostT = 0, nextTick = 0, lastUp = 0, lastDown = 0;

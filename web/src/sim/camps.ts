@@ -5,6 +5,13 @@
 import type { Duty } from './npc-mind';
 import type { CampTuning } from './tuning';
 
+// The owner chose the places (one for now, not spread over the map). Veste Oberhaus: its inner courtyard, ~30 x 40 m
+// open and level at 94 m, walled round; the guard watches the old town. Its lookout: the edge of a level top at 109 m
+// at the west end, ~115 m off, chosen from the voxels: of rays to a helicopter 60 m over the ground 150 and 250 m off
+// all round, ~80 % clear, and all over the old town and the rivers (from the courtyard: 4 %).
+/** the enemy camps the world starts with */
+export const CAMPS: readonly CampPlace[] = [{ name: 'Veste Oberhaus', x: 8474.5, z: 2385.5, h: -0.76, lookout: { x: 8358.5, z: 2380.5, h: -0.76 } }];
+
 /** a camp's place as a mode lists it: where its guard stands (map x, z) and the way it watches (h); where its lookout
  * stands, on the highest floor there, and the way it watches (none: no lookout) */
 export interface CampPlace {

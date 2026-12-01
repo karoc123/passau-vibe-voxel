@@ -45,9 +45,11 @@ export interface ServeOptions {
   dir: string;
   host: string;
   port: number;
-  /** the world's start, as a page's URL gives it to its worker (seed=, dig=1, mode=, ...) */
+  /** the world's start, as a page's URL gives it to its worker (seed=, camps=0, ...) */
   query: string;
   log: (line: string) => void;
+  /** the players may edit the world's voxels (a tool's: no page sends an edit) */
+  edits?: boolean;
   /** what ticks the world (default: the worker's clock, real time); a tool steps it itself, in lockstep with its
    * clients, so a busy machine slows the run instead of starving the clients of snapshots */
   clock?: typeof clock;
@@ -57,7 +59,7 @@ interface Conn { ws: WebSocket; s: Session; out: FromWorker[]; bytes: number; so
 
 export function serve(o: ServeOptions) {
   const start = hostStart(o.query), every = Math.round(start.every ?? 1), flush = Math.max(BATCH, every);
-  const server = nodeHost(o.dir, { ...start, world: 'tiles', offThread: true });
+  const server = nodeHost(o.dir, { ...start, edits: o.edits, world: 'tiles', offThread: true });
   server.trackEdits();
   const conns = new Set<Conn>();
   const rec = new Recorder();

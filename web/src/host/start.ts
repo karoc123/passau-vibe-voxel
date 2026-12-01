@@ -3,8 +3,6 @@
 // thread reads its own, the worker the one the page hands it in its init) and the host's clock. A client learns what
 // came of it from its session (the time of day and its player: its snapshots), never sends it.
 //   ?seed=        the traffic's seed (else a new one each start)
-//   ?mode=        the game mode (host/sim-host.ts MODES; else the sandbox)
-//   ?dig=1        the sandbox's edits allowed
 //   ?camps=0      no enemy camps (a tool measuring the host's tick or bytes)
 //   ?lifephys=0   no traffic bodies near edits (the drive still loads the road physics); ?lpnear=, ?lpmax=: their
 //                 reach and number
@@ -20,10 +18,6 @@ import { dayOfDate, goldenHour } from '../sim/sun';
 
 export interface HostStart {
   seed: number;
-  /** the game mode's id (without: the sandbox) */
-  mode?: string;
-  /** the sandbox's edits to the world's voxels allowed */
-  edits: boolean;
   /** the road physics loaded at once, in the background (a page's host: always; the page's port defers its code until
    * the page is idle, host/browser.ts) */
   eager: boolean;
@@ -32,7 +26,7 @@ export interface HostStart {
   activeR?: number;
   interest?: number;
   every?: number;
-  /** none: no enemy camps (without: the mode's) */
+  /** none: no enemy camps (without: sim/camps.ts CAMPS) */
   camps?: readonly CampPlace[];
 }
 
@@ -41,13 +35,12 @@ const positive = (v: number | undefined) => (v !== undefined && v > 0 ? v : unde
 /** the start config of query (a URL's search) at now */
 export function hostStart(query: string | URLSearchParams, now = new Date(), random = Math.random): HostStart {
   const qs = typeof query === 'string' ? new URLSearchParams(query) : query;
-  const n = (k: string) => (qs.get(k) !== null ? +qs.get(k)! : undefined), dig = qs.get('dig') === '1';
+  const n = (k: string) => (qs.get(k) !== null ? +qs.get(k)! : undefined);
   const year = now.getFullYear(), md = qs.get('date')?.split('-').map(Number);
   const day = md ? dayOfDate(year, md[0] - 1, md[1]) : dayOfDate(year, now.getMonth(), now.getDate());
   return {
     seed: n('seed') ?? (random() * 2 ** 32) >>> 0,
-    mode: qs.get('mode') ?? undefined,
-    edits: dig, eager: true,
+    eager: true,
     physics: { bodies: qs.get('lifephys') !== '0', near: n('lpnear'), maxBodies: n('lpmax') },
     time: { day, hour: qs.get('hour') ? +qs.get('hour')! : goldenHour(day, year) },
     activeR: positive(n('active')), interest: positive(n('interest')), every: positive(n('every')),

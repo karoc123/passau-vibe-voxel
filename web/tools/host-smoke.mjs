@@ -140,12 +140,12 @@ async function edits() {
   if (ra.length !== 1 || !ra[0].ok || ra[0].ref !== 1 || !ra[0].nodes?.length || ra[0].tick !== before) out.push(`the edit's outcome: ${JSON.stringify(ra)} (sent at tick ${sent}, the next tick run after its nodes were in: ${before})`);
   if (rb.length) out.push(`the other session read the edit's outcome: ${JSON.stringify(rb)}`);
   if (T.edits.length <= boxes) out.push('the sim not told of the edit');
-  sim.mode = { id: 'test', request: () => false };
+  sim.edits = false;
   a.send({ kind: 'edit', op, ref: 2 });
   await tick();
   await run(2);
   const no = a.results('edit');
-  if (no.length !== 1 || no[0].ok || no[0].ref !== 2 || no[0].nodes) out.push(`a mode without mayEdit: ${JSON.stringify(no)}`);
+  if (no.length !== 1 || no[0].ok || no[0].ref !== 2 || no[0].nodes) out.push(`edits switched off: ${JSON.stringify(no)}`);
   const n = T.edits.length;
   server.dispose();
   WE.dropAll();
@@ -185,11 +185,11 @@ if (w.last.player.id !== 'p1') fail.push(`the worker's snapshot names ${w.last.p
 // the host's start config from the page's URL (host/start.ts): the parameters as the page had them, the defaults
 const { hostStart } = await load('host/start.ts'), { goldenHour, dayOfDate } = await load('sim/sun.ts');
 {
-  const now = new Date(2026, 10, 26, 9), s = hostStart('seed=7&mode=x&dig=1&lifephys=0&lpnear=50&lpmax=9&date=06-21&hour=13.5&active=600&every=2', now);
-  const want = { seed: 7, mode: 'x', edits: true, eager: true, physics: { bodies: false, near: 50, maxBodies: 9 }, time: { day: 172, hour: 13.5 }, activeR: 600, every: 2 };
+  const now = new Date(2026, 10, 26, 9), s = hostStart('seed=7&lifephys=0&lpnear=50&lpmax=9&date=06-21&hour=13.5&active=600&every=2', now);
+  const want = { seed: 7, eager: true, physics: { bodies: false, near: 50, maxBodies: 9 }, time: { day: 172, hour: 13.5 }, activeR: 600, every: 2 };
   if (JSON.stringify(s) !== JSON.stringify(want)) fail.push(`hostStart: ${JSON.stringify(s)}`);
   const d = hostStart('', now, () => 0.5), today = dayOfDate(2026, 10, 26);
-  if (d.seed !== 2 ** 31 || d.mode !== undefined || d.edits || !d.eager || !d.physics.bodies || d.time.day !== today || d.time.hour !== goldenHour(today, 2026)) fail.push(`hostStart defaults: ${JSON.stringify(d)}`);
+  if (d.seed !== 2 ** 31 || !d.eager || !d.physics.bodies || d.time.day !== today || d.time.hour !== goldenHour(today, 2026)) fail.push(`hostStart defaults: ${JSON.stringify(d)}`);
 }
 
 // the hello, through every transport
