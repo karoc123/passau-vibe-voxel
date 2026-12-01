@@ -99,7 +99,7 @@ export interface CraftContext {
 // water or the ground; the drone is flown from afar; the paraglider is the canopy itself)
 const ALOFT: { [K in CraftType]: ((core: CoreOf<K>) => boolean) | null } = {
   boat: null, jetski: null, hovercraft: null, paraglider: null, drone: null,
-  helicopter: (c) => !c.motion.grounded, gunship: (c) => !c.motion.grounded,
+  helicopter: (c) => !c.motion.grounded, gunship: (c) => !c.motion.grounded, airship: (c) => !c.motion.grounded,
   floatplane: (c) => c.flight.aloft,
   gyroplane: (c) => c.flight.aloft,
   jet: (c) => c.flight.aloft,

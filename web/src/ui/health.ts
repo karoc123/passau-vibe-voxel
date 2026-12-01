@@ -14,7 +14,7 @@ const ICONS = {
 } as const;
 type Icon = keyof typeof ICONS;
 // the vehicle's bar: the icon of what kind it is (a kind not named here: the car's)
-const VEHICLE_ICON: Record<string, Icon> = { boat: 'boat', jetski: 'boat', hovercraft: 'boat', helicopter: 'helicopter', gunship: 'helicopter',
+const VEHICLE_ICON: Record<string, Icon> = { boat: 'boat', jetski: 'boat', hovercraft: 'boat', helicopter: 'helicopter', gunship: 'helicopter', airship: 'plane',
   paraglider: 'plane', drone: 'plane', floatplane: 'plane', gyroplane: 'plane', jet: 'plane', fighter: 'plane' };
 
 /** the player's own health and the vehicle's they are in, small, over the weapon slots; a hit to either flashes the

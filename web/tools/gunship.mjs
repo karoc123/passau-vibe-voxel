@@ -7,6 +7,7 @@
 // gun and the bench, a fourth is refused. C goes round its seats (nav/board.ts changeSeat): the controls, the left gun, the
 // right gun, the bench, the controls. The light helicopter takes one passenger beside its pilot, not two.
 // usage (in web/): node tools/gunship.mjs; prints PASS lines, or FAIL and exit 1
+import * as THREE from 'three';
 import { imp, sessionLink, synthData } from './lib.mjs';
 
 // (Boarding listens for its keys on the window: none here)
@@ -22,6 +23,7 @@ const { aimDir } = await imp('src/sim/weapons/weapon.ts');
 const { weaponById } = await imp('src/sim/weapons/index.ts');
 const { aimPoint } = await imp('src/nav/gunner.ts');
 const { Arms } = await imp('src/nav/arms.ts');
+const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
 const { Boarding } = await imp('src/nav/board.ts');
 
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
@@ -195,6 +197,61 @@ for (const lag of [0, 2]) {
   const ra = await enter(a, light.id, 'passenger'), rb = await enter(b, light.id, 'passenger');
   check(SEATS.craft.helicopter.length === 2 && ra.some((r) => r.ok) && !rb.some((r) => r.ok) && rb[0]?.reason === 'taken',
     `the light helicopter seats its pilot and one passenger, a second refused (${JSON.stringify(rb)})`);
+}
+
+// Airship: the pilot flies a turn, the dedicated gunner lobs a grenade from the side mount, and a nearby page sees its arc.
+{
+  const pilot = add('air pilot'), gunner = add('air gunner'), bench = add('air bench'), observer = add('air observer');
+  const x = 330, z = 135, ship = await spawn(pilot, 'airship', x, z, 0);
+  if (!ship) throw new Error('the airship failed to spawn');
+  walk(gunner, x - 2, z); walk(bench, x + 2, z - 1); walk(observer, x - 50, z + 4);
+  await tick(8);
+  const mount = mountOf(SEATS.craft.airship, { role: 'passenger', index: 0 }), slot = weaponById(mount.weapon).slot;
+  await enter(gunner, ship.id, 'passenger');
+  await enter(bench, ship.id, 'passenger');
+  check(at(pilot) === 'pilot' && at(gunner) === 0 && at(bench) === 1,
+    'the airship boards a pilot, launcher operator and ordinary passenger');
+  const launches = (p, since) => p.c.eventsSince(since).filter((e) => e.kind === 'launch' && e.weapon === 'launcher');
+  let since = host.sim.tick;
+  for (const p of [pilot, bench]) p.c.send({ kind: 'fire', slot, h: -Math.PI / 2, pitch: 0 });
+  await tick(6);
+  check(launches(observer, since).length === 0, 'the airship controls and bench cannot fire the launcher');
+
+  const flyShip = (lift, drive, turn) => pilot.c.send({ kind: 'seatInput', role: 'pilot', input: { turn, drive, lift, side: 0 } });
+  await tick(190, () => flyShip(1, 0, 0));
+  await tick(42, () => flyShip(0, 0.8, 0.45));
+  const pose = craft(ship.id).core.pose;
+  const from = mountPoint(mount, pose), target = { x: x - 51, y: G + 2.0, z: z + 2 };
+  const expected = new THREE.Vector3().subVectors(target, from).normalize();
+  const arm = new Arms(), camera = new THREE.PerspectiveCamera();
+  camera.position.set(13, 30, 13);
+  const gunScene = new THREE.Scene(), obsScene = new THREE.Scene(), eye = new THREE.Vector3(from.x, from.y, from.z);
+  arm.view = new WeaponsView(gunScene, gunner.c);
+  const obs = new WeaponsView(obsScene, observer.c);
+  arm.view.fired('launcher', camera);
+  since = host.sim.tick;
+  arm.update(STEP, gunner.c, Math.PI / 2, 0, camera, true, { weapon: 'launcher', from, to: () => target });
+  const launchedSince = () => launches(observer, since)[0];
+  for (let i = 0; i < 10 && !launchedSince(); i++) await tick(1, () => flyShip(0, 0.65, 0.28));
+  arm.view.update(STEP, [], eye, false);
+  obs.update(STEP, [], eye, false);
+  const event = launchedSince(), clientEvent = launches(gunner, since)[0];
+  const aimError = event ? new THREE.Vector3().copy(event.v).normalize().distanceTo(expected) : Infinity;
+  const offset = event ? new THREE.Vector3().copy(event.at).distanceTo(from) : Infinity;
+  check(event?.mounted && event.player === gunner.name && JSON.stringify(event) === JSON.stringify(clientEvent) &&
+      pose.y > G + 12 && pose.z > z + 1 && pose.h < -0.05 && offset < 0.20 && aimError < 0.025,
+    `while the airship turns in flight, the operator fires from its mount toward the aimed point (origin ${offset.toFixed(2)} m off, aim ${aimError.toFixed(3)})`);
+  const drawn = (scene) => {
+    const positions = [];
+    scene.traverse((o) => { if (o.name === 'grenade' && o.visible) positions.push(o.position.clone()); });
+    return positions;
+  };
+  check(event && [gunScene, obsScene].every((scene) => drawn(scene).some((p) => p.distanceTo(event.at) < 2)),
+    'the gunner and nearby observer draw the grenade from its mount');
+  await tick(135, () => flyShip(0, 0, 0));
+  const burst = observer.c.eventsSince(since).find((e) => e.kind === 'blast' && e.player === gunner.name);
+  check(burst && burst.at.x < x - 23 && burst.at.y < G + 1.5, 'the mounted grenade bursts on the ground away from the airship');
+  host.sim.removeCraft(ship.id);
 }
 
 host.dispose?.();

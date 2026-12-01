@@ -1,5 +1,6 @@
 // The one list of the craft looks: one line a package.
 import type { CraftType } from '../../sim/contract/ids';
+import { airshipLook } from './airship/airship-look';
 import { boatLook } from './boat/boat-look';
 import type { CraftLook } from './craft-look';
 import { droneLook } from './drone/drone-look';
@@ -26,6 +27,7 @@ const LOOKS: { readonly [K in CraftType]: () => CraftLook<K> } = {
   jet: jetLook,
   fighter: fighterLook,
   gunship: gunshipLook,
+  airship: airshipLook,
 };
 
 /** a new look of a craft of type */

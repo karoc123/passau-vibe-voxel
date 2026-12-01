@@ -21,6 +21,7 @@ export function launcherView(): WeaponView {
   const grenades: Grenade[] = [], blasts: Blast[] = [];
   for (let i = 0; i < GRENADES; i++) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.2), shell);
+    mesh.name = 'grenade';
     mesh.visible = false;
     group.add(mesh);
     grenades.push({ mesh, player: null, at: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, t: Infinity });

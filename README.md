@@ -535,6 +535,12 @@ a dug hole is a wreck and stays as a collider. A body that loses its path (3 m a
 is a wreck within 12 m of an edit, else it is blended back onto the path over 0.6–2 s. With nothing edited there are
 no bodies and no Rapier step.
 
+## Airship
+
+Choose **Airship** in the vehicle menu to start at a clear spot near the view. It uses the helicopter's controls
+for slow flight and hovering. The pilot flies while a second player aims and fires the grenade launcher from the
+right-side mount. The gondola also has a rear passenger seat.
+
 ## Boat
 
 Choose **Boat** among the menu's **Vehicles** (from the map view) to put a speedboat in on the river nearest the view, facing

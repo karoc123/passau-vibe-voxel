@@ -32,6 +32,7 @@ const VIEW: Record<string, { back: number; up: number; look: number }> = {
   hovercraft: { back: 22, up: 7.5, look: 1.8 },
   helicopter: { back: 17 * CS, up: 6 * CS, look: 1.2 * CS },
   gunship: { back: 22, up: 7.5, look: 1.5 },
+  airship: { back: 24, up: 6.5, look: 3.1 },
   boat: { back: 9.5, up: 3.4, look: 1 },
   gyroplane: { back: 8, up: 2.8, look: 1.1 },
 };
@@ -216,7 +217,7 @@ export class PassengerMode implements PlayerCraft {
       if (d?.touch && !d.moved && performance.now() - d.t >= HOLD) d.held = true;
       this.aim.turn(m, p.h);
       const from = mountPoint(m, p), dir = aimDir(this.aim.h, this.aim.pitch), nav = this.ctx.nav;
-      nav.arms.update(dt, sim, this.aim.h, this.aim.pitch, this.ctx.camera, this.trigger || !!d?.held, { weapon: w.id, to: () => aimPoint(sim, nav.world, from, dir, w.range) });
+      nav.arms.update(dt, sim, this.aim.h, this.aim.pitch, this.ctx.camera, this.trigger || !!d?.held, { weapon: w.id, from, to: () => aimPoint(sim, nav.world, from, dir, w.range) });
     }
     this.draw();
   }

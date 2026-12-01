@@ -114,6 +114,7 @@ const CRAFTS = () => [
   import('./nav/special-craft').then((m) => m.HovercraftMode),
   import('./nav/special-craft').then((m) => m.HelicopterMode),
   import('./nav/special-craft').then((m) => m.GunshipMode),
+  import('./nav/special-craft').then((m) => m.AirshipMode),
   import('./nav/passenger').then((m) => m.PassengerMode),
 ];
 let crafts: PlayerCraft[] = [];

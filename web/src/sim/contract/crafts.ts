@@ -36,6 +36,7 @@ export interface CraftEvents {
   jet: PlaneEvent;
   fighter: PlaneEvent;
   gunship: SpecialEvent;
+  airship: SpecialEvent;
 }
 
 /** an event of a craft of type K (one of them): its type and its core's event (SimEvent 'craft') */
@@ -122,4 +123,5 @@ export interface CraftStates {
   jet: PlaneCoreState;
   fighter: PlaneCoreState;
   gunship: SpecialCoreState;
+  airship: SpecialCoreState;
 }

@@ -2,7 +2,7 @@
 import type { Vec3 } from '../core/vec';
 import type { Pose } from './contract/pose';
 import type { CraftType, Role, VehicleId, WeaponId } from './contract/ids';
-import { CRAFT_SCALE, GLIDER_HEIGHT } from './craft/craft-motion';
+import { AIRSHIP_SIZE, CRAFT_SCALE, GLIDER_HEIGHT } from './craft/craft-motion';
 import { FIGURE_SCALE } from './figure';
 
 /** a weapon fixed to a seat (a mount): its weapon, the point a shot leaves from in the vehicle's frame (x to its left,
@@ -64,6 +64,9 @@ const FIGHTER_GUN: Mount = Object.freeze({ weapon: 'mg', at: Object.freeze({ x: 
 // eyes just outside the hull's side, so a steep shot down clears its floor and skids
 const doorGun = (side: 1 | -1): Mount => Object.freeze({ weapon: 'mg', at: Object.freeze({ x: 1.2 * side, y: 0.55, z: -0.3 }), yaw: 90 * DEG * side,
   arc: 60 * DEG, pitch: Object.freeze([-70 * DEG, 10 * DEG]) as readonly [number, number] });
+const AIRSHIP_LAUNCHER: Mount = Object.freeze({ weapon: 'launcher',
+  at: Object.freeze({ x: -AIRSHIP_SIZE.gondolaHalfWidth, y: 0.62, z: -0.22 }), yaw: -90 * DEG, arc: 54 * DEG,
+  pitch: Object.freeze([-72 * DEG, 13 * DEG]) as readonly [number, number] });
 const HELI = CRAFT_SCALE.helicopter;
 const WATER_CANNON: Mount = Object.freeze({ weapon: 'water', at: Object.freeze({ x: 0, y: 3.3, z: -0.86 }), yaw: 0, arc: Math.PI,
   pitch: Object.freeze([-25 * DEG, 40 * DEG]) as readonly [number, number] });
@@ -115,6 +118,7 @@ export const SEATS: {
     gyroplane: seats('pilot', at(0, 0.1, 0.86, 1.25), [at(0, 0.19, -0.02, 1.25)]),
     jet: seats('pilot', at(0, -0.3, 1.9, 1.5)),
     fighter: seats('pilot', at(0, 0.3, 0.2, 1.5), [], FIGHTER_GUN),
+    airship: seats('pilot', at(0, -0.25, 1.78), [{ mount: AIRSHIP_LAUNCHER, legs: 1.0 }, at(0.52, -0.20, -1.74)]),
     gunship: seats('pilot', at(-0.5, -0.15, 2.3), [{ mount: doorGun(1), legs: 1.1 }, { mount: doorGun(-1), legs: 1.1 }, at(0, -0.15, -1.35)]),
   },
   person: { foot: Object.freeze([]), bike: Object.freeze([]) },

@@ -17,6 +17,7 @@ export const CORES = {
   helicopter: (t: ClientTuning) => new SpecialCore('helicopter', t.craft, t.fuel.helicopter),
   paraglider: (t: ClientTuning) => new SpecialCore('paraglider', t.craft),
   gunship: (t: ClientTuning) => new SpecialCore('gunship', t.craft, t.fuel.gunship),
+  airship: (t: ClientTuning) => new SpecialCore('airship', t.craft, t.fuel.airship),
   drone: (t: ClientTuning) => new DroneCore(t.drone),
   floatplane: (t: ClientTuning) => new PlaneCore(t.plane, t.fuel.floatplane),
   gyroplane: (t: ClientTuning) => new PlaneCore(t.gyroplane, t.fuel.gyroplane),

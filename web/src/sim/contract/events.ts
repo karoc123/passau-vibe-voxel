@@ -46,8 +46,8 @@ export type SimEvent =
   | { tick: number; kind: 'seated' | 'unseated'; player: PlayerId; seat: Seat }
   | ({ tick: number; kind: 'craft'; entity: EntityRef } & CraftEventOf)
   | { tick: number; kind: 'drive'; entity: EntityRef; note: DriveNote }
-  | { tick: number; kind: 'shot'; weapon: WeaponId; player: PlayerId; at: Vec3; to: Vec3; hit: EntityRef | 'world' | null }
-  | { tick: number; kind: 'launch'; weapon: WeaponId; player: PlayerId; at: Vec3; v: Vec3 }
+  | { tick: number; kind: 'shot'; weapon: WeaponId; player: PlayerId; mounted?: true; at: Vec3; to: Vec3; hit: EntityRef | 'world' | null }
+  | { tick: number; kind: 'launch'; weapon: WeaponId; player: PlayerId; mounted?: true; at: Vec3; v: Vec3 }
   | { tick: number; kind: 'blast'; weapon: WeaponId; player: PlayerId; at: Vec3; r: number }
   | { tick: number; kind: 'fall'; at: Vec3; col: number; row: number; z: number; drop: number; sinks: boolean }
   | { tick: number; kind: 'back'; player: PlayerId; to: WalkPose };

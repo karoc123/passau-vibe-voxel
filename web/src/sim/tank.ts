@@ -25,6 +25,7 @@ export const FUEL: FuelTuning = frozen({
   jet: frozen({ full: 150, idle: 0.1 }),
   fighter: frozen({ full: 240, idle: 0.1 }),
   gunship: frozen({ full: 150, idle: 0.1 }),
+  airship: frozen({ full: 300, idle: 0.06 }),
 });
 
 /** the tank's steps from empty to full: only a whole step crosses the wire (fuel goes down slowly; 0.5 % is finer than

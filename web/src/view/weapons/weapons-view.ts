@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { SimClient } from '../../client/sim-client';
 import type { Pose } from '../../sim/contract/pose';
 import type { WeaponId } from '../../sim/contract/ids';
-import { weaponById, weaponIn } from '../../sim/weapons';
+import { weaponIn } from '../../sim/weapons';
 import { WEAPON_VIEWS } from './index';
 import type { WeaponEvent, WeaponView } from './weapon-view';
 
@@ -65,6 +65,11 @@ export class WeaponsView {
     this.kick = 1;
   }
 
+  /** Flash from the mount as drawn while its shot is on the way to the host. */
+  firedFromMount(weapon: WeaponId, at: THREE.Vector3Like, dir: THREE.Vector3Like) {
+    this.views.get(weapon)?.fired?.(new THREE.Vector3().copy(at), new THREE.Vector3().copy(dir));
+  }
+
   /** the frame's events and effects; avatars: the others on foot as drawn, each given the gun in their hand; eye:
    * where the frame is seen from */
   update(dt: number, avatars: readonly ArmedAvatar[], eye: THREE.Vector3, swimming: boolean) {
@@ -73,7 +78,7 @@ export class WeaponsView {
       if (!('weapon' in e)) continue;
       const own = e.player === C.player;
       // (the host's shot leaves from the eyes; the page's own is drawn from its muzzle, where its flash was)
-      const fromMuzzle = own && this.muzzle && weaponById(e.weapon)?.slot !== undefined && (e.kind === 'shot' || e.kind === 'launch');
+      const fromMuzzle = own && this.muzzle && (e.kind === 'shot' || e.kind === 'launch') && !e.mounted;
       this.views.get(e.weapon)?.event(fromMuzzle ? { ...e, at: this.muzzle!.clone() } as WeaponEvent : e, own);
     }
     this.seen = C.tick;

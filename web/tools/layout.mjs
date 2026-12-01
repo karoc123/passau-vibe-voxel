@@ -207,14 +207,13 @@ const plane = (type, track) => enter('plane', type, { x: SQUARE.x, y: 200 + 40 *
 const afoot = (P) => T(P, () => window.__three.nav.onFoot && !window.__three.nav.enteringWalk && window.__sim.seat()?.role === 'walker');
 
 // on the touch page: what a thumb does there (null: as it should; else what went wrong)
-const shots = (P, since) => P.evaluate((since) => window.__sim.eventsSince(since).filter((e) => e.kind === 'shot' && e.player === window.__sim.player).length, since);
-const holdFires = async (P) => {
+const holdFires = async (P, kind = 'shot') => {
   const cdp = await P.context().newCDPSession(P), t0 = await P.evaluate(() => window.__sim.tick), at = { x: 300, y: 200 };
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
-  const on = await T(P, (t0) => window.__sim.eventsSince(t0).filter((e) => e.kind === 'shot' && e.player === window.__sim.player).length >= 3, t0, 15000);
+  const on = await T(P, ([since, kind]) => window.__sim.eventsSince(since).filter((e) => e.kind === kind && e.player === window.__sim.player).length >= 3, [t0, kind], 15000);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await cdp.detach();
-  return on ? null : `a thumb held still at the gun fired ${await shots(P, t0)} shots, not on and on`;
+  return on ? null : 'a thumb held still at the gun did not fire repeatedly';
 };
 // (the phone has no T: the menu's entry)
 const resetPuts = async (P) => {
@@ -301,6 +300,10 @@ const SITUATIONS = [
   { name: 'the military helicopter', into: fromMenu('Military helicopter', 'gunship'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['gunship', /climb/i, /stick/i] },
   { name: 'at the military helicopter\'s gun', into: nextSeat, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'on the military helicopter\'s bench', into: async (P) => (await nextSeat(P)) && nextSeat(P), thumb: viewSwaps, touch: ['#board-button', '#seat-button', '#view-button'], help: ['passenger', /look/i, /look/i] },
+  { name: 'the airship', into: fromMenu('Airship', 'airship', 'airship', { x: 773, z: 688 }),
+    touch: ['#board-button', '#seat-button'], fuel: true, help: ['airship', /climb/i, /stick/i] },
+  { name: 'at the airship launcher', into: nextSeat, thumb: (P) => holdFires(P, 'launch'),
+    touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'at the boat\'s wheel', into: enter('boat', 'boat', BOAT), thumb: resetPuts, touch: ['#boat-drift-button', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['boat', /steer.*drift/i, /stick|thumb/i] },
   { name: 'at the boat\'s gun', into: nextSeat, thumb: holdFires, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'the jet ski', into: fromMenu('Jet ski', 'boat', 'jetski'), touch: ['#boat-drift-button', '#board-button'],

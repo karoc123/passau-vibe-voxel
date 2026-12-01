@@ -28,7 +28,7 @@ import type { Nav } from './nav';
 // m from its sides: a step inside the host's Tuning.walk.board, so a walk the host has not yet taken is no refusal
 const REACH = 3;
 // the shells whose own keys have E (fpv.ts, special-craft.ts)
-const E_TAKEN = new Set(['fpv', 'helicopter', 'gunship', 'hovercraft', 'paraglider']);
+const E_TAKEN = new Set(['fpv', 'helicopter', 'gunship', 'airship', 'hovercraft', 'paraglider']);
 // (one is got into only where the host placed it, before its flight)
 const NOT_BOARDED = 'paraglider';
 /** the keys that get in (E) and out (E where free, X anywhere; X: the paraglider opened and folded away) */

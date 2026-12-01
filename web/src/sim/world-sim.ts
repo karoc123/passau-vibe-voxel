@@ -725,8 +725,9 @@ export class WorldSim {
   // (a shot's points to the cm: their digits were most of its bytes, ten a second a gun)
   private shoot(by: PlayerId, own: EntityRef, w: Weapon, from: Vec3, dir: Vec3) {
     const shot = w.fire(this.shotWorld(own), from, dir);
+    const mounted = own.kind === 'craft' || own.kind === 'car';
     if (!('fly' in shot)) {
-      this.due.push({ kind: 'shot', weapon: w.id, player: by, at: to(shot.at, 100), to: to(shot.to, 100), hit: shot.hit });
+      this.due.push({ kind: 'shot', weapon: w.id, player: by, ...(mounted && { mounted: true }), at: to(shot.at, 100), to: to(shot.to, 100), hit: shot.hit });
       if (!w.damage) return;
       const life = shot.hit && shot.hit !== 'world' ? this.lifeOf(shot.hit) : null;
       if (life) this.hurt(life, w.damage.kind, w.damage.points);
@@ -738,7 +739,7 @@ export class WorldSim {
     }
     if (!w.damage) return;
     this.flying.push({ player: by, weapon: w.id, damage: w.damage, own, p: shot, t: 0 });
-    this.due.push({ kind: 'launch', weapon: w.id, player: by, at: { ...shot.at }, v: { ...shot.v } });
+    this.due.push({ kind: 'launch', weapon: w.id, player: by, ...(mounted && { mounted: true }), at: { ...shot.at }, v: { ...shot.v } });
   }
 
   // the projectiles' flight through this tick; one that bursts: its blast, and its crater for the host to apply
