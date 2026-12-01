@@ -29,10 +29,11 @@ export interface ShotWorld { voxels: VoxelRay | null; bodies(near?: MapBox): Ite
 const BODY_REACH = 7;
 
 /** what a shot did: from at to to, what stopped it (null: nothing within its range) */
-export interface Shot { at: Vec3; to: Vec3; hit: EntityRef | 'world' | null }
+export interface Shot { kind: 'ray'; at: Vec3; to: Vec3; hit: EntityRef | 'world' | null }
 
 /** A ballistic projectile followed across ticks until its first contact or time limit. */
 export interface Projectile {
+  kind: 'projectile';
   at: Vec3;
   v: Vec3;
   seconds: number;
@@ -74,9 +75,12 @@ export interface Weapon {
   range: number;
   /** what it does to what it hits: points of a kind (a blast's at its middle, none at reach m from it) */
   damage: { kind: DamageKind; points: number; reach?: number } | null;
-  /** Fired along unit dir. forward is the host's recent movement along the attack on foot, in m/s. */
-  fire(world: ShotWorld, from: Vec3, dir: Vec3, forward?: number): Shot | Projectile | Swing | Volley;
+  /** fired along unit dir by a shooter running over the ground at run (m/s; none: standing, in a seat, in the air) */
+  fire(world: ShotWorld, from: Vec3, dir: Vec3, run?: { x: number; z: number }): Outcome;
 }
+
+/** what a weapon's fire is: the host acts on each kind once (sim/world-sim.ts), whichever weapon made it */
+export type Outcome = Shot | Projectile | Swing | Volley;
 
 /** the unit direction of heading h (0: +z, pi/2: +x) and pitch (up) */
 export function aimDir(h: number, pitch: number): Vec3 {
@@ -96,7 +100,7 @@ export function trace(world: ShotWorld, o: Vec3, d: Vec3, max: number): Shot {
     const tb = boxHit(o, d, b);
     if (tb < t) { t = tb; hit = { kind: b.entity.kind, id: b.entity.id }; }
   }
-  return { at: { ...o }, to: { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t }, hit };
+  return { kind: 'ray', at: { ...o }, to: { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t }, hit };
 }
 
 // the squared distance on the map from (px, pz) to the segment (ax, az)-(bx, bz)

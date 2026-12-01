@@ -6,7 +6,7 @@ import type { Nav } from './nav';
 import { CraftLink, type CraftContext, type CraftEnv, type CraftSpot, type PlayerCraft } from './craft';
 import type { CraftView } from '../client/sim-client';
 import { planeNose, type PlaneCore, type PlaneDrawn } from '../sim/craft/plane-core';
-import { collisionWorld, FIGHTER, findGyroplaneStart, GYROPLANE, JET, PLANE, type PlaneConfig } from '../sim/craft/plane-flight';
+import { collisionWorld, FIGHTER, findRunwayStart, GYROPLANE, JET, PLANE, type PlaneConfig } from '../sim/craft/plane-flight';
 import { mountOf, mountPoint, SEATS, type Mount } from '../sim/seats';
 import { REACH, weaponById } from '../sim/weapons';
 import { aimPoint } from './gunner';
@@ -242,7 +242,7 @@ export class PlaneMode implements PlayerCraft {
       this.throttle = 0;
     } else if (this.type.id === 'gyroplane') {
       const t = this.link.sim!.tuning.gyroplane;
-      const found = findGyroplaneStart(collisionWorld(col, this.meta.H), s.x, s.z, s.heading, t);
+      const found = findRunwayStart(collisionWorld(col, this.meta.H), s.x, s.z, s.heading, t);
       if (found === null && performance.now() - s.at < 8000) return;
       if (!found) { this.panel.say('No clear ground near the view', 2500); this.nav.flyUp(); return; }
       this.link.put({ x: found.x, y: found.y, z: found.z, h: found.heading, ground: true });

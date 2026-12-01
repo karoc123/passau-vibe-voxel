@@ -12,7 +12,7 @@ export function flight(at: Vec3, v: Vec3, t: number, out: Vec3 = { x: 0, y: 0, z
 }
 
 export function ballistic(from: Vec3, dir: Vec3, speed: number, seconds: number, effect: Projectile['effect']): Projectile {
-  return { at: { ...from }, v: { x: dir.x * speed, y: dir.y * speed, z: dir.z * speed }, seconds, effect };
+  return { kind: 'projectile', at: { ...from }, v: { x: dir.x * speed, y: dir.y * speed, z: dir.z * speed }, seconds, effect };
 }
 
 /** Sweep each tick's segment, including the last partial segment if it expires mid-tick. */

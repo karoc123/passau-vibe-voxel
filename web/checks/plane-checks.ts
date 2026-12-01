@@ -1,6 +1,6 @@
 import { CORES } from '../src/sim/craft/cores';
 import { PlaneCore } from '../src/sim/craft/plane-core';
-import { findGyroplaneStart, GYROPLANE, PLANE, PlaneFlight, type PlaneConfig, type PlaneWorld } from '../src/sim/craft/plane-flight';
+import { findRunwayStart, GYROPLANE, PLANE, PlaneFlight, type PlaneConfig, type PlaneWorld } from '../src/sim/craft/plane-flight';
 import { DEFAULT_TUNING } from '../src/sim/tuning';
 import type { PlaneEvent } from '../src/sim/contract/crafts';
 import type { PlaneInput } from '../src/sim/contract/inputs';
@@ -51,7 +51,7 @@ function open(c = PLANE) {
 export function runGyroplaneChecks(): Check[] {
   const c = GYROPLANE, f = new PlaneFlight(c), w = open(c);
   const x = 100, z = 1500, h = Math.PI / 2;
-  const start = findGyroplaneStart(w, x, z, h);
+  const start = findRunwayStart(w, x, z, h);
   if (!start) throw new Error('no gyroplane start in the open meadow');
   f.reset(start);
   const idle = fly(f, w, 2, () => ({ pitch: 1, turn: 0, throttle: 0 }));
@@ -72,8 +72,8 @@ export function runGyroplaneChecks(): Check[] {
   flooded.add({ x0: 20, x1: 205, z0: 1445, z1: 1555, kind: 'terrain', water: true, top: w.ground });
   const blocked = open(c);
   blocked.add({ x0: 20, x1: 205, z0: 1445, z1: 1555, kind: 'structure', top: w.ground + 12 });
-  const inWater = findGyroplaneStart(flooded, x, z, h);
-  const onRoof = findGyroplaneStart(blocked, x, z, h);
+  const inWater = findRunwayStart(flooded, x, z, h);
+  const onRoof = findRunwayStart(blocked, x, z, h);
   const safeStart = [inWater, onRoof].every((p) => p === false || (p && w.ground + c.GEAR.height === p.y &&
     (p.x < 20 || p.x >= 205 || p.z < 1445 || p.z >= 1555)));
 

@@ -708,7 +708,7 @@ function wheelSurface(w: PlaneWorld, x: number, z: number, ceiling: number) {
 }
 
 /** Find a flat, dry takeoff strip near the view, with room for the rotor. Null when tiles are still loading. */
-export function findGyroplaneStart(w: PlaneWorld, x: number, z: number, heading: number, c: PlaneConfig = GYROPLANE): PlanePose | false | null {
+export function findRunwayStart(w: PlaneWorld, x: number, z: number, heading: number, c: PlaneConfig = GYROPLANE): PlanePose | false | null {
   if (!c.GEAR) return false;
   let loading = false;
   const reach = c.WING_X + c.WING_R;

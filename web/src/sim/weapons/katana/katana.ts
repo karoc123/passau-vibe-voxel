@@ -15,7 +15,9 @@ export const katana: Weapon = {
   rate: 1.65,
   range: Math.max(KATANA.sweep.reach, KATANA.dash.reach),
   damage: { kind: 'melee', points: 43 },
-  fire(world, from, dir, forward = 0) {
+  fire(world, from, dir, run) {
+    // (a sprint into the swing makes it a lunge: the run's speed along the aim on the map)
+    const forward = run ? (run.x * dir.x + run.z * dir.z) / Math.max(1e-6, Math.hypot(dir.x, dir.z)) : 0;
     const style: SwingStyle = forward >= SPRINT ? 'dash' : 'sweep';
     const { arc, reach, rays } = KATANA[style], h = Math.atan2(dir.x, dir.z);
     const pitch = Math.max(-0.75, Math.min(0.75, Math.asin(dir.y)));

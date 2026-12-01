@@ -721,46 +721,46 @@ export class WorldSim {
   private fire(player: PlayerId, a: { w: Weapon; own: EntityRef; from: Vec3; dir: Vec3 }) {
     const P = this.players.get(player) as PlayerState;
     if (!(P.trigger ??= new Trigger()).pull(a.w, this.clock)) return;
-    const W = P.walk;
-    let forward = 0;
-    if (a.w.damage?.kind === 'melee' && W && W.pose.moving && !W.pose.swim && !W.hooked && !W.on && this.clock - W.sent.at < 0.20) {
-      const { x, y, z } = W.pose, floor = this.ground?.support(x, z, y + 0.12);
-      if (floor === undefined || Math.abs(y - floor) < 0.12) {
-        const { x: dx, z: dz } = a.dir;
-        forward = (W.vx * dx + W.vz * dz) / Math.max(1e-6, Math.hypot(dx, dz));
-      }
-    }
-    this.shoot(player, a.own, a.w, a.from, a.dir, forward);
+    this.shoot(player, a.own, a.w, a.from, a.dir, this.run(P.walk));
+  }
+
+  // a walker's run over the ground (m/s), for a weapon whose fire it changes; none while it stands, swims, hangs on the
+  // hook, rides a roof or is in the air, or its last pose is older than a few ticks
+  private run(W: Walk | undefined) {
+    if (!W || !W.pose.moving || W.pose.swim || W.hooked || W.on || this.clock - W.sent.at >= 0.2) return undefined;
+    const { x, y, z } = W.pose, floor = this.ground?.support(x, z, y + 0.12);
+    return floor === undefined || Math.abs(y - floor) < 0.12 ? { x: W.vx, z: W.vz } : undefined;
   }
 
   // w fired by `by` (a player, or an NPC: the same shot), from its body own's eyes along unit dir; what it hits harmed.
   // (a shot's points to the cm: their digits were most of its bytes, ten a second a gun)
-  private shoot(by: PlayerId, own: EntityRef, w: Weapon, from: Vec3, dir: Vec3, forward = 0) {
-    const shot = w.fire(this.shotWorld(own), from, dir, forward);
-    if ('kind' in shot) {
-      if (shot.kind === 'swing') {
+  private shoot(by: PlayerId, own: EntityRef, w: Weapon, from: Vec3, dir: Vec3, run?: { x: number; z: number }) {
+    const shot = w.fire(this.shotWorld(own), from, dir, run), mounted = own.kind === 'craft' || own.kind === 'car';
+    switch (shot.kind) {
+      case 'ray':
+        this.due.push({ kind: 'shot', weapon: w.id, player: by, ...(mounted && { mounted: true }), at: to(shot.at, 100), to: to(shot.to, 100), hit: shot.hit });
+        if (!w.damage) return;
+        if (shot.hit && shot.hit !== 'world') this.hurtByHit(by, from, w.damage, shot.hit);
+        break;
+      case 'swing':
         this.due.push({ kind: 'swing', weapon: w.id, player: by, at: to(shot.at, 100), style: shot.style, hits: shot.hits });
         for (const hit of shot.hits) this.hurtByHit(by, from, w.damage, hit);
-      } else {
+        return;
+      case 'volley': {
         const { h, pitch, stops, impacts } = shot;
         this.due.push({ kind: 'volley', weapon: w.id, player: by, at: to(shot.at, 100), h, pitch, stops, hits: impacts.map((i) => i.entity) });
         for (const { entity, share } of impacts) this.hurtByHit(by, from, w.damage, entity, share);
-        this.heard(by, from);
+        break;
       }
-      return;
+      case 'projectile': {
+        if (!w.damage) return;
+        const projectile = this.nextProjectile++;
+        this.flying.push({ id: projectile, player: by, weapon: w.id, damage: w.damage, own, p: shot, t: 0 });
+        this.due.push({ kind: 'launch', weapon: w.id, player: by, projectile, ...(mounted && { mounted: true }), at: { ...shot.at }, v: { ...shot.v } });
+        return;
+      }
     }
-    const mounted = own.kind === 'craft' || own.kind === 'car';
-    if (!('v' in shot)) {
-      this.due.push({ kind: 'shot', weapon: w.id, player: by, ...(mounted && { mounted: true }), at: to(shot.at, 100), to: to(shot.to, 100), hit: shot.hit });
-      if (!w.damage) return;
-      if (shot.hit && shot.hit !== 'world') this.hurtByHit(by, from, w.damage, shot.hit);
-      this.heard(by, from);
-      return;
-    }
-    if (!w.damage) return;
-    const projectile = this.nextProjectile++;
-    this.flying.push({ id: projectile, player: by, weapon: w.id, damage: w.damage, own, p: shot, t: 0 });
-    this.due.push({ kind: 'launch', weapon: w.id, player: by, projectile, ...(mounted && { mounted: true }), at: { ...shot.at }, v: { ...shot.v } });
+    this.heard(by, from);
   }
 
   private hurtByHit(by: PlayerId, from: Vec3, damage: Weapon['damage'], hit: EntityRef, share = 1) {
