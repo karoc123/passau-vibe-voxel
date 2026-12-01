@@ -51,6 +51,8 @@ const W = add('wall', sx, sz + 1.96), B = add('behind', sx, sz - 1.1), F = add('
 const D = add('runner', 36, 24, 'katana'), T = add('forward', 36, 27.1), U = add('runner-side', 37.5, 26.0);
 tick(4);
 const sword = weaponById('katana');
+// (a blow lands its windup after the pull)
+const LAND = 1 + Math.ceil(sword.swing.windup / STEP);
 check(sword?.kit === 'melee' && S.kit()?.held[1] === 'katana', 'the katana is carried in the melee slot (key 2)');
 const start = sim.tick, swing = (c, h = 0, pitch = 0) => c.send({ kind: 'fire', slot: 2, h, pitch });
 const attacks = (c, player = S.player, since = start) => c.eventsSince(since).filter((e) => e.kind === 'swing' && e.player === player);
@@ -74,7 +76,7 @@ check(carry && held().children.some((o) => o.geometry?.type === 'ExtrudeGeometry
   carry.children.some((o) => o.geometry?.type === 'ExtrudeGeometry'), 'both pages draw the long curved blade and hilt');
 
 swing(S);
-tick();
+tick(LAND);
 const e = attacks(S)[0], seen = attacks(L)[0];
 check(e?.style === 'sweep' && hitIds(e) === joined(L, R) && [L, R].every((c) => hurt(c) === 100 - sword.damage.points),
   `a standing sweep hits both exposed targets once (${hitIds(e)})`);
@@ -86,7 +88,8 @@ check(Math.abs(held().rotation.y - idle) > 0.45 && Math.abs(carry.rotation.y - o
   'an accepted sweep visibly accelerates through the held and nearby carried models');
 playerView.update(0.4, [], eye, false);
 observerView.update(0.4, show(), eye, false);
-check(held().rotation.y === idle && carry.rotation.y === otherIdle, 'both weapon models settle after the swing');
+// (the held one at rest still sways a little)
+check(Math.abs(held().rotation.y - idle) < 0.05 && carry.rotation.y === otherIdle, 'both weapon models settle after the swing');
 
 for (let i = 0; i < 12; i++) { swing(S, Math.PI); tick(); }
 check(attacks(S).length === 1, 'repeated commands cannot swing during cooldown');
@@ -98,7 +101,7 @@ D.send({ kind: 'seatInput', role: 'walker', input: { x: 36, y: 0, z: 24.62, h: 0
 tick();
 D.send({ kind: 'seatInput', role: 'walker', input: { x: 36, y: 0, z: 25.24, h: 0, moving: true, arm: 'katana' } });
 swing(D);
-tick();
+tick(LAND);
 const sprint = attacks(D, D.player, runStart)[0];
 check(sprint?.style === 'dash' && hitIds(sprint) === joined(T) && hurt(T) === 100 - sword.damage.points && hurt(U) === 100,
   `the host's measured sprint makes one narrow forward strike (${sprint?.style}, ${hitIds(sprint)})`);
@@ -112,7 +115,7 @@ const stopped = sim.tick;
 const pose = sim.players.get(D.player).walk.pose;
 D.send({ kind: 'seatInput', role: 'walker', input: { ...pose, moving: true, arm: 'katana' } });
 swing(D, Math.PI);
-tick();
+tick(LAND);
 check(attacks(D, D.player, stopped)[0]?.style === 'sweep', 'a moving flag alone cannot select the running attack');
 
 tick(24);
@@ -121,7 +124,7 @@ tick();
 const airborne = sim.tick;
 D.send({ kind: 'seatInput', role: 'walker', input: { x: 31, y: 4.9, z: 30.62, h: 0, moving: true, arm: 'katana' } });
 swing(D);
-tick();
+tick(LAND);
 check(attacks(D, D.player, airborne)[0]?.style === 'sweep', 'a fast airborne body is not treated as a sprint');
 
 const of = (id, x, y, z) => ({ entity: { kind: 'avatar', id }, x, y, z, h: 0, r: 0.22, l: 0.22, ht: 1.4 });

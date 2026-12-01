@@ -21,6 +21,8 @@ export class Arms {
   trigger = false;
   /** the drawing of the shots (main.ts), which shows the page's own flash at once */
   view: WeaponsView | null = null;
+  /** a shot on foot throwing the aim (rad up, aside) */
+  kick: ((pitch: number, yaw: number) => void) | null = null;
   // s until the weapon in hand may fire again
   private wait = 0;
   // a tap asked for one shot: kept until the weapon may fire, so a tap during the wait still fires
@@ -111,5 +113,6 @@ export class Arms {
     if (gun?.flash) gun.flash();
     else if (gun?.from) this.view?.firedFromMount(w.id, gun.from, aimDir(h, pitch));
     else if (!gun && loaded && !w.cycle) this.view?.fired(w.id, camera);
+    if (!gun && loaded && w.kick) this.kick?.(w.kick.pitch, (Math.random() * 2 - 1) * w.kick.yaw);
   }
 }

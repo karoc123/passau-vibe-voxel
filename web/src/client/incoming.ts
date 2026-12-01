@@ -16,8 +16,13 @@ export interface Incoming { by: PlayerId; from: Vec3; hit: boolean }
 const NEAR = 6, FAR = 12;
 
 /** what event e means to the player as incoming fire, or null: none. The one place that says so, whoever fired (an
- * NPC on foot, a lookout, an enemy plane, another player) */
+ * NPC on foot, a lookout, an enemy plane, another player) or struck (an enemy of the crowd) */
 export function incoming(e: SimEvent, me: Target): Incoming | null {
+  // (a blow or a crash by something: an enemy's fist as much as a shot is to be turned to)
+  if (e.kind === 'impact') {
+    const b = me.body;
+    return b && e.by && e.entity.kind === b.kind && e.entity.id === b.id ? { by: `${e.by.kind}${e.by.id}`, from: e.at, hit: true } : null;
+  }
   if (e.kind === 'blast') {
     const reach = weaponById(e.weapon)?.damage?.reach ?? e.r;
     return Math.hypot(e.at.x - me.at.x, e.at.y - me.at.y, e.at.z - me.at.z) < reach ? { by: e.player, from: e.at, hit: true } : null;

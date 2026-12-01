@@ -129,6 +129,7 @@ export class StreetLife {
       this.group.add(this.boats.group);
     }
     this.viewer = { x: viewer.x, z: viewer.z, y: viewer.y };
+    this.avatars.viewer = this.viewer;
     this.viewOn = !!camera;
     if (camera) {
       camera.updateMatrixWorld();
@@ -140,6 +141,9 @@ export class StreetLife {
     for (const e of events) {
       const d = e.kind === 'dropped' && this.drawnPeople.get(e.person);
       if (d) this.addFallen(e.col, e.bike, d, d.h, 0, 1, 0, 0);
+      // (a body hit is seen on the body: an avatar flinches and flashes, both bleed)
+      if (e.kind === 'shot' && e.hit && e.hit !== 'world') this.struck(e.hit, e.at, e.to);
+      else if (e.kind === 'swing') for (const h of e.hits) this.struck(h, e.at);
     }
     for (const e of events) {
       if (e.kind !== 'struck') continue;
@@ -151,6 +155,13 @@ export class StreetLife {
       f.thrown = { a: 0, spin: Math.PI / 2 * G / (vy + Math.sqrt(vy * vy + 2 * G * (MID - LIE))), bv: Math.min(FALL_V, v * 0.6), g0: pose.y };
     }
     this.render(Math.min(dt, 0.1), night, T.acc);
+  }
+
+  // a body hit from at, at to (none: where it is drawn, at its chest)
+  private struck(hit: EntityRef, at: THREE.Vector3Like, to?: THREE.Vector3Like) {
+    if (hit.kind === 'avatar') this.avatars.struck(hit.id, at, to);
+    const p = hit.kind === 'person' && this.drawnPeople.get(hit.id);
+    if (p) this.avatars.bleed(at, to ?? { x: p.x, y: p.y + CHEST, z: p.z });
   }
 
   // the signal heads near the viewer (and their poles)

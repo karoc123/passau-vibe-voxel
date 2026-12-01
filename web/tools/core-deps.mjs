@@ -138,8 +138,10 @@ for (const f of PORTS_ONLY) {
   for (const m of bare.matchAll(/(?<![\w$.])(?:performance|console|Date|process)(?![\w$])/g)) bad.push(`src/${f}:${lineOf(bare, m.index)}: ${m[0]}: a port's (HostPorts), not the host's`);
 }
 
-// nothing in src/ imports from checks/ (it would ship a test harness); a craft's package only from its registry
-const CRAFT_PACKAGES = [[path.join(src, 'sim', 'crafts'), 'a craft'], [path.join(src, 'view', 'crafts'), "a craft look's"]]
+// nothing in src/ imports from checks/ (it would ship a test harness); a craft's or an enemy's package only from its
+// registry
+const CRAFT_PACKAGES = [[path.join(src, 'sim', 'crafts'), 'a craft'], [path.join(src, 'view', 'crafts'), "a craft look's"],
+  [path.join(src, 'sim', 'enemies'), 'an enemy'], [path.join(src, 'view', 'enemies'), "an enemy look's"]]
   .map(([dir, what]) => ({ registry: path.join(dir, 'index.ts'), what, of: (f) => { const r = path.relative(dir, f).split(path.sep); return r.length > 1 && r[0] !== '..' ? r[0] : null; } }));
 const apps = walk(src, []);
 for (const file of apps) {
@@ -318,5 +320,5 @@ if (verbose || bad.length) console.log(`scanned: ${scanned.join(', ')}`);
 if (verbose) { console.log(`baseline (${BASELINE.length}):`); for (const k of BASELINE) console.log(`  ${k}`); }
 if (bad.length) { for (const b of bad) console.log(`  FAIL ${b}`); console.log(`FAIL core-deps: ${bad.length} violation(s)`); process.exit(1); }
 const of = (r) => BASELINE.filter((k) => k.startsWith(r)).length;
-console.log(`PASS core-deps: ${scanned.length} modules (src/core/, src/sim/, src/physics/, src/client/sim-client.ts, src/host/sim-host.ts and what they import) free of three.js, util.ts, voxelMaterial.ts and DOM globals, a weapon package imported only by sim/weapons/index.ts; ${apps.length} modules of src/ import nothing from checks/ and a craft's packages only through sim/crafts/index.ts and view/crafts/index.ts`);
+console.log(`PASS core-deps: ${scanned.length} modules (src/core/, src/sim/, src/physics/, src/client/sim-client.ts, src/host/sim-host.ts and what they import) free of three.js, util.ts, voxelMaterial.ts and DOM globals, a weapon package imported only by sim/weapons/index.ts; ${apps.length} modules of src/ import nothing from checks/ a craft's and an enemy's packages only through their registries`);
 console.log(`PASS core-deps layers: ${edges.size} modules, ${[...edges.values()].reduce((s, e) => s + e.length, 0)} imports in src/, no value-import cycle; baseline: R1 ${of('R1')} imports, R2 ${of('R2')} type cycles, R4 ${of('R4')}, R5 ${of('R5')} (sim/contract/ types only), R6 ${of('R6')} (touch read outside touch/); none new, none gone`);

@@ -286,11 +286,13 @@ body.gun-stop #arms .crosshair { mix-blend-mode: normal; opacity: .5; filter: gr
 #arms .slots span { padding: 3px 8px; border-radius: 4px; background: rgba(16,17,20,.45); opacity: .6; }
 #arms .slots span.on { opacity: 1; background: rgba(16,17,20,.7); outline: 1px solid rgba(255,255,255,.7); }
 #arms .slots span.offer, #arms .slots span.bandages { opacity: .9; }
+#arms .slots span.injured { opacity: 1; color: #ff6a5a; }
+#arms .slots span.crouch { opacity: .9; }
 /* on a touch screen the weapon in hand alone, a tap on it for the next (no button of its own by the thumb); the
    bottom's middle from the edge up: Get in/out and the seat switch (touch/touch.css), the health, the weapon */
 @media (pointer: coarse) {
   #arms .slots { bottom: calc(72px + var(--sb)); min-width: 88px; min-height: 44px; align-items: center; justify-content: center; pointer-events: auto; touch-action: manipulation; }
-  #arms .slots span:not(.on) { display: none; }
+  #arms .slots span:not(.on):not(.injured) { display: none; }
 }
 /* driving on a touch screen: the handbrake (nav/drive.ts, held) where the right thumb rests, the left thumb on the one
    stick; in the Jump button's place (touch/touch.css) */

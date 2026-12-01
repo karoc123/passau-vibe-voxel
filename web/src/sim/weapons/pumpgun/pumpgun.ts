@@ -25,7 +25,7 @@ export const pumpgun: Weapon = {
   kit: 'primary',
   magazine: { size: 6, reload: 2.6, carry: 30 },
   name: 'Pumpgun',
-  rate: 1 / PUMP_CYCLE,
+  rate: 1 / PUMP_CYCLE, kick: { pitch: 0.05, yaw: 0.012 },
   cycle: true,
   range: PUMP_RANGE,
   damage: { kind: 'bullet', points: 90 },

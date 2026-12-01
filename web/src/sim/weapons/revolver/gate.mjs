@@ -78,7 +78,8 @@ check(six.length === 6 && left(A) === 0 && reloading(A) && !reloading(C) &&
   six.every((s, i) => i === 0 || s.tick - six[i - 1].tick >= 6), 'bunched requests spend exactly six rounds, then only the owner sees an empty, reloading drum');
 fire(C, 0);
 fire(A, Math.PI, 2);
-tick();
+// (bare hands' blow lands once its windup is over)
+for (let i = 0; i < 4; i++) tick();
 check(shots(C, C.c.player).length === 1 && left(C) === 5 && left(B) === undefined &&
   left(A) === 0 && A.c.eventsSince(spent).some((e) => e.kind === 'swing' && e.weapon === 'fists' && e.player === A.c.player),
   'the reload neither consumes another player’s rounds nor prevents switching to bare hands');

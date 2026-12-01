@@ -11,6 +11,9 @@ interface Rounds { left: number; reserve: number; readyAt: number }
 /** the bandages one carries at most; what one gives back (points), how long it takes to put on (s), how far (m) its
  * player may shift meanwhile (a step, not a walk off) */
 export const BANDAGE = { most: 5, points: 40, seconds: 3, drift: 0.6 } as const;
+/** an enemy's blow leaving its player under this much health injures them: they run slower (RUN_INJURED of their
+ * run, nav/foot.ts) till a bandage is put on */
+export const INJURED = 50;
 
 // the rounds found with a weapon or as rounds for it: two magazines
 const found = (w: Weapon) => 2 * (w.magazine?.size ?? 0);
@@ -19,6 +22,8 @@ export class Kit {
   readonly held: Record<KitSlot, WeaponId | null> = { primary: null, melee: null, utility: null };
   private readonly rounds = new Map<WeaponId, Rounds>();
   bandages = 0;
+  /** hurt by a blow under INJURED: slower till a bandage is done */
+  injured = false;
   // a bandage being put on: done at until, undone if its player moves off (x, z)
   private wrap: { until: number; x: number; z: number } | null = null;
   /** tried out from the orbit view: its reserve never runs out (a reload still takes its time) */
@@ -102,6 +107,7 @@ export class Kit {
     if (now + 1e-9 < w.until) return 0;
     this.wrap = null;
     this.bandages--;
+    this.injured = false;
     return BANDAGE.points;
   }
 
@@ -117,6 +123,7 @@ export class Kit {
     }
     if (this.bandages) out.bandages = this.bandages;
     if (this.wrap) out.bandaging = 1;
+    if (this.injured) out.injured = 1;
     return out;
   }
 

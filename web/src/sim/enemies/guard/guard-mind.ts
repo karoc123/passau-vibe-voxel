@@ -1,8 +1,8 @@
 // An NPC's behaviour: one small state machine (owner 2026-11-27: iterative steps, not too much at once). Cover and
 // flanking come later. No three.js, no DOM (tools/core-deps.mjs).
-import type { Vec3 } from '../core/vec';
-import type { PlayerId } from './contract/ids';
-import type { NpcTuning } from './tuning';
+import type { Vec3 } from '../../../core/vec';
+import type { NpcTuning } from '../../tuning';
+import { keep, type Act, type Brain, type Me, type Senses } from '../enemy';
 
 /** what an NPC does at its post: a guard stands at (x, z) facing h, a lookout too (with its own numbers,
  * Tuning.lookout); a patrol walks its loop's points in turn */
@@ -11,20 +11,15 @@ export type Duty = { kind: 'guard' | 'lookout'; x: number; z: number; h: number 
 /** post: on its duty; attack: a player in sight; search: walking to where it last saw them; back: to its post */
 type MindState = 'post' | 'attack' | 'search' | 'back';
 
-export interface Mind {
+export interface Mind extends Brain {
+  readonly kind: 'guard';
   readonly duty: Duty;
   /** its own numbers (Tuning.npc, a lookout's Tuning.lookout) */
   readonly k: NpcTuning;
   /** the camp whose squad it is in (null: none, a debug NPC) */
   readonly squad: number | null;
-  /** what it was told since it last thought: a hit, a shot or a blast heard, a squad mate's alarm (where, and the
-   * player, if known) */
-  cue: { at: Vec3; player: PlayerId | null } | null;
   state: MindState;
-  /** the player it attacks or searches for */
-  target: PlayerId | null;
-  /** where the target was when last seen (the point it aims at: a chest, a vehicle's middle), and when (s) */
-  seen: Vec3 | null;
+  /** when the target was last seen (s; seen: where, the point it aims at: a chest, a vehicle's middle) */
   seenAt: number;
   /** when the state began; the patrol's point walked to; when it may first fire at the target; the burst's shots
    * left; when it last looked; when a search reached its place (-1: not yet) */
@@ -36,22 +31,6 @@ export interface Mind {
   there: number;
 }
 
-/** what an NPC perceives (its host's: the players, on foot or in a vehicle, and the voxels between); a player is
- * where it aims at them */
-export interface Senses {
-  /** the nearest player it sees, or null */
-  nearest(): { player: PlayerId; at: Vec3 } | null;
-  /** where player is if it sees them now, else null (down or gone: null too) */
-  sees(player: PlayerId): Vec3 | null;
-}
-
-/** where the NPC is: its feet, and whether it still walks to a goal (false: arrived, or given up) */
-export interface Me { x: number; y: number; z: number; walking: boolean }
-
-/** what the mind wants this tick: walk to goal (null: stand; undefined: as before), at speed (m/s); face h while
- * standing; fire at a point (aimed: spread is the shooter's) */
-export interface Act { goal?: { x: number; z: number } | null; speed: number; face?: number; fire?: Vec3 }
-
 // A player is looked for every LOOK s (a ray a player near costs, each NPC each look). Out of sight LOST s it
 // searches; at the place, it looks round for SEARCH s. It walks towards a target further than ENGAGE m.
 const LOOK = 0.1, LOST = 1, SEARCH = 4, ENGAGE = 20;
@@ -59,13 +38,10 @@ const LOOK = 0.1, LOST = 1, SEARCH = 4, ENGAGE = 20;
 const STROLL = 1.6, RUN = 4;
 
 export function newMind(duty: Duty, now: number, k: NpcTuning, squad: number | null = null): Mind {
-  return { duty, k, squad, cue: null, state: 'post', target: null, seen: null, seenAt: -Infinity, since: now, leg: 0, ready: Infinity, burst: k.burst,
+  return { kind: 'guard', duty, k, squad, cue: null, state: 'post', target: null, seen: null, seenAt: -Infinity, since: now, leg: 0, ready: Infinity, burst: k.burst,
     looked: -Infinity, there: -1 };
 }
 
-/** the NPC told of something at `at` (by player, if known): unless it fights already, it goes to look at its next
- * thought */
-export function cue(m: Mind, at: Vec3, player: PlayerId | null = null) { m.cue = { at, player }; }
 
 /** the mind's tick at clock now (s): rate, the weapon's shots a second */
 export function think(m: Mind, me: Me, s: Senses, now: number, rate: number): Act {
@@ -73,11 +49,11 @@ export function think(m: Mind, me: Me, s: Senses, now: number, rate: number): Ac
   if (now - m.looked >= LOOK - 1e-9) {
     m.looked = now;
     const at = m.target ? s.sees(m.target) : null;
-    if (at) { m.seen = at; m.seenAt = now; }
+    if (at) { keep(m, at); m.seenAt = now; }
     if (m.state !== 'attack' || !at) {
       const n = s.nearest();
       if (n && (n.player !== m.target || m.state !== 'attack')) {
-        m.target = n.player; m.seen = n.at; m.seenAt = now; m.ready = now + m.k.react; m.burst = m.k.burst;
+        m.target = n.player; keep(m, n.at); m.seenAt = now; m.ready = now + m.k.react; m.burst = m.k.burst;
         go('attack');
       }
     }
@@ -86,7 +62,7 @@ export function think(m: Mind, me: Me, s: Senses, now: number, rate: number): Ac
   m.cue = null;
   if (c && m.state !== 'attack') {
     if (c.player) m.target = c.player;
-    m.seen = c.at; m.seenAt = now;
+    keep(m, c.at); m.seenAt = now;
     go('search');
     return { goal: leashed(m, c.at), speed: RUN, face: Math.atan2(c.at.x - me.x, c.at.z - me.z) };
   }

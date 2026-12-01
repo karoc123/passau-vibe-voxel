@@ -123,6 +123,7 @@ export class Nav {
     });
     dom.style.cursor = 'grab';
     this.foot = new Foot(camera, controls, this.keys, this.glide, () => this.world, (near, r) => this.life?.solids(near, r) ?? []);
+    this.arms.kick = (pitch, yaw) => { if (this.onFoot) this.foot.look(yaw, pitch); };
     this.rider = new Rider({
       camera, controls, glide: this.glide, life: () => this.life, sim: () => this.sim, world: () => this.world,
     });
@@ -180,6 +181,9 @@ export class Nav {
   get life() { return this.lifeRef; }
   set life(l: StreetLife | null) { this.lifeRef = l; this.net = null; }
   /** the world sim's client (main.ts: set with the street life) */
+  /** crouching on foot (off when not on foot) */
+  get crouching() { return this.onFoot && this.foot.crouching; }
+  set crouching(on: boolean) { this.foot.crouching = on && this.onFoot; }
   get sim() { return this.simRef; }
   set sim(s: SimClient | null) { this.simRef = s; this.net = null; }
   // turning in place with the keys: the focus is off on its own, put back on release
@@ -213,6 +217,8 @@ export class Nav {
       if (this.onFoot && e.code === 'KeyR' && !e.repeat) { this.arms.reload(); e.preventDefault(); return; }
       if (this.onFoot && e.code === 'KeyB' && !e.repeat) { this.arms.bandage(); e.preventDefault(); return; }
       if (this.onFoot && e.code === 'KeyG' && !e.repeat) { this.arms.take(); e.preventDefault(); return; }
+      if (this.onFoot && e.code === 'KeyC' && !e.repeat) { this.foot.crouching = !this.foot.crouching; e.preventDefault(); return; }
+      if (this.onFoot && e.code === 'ControlLeft') { this.foot.crouching = true; e.preventDefault(); return; }
       if (e.code === 'Space' && this.onFoot) { this.foot.jump(); e.preventDefault(); return; }
       const k = MoveKeys.of(e.code);
       if (!k) return;
@@ -223,11 +229,12 @@ export class Nav {
     });
     addEventListener('keyup', (e) => {
       K.shift = e.shiftKey;
+      if (e.code === 'ControlLeft') this.foot.crouching = false;
       const k = MoveKeys.of(e.code);
       if (k) K.delete(k);
       if (this.orbit.turned && !K.turning) { this.orbit.turned = false; if (this.onMap) this.orbit.retarget(); }
     });
-    onFocusLoss(() => { K.clear(); this.arms.trigger = false; });
+    onFocusLoss(() => { K.clear(); this.arms.trigger = false; this.foot.crouching = false; });
   }
 
   private requestMouse() {
@@ -714,7 +721,7 @@ export class Nav {
     if (!this.onFoot && this.body) { this.body = null; this.sim?.send({ kind: 'leaveSeat' }); }
     // (down: the line lets go)
     if (this.held) this.foot.unhook();
-    if (this.onFoot && !this.held) this.foot.updateWalk(dt, this.footTouch.move);
+    if (this.onFoot && !this.held) this.foot.updateWalk(dt, this.footTouch.move, !!this.sim?.kit()?.injured);
     else if (this.onMap) this.orbit.update(dt);
     const hand = this.onFoot && !this.held && (this.foot.hook || this.hookLine.flying) ? this.hand() : null;
     if (!this.craftView) this.hookLine.show(hand, this.foot.hook && this.foot.anchor, dt);
@@ -751,7 +758,7 @@ export class Nav {
     sim.results('walk');
     const f = this.foot, B = this.body, x = f.pos.x, z = f.pos.z;
     const line = hand && this.hookLine.sample(hand, f.hook && f.anchor, f.hookHold);
-    const pose = { x, y: f.feet, z, h: f.yaw, moving: !!B && Math.hypot(x - B.x, z - B.z) > 1e-3, arm: this.arms.weapon?.id, ...(f.swimming ? { swim: true } : {}), ...(f.hook ? { hook: f.hook } : {}), ...(line && { line }) };
+    const pose = { x, y: f.feet, z, h: f.yaw, moving: !!B && Math.hypot(x - B.x, z - B.z) > 1e-3, arm: this.arms.weapon?.id, ...(f.swimming ? { swim: true } : {}), ...(f.crouching && !f.swimming ? { crouch: true } : {}), ...(f.hook ? { hook: f.hook } : {}), ...(line && { line }) };
     if (!B || B.player !== sim.player || Math.hypot(x - B.x, z - B.z) > 5) sim.send({ kind: 'request', request: { kind: 'walk', pose } });
     else {
       const roof = f.roof();

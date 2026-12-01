@@ -49,7 +49,8 @@ A.send({ kind: 'fire', slot: 1, h: 0, pitch: 0 });
 A.send({ kind: 'fire', slot: 3, h: 0, pitch: 0 });
 tick();
 A.send({ kind: 'fire', slot: 2, h: 0, pitch: 0 });
-tick();
+// (a blow lands once its windup is over)
+for (let i = 0; i < 4; i++) tick();
 check(events(A, 'shot', t).length === 0 && events(A, 'swing', t).map((e) => e.weapon).join() === 'fists',
   'a new player has bare hands (key 2) and nothing in the primary and utility slots');
 

@@ -102,6 +102,11 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Mind**: an enemy NPC's state machine: **post**, **attack** (a player, on foot or in a vehicle, noticed by a clear
   sight line: fires, follows
   a little), **search** (walks to where it last saw them, looks round), **back** (to its post). Not "AI".
+- **Enemy kind**: what an enemy NPC is, a package each: the **guard** (a camp's, with a gun) or a **zombie** kind
+  (walker, sprinter, screamer, brute, bomber, climber). The zombies are the **crowd's enemies**: put down round the
+  players at the world's **zombie rate**, a group now and then a **horde**. Not "monster", not "mob".
+- **Windup**: the time a blow is drawn back before it lands, an enemy's or a close weapon's; shown as a **warning**.
+  **Knock**: how far a blow throws a body back. Not "telegraph", not "swing delay".
 - **Mount**: a weapon fixed to a seat of a vehicle's type, in its data: the point a shot leaves from, its **swing**
   (how far either side of its middle off the bow it turns) and its pitch's limits; at a **stop** the crosshair greys.
   A **nose mount** turns with the vehicle's nose, pitch too (the combat plane's). Not "turret".

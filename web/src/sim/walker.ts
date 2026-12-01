@@ -140,6 +140,14 @@ export class Walker<P extends { x: number; y: number; z: number } = { x: number;
     return s && s.id !== undefined ? roofSpot(s as Solid & { id: string }, this.pos, this.feet) : null;
   }
 
+  /** pushed (dx, dz) m across among the solid things near (a blow), in steps short enough for the walk's own checks:
+   * never into a wall or through a thin one */
+  shove(dx: number, dz: number, near: readonly Solid[]) {
+    this.near = near;
+    const d = Math.hypot(dx, dz), n = Math.ceil(d / 0.25);
+    for (let i = 0; i < n; i++) if (!this.stepBy({ x: dx / n, z: dz / n })) break;
+  }
+
   /** off the ground and not afloat: jumped, fallen or flung (not on the hook's line) */
   get airborne() { return this.vy !== 0 && !this.swimming; }
 

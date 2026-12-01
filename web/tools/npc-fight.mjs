@@ -56,13 +56,13 @@ A.c.send({ kind: 'view', view: { focus: { x: 100, z: 125 } } });
 const guard = sim.addNpc({ x: GUARD.x, y: G, z: GUARD.z }, undefined, { kind: 'guard', x: GUARD.x, z: GUARD.z, h: 0 });
 const g = N.all.get(guard);
 await tick(60);
-check(g.mind.state === 'post' && g.mind.target === null && near(g, GUARD, 0.5), `a guard does not notice B behind a wall 40 m off (${g.mind.state})`);
+check(g.brain.state === 'post' && g.brain.target === null && near(g, GUARD, 0.5), `a guard does not notice B behind a wall 40 m off (${g.brain.state})`);
 
 // A in sight 25 m ahead
 walk(A, 100.5, 125.5, Math.PI);
 let t0 = sim.tick, noticed = null;
-for (let i = 0; i < 60 && noticed === null; i++) { await tick(); if (g.mind.state === 'attack') noticed = (sim.tick - t0) * STEP; }
-check(noticed !== null && g.mind.target === 'a', `it notices A in sight 25 m off in ${noticed?.toFixed(2)} s (target ${g.mind.target})`);
+for (let i = 0; i < 60 && noticed === null; i++) { await tick(); if (g.brain.state === 'attack') noticed = (sim.tick - t0) * STEP; }
+check(noticed !== null && g.brain.target === 'a', `it notices A in sight 25 m off in ${noticed?.toFixed(2)} s (target ${g.brain.target})`);
 const t1 = sim.tick;
 await tick(150);
 const shots = shotsBy(A, guard, t1), hits = shots.filter((e) => e.hit?.kind === 'avatar').length, hp = sim.lives.hp('player:a');
@@ -73,14 +73,14 @@ check(Math.abs(g.pose.h) < 0.2 && dA > 15 && dA < 21, `it faces A and follows to
 
 // A behind the building: it searches where it last saw A, then goes back to its post
 walk(A, 130.5, 125.5, Math.PI);
-const seenAt = { ...g.mind.seen };
+const seenAt = { ...g.brain.seen };
 let searched = false, reached = false, back = null;
 t0 = sim.tick;
 for (let i = 0; i < 40 / STEP && back === null; i++) {
   await tick();
-  if (g.mind.state === 'search') searched = true;
+  if (g.brain.state === 'search') searched = true;
   if (searched && near(g, seenAt, 2)) reached = true;
-  if (searched && g.mind.state === 'post' && near(g, GUARD, 1) && !g.goal) back = (sim.tick - t0) * STEP;
+  if (searched && g.brain.state === 'post' && near(g, GUARD, 1) && !g.goal) back = (sim.tick - t0) * STEP;
 }
 check(searched && reached, `out of sight it searches where it last saw A (${seenAt.x?.toFixed(1)}, ${seenAt.z?.toFixed(1)}): reached ${reached}`);
 check(back !== null && Math.abs(g.pose.h) < 0.05, `then back on its post facing its way after ${back?.toFixed(1)} s`);
@@ -93,7 +93,7 @@ for (let i = 0; i < 60 / STEP && visited.size < 5; i++) {
   await tick();
   LOOP.forEach((q, k) => { if (near(pn, q, 0.6)) visited.add(visited.has(k) && k === 0 ? 'again' : k); });
 }
-check(visited.size >= 5 && pn.mind.state === 'post', `a patrol walks its loop's four points and on round (${[...visited]})`);
+check(visited.size >= 5 && pn.brain.state === 'post', `a patrol walks its loop's four points and on round (${[...visited]})`);
 
 // the debug request: a guard and a patrol put down ahead of A
 const before = new Set(N.all.keys());
@@ -102,8 +102,8 @@ await tick(2);
 A.c.send({ kind: 'request', request: { kind: 'npc', duty: 'patrol' } });
 await tick(2);
 const made = [...N.all.values()].filter((n) => !before.has(n.id)), aw = sim.players.get('a').walk.pose;
-check(made.length === 2 && made[0].mind.duty.kind === 'guard' && made[1].mind.duty.kind === 'patrol' && made.every((n) => Math.hypot(n.pose.x - aw.x, n.pose.z - aw.z) < 5)
-  && A.c.results('npc').length === 2 && A.c.results('npc').every((r) => r.ok), `the debug request puts a guard and a patrol down ahead of A (${made.map((n) => n.mind.duty.kind)})`);
+check(made.length === 2 && made[0].brain.duty.kind === 'guard' && made[1].brain.duty.kind === 'patrol' && made.every((n) => Math.hypot(n.pose.x - aw.x, n.pose.z - aw.z) < 5)
+  && A.c.results('npc').length === 2 && A.c.results('npc').every((r) => r.ok), `the debug request puts a guard and a patrol down ahead of A (${made.map((n) => n.brain.duty.kind)})`);
 for (const n of made) N.all.delete(n.id);
 
 // killed by the MG: A fires at the guard from 25 m (it fires back)
@@ -152,7 +152,7 @@ const SECS = 10;
 const fought = new Set();
 for (let i = 0; i < SECS / STEP; i++) {
   await tick();
-  for (const id of ten) if (N.all.get(id)?.mind.state === 'attack') fought.add(id);
+  for (const id of ten) if (N.all.get(id)?.brain.state === 'attack') fought.add(id);
 }
 C.keep = false;
 const z = zlib.createDeflateRaw();
@@ -181,14 +181,14 @@ const cost = async (n) => {
     sim.addNpc({ x, y: G, z: zz }, undefined, fight ? { kind: 'guard', x, z: zz, h: 0 } : { kind: 'patrol', loop: [{ x, z: zz }, { x: x + 6, z: zz }, { x: x + 6, z: zz + 6 }] });
   }
   await tick(60);
-  const minds = sim.minds.bind(sim), step = N.tick.bind(N);
+  const minds = sim.foes.think.bind(sim.foes), step = N.tick.bind(N);
   let ms = 0;
-  sim.minds = () => { const t = performance.now(); minds(); ms += performance.now() - t; };
+  sim.foes.think = (now) => { const t = performance.now(); minds(now); ms += performance.now() - t; };
   N.tick = (...a) => { const t = performance.now(); step(...a); ms += performance.now() - t; };
   const T = 150;
   await tick(T);
-  delete sim.minds; delete N.tick;
-  return { ms: ms / T, fighting: [...N.all.values()].filter((m) => m.mind?.state === 'attack').length };
+  delete sim.foes.think; delete N.tick;
+  return { ms: ms / T, fighting: [...N.all.values()].filter((m) => m.brain?.state === 'attack').length };
 };
 const c10 = await cost(10), c50 = await cost(50);
 console.log(`cost: the NPCs' minds and walk ${c10.ms.toFixed(2)} ms a tick with 10 (${c10.fighting} fighting), ${c50.ms.toFixed(2)} with 50 (${c50.fighting} fighting)`);

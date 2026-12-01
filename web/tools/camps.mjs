@@ -1,4 +1,4 @@
-// Enemy camps (sim/camps.ts; the NPCs' hearing, hits and alarms in sim/npc-mind.ts and sim/world-sim.ts) through a
+// Enemy camps (sim/camps.ts; the NPCs' hearing, hits and alarms in sim/enemies/ and sim/world-sim.ts) through a
 // real host in Node (host/node.ts nodeHost, a client per player over a CloneLink) on a synthetic world, the camps'
 // radii and refill shortened: a player who walks up meets the camp's squad without the debug request, none put down
 // in front of them; one who appears close finds it empty; gone, the host holds none of its NPCs; a squad cut down
@@ -45,7 +45,7 @@ const fireAt = (p, weapon, x, y, z) => {
   if (sim.players.get(p.name).kit?.held.primary !== weapon) p.c.send({ kind: 'request', request: { kind: 'arm', weapon } });
   p.c.send({ kind: 'fire', slot: 1, h: Math.atan2(dx, dz), pitch: Math.atan2(y - w.y - EYE, Math.hypot(dx, dz)) });
 };
-const squad = (k) => [...N.all.values()].filter((n) => n.mind?.squad === k && n.dead === null);
+const squad = (k) => [...N.all.values()].filter((n) => n.brain?.squad === k && n.dead === null);
 const dist = (n, q) => Math.hypot(n.pose.x - q.x, n.pose.z - q.z);
 // (the players kept on their feet: the camps are the point here, not who wins)
 const heal = sim.harm.bind(sim);
@@ -64,11 +64,11 @@ for (let x = 20.5; x <= O.x - 25 && firstSeen === null; x += 1) {
   await tick(2);
   const s = squad(0);
   if (s.length && manned === null) manned = { x, near: Math.min(...s.map((n) => dist(n, sim.players.get('a').walk.pose))) };
-  if (s.some((n) => n.mind.state === 'attack' && n.mind.target === 'a')) firstSeen = x;
+  if (s.some((n) => n.brain.state === 'attack' && n.brain.target === 'a')) firstSeen = x;
 }
 await tick(60);
 const shots = A.c.eventsSince(0).filter((e) => e.kind === 'shot' && String(e.player).startsWith('npc')).length;
-check(manned !== null && manned.near >= K.unseen && squad(0).length === K.squad[0] && squad(0).some((n) => n.mind.duty.kind === 'guard') && squad(0).some((n) => n.mind.duty.kind === 'patrol'),
+check(manned !== null && manned.near >= K.unseen && squad(0).length === K.squad[0] && squad(0).some((n) => n.brain.duty.kind === 'guard') && squad(0).some((n) => n.brain.duty.kind === 'patrol'),
   `walking up, A meets a guard and a patrol, put down ${manned?.near.toFixed(0)} m off (none nearer than ${K.unseen})`);
 check(firstSeen !== null && shots > 0, `the squad notices A ${(O.x - firstSeen).toFixed(0)} m from the camp and fires (${shots} shots)`);
 
@@ -79,7 +79,7 @@ const t0 = sim.tick * STEP;
 await tick(5);
 walk(A, 20.5, O.z, Math.PI / 2);
 await tick(30);
-check(squad(0).length === 0 && ![...N.all.values()].some((n) => n.mind?.squad === 0), `A gone ${(O.x - 20).toFixed(0)} m off, the host holds none of the camp's NPCs (${N.all.size} NPCs in all)`);
+check(squad(0).length === 0 && ![...N.all.values()].some((n) => n.brain?.squad === 0), `A gone ${(O.x - 20).toFixed(0)} m off, the host holds none of the camp's NPCs (${N.all.size} NPCs in all)`);
 walk(A, O.x - 100, O.z, Math.PI / 2);
 await tick(30);
 check(squad(0).length === 1, `back, the squad cut down comes back cut down (${squad(0).length} NPC)`);
@@ -101,7 +101,7 @@ walk(A, 20.5, O.z, Math.PI / 2);
 const more = ['b', 'c', 'd'].map(add);
 for (const [k, p] of [A, ...more].entries()) walk(p, F.x - 100, F.z - 30 + k * 20, Math.PI / 2);
 await tick(30);
-check(squad(1).length === K.squad[3] && squad(1).filter((n) => n.mind.duty.kind === 'guard').length === 2, `four players near the other camp meet ${squad(1).length} NPCs`);
+check(squad(1).length === K.squad[3] && squad(1).filter((n) => n.brain.duty.kind === 'guard').length === 2, `four players near the other camp meet ${squad(1).length} NPCs`);
 for (const [k, p] of [A, ...more].entries()) walk(p, 20.5, 40 + k * 20, Math.PI / 2);
 await tick(30);
 
@@ -111,15 +111,15 @@ walk(B, F.x - 100, F.z, Math.PI / 2);
 await tick(30);
 walk(B, F.x - 40, F.z, Math.PI / 2);
 await tick(30);
-const minds = sim.minds.bind(sim), step = N.tick.bind(N), camps = sim.manCamps.bind(sim);
+const minds = sim.foes.think.bind(sim.foes), step = N.tick.bind(N), camps = sim.manCamps.bind(sim);
 let ms = 0;
 const timed = (f) => (...a) => { const t = performance.now(); f(...a); ms += performance.now() - t; };
-sim.minds = timed(minds); N.tick = timed(step); sim.manCamps = timed(camps);
+sim.foes.think = timed(minds); N.tick = timed(step); sim.manCamps = timed(camps);
 B.keep = true;
 const SECS = 10, T = SECS / STEP;
 await tick(T);
 B.keep = false;
-delete sim.minds; delete N.tick; delete sim.manCamps;
+delete sim.foes.think; delete N.tick; delete sim.manCamps;
 const z = zlib.createDeflateRaw();
 let deflated = 0;
 z.on('data', (b) => { deflated += b.length; });
@@ -127,7 +127,7 @@ for (const s of B.snaps) {
   z.write(JSON.stringify({ npcs: s.npcs, gone: s.gone[7], ev: s.events.filter((e) => typeof e.player === 'string' && e.player.startsWith('npc')), health: s.health }));
   await new Promise((r) => z.flush(zlib.constants.Z_SYNC_FLUSH, r));
 }
-const fighting = squad(1).filter((n) => n.mind.state === 'attack').length;
+const fighting = squad(1).filter((n) => n.brain.state === 'attack').length;
 console.log(`cost: a camp of 4 (${fighting} fighting) ${(ms / T).toFixed(3)} ms a tick on the host; ${(deflated / SECS / 1024).toFixed(2)} kB/s deflated to the player it fights`);
 check(fighting >= 2 && ms / T < 1 && deflated / SECS / 1024 < 3, `a camp of 4 fighting costs the host under 1 ms a tick and its player under 3 kB/s`);
 walk(B, 20.5, 60, Math.PI / 2);
@@ -136,20 +136,20 @@ await tick(30);
 // shot from 80 m: the west camp's guard, hit, goes for A (beyond its sight); the patrol hears it
 walk(A, O.x - 100, O.z, Math.PI / 2);
 await tick(40);
-const guard = squad(0).find((n) => n.mind.duty.kind === 'guard'), patrol = squad(0).find((n) => n.mind.duty.kind === 'patrol');
+const guard = squad(0).find((n) => n.brain.duty.kind === 'guard'), patrol = squad(0).find((n) => n.brain.duty.kind === 'patrol');
 walk(A, guard.pose.x - 80, guard.pose.z, Math.PI / 2);
 await tick(5);
 let hit = false;
 for (let i = 0; i < 40 && !hit; i++) {
   fireAt(A, 'mg', guard.pose.x, G + CHEST, guard.pose.z);
   await tick(1);
-  hit = guard.mind.target === 'a';
+  hit = guard.brain.target === 'a';
 }
 const d0 = dist(guard, sim.players.get('a').walk.pose);
 await tick(60);
-check(hit && d0 > DEFAULT_TUNING.npc.sight && ['search', 'attack'].includes(guard.mind.state) && dist(guard, sim.players.get('a').walk.pose) < d0 - 3,
-  `the guard shot from ${d0.toFixed(0)} m (its sight ${DEFAULT_TUNING.npc.sight}) goes for A (${guard.mind.state}, ${dist(guard, sim.players.get('a').walk.pose).toFixed(0)} m)`);
-check(patrol && patrol.mind.state !== 'post', `its patrol hears the shots and goes to look (${patrol?.mind.state})`);
+check(hit && d0 > DEFAULT_TUNING.npc.sight && ['search', 'attack'].includes(guard.brain.state) && dist(guard, sim.players.get('a').walk.pose) < d0 - 3,
+  `the guard shot from ${d0.toFixed(0)} m (its sight ${DEFAULT_TUNING.npc.sight}) goes for A (${guard.brain.state}, ${dist(guard, sim.players.get('a').walk.pose).toFixed(0)} m)`);
+check(patrol && patrol.brain.state !== 'post', `its patrol hears the shots and goes to look (${patrol?.brain.state})`);
 walk(A, 20.5, O.z, Math.PI / 2);
 await tick(60);
 
@@ -159,10 +159,10 @@ const far = sim.addNpc({ x: 200.5, y: G, z: 230.5 }, undefined, { kind: 'guard',
 const n1 = N.all.get(near), n2 = N.all.get(far);
 walk(A, 100.5, 200.5, 0);
 let told = null;
-for (let i = 0; i < 30 && told === null; i++) { await tick(1); if (n1.mind.state === 'attack' && n2.mind.target === 'a') told = i; }
+for (let i = 0; i < 30 && told === null; i++) { await tick(1); if (n1.brain.state === 'attack' && n2.brain.target === 'a') told = i; }
 await tick(30);
-check(told !== null && n2.mind.state !== 'post' && dist(n2, sim.players.get('a').walk.pose) > DEFAULT_TUNING.npc.sight,
-  `a squad mate ${dist(n2, sim.players.get('a').walk.pose).toFixed(0)} m off, out of sight, is alarmed when the other notices A (${n2.mind.state})`);
+check(told !== null && n2.brain.state !== 'post' && dist(n2, sim.players.get('a').walk.pose) > DEFAULT_TUNING.npc.sight,
+  `a squad mate ${dist(n2, sim.players.get('a').walk.pose).toFixed(0)} m off, out of sight, is alarmed when the other notices A (${n2.brain.state})`);
 
 host.dispose();
 if (fail.length) { console.log(`FAIL ${fail.length}`); process.exit(1); }

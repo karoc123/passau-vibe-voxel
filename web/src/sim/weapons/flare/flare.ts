@@ -9,7 +9,7 @@ export const FLARE_BURN = 25;
 
 /** the flare gun: a signal shot that arcs, harms nothing and burns where it lands */
 export const flare: Weapon = {
-  id: 'flare', kit: 'utility', name: 'Flare gun', rate: 1 / 1.5,
+  id: 'flare', kit: 'utility', name: 'Flare gun', rate: 1 / 1.5, kick: { pitch: 0.028, yaw: 0.005 },
   magazine: { size: 1, reload: 1.5, carry: 6 },
   range: SPEED * FLARE_SECONDS, damage: null,
   fire: (_world, from, dir) => ballistic(from, dir, SPEED, FLARE_SECONDS, { kind: 'direct' }),

@@ -1,0 +1,29 @@
+// A camp's guard (a lookout, a patrol: the same with another post or other numbers): an MG at a post, the players
+// it sees fired at in bursts. No three.js, no DOM (tools/core-deps.mjs).
+import { HEALTH } from '../../health';
+import { weaponById } from '../../weapons';
+import type { EnemySpec } from '../enemy';
+import { aimFrom, think, type Mind } from './guard-mind';
+
+const MG = 'mg';
+const rate = weaponById(MG)?.rate ?? 10;
+
+export const GUARD: EnemySpec<Mind> = {
+  kind: 'guard',
+ 
+  // (as tough as a player: ten MG hits, a grenade at its feet)
+  toughness: HEALTH.npc,
+  speed: 4,
+  gait: { drop: 3, crowd: false, climb: false },
+  arm: MG,
+  aim: (m, from, to, rnd) => aimFrom(from, to, rnd, m.k),
+  sight: (m) => m.k.sight,
+  hear: (m) => m.k.hear,
+  think(m, me, s, now) {
+    const was = m.state, act = think(m, me, s, now, rate);
+    // (one that notices a player alarms its squad: the fight comes from several sides)
+    if (was !== 'attack' && m.state === 'attack') act.alarm = true;
+    return act;
+  },
+  stun(m, until) { m.ready = Math.max(m.ready, until); },
+};

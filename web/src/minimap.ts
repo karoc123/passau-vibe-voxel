@@ -16,7 +16,7 @@ export const OUTSIDE = '#171c20';
 const WATER = '#306973';
 export const INK = '#f4f5f1';
 const PIN = '#ff4fd8';
-const OTHER = '#62d8ff';
+const OTHER = '#62d8ff', ENEMY = '#d94a38';
 const LANDMARKS: Record<string, string> = {
   church: 'M0-5V4M-3-2H3', castle: 'M-5 4v-8h2v2h2v-2h2v2h2v-2h2v8Z',
   bridge: 'M-5-2H5M-5 4v-6m10 6v-6M-3 4a3 4 0 0 1 6 0', tower: 'M-2 4v-6l2-3 2 3v6ZM-4 4H4',
@@ -34,7 +34,8 @@ const EXPAND = '<svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6
 export type MapPose = Pick<Pose, 'x' | 'z' | 'h'>;
 /** another player on a map: who, their label (the name they chose, else their id) and where they are (on foot or in
  * what they drive or fly; y: the height, for the name over them) */
-export interface MapMark { player: string; label: string; x: number; y: number; z: number }
+/** another on the maps: a player, or (enemy) one of the crowd's enemies: a small red dot, no label, not picked */
+export interface MapMark { player: string; label: string; x: number; y: number; z: number; enemy?: boolean }
 /** what both maps mark: the player, the waypoint, the others */
 export interface MapMarks { pose: () => MapPose; waypoint: Waypoint; others: () => readonly MapMark[] }
 /** a marker as last drawn on a map, in its CSS pixels (the tools) */
@@ -154,14 +155,16 @@ export function drawPin(ctx: CanvasRenderingContext2D, x: number, y: number) {
 }
 
 /** another player: a dot and their label */
-export function drawOther(ctx: CanvasRenderingContext2D, x: number, y: number, label: string) {
+export function drawOther(ctx: CanvasRenderingContext2D, x: number, y: number, label: string, enemy = false) {
   ctx.beginPath();
-  ctx.arc(x, y, 5, 0, Math.PI * 2);
-  ctx.fillStyle = OTHER;
+  ctx.arc(x, y, enemy ? 3 : 5, 0, Math.PI * 2);
+  ctx.fillStyle = enemy ? ENEMY : OTHER;
   ctx.fill();
   ctx.strokeStyle = OUTSIDE;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = enemy ? 1.5 : 2;
   ctx.stroke();
+  // (a horde is hundreds: dots, their names would bury the map)
+  if (enemy) return;
   ctx.font = '600 11px Inter, system-ui, sans-serif';
   ctx.lineJoin = 'round';
   ctx.lineWidth = 3;
@@ -288,8 +291,8 @@ export class Minimap {
     for (const o of others) {
       const x = mid + (o.x - pose.x) * zoom, y = mid + (o.z - pose.z) * zoom;
       if (x < 4 || y < 4 || x > size - 4 || y > size - 4) continue;
-      drawOther(ctx, x, y, o.label);
-      this.drawnOthers.push({ player: o.player, label: o.label, sx: x, sy: y });
+      drawOther(ctx, x, y, o.label, o.enemy);
+      if (!o.enemy) this.drawnOthers.push({ player: o.player, label: o.label, sx: x, sy: y });
     }
     // the waypoint, held at the edge when it is off the map (its direction)
     const wp = this.marks.waypoint.at;

@@ -2,19 +2,26 @@ import * as THREE from 'three';
 import type { AvatarState } from '../sim/contract/snapshot';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import { STEP } from '../sim/road-net';
-import { FIGURE_SCALE as S, FIGURE_TOP } from '../sim/figure';
+import { CHEST, FIGURE_SCALE as S, FIGURE_TOP } from '../sim/figure';
 import { FLOAT } from '../sim/swim';
 import { weaponById } from '../sim/weapons';
 import type { WeaponId } from '../sim/contract/ids';
+import { ARM, flinch, GEO, HIP, HIT_MS, HIT_RED, LABEL_UP, LEAN, RUN, SHOULDER, STEP_M, STEP_V, swingAt, V_MAX, V_S, WALK, type Struck } from './figure-frame';
+import { Blood } from './blood';
+import { CrowdView } from './enemies/crowd-view';
+import { ENEMY_LOOKS } from './enemies';
 
 // The other players on foot, each a figure of its own (owner: on foot always an avatar of its own, never one of the
 // crowd): limbs that swing with its speed and an outfit by player, so two players are told apart and neither is
 // taken for the street life. Kept out of the crowd's instanced meshes: the crowd's caps and counts are the crowd's,
 // and a player in a busy square is drawn all the same. A few players at most: one small group each, no instancing.
 
+// m from the viewer within which a crowd's enemy casts a shadow
+const SHADOW = 30;
+
 /** where a player's figure is drawn (its feet, heading) and what it carries from frame to frame: its gait's phase,
  * its speed eased (input reaches the host unevenly: a tick without a step would stop the legs), its last frame drawn */
-interface Drawn extends RoadPose { ph: number; v: number; frame: number; arm?: WeaponId; down?: boolean }
+interface Drawn extends RoadPose, Struck { ph: number; v: number; frame: number; arm?: WeaponId; down?: boolean; crouch?: boolean; crowd?: boolean }
 
 /** an avatar's drawn pose d eased dt s towards where it is between its ticks (a tick its walker's input missed
  * stands still: this keeps it walking on) */
@@ -34,11 +41,9 @@ const SKIN = ['#e0b48f', '#c68e62', '#8d5a3b', '#f1c9a5'];
 const hashOf = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
 /** a player's outfit (colours as #rrggbb; cap: the cap's colour or none) */
 interface Look { shirt: string; trousers: string; hair: string; skin: string; cap: string | null }
-// An NPC (the host names its avatar npc<id>): a dark vest, olive trousers and a dark cap, apart from every player's
-// bright shirt at a glance
-const ENEMY: Look = { shirt: '#24271f', trousers: '#4d5236', hair: '#151515', skin: '#c68e62', cap: '#1c1f18' };
+// (an NPC: the host names its avatar npc<id>; one of no kind looks a guard)
 function lookOf(player: string): Look {
-  if (player.startsWith('npc')) return ENEMY;
+  if (player.startsWith('npc')) return ENEMY_LOOKS.guard;
   const m = /^p(\d+)$/.exec(player), n = m ? +m[1] : hashOf(player);
   return {
     shirt: SHIRTS[n % SHIRTS.length], trousers: TROUSERS[(n * 3) % TROUSERS.length], hair: HAIR[(n * 7 + 1) % HAIR.length],
@@ -46,25 +51,11 @@ function lookOf(player: string): Look {
   };
 }
 
-// the gait: a stride (both legs, one cycle) of 2 (STEP_M + STEP_V * v) m, the legs swinging up to WALK_SWING rad at a
-// walk (WALK m/s) and RUN_SWING at a run (RUN m/s and on), leaning LEAN rad forward at a run; the speed eased over V_S s
-// (the stride as long as the figure's legs: at the walk's speed shorter legs step faster, the feet not sliding)
-const STEP_M = 0.55 * S, STEP_V = 0.12 * S, WALK = 2.2, RUN = 6.5, WALK_SWING = 0.5, RUN_SWING = 0.9, LEAN = 0.15, V_S = 0.2;
-// a speed past this (m/s) between two ticks is a jump of the walk (put down elsewhere), not a gait
-const V_MAX = 12;
-// the figure's frame as a grown-up's, drawn at S of it (sim/figure.ts): its feet at 0, +z ahead; the hips, shoulders,
-// the arm's length; a name hangs LABEL_UP over the top of its head
-const HIP = 0.85, SHOULDER = 1.42, LABEL_UP = 0.35, ARM = 0.6;
 // a gun held: the right arm reaching ahead and down to its grip (AIM rad up from hanging), the left under its fore-end
 const AIM = 1.2, AIM_LEFT = 1.0;
+// crouching: the figure lowered (its own measure), bent forward and its legs forward (rad)
+const CROUCH_DOWN = 0.3, CROUCH_LEAN = 0.35, CROUCH_LEGS = 0.7;
 
-const box = (w: number, h: number, l: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, l).translate(x, y + h / 2, z);
-// shared by every figure (a limb hangs from its pivot: its geometry below 0)
-const GEO = {
-  leg: box(0.17, HIP, 0.2, 0, -HIP, 0), shoe: box(0.18, 0.1, 0.28, 0, -HIP, 0.04), torso: box(0.44, 0.6, 0.26, 0, HIP, 0),
-  arm: box(0.12, ARM, 0.14, 0, -ARM, 0), head: box(0.28, 0.28, 0.28, 0, SHOULDER + 0.04, 0),
-  hair: box(0.3, 0.08, 0.3, 0, SHOULDER + 0.32, 0), cap: box(0.31, 0.1, 0.31, 0, SHOULDER + 0.32, 0), peak: box(0.26, 0.03, 0.16, 0, SHOULDER + 0.32, 0.22),
-};
 const SHOES = new THREE.MeshStandardMaterial({ color: '#202020', roughness: 0.9 });
 
 /** one player's figure: limbs pivoting at the hips and shoulders; label: where a name hangs over it; hand: where its
@@ -79,7 +70,7 @@ class Figure {
   /** the right hand's grip, at the end of the right arm, kept level ahead whatever the arm does: a gun added here is
    * held, its barrel along +z */
   readonly hand = new THREE.Group();
-  private readonly mats: THREE.Material[];
+  private readonly mats: THREE.MeshStandardMaterial[];
 
   constructor(readonly look: Look) {
     const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
@@ -100,9 +91,10 @@ class Figure {
     this.group.add(this.body, this.label);
   }
 
-  /** at d (eased speed d.v, gait phase d.ph, armed: d.arm a weapon), walking or swimming */
-  pose(d: Drawn, swim: boolean, armed: boolean, down = false) {
-    const G = this.group, B = this.body, [l, r] = this.legs, [al, ar] = this.arms;
+  /** at d (eased speed d.v, gait phase d.ph, armed: d.arm a weapon, its last hit as of t ms), walking or swimming */
+  pose(d: Drawn, swim: boolean, armed: boolean, down: boolean, t: number) {
+    const G = this.group, B = this.body, [l, r] = this.legs, [al, ar] = this.arms, hit = flinch(d, d.h, t, SW.hit);
+    for (const m of this.mats) m.emissive.copy(HIT_RED).multiplyScalar(0.6 * hit.k);
     if (down) { // on its back along its heading, the limbs splayed
       G.position.set(d.x, d.y + 0.15 * S, d.z);
       G.quaternion.setFromEuler(SW.e.set(-Math.PI / 2, d.h, 0, 'YXZ'));
@@ -123,10 +115,12 @@ class Figure {
       return;
     }
     const run = Math.min(1, Math.max(0, (d.v - WALK) / (RUN - WALK))), swing = swingAt(d.v), s = Math.sin(d.ph);
-    G.position.set(d.x, d.y + 0.04 * S * swing * Math.abs(s), d.z);
+    // (crouching: lower, bent forward, the legs reaching ahead from the hips)
+    const low = d.crouch ? 1 : 0;
+    G.position.set(d.x, d.y + 0.04 * S * swing * Math.abs(s) - CROUCH_DOWN * S * low, d.z);
     G.rotation.set(0, d.h, 0);
-    B.rotation.set(LEAN * run, 0, 0);
-    l.rotation.x = swing * s; r.rotation.x = -swing * s;
+    B.rotation.set(LEAN * run + CROUCH_LEAN * low + hit.x, 0, hit.z);
+    l.rotation.x = swing * s - CROUCH_LEGS * low; r.rotation.x = -swing * s - CROUCH_LEGS * low;
     al.rotation.x = armed ? -AIM_LEFT : -0.8 * swing * s; ar.rotation.x = armed ? -AIM : 0.8 * swing * s;
     al.rotation.z = armed ? -0.35 : 0;
     this.hand.rotation.x = -ar.rotation.x;
@@ -135,6 +129,7 @@ class Figure {
   /** seated at s: feet as if standing there, turned as q; the legs reaching forward legs rad from hanging, the hands on
    * the knees */
   sit(s: Seated) {
+    for (const m of this.mats) m.emissive.setScalar(0);
     const G = this.group, [l, r] = this.legs, [al, ar] = this.arms;
     G.position.copy(s.at);
     G.quaternion.copy(s.q);
@@ -153,20 +148,36 @@ class Figure {
 export interface Seated { player: string; at: THREE.Vector3; q: THREE.Quaternion; legs: number }
 /** the hips' height over a figure's feet */
 export const HIPS = HIP * S;
-const SWIM_TILT = 1.3, SW = { e: new THREE.Euler(), v: new THREE.Vector3() };
+const SWIM_TILT = 1.3, SW = { e: new THREE.Euler(), v: new THREE.Vector3(), hit: { k: 0, x: 0, z: 0 } };
 
-/** how far (rad) the legs swing either way at v m/s: none standing, WALK_SWING at a walk, RUN_SWING at a run */
-function swingAt(v: number) {
-  return v <= WALK ? WALK_SWING * Math.min(1, v / WALK) : WALK_SWING + (RUN_SWING - WALK_SWING) * Math.min(1, (v - WALK) / (RUN - WALK));
-}
 
 /** the other players on foot, a figure each by player at their avatar's pose, and those riding along, sitting in their
  * seats */
 export class Avatars {
   readonly group = new THREE.Group();
+  /** where they are seen from (a crowd's enemy near it casts a shadow) */
+  viewer: { x: number; z: number } = { x: 0, z: 0 };
+  private readonly crowd = new CrowdView();
   private readonly figures = new Map<string, Figure>();
   private readonly drawnBy = new Map<number, Drawn & { player: string }>();
+  private readonly blood = new Blood();
   private frame = 0;
+
+  /** an avatar hit by a blow from at: flashing, flinching, bleeding at to (none: its chest) */
+  struck(id: number, at: THREE.Vector3Like, to?: THREE.Vector3Like) {
+    const d = this.drawnBy.get(id);
+    if (!d) return;
+    const x = d.x - at.x, z = d.z - at.z, l = Math.hypot(x, z) || 1;
+    d.hitUntil = performance.now() + HIT_MS;
+    d.hx = x / l; d.hz = z / l;
+    this.bleed(at, to ?? { x: d.x, y: d.y + CHEST, z: d.z });
+  }
+
+  /** a body bleeding at to, struck from at */
+  bleed(at: THREE.Vector3Like, to: THREE.Vector3Like) {
+    if (!this.blood.mesh.parent) this.group.add(this.blood.mesh);
+    this.blood.burst(at, to);
+  }
 
   /** the frame's drawing of avatars (all but me's and those of seated, the players in a vehicle), a (0..1) of the way
    * from their tick before to their tick; at: where an avatar is between its ticks (TrafficMirror avatarPose). The
@@ -176,7 +187,9 @@ export class Avatars {
   update(avatars: readonly AvatarState[], me: string | null, seated: ReadonlySet<string>, a: number, dt: number, at: (av: AvatarState, a: number, out: Pose) => Pose,
     sitting: readonly Seated[] = []) {
     this.frame++;
-    const to = { x: 0, y: 0, z: 0, h: 0 }, here = new Set<string>();
+    if (!this.crowd.group.parent) this.group.add(this.crowd.group);
+    this.crowd.begin();
+    const to = { x: 0, y: 0, z: 0, h: 0 }, here = new Set<string>(), t = performance.now(), V = this.viewer;
     for (const s of sitting) {
       if (here.has(s.player)) continue;
       this.figureOf(s.player).sit(s);
@@ -193,13 +206,21 @@ export class Avatars {
       d.frame = this.frame;
       d.arm = av.pose.arm;
       d.down = av.pose.down;
+      d.crouch = av.pose.crouch;
       easeAvatar(d, to, dt);
       const p = av.pose, q = av.prev, step = Math.hypot(p.x - q.x, p.z - q.z) / STEP;
       d.v += ((p.moving && step < V_MAX ? step : 0) - d.v) * (1 - Math.exp(-dt / V_S));
       d.ph += dt * (av.pose.swim ? (p.moving ? 5 : 2) : 2 * Math.PI * d.v / (2 * (STEP_M + STEP_V * d.v)));
-      this.figureOf(av.player).pose(d, !!p.swim, d.arm !== undefined && !!weaponById(d.arm), !!p.down);
-      here.add(av.player);
+      const look = p.enemy && ENEMY_LOOKS[p.enemy];
+      d.crowd = !!look?.crowd;
+      if (look && look.crowd) this.crowd.push(d, look, !!p.swim, !!p.down, !!p.warn, (d.x - V.x) ** 2 + (d.z - V.z) ** 2 < SHADOW * SHADOW, t);
+      else {
+        this.figureOf(av.player).pose(d, !!p.swim, d.arm !== undefined && !!weaponById(d.arm), !!p.down, t);
+        here.add(av.player);
+      }
     }
+    this.crowd.end();
+    this.blood.update(dt);
     for (const [id, d] of this.drawnBy) if (d.frame !== this.frame) this.drawnBy.delete(id);
     for (const [player, f] of this.figures) if (!here.has(player)) { this.group.remove(f.group); f.dispose(); this.figures.delete(player); }
   }
@@ -216,7 +237,7 @@ export class Avatars {
 
   /** where the other players on foot are drawn this frame (by player; arm: the slot in their hand; hand: their figure's
    * grip) */
-  drawn(): { player: string; pose: Readonly<Drawn>; arm?: WeaponId; hand?: THREE.Object3D }[] {
-    return [...this.drawnBy.values()].map((d) => ({ player: d.player, pose: d, arm: d.arm, hand: this.figures.get(d.player)?.hand }));
+  drawn(): { player: string; pose: Readonly<Drawn>; arm?: WeaponId; hand?: THREE.Object3D; enemy?: boolean }[] {
+    return [...this.drawnBy.values()].map((d) => ({ player: d.player, pose: d, arm: d.arm, hand: this.figures.get(d.player)?.hand, enemy: d.crowd }));
   }
 }

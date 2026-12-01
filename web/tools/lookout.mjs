@@ -1,5 +1,5 @@
 // The lookout, air defence's first step (a camp's NPC with Tuning.lookout's long sight and tight spread; players in
-// vehicles as targets in sim/world-sim.ts minds) through a real host in Node (host/node.ts nodeHost, a client over a
+// vehicles as targets in sim/world-sim.ts, sim/enemies/foes.ts) through a real host in Node (host/node.ts nodeHost, a client over a
 // CloneLink) on a synthetic world: a camp with its lookout alone, a row of houses south of it. A helicopter flown 20 s
 // at 60 m past it 150 m off in clear sight loses health (its pilot a share); the same flight behind the houses loses
 // none; with the lookout dead none; a second run loses exactly as much as the first (the spread is seeded). The camp
@@ -44,7 +44,7 @@ async function pilot(at, host = nodeHost(dir, { world: 'tiles', physics: { bodie
   c.send({ kind: 'request', request: { kind: 'craft', type: 'helicopter', spot } });
   await tick(10);
   id = [...sim.crafts.values()][0]?.id ?? null;
-  const lookout = () => [...sim.npcs.all.values()].find((n) => n.mind?.duty.kind === 'lookout' && n.dead === null) ?? null;
+  const lookout = () => [...sim.npcs.all.values()].find((n) => n.brain?.duty.kind === 'lookout' && n.dead === null) ?? null;
   for (let i = 0; i < 300 && !lookout(); i++) await tick();
   await tick(30);
   const hp = () => sim.lives.hp(`craft:${id}`) ?? MAX, me = () => sim.lives.hp('player:p') ?? HEALTH.player.max;
@@ -63,14 +63,14 @@ const pass = async (side, kill = false) => {
   const z = L.z + side * 150, P = await pilot({ x: L.x - 200, y: G + 60, z });
   const n = P.lookout();
   if (kill && n) P.sim.npcs.kill(n.id);
-  const h0 = P.hp(), m0 = P.me(), minds = P.sim.minds.bind(P.sim), shoot = P.sim.shoot.bind(P.sim);
+  const h0 = P.hp(), m0 = P.me(), minds = P.sim.foes.think.bind(P.sim.foes), shoot = P.sim.shoot.bind(P.sim);
   let ms = 0, ticks = 0, shots = 0, hits = 0, back = false;
-  P.sim.minds = () => { const t = performance.now(); minds(); ms += performance.now() - t; ticks++; };
+  P.sim.foes.think = (now) => { const t = performance.now(); minds(now); ms += performance.now() - t; ticks++; };
   P.sim.shoot = (by, ...a) => { if (String(by).startsWith('npc')) shots++; shoot(by, ...a); };
   const hurt = P.sim.hurt.bind(P.sim);
   P.sim.hurt = (life, kind, pts) => { if (life.kind === 'craft' && kind === 'bullet') hits++; hurt(life, kind, pts); };
   await P.fly(20, 20, () => { if (kill && P.lookout()) back = true; });
-  delete P.sim.minds; delete P.sim.shoot; delete P.sim.hurt;
+  delete P.sim.foes.think; delete P.sim.shoot; delete P.sim.hurt;
   return { P, manned: !!n, lost: h0 - P.hp(), hurt: m0 - P.me(), shots, hits, msTick: ms / ticks, back };
 };
 
@@ -110,11 +110,11 @@ if (hasData()) {
   const eyes = n && { x: n.pose.x, y: n.pose.y + 1.3, z: n.pose.z }, craft = [...sim.crafts.values()][0].core.pose;
   const dv = eyes && { x: craft.x - eyes.x, y: craft.y - eyes.y, z: craft.z - eyes.z }, len = dv ? Math.hypot(dv.x, dv.y, dv.z) : 0;
   const ready = !!dv && sim.voxels.ready(eyes, { x: dv.x / len, y: dv.y / len, z: dv.z / len }, len);
-  const h0 = P.hp(), minds = sim.minds.bind(sim);
+  const h0 = P.hp(), minds = sim.foes.think.bind(sim.foes);
   let ms = 0, ticks = 0;
-  sim.minds = () => { const t = performance.now(); minds(); ms += performance.now() - t; ticks++; };
+  sim.foes.think = (now) => { const t = performance.now(); minds(now); ms += performance.now() - t; ticks++; };
   await P.tick(15 / STEP);
-  delete sim.minds;
+  delete sim.foes.think;
   console.log(`Oberhaus: the lookout stands at ${n?.pose.y.toFixed(0)} m (the courtyard ~94), the helicopter ${len.toFixed(0)} m off at ${craft.y.toFixed(0)} m; its mind ${(ms / ticks * 1000).toFixed(0)} us a tick`);
   check(!!n && n.pose.y > 100 && ready, `at the Oberhaus the lookout stands high (${n?.pose.y.toFixed(0)} m) and the host holds the voxels to a helicopter ${len.toFixed(0)} m off`);
   check(P.hp() < h0, `it fires on the helicopter over the old town side and hits (${(h0 - P.hp()).toFixed(0)} in 15 s)`);
