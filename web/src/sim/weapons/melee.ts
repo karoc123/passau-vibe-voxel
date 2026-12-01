@@ -3,8 +3,8 @@ import type { EntityRef, WeaponId } from '../contract/ids';
 import { aimDir, trace, type Fan, type Swing, type Weapon } from './weapon';
 
 /** a close weapon: a wide sweep, and a narrow lunge when the player sprints into it (no dash: always the sweep); its
- * windup (s) and knock (m) */
-export interface MeleeSpec { id: WeaponId; name: string; rate: number; points: number; sweep: Fan; dash?: Fan; windup: number; knock: number }
+ * windup (s), knock (m) and how far its blow is heard (m) */
+export interface MeleeSpec { id: WeaponId; name: string; rate: number; points: number; sweep: Fan; dash?: Fan; windup: number; knock: number; noise: number }
 
 export const DEG = Math.PI / 180;
 // the run along the aim (m/s) that makes a swing a lunge: a sprint, not a walk
@@ -13,7 +13,7 @@ const SPRINT = 11;
 export function melee(spec: MeleeSpec): Weapon {
   const fans = { sweep: spec.sweep, dash: spec.dash ?? spec.sweep };
   return {
-    id: spec.id, name: spec.name, rate: spec.rate, kit: 'melee', swing: { ...fans, windup: spec.windup, knock: spec.knock },
+    id: spec.id, name: spec.name, rate: spec.rate, kit: 'melee', swing: { ...fans, windup: spec.windup, knock: spec.knock, noise: spec.noise },
     range: Math.max(fans.sweep.reach, fans.dash.reach),
     damage: { kind: 'melee', points: spec.points },
     fire(world, from, dir, run): Swing {

@@ -21,7 +21,7 @@ const SHADOW = 30;
 
 /** where a player's figure is drawn (its feet, heading) and what it carries from frame to frame: its gait's phase,
  * its speed eased (input reaches the host unevenly: a tick without a step would stop the legs), its last frame drawn */
-interface Drawn extends RoadPose, Struck { ph: number; v: number; frame: number; arm?: WeaponId; down?: boolean }
+interface Drawn extends RoadPose, Struck { ph: number; v: number; frame: number; arm?: WeaponId; down?: boolean; crouch?: boolean; crowd?: boolean }
 
 /** an avatar's drawn pose d eased dt s towards where it is between its ticks (a tick its walker's input missed
  * stands still: this keeps it walking on) */
@@ -53,6 +53,8 @@ function lookOf(player: string): Look {
 
 // a gun held: the right arm reaching ahead and down to its grip (AIM rad up from hanging), the left under its fore-end
 const AIM = 1.2, AIM_LEFT = 1.0;
+// crouching: the figure lowered (its own measure), bent forward and its legs forward (rad)
+const CROUCH_DOWN = 0.3, CROUCH_LEAN = 0.35, CROUCH_LEGS = 0.7;
 
 const SHOES = new THREE.MeshStandardMaterial({ color: '#202020', roughness: 0.9 });
 
@@ -113,10 +115,12 @@ class Figure {
       return;
     }
     const run = Math.min(1, Math.max(0, (d.v - WALK) / (RUN - WALK))), swing = swingAt(d.v), s = Math.sin(d.ph);
-    G.position.set(d.x, d.y + 0.04 * S * swing * Math.abs(s), d.z);
+    // (crouching: lower, bent forward, the legs reaching ahead from the hips)
+    const low = d.crouch ? 1 : 0;
+    G.position.set(d.x, d.y + 0.04 * S * swing * Math.abs(s) - CROUCH_DOWN * S * low, d.z);
     G.rotation.set(0, d.h, 0);
-    B.rotation.set(LEAN * run + hit.x, 0, hit.z);
-    l.rotation.x = swing * s; r.rotation.x = -swing * s;
+    B.rotation.set(LEAN * run + CROUCH_LEAN * low + hit.x, 0, hit.z);
+    l.rotation.x = swing * s - CROUCH_LEGS * low; r.rotation.x = -swing * s - CROUCH_LEGS * low;
     al.rotation.x = armed ? -AIM_LEFT : -0.8 * swing * s; ar.rotation.x = armed ? -AIM : 0.8 * swing * s;
     al.rotation.z = armed ? -0.35 : 0;
     this.hand.rotation.x = -ar.rotation.x;
@@ -202,11 +206,13 @@ export class Avatars {
       d.frame = this.frame;
       d.arm = av.pose.arm;
       d.down = av.pose.down;
+      d.crouch = av.pose.crouch;
       easeAvatar(d, to, dt);
       const p = av.pose, q = av.prev, step = Math.hypot(p.x - q.x, p.z - q.z) / STEP;
       d.v += ((p.moving && step < V_MAX ? step : 0) - d.v) * (1 - Math.exp(-dt / V_S));
       d.ph += dt * (av.pose.swim ? (p.moving ? 5 : 2) : 2 * Math.PI * d.v / (2 * (STEP_M + STEP_V * d.v)));
       const look = p.enemy && ENEMY_LOOKS[p.enemy];
+      d.crowd = !!look?.crowd;
       if (look && look.crowd) this.crowd.push(d, look, !!p.swim, !!p.down, !!p.warn, (d.x - V.x) ** 2 + (d.z - V.z) ** 2 < SHADOW * SHADOW, t);
       else {
         this.figureOf(av.player).pose(d, !!p.swim, d.arm !== undefined && !!weaponById(d.arm), !!p.down, t);
@@ -231,7 +237,7 @@ export class Avatars {
 
   /** where the other players on foot are drawn this frame (by player; arm: the slot in their hand; hand: their figure's
    * grip) */
-  drawn(): { player: string; pose: Readonly<Drawn>; arm?: WeaponId; hand?: THREE.Object3D }[] {
-    return [...this.drawnBy.values()].map((d) => ({ player: d.player, pose: d, arm: d.arm, hand: this.figures.get(d.player)?.hand }));
+  drawn(): { player: string; pose: Readonly<Drawn>; arm?: WeaponId; hand?: THREE.Object3D; enemy?: boolean }[] {
+    return [...this.drawnBy.values()].map((d) => ({ player: d.player, pose: d, arm: d.arm, hand: this.figures.get(d.player)?.hand, enemy: d.crowd }));
   }
 }

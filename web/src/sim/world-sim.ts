@@ -60,7 +60,7 @@ import { seatKey } from './seat-reads';
 import { control, type WorldControls } from './controls';
 import type { CampPlace } from './camps';
 import { REACH, weaponById } from './weapons';
-import { Kit } from './kit';
+import { INJURED, Kit } from './kit';
 import { Loot } from './loot';
 import { Npcs } from './npcs';
 import { BODY_HEAD, BODY_R, CHEST, EYE, RIDER_TOP } from './figure';
@@ -224,10 +224,17 @@ export class WorldSim {
       // (drawn as a grenade's: no projectile of its own to end)
       this.due.push({ kind: 'blast', weapon: 'launcher', player: 'world', projectile: -1, at: { x: at.x, y: at.y, z: at.z }, r: b.crater });
       this.blast(at, { kind: 'blast', points: b.points, reach: b.reach });
+      this.foes.loud(this.clock);
       try { this.damaged.push({ player: 'world', op: crater(at.x, at.y + 0.5, at.z, b.crater) }); } catch { /* (no world to edit) */ }
     },
     alarm: (squad) => this.camps?.alarm(squad, this.clock),
-    floor: (x, z, top) => (this.npcs.world?.waterColumn(x, z) ? this.npcs.world.support(x, z, top) : undefined),
+    floor: (x, z, top) => {
+      const w = this.npcs.world, c = w?.waterColumn(x, z);
+      if (!w || !c) return undefined;
+      const y = w.support(x, z, top);
+      return Number.isFinite(y) && y >= c.water && !w.blocked(x, z, y + 0.1, y + BODY_HEAD) ? y : undefined;
+    },
+    load: () => this.traffic.crowd,
     add: (at, kind) => this.addEnemy(at, kind),
   }, () => this.rnd());
   private readonly npcSolids = new CellHash<Solid>(16);
@@ -941,6 +948,7 @@ export class WorldSim {
           this.hurtByHit(by, from, w.damage, hit);
           if (w.swing?.knock) this.knock(hit, from, w.swing.knock);
         }
+        if (w.swing) this.heard(by, from, w.swing.noise);
         return;
       case 'volley': {
         const { h, pitch, stops, impacts } = shot;
@@ -984,6 +992,7 @@ export class WorldSim {
         this.due.push({ kind: 'blast', weapon: f.weapon, player: f.player, projectile: f.id, at: { ...at }, r: effect.radius });
         if (f.damage) this.blast(at, f.damage);
         this.heard(f.player, at);
+        this.foes.loud(this.clock);
         try { this.damaged.push({ player: f.player, op: crater(at.x, at.y, at.z, effect.radius) }); } catch { /* (no world to edit) */ }
       } else {
         this.due.push({ kind: 'projectileEnd', weapon: f.weapon, player: f.player, projectile: f.id,
@@ -996,8 +1005,8 @@ export class WorldSim {
 
   // a player's shot or blast at `at`: the NPCs within their hearing go to look (their own shots alarm no one: the
   // squad is told otherwise)
-  private heard(by: PlayerId, at: Vec3) {
-    if (this.players.has(by)) this.foes.heard(at);
+  private heard(by: PlayerId, at: Vec3, radius?: number) {
+    if (this.players.has(by)) this.foes.heard(at, radius, this.clock);
   }
 
 
@@ -1559,6 +1568,8 @@ export class WorldSim {
     this.lives.down.delete(player);
     this.lives.heal(lifeKey({ kind: 'player', id: player }));
     const P = this.players.get(player), s = this.seat(player), e = s && this.entities.pose(s.entity);
+    // (back whole: no injury carried over)
+    if (P?.kit) P.kit.injured = false;
     const was: WalkPose | null = this.safe.get(player) ?? P?.walk?.pose ?? (e ? { ...e, moving: false } : null);
     if (!was) return;
     const at = { x: was.x, y: was.y, z: was.z, h: was.h, moving: false };
@@ -1624,19 +1635,21 @@ export class WorldSim {
     if (!s) return;
     const walker = s.role === 'walker', life: Life = walker ? { kind: 'player', id: player } : s.entity.kind === 'car' || s.entity.kind === 'craft' ? { kind: s.entity.kind, id: s.entity.id } : { kind: 'player', id: player };
     this.hurt(life, 'melee', walker ? points : points * 0.5);
+    const hp = walker ? this.lives.hp(lifeKey(life)) : undefined, P = this.players.get(player);
+    if (P && hp !== undefined && hp > 0 && hp < INJURED) this.kitOf(P).injured = true;
     this.due.push({ kind: 'impact', entity: s.entity, by: { kind: 'avatar', id: n.id }, speed: points, at });
   }
 
   // the players an enemy may attack, not down, where it aims at them: a chest on foot, else the middle of the vehicle's
   // body, which a hit harms and whose share reaches those in it
   private prey() {
-    const prey: { player: PlayerId; at: Vec3 }[] = [];
+    const prey: { player: PlayerId; at: Vec3; low: boolean }[] = [];
     for (const [p, P] of this.players) {
       if (this.lives.down.has(p) || !P.seat) continue;
-      if (P.seat.role === 'walker') { if (P.walk) prey.push({ player: p, at: { x: P.walk.pose.x, y: P.walk.pose.y + CHEST, z: P.walk.pose.z } }); continue; }
+      if (P.seat.role === 'walker') { if (P.walk) prey.push({ player: p, at: { x: P.walk.pose.x, y: P.walk.pose.y + CHEST, z: P.walk.pose.z }, low: !!P.walk.pose.crouch }); continue; }
       const e = P.seat.entity, c = e.kind === 'craft' ? this.crafts.get(e.id) : null;
       const b = c ? (c.placed ? craftBox(c.type, c.core.pose) : null) : this.boxOf(e);
-      if (b) prey.push({ player: p, at: { x: b.x, y: b.y + b.ht / 2, z: b.z } });
+      if (b) prey.push({ player: p, at: { x: b.x, y: b.y + b.ht / 2, z: b.z }, low: false });
     }
     return prey;
   }
@@ -1870,14 +1883,18 @@ export class WorldSim {
   }
 
   // whether a craft with a shape is in the way of vessel p: in its box, out by the beside m to either side and before m
-  // ahead of its bow
+  // ahead of its bow; or CROWD_STOPS of the crowd's enemies within CROWD_AHEAD m of half that ahead
   private inTheWay(p: BoatPose, before: number) {
     const s = vesselShape(p), zone = solidAt({ ...s, hx: s.hx + BESIDE, hz: s.hz + before / 2, fwd: before / 2 }, { x: p.x, y: p.y, z: p.z, h: p.heading });
     for (const c of (this.crafts as Map<CraftId, CraftState>).values()) {
       // (one on its deck rides along)
       if (c.placed && c.on?.id !== `${p.kind}${p.id}` && craftSolids(c.type, c.core.pose).some((s) => overlap(zone, s) > 0)) return true;
     }
-    return false;
+    // (a crowd of enemies in the water ahead stops it too: one it pushes through, a horde it would plough)
+    const ax = p.x + Math.sin(p.heading) * before / 2, az = p.z + Math.cos(p.heading) * before / 2;
+    let near = 0;
+    this.npcs.near(ax, az, CROWD_AHEAD, (n) => { if (n.dead === null && n.brain && n.kind !== 'guard') near++; });
+    return near >= CROWD_STOPS;
   }
 
   // each craft put down: drawn from where it is now (keep), its collision's tiles fetched round it and ahead, then the
@@ -1959,6 +1976,8 @@ const FORGET_TICKS = 30;
 // m ahead of the player an NPC asked for is put down; the half side of its patrol's square
 const NPC_AHEAD = 4, NPC_LOOP = 8;
 // s a body knocked back is stunned (no blow of its own); m/s a vehicle runs an enemy over at
+// the crowd's enemies that stop a vessel ahead, within m of half its look ahead
+const CROWD_STOPS = 3, CROWD_AHEAD = 3.5;
 const STUN = 0.35, RUN_OVER = 4;
 // the unit vector across from `from` to p (none apart: along +z)
 const away = (from: { x: number; z: number }, p: { x: number; z: number }) => {

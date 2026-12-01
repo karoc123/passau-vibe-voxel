@@ -45,7 +45,7 @@ import { makeCredits } from './ui/credits';
 import { loadPrefs, makeMenu, preselect, skipStart, startMenu } from './ui/menu';
 import { NameTags } from './ui/name-tags';
 import { makeEnemyMenu } from './ui/enemy-menu';
-import { makeBandageButton, makeBoardButton, makeHookButtons, makeJumpButton, makeReloadButton, makeSeatButton, makeTakeButton, makeViewButton } from './touch/buttons';
+import { makeBandageButton, makeBoardButton, makeCrouchButton, makeHookButtons, makeJumpButton, makeReloadButton, makeSeatButton, makeTakeButton, makeViewButton } from './touch/buttons';
 import { Boarding } from './nav/board';
 import { makeArmsHud } from './ui/arms';
 import { makeHealthHud } from './ui/health';
@@ -269,6 +269,7 @@ const nameTags = new NameTags();
 makeJumpButton(() => nav.jump());
 // (on a touch screen the keys R, B and G as buttons, shown while they would do something)
 const reloadButton = makeReloadButton(() => nav.arms.reload()), bandageButton = makeBandageButton(() => nav.arms.bandage()), takeButton = makeTakeButton(() => nav.arms.take());
+const crouchButton = makeCrouchButton(() => { nav.crouching = !nav.crouching; });
 const armsHud = makeArmsHud(() => nav.arms.cycle(1)), healthHud = makeHealthHud(), incomingHud = makeIncomingHud();
 const boarding = new Boarding(nav, () => crafts, (s) => toast(s), () => crafts.find((c): c is PassengerMode => c.id === 'passenger') ?? null);
 const boardButton = makeBoardButton(() => boarding.press());
@@ -616,7 +617,7 @@ function otherPlayers(): readonly MapMark[] {
   const me = sim?.player;
   if (!sim || !life) return others;
   const S = sim, label = (p: string) => S.nameOf(p) || p;
-  for (const a of life.avatarsDrawn()) if (a.player !== me) others.push({ player: a.player, label: label(a.player), ...xyz(a.pose) });
+  for (const a of life.avatarsDrawn()) if (a.player !== me) others.push({ player: a.player, label: label(a.player), ...xyz(a.pose), ...(a.enemy && { enemy: true }) });
   // (one in a seat its look has no place for is marked at the vehicle)
   const sat = life.seatedDrawn();
   for (const s of sat) if (s.player !== me) others.push({ player: s.player, label: label(s.player), ...xyz(s.at) });
@@ -719,10 +720,11 @@ renderer.setAnimationLoop(frameLoop({
       document.body.dataset.nav = nav.mode;
     }
     const kit = nav.onFoot ? sim?.kit() ?? null : null, rounds = nav.arms.rounds(), offered = nav.onFoot ? nav.arms.offer(nav.feet) : null;
-    armsHud.set(kit, nav.arms.slot, rounds, offered);
+    armsHud.set(kit, nav.arms.slot, rounds, offered, nav.crouching);
     const size = nav.arms.weapon?.magazine?.size ?? 0, me = sim?.player ? sim.health(`player:${sim.player}`) : null;
     reloadButton.show(!!kit && !!rounds && !rounds.reloading && rounds.left < size && rounds.reserve !== 0);
     bandageButton.show(!!kit?.bandages && !kit.bandaging && !!me && me.hp < me.max);
+    crouchButton.show(true, nav.crouching);
     takeButton.set(offered ? `Take ${offered.name}` : null);
     help.update(now);
     feelHealth(now);

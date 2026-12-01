@@ -5,7 +5,9 @@
 // apart (none on another's spot); the crowd's rate puts zombies down on the footways out of the player's sight and
 // none near, takes them away when the player is far, none at rate 0. A sprinter outruns a walker; a bomber near the
 // player lights its fuse, warns and bursts (the player hurt, a crater); a screamer that sees the player wakes those
-// round it; a climber climbs a wall to the player on its top. A bat's blow lands after its windup and knocks the walker
+// round it; a climber climbs a wall to the player on its top. A blow is read on the page as incoming from the
+// striker; a crouching player is not seen from 30 m, a standing one is; struck under half its health a player is
+// injured till a bandage is done. A bat's blow lands after its windup and knocks the walker
 // back; the page draws the bat drawn back and swung through, the eyes shaken, the walker flashing and bleeding. 300
 // of them cost the host under a few ms a tick.
 // usage (in web/): node tools/zombies.mjs; prints PASS lines, or FAIL and exit 1
@@ -17,6 +19,7 @@ const { STEP } = await imp('src/sim/road-net.ts');
 const THREE = await import('three');
 const { StreetLife } = await imp('src/view/life.ts');
 const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
+const { incoming } = await imp('src/client/incoming.ts');
 
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
 const settle = () => new Promise((r) => setImmediate(r));
@@ -55,7 +58,8 @@ const walk = (p, x, z, h = 0, y = G) => {
 const hp = (name) => sim.lives.hp(`player:${name}`) ?? 100;
 const zombies = (kind) => [...N.all.values()].filter((n) => n.kind === kind && n.dead === null);
 const clearAll = () => { for (const [id, n] of N.all) if (n.kind !== 'guard') N.all.delete(id); };
-const heal = (name) => sim.lives.heal(`player:${name}`);
+// (healed as one come back: whole, no injury)
+const heal = (name) => { sim.lives.heal(`player:${name}`); sim.kitOf(sim.players.get(name)).injured = false; };
 
 const A = add('a');
 walk(A, 100.5, 90.5, Math.PI);
@@ -80,6 +84,12 @@ check(struck !== null && warned !== null && warned < struck && (struck - warned)
   `three walkers round the wall reach A in ${((struck ?? 0) - t0) * STEP} s, draw back their blow ${(((struck ?? 0) - (warned ?? 0)) * STEP).toFixed(2)} s before it lands (the page sees it: ${warnedOnPage}); health ${hp('a')} of ${h0}`);
 
 // one stepped away from in its windup misses
+// (the blow read on A's page as incoming, from the walker's side: the screen's rim shows where it came from)
+const blow = A.c.eventsSince(t0).find((e) => e.kind === 'impact' && e.entity.kind === 'avatar');
+const read = blow && incoming(blow, { player: 'a', body: A.c.seat()?.entity ?? null, at: { x: 100.5, y: G + 1.4, z: 90.5 } });
+const striker = read && zombies('walker').some((n) => Math.hypot(n.pose.x - read.from.x, n.pose.z - read.from.z) < 1);
+check(!!read?.hit && striker, `A's page reads the walker's blow as a hit from where the walker stands (${read?.by})`);
+
 clearAll(); heal('a');
 await tick(2);
 walk(A, 300.5, 100.5);
@@ -153,6 +163,29 @@ await tick(30 * 30, () => { if (cl.body.feet > G + 5.5 && Math.abs(cl.pose.x - 2
 check(up, `a climber climbs the 6 m block to A (its feet ${cl.body.feet.toFixed(1)} m)`);
 
 // a bat's blow, drawn back, lands its windup later and knocks the walker back, its own blow lost
+// a walker 30 m off, A in its sight: crouching, not noticed; standing, at once. Struck under half its health A is
+// injured (the page told), a bandage done heals it
+clearAll(); heal('a');
+const stand = (crouch) => A.c.send({ kind: 'seatInput', role: 'walker', input: { x: 300.5, y: G, z: 60.5, h: 0, moving: false, ...(crouch && { crouch: true }) } });
+walk(A, 300.5, 60.5, 0);
+await tick(5);
+const lw = N.all.get(sim.addEnemy({ x: 300.5, y: G, z: 90.5 }, 'walker'));
+stand(true);
+await tick(30 * 4, () => { stand(true); });
+const unseen = lw.brain.target === null;
+stand(false);
+let noticed = null;
+await tick(30 * 2, () => { stand(false); if (lw.brain.target === 'a') { noticed = sim.tick; return true; } });
+check(unseen && noticed !== null, `a walker 30 m off does not see A crouching in 4 s, sees A standing (${noticed !== null ? 'noticed' : 'not noticed'})`);
+let injured = false;
+await tick(30 * 30, () => { stand(false); if (A.c.kit()?.injured) { injured = true; return true; } });
+const injuredAt = hp('a');
+clearAll();
+sim.kitOf(sim.players.get('a')).bandages = 1;
+A.c.send({ kind: 'bandage' });
+await tick(Math.ceil(3.2 / STEP), () => stand(false));
+check(injured && injuredAt < 50 && !A.c.kit()?.injured, `struck to ${injuredAt} A is injured (on the page), a bandage done heals it (${A.c.kit()?.injured ? 'still injured' : 'healed'})`);
+
 clearAll(); heal('a');
 walk(A, 300.5, 60.5, 0);
 A.c.send({ kind: 'request', request: { kind: 'arm', weapon: 'bat' } });

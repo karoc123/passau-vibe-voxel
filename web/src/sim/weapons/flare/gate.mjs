@@ -38,6 +38,8 @@ const tick = async (n = 1, each = () => {}) => {
     await new Promise((r) => setImmediate(r));
   }
 };
+// (its embers and smoke as drawn: points and puffs in view)
+const drawn = (name) => { let n = 0; scene.traverse((o) => { if (o.name === name && o.visible) n += o.isInstancedMesh ? o.count : o.geometry.drawRange.count; }); return n; };
 const burning = () => { let n = 0; scene.traverse((o) => { if (o.name === 'flare-burning' && o.visible) n++; }); return n; };
 
 try {
@@ -57,9 +59,10 @@ try {
   check(flying === 1 && end?.hit === 'world' && end.at.x > 41 && end.at.x <= WALL + 0.1 && end.at.y < G + 3 && B.health(`player:${B.player}`) === null,
     `a flare flies (drawn on another page), arcs over B down before the wall (${end?.at.x.toFixed(1)}, ${end?.at.y.toFixed(1)}) and harms nobody`);
   await tick(Math.ceil(FLARE_BURN / 2 / STEP));
-  const mid = burning();
+  const mid = burning(), embers = drawn('flare-embers'), smoke = drawn('flare-smoke');
   await tick(Math.ceil(FLARE_BURN / 2 / STEP) + 5);
   check(mid === 1 && burning() === 0, `it burns where it came down for ${FLARE_BURN} s and is let go`);
+  check(embers > 5 && smoke > 5, `burning, it throws up embers (${embers} drawn) and smoke (${smoke} puffs)`);
   // a flare a magazine: the next only after its reload
   t = host.sim.tick;
   await tick(Math.ceil(3 / STEP), () => A.send({ kind: 'fire', slot: 3, h: -Math.PI / 2, pitch: 0.3 }));

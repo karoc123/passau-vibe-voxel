@@ -12,6 +12,9 @@ import { HOOK, hookAim, hookFeet, holdAt, type HookHold } from '../sim/hook';
 import { Walker } from '../sim/walker';
 
 const WALK_FOV = 65;
+// the pace (m/s, the walker's own measure) walking and running; injured, the run at RUN_INJURED of it; crouching, either
+// at CROUCHED of it and the eyes CROUCH_DOWN m lower
+const WALK = 6, RUN = 20, RUN_INJURED = 0.85, CROUCHED = 0.55, CROUCH_DOWN = 0.35;
 
 /** the keys on foot: W/S forward and back, A/D a step sideways (right +1), the arrows left and right turn (the mouse
  * turns too, but a keyboard alone still can) */
@@ -24,6 +27,8 @@ export type Stick = [number, number] | null;
 // the keys and the stick turned into its stride. Nav feeds the input.
 export class Foot extends Walker<THREE.Vector3> {
   pitch = 0;
+  /** crouching (C toggles, Ctrl held, the touch button): slower, lower, seen by the crowd's enemies only near */
+  crouching = false;
   /** where the hook holds while its line is out (Walker.hook is where the feet are reeled to) */
   anchor: { x: number; y: number; z: number } | null = null;
   // the vehicle the line holds and where on it (null: the voxels)
@@ -96,12 +101,13 @@ export class Foot extends Walker<THREE.Vector3> {
     this.pitch = -0.3;
   }
 
-  // the arrows turn, Q/E look, W/S walk, A/D step sideways (Shift runs), else the stick
-  updateWalk(dt: number, stick: Stick) {
+  // the arrows turn, Q/E look, W/S walk, A/D step sideways (Shift runs, not crouching), else the stick; injured: the
+  // run slower
+  updateWalk(dt: number, stick: Stick, injured = false) {
     const K = this.keys, { go, side, turn } = footKeys(K), tp = K.axis('tu', 'td');
     if (turn || tp) this.look(-turn * (K.shift ? 2.6 : 1.8) * dt, tp * dt);
-    const held = this.followHold();
-    this.move(dt, this.solids(this.pos), K.shift ? 20 : 6, (yaw, pace) => {
+    const held = this.followHold(), run = K.shift && !this.crouching;
+    this.move(dt, this.solids(this.pos), (run ? RUN * (injured ? RUN_INJURED : 1) : WALK) * (this.crouching ? CROUCHED : 1), (yaw, pace) => {
       if (go || side) return stride(yaw, go, side, pace);
       if (!stick) return null;
       const [f, r] = stick;
@@ -110,6 +116,7 @@ export class Foot extends Walker<THREE.Vector3> {
     // (reeled onto its roof and let go there: on it from this frame, or the vehicle drives on from under the feet
     // before the walk has found what it stands on)
     if (held && !this.hook && roofUnder([held], this.pos.x, this.pos.z, this.feet + 0.02)) this.on = held;
+    if (this.crouching) this.pos.y -= CROUCH_DOWN;
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch, this.yaw + Math.PI, 0, 'YXZ'));
     this.glide.place(this.pos, q, WALK_FOV, false, dt);
     const look = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));

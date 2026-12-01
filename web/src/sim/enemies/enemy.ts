@@ -13,6 +13,8 @@ export interface Senses {
   nearest(): { player: PlayerId; at: Vec3 } | null;
   /** where player is if it sees them now, else null (down or gone: null too) */
   sees(player: PlayerId): Vec3 | null;
+  /** whether player crouches (seen only near, lost sooner) */
+  low(player: PlayerId): boolean;
 }
 
 /** where the enemy is: its feet, and whether it still walks to a goal (false: arrived, or given up) */
@@ -71,6 +73,8 @@ export interface EnemySpec<M extends Brain = Brain> {
   /** the unit direction its weapon fires in from `from` at `to` (strayed by its own spread) */
   aim?(m: M, from: Vec3, to: Vec3, rnd: () => number): Vec3;
   sight(m: M): number;
+  /** m it sees a crouching player within (none: as far as any) */
+  low?: number;
   hear(m: M): number;
   think(m: M, me: Me, s: Senses, now: number, rnd: () => number): Act;
   stun(m: M, until: number): void;

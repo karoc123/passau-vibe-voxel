@@ -46,8 +46,9 @@ export interface ZombieMind extends Brain {
 // when it notices a player
 const SIGHT = 45, HEAR = 90, REACH = 1.6, REACH_Y = 1.8, WANDER = 1.1, RALLY = 12;
 // a look every LOOK s (LOOK_FAR when its target is far or it has none: each look a ray); out of sight LOST s it
-// searches where it last saw them, looks round there SEARCH s; past LEASH m it gives up
-const LOOK = 0.2, LOOK_FAR = 0.6, FAR = 45, LOST = 3, SEARCH = 4, LEASH = 55;
+// searches where it last saw them, looks round there SEARCH s; past LEASH m it gives up. A crouching player is seen
+// within LOW m only, lost after LOST_LOW s, given up past LEASH_LOW m: sneaking past a crowd works, outrunning it too
+const LOOK = 0.2, LOOK_FAR = 0.6, FAR = 45, LOST = 3, SEARCH = 4, LEASH = 55, LOW = 22, LOST_LOW = 1.5, LEASH_LOW = 28;
 
 // (one act for all: read by the host before the next mind thinks)
 const ACT: Act = { speed: 0 };
@@ -72,6 +73,7 @@ export function zombie(z: ZombieSpec): EnemySpec<ZombieMind> {
       screamAt: now + rnd() * 2, fuseAt: -1, stunned: -Infinity,
     }),
     sight: () => SIGHT,
+    low: LOW,
     hear: () => HEAR,
     stun(m, until) { m.stunned = Math.max(m.stunned, until); m.blowAt = -1; },
     think(m, me, s, now, rnd) {
@@ -107,9 +109,10 @@ export function zombie(z: ZombieSpec): EnemySpec<ZombieMind> {
       const seen = m.seen;
       if (m.state === 'chase' && seen) {
         const d = Math.hypot(seen.x - me.x, seen.z - me.z), dy = Math.abs(seen.y - (me.y + CHEST)), face = Math.atan2(seen.x - me.x, seen.z - me.z);
-        if (d > LEASH || now - m.seenAt > LOST) {
+        const low = !!m.target && s.low(m.target), leash = low ? LEASH_LOW : LEASH;
+        if (d > leash || now - m.seenAt > (low ? LOST_LOW : LOST)) {
           Object.assign(m, { target: null, inSight: false, there: -1, blowAt: -1, state: 'search' });
-          if (d > LEASH + 10) { m.seen = null; return wander(m, me, now, rnd, act); }
+          if (d > leash + 10) { m.seen = null; return wander(m, me, now, rnd, act); }
           act.goal = to(seen.x, seen.z); act.goalY = up(seen);
           return act;
         }

@@ -70,14 +70,16 @@ export interface Weapon {
   name: string;
   /** shots a second at most: the host's limit and a held trigger's pace */
   rate: number;
+  /** how far a shot on foot throws its player's aim up and (either way, at most) aside (rad): the page's alone */
+  kick?: { pitch: number; yaw: number };
   /** One full action cycle (1/rate seconds) between accepted shots. */
   cycle?: true;
   /** what a carried weapon that fires holds: rounds in its magazine, the time a reload takes (s), the rounds carried
    * besides at most. A mount's or an NPC's has no end */
   magazine?: { size: number; reload: number; carry: number };
-  /** a close weapon's fans (sim/weapons/melee.ts), drawn as long as their seconds; the windup (s from the pull until
-   * the blow lands: drawn back, to see coming) and how far a body on foot it hits is knocked back (m) */
-  swing?: { readonly sweep: Fan; readonly dash: Fan; readonly windup: number; readonly knock: number };
+  /** a close weapon's fans (sim/weapons/melee.ts); the windup (s from the pull until the blow lands: drawn back, to see
+   * coming), how far a body on foot it hits is knocked back (m), how far its blow is heard (m: a few, not a shot's) */
+  swing?: { readonly sweep: Fan; readonly dash: Fan; readonly windup: number; readonly knock: number; readonly noise: number };
   /** how far (m, on the map) its shot gets from where it left at most: there it ends, having hit nothing. A shot
    * without an end costs the host its whole flight, and the voxels kept loaded round every shooter reach this far */
   range: number;

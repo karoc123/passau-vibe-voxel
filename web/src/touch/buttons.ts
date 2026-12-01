@@ -93,6 +93,8 @@ export function makeBoardButton(press: () => void) {
 /** on foot: the weapon in hand reloaded (R), a bandage put on (B), shown only while each would do something */
 export const makeReloadButton = (press: () => void) => situational('reload-button', '↻', 'Reload', press);
 export const makeBandageButton = (press: () => void) => situational('bandage-button', '✚', 'Put on a bandage', press);
+/** on foot: crouching on or off (C), pressed while crouching */
+export const makeCrouchButton = (press: () => void) => situational('crouch-button', '⤓', 'Crouch', press);
 
 /** on foot near a weapon whose slot holds another: it taken, the one in hand put down (G); what it says, null: hidden */
 export function makeTakeButton(press: () => void) {

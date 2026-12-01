@@ -46,7 +46,7 @@ const CONTROLS = 'button, input, select, summary, a[href], [role=slider], #minim
 const DISPLAYS = '#health, #arms .slots, #arms .crosshair, #help, #bar .mode-active .mode-detail, #perf';
 // the touch buttons there are (a new one is named here, and in the situations it belongs to)
 const TOUCH_BUTTONS = ['#jump-button', '#hook-button', '#board-button', '#seat-button', '#handbrake-button',
-  '#boat-drift-button', '#plane-throttle', '.plane-fire', '#hook-button-left', '#view-button', '#reload-button', '#bandage-button', '#take-button'];
+  '#boat-drift-button', '#plane-throttle', '.plane-fire', '#hook-button-left', '#view-button', '#reload-button', '#bandage-button', '#take-button', '#crouch-button'];
 
 const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'layout-gate-'));
@@ -398,16 +398,16 @@ const SITUATIONS = [
   { name: 'the full map', scope: '#fullmap, #waypoint-chip', into: async (P) => { await toMap(P); await P.evaluate(() => window.__map.full.open()); return T(P, () => window.__map.full.isOpen); },
     touch: null, out: (P) => P.evaluate(() => window.__map.full.toggle()) },
   { name: 'on foot', into: async (P) => { await toMap(P); await P.evaluate(() => void window.__three.nav.toggleWalk(false)); return afoot(P); }, thumb: async (P) => (await mapsOpen(P)) ?? hooksFire(P),
-    touch: ['#jump-button', '#hook-button', '#hook-button-left'], menu: true, help: ['walk', ...FOOT_HELP] },
+    touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button'], menu: true, help: ['walk', ...FOOT_HELP] },
   { name: 'on foot with the revolver', into: weaponOnFoot('revolver', 1, '^1 Revolver.*6/∞'), thumb: revolverReloads,
-    touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
+    touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button'], help: ['walk', ...FOOT_HELP] },
   { name: 'on foot with the katana', into: weaponOnFoot('katana', 2, '^2 Katana'), thumb: katanaSwings,
-    touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
+    touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button'], help: ['walk', ...FOOT_HELP] },
   // (its magazine no longer full after the held trigger: Reload by the thumb; the crossbow's one bolt is loaded again at once)
   { name: 'on foot with the pumpgun', into: weaponOnFoot('pumpgun', 1, '^1 Pumpgun'), thumb: heldCycles('pumpgun', 'volley', 27),
-    touch: ['#jump-button', '#hook-button', '#hook-button-left', '#reload-button'], help: ['walk', ...FOOT_HELP] },
+    touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button', '#reload-button'], help: ['walk', ...FOOT_HELP] },
   { name: 'on foot with the crossbow', into: weaponOnFoot('crossbow', 1, '^1 Crossbow'), thumb: heldCycles('crossbow', 'launch', 42),
-    touch: ['#jump-button', '#hook-button', '#hook-button-left'], help: ['walk', ...FOOT_HELP] },
+    touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button'], help: ['walk', ...FOOT_HELP] },
   { name: 'following a car', into: async (P) => {
     await toMap(P);
     await P.evaluate(() => { const T = window.__three, c = window.__life.nearest('car', T.controls.target, null); if (c) T.nav.startRide(c); });
@@ -423,7 +423,7 @@ const SITUATIONS = [
   { name: 'the hovercraft', into: fromMenu('Hovercraft', 'hovercraft'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['hovercraft', /thrust/i, /stick/i] },
   { name: 'the helicopter', into: enter('helicopter'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['helicopter', /climb/i, /stick/i] },
   { name: 'on foot beside the helicopter', into: async (P) => { await P.keyboard.press('KeyX'); return (await afoot(P)) && T(P, () => document.querySelector('#board-button:not([hidden])'), null, 20000); }, thumb: weaponSwaps,
-    touch: ['#jump-button', '#hook-button', '#hook-button-left', '#board-button'], help: ['walk', ...FOOT_HELP] },
+    touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button', '#board-button'], help: ['walk', ...FOOT_HELP] },
   { name: 'the military helicopter', into: fromMenu('Military helicopter', 'gunship'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['gunship', /climb/i, /stick/i] },
   { name: 'at the military helicopter\'s gun', into: nextSeat, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'on the military helicopter\'s bench', into: async (P) => (await nextSeat(P)) && nextSeat(P), thumb: viewSwaps, touch: ['#board-button', '#seat-button', '#view-button'], help: ['passenger', /look/i, /look/i] },

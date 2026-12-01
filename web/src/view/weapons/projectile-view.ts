@@ -21,6 +21,7 @@ export class ProjectileView {
     });
   }
 
+  /** e drawn from at; its mesh */
   launch(e: Launch, at: Vec3 = e.at) {
     const s = this.slots[this.next++ % this.slots.length];
     s.id = e.projectile;
@@ -29,6 +30,7 @@ export class ProjectileView {
     s.t = s.rest = 0;
     s.mesh.visible = true;
     this.place(s);
+    return s.mesh;
   }
 
   stop(id: number, at?: Vec3, rest = 0) {
@@ -38,6 +40,11 @@ export class ProjectileView {
       s.mesh.position.copy(at);
       s.rest = rest;
     } else s.mesh.visible = false;
+  }
+
+  /** each drawn: its mesh, and how long (s) it still lies where it came down (0: flying) */
+  each(fn: (mesh: THREE.Object3D, rest: number) => void) {
+    for (const s of this.slots) if (s.mesh.visible) fn(s.mesh, s.rest);
   }
 
   update(dt: number) {

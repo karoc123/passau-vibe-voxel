@@ -16,7 +16,7 @@ export interface FoesWorld {
   /** the footways (where the crowd is put down) */
   peds(): readonly PedEdge[];
   /** the players an enemy may attack, not down, where it aims at them */
-  prey(): readonly { player: PlayerId; at: Vec3 }[];
+  prey(): readonly { player: PlayerId; at: Vec3; low: boolean }[];
   /** whether the line from eyes to at is clear of the voxels within sight m */
   clear(eyes: Vec3, at: Vec3, sight: number): boolean;
   /** NPC n's weapon fired from eyes along the unit direction dir */
@@ -27,8 +27,10 @@ export interface FoesWorld {
   burst(at: Vec3, b: Burst): void;
   /** the camp whose squad has noticed a player */
   alarm(squad: number): void;
-  /** the floor under top at (x, z), or undefined: none known (no water there) */
+  /** the dry floor under top at (x, z) with room over it to stand, or undefined: none known, under water, or no room */
   floor(x: number, z: number, top: number): number | undefined;
+  /** the share of the crowd a host over its tick still wants (1: all) */
+  load(): number;
   /** a new NPC of kind put down at `at` */
   add(at: Vec3, kind: EnemyKind): number;
 }
@@ -36,6 +38,8 @@ export interface FoesWorld {
 // the crowd: per player at rate 1 at most PER, in all at most MOST; put down between NEAR and FAR m from a player (on a
 // footway, never nearer any), taken away past GONE m from all; a group every EVERY / rate s, a horde of HORDE in a
 // HORDE_R m ring, else one or two
+// a sound under QUIET m (a blow, not a shot) is drowned for LOUD s after a blast
+const QUIET = 20, LOUD = 4;
 const PER = 28, MOST = 600, NEAR = 50, FAR_OFF = 135, GONE = 175, EVERY = 1.5, HORDE = [8, 14], HORDE_R = 8;
 // what a crowd is made of, by weight (the kinds' share: walkers most, the others now and then)
 const WEIGHTS: Partial<Record<EnemyKind, number>> = { walker: 0.72, sprinter: 0.12, screamer: 0.04, brute: 0.03, bomber: 0.04, climber: 0.05 };
@@ -48,6 +52,7 @@ export class Foes {
   horde = 0.15;
   private readonly crowd = new Set<number>();
   private nextGroup = 0;
+  private loudTill = -Infinity;
   private spots: Map<number, Vec3[]> | null = null;
   private readonly eyes = { x: 0, y: 0, z: 0 };
   private readonly seen = { x: 0, y: 0, z: 0 };
@@ -64,14 +69,15 @@ export class Foes {
     for (const n of N.all.values()) {
       const m = n.brain;
       if (!m || n.dead !== null) continue;
-      const spec = enemyOf(m), me = n.pose, sight = spec.sight(m), E = this.eyes;
+      const spec = enemyOf(m), me = n.pose, far = spec.sight(m), E = this.eyes;
+      const sight = (q: { low: boolean }) => q.low ? Math.min(far, spec.low ?? far) : far;
       E.x = me.x; E.y = me.y + EYE; E.z = me.z;
       const senses: Senses = {
         nearest: () => {
           let best: PlayerId | null = null, bd = Infinity;
           for (const q of prey) {
             const d = Math.hypot(q.at.x - me.x, q.at.z - me.z);
-            if (d < bd && d <= sight && this.w.clear(E, q.at, sight)) { bd = d; best = q.player; this.copy(q.at); }
+            if (d < bd && d <= sight(q) && this.w.clear(E, q.at, sight(q))) { bd = d; best = q.player; this.copy(q.at); }
           }
           if (!best) return null;
           this.nearest.player = best;
@@ -79,8 +85,9 @@ export class Foes {
         },
         sees: (player) => {
           const q = prey.find((r) => r.player === player);
-          return q && this.w.clear(E, q.at, sight) ? this.copy(q.at) : null;
+          return q && this.w.clear(E, q.at, sight(q)) ? this.copy(q.at) : null;
         },
+        low: (player) => !!prey.find((r) => r.player === player)?.low,
       };
       this.act(n, m, spec.think(m, { x: me.x, y: me.y, z: me.z, walking: n.goal !== null }, senses, now, this.rnd));
     }
@@ -123,13 +130,18 @@ export class Foes {
     });
   }
 
-  /** a player's shot or blast at `at` (radius: m it carries, at most): the enemies hearing it go to look */
-  heard(at: Vec3, radius = Infinity) {
+  /** a player's shot or blast at `at` (radius: m it carries, at most) at clock now: the enemies hearing it go to look.
+   * A quiet one (under QUIET m) is not heard for LOUD s after a blast */
+  heard(at: Vec3, radius = Infinity, now = -Infinity) {
+    if (radius < QUIET && now < this.loudTill) return;
     this.w.npcs.near(at.x, at.z, Math.min(radius, 400), (n) => {
       const m = n.brain;
       if (m && !m.cue && Math.hypot(n.pose.x - at.x, n.pose.z - at.z) <= Math.min(radius, enemyOf(m).hear(m))) cue(m, { x: at.x, y: at.y, z: at.z });
     });
   }
+
+  /** a blast at clock now: the quiet sounds drowned for a while */
+  loud(now: number) { this.loudTill = Math.max(this.loudTill, now + LOUD); }
 
   /** NPC id hit by player by from `from`: it turns to them, however far (no free shots from afar) */
   hit(id: number, from: Vec3, by: PlayerId) {
@@ -161,7 +173,8 @@ export class Foes {
     }
     if (!(this.rate > 0) || !spots.length || now < this.nextGroup) return;
     this.nextGroup = now + EVERY / this.rate;
-    const cap = Math.min(MOST, Math.round(PER * this.rate * spots.length));
+    // (a host over its tick thins its crowd, the enemies' too, to a quarter at the least)
+    const cap = Math.min(MOST, Math.round(PER * this.rate * spots.length * Math.max(0.25, Math.min(1, this.w.load()))));
     if (this.crowd.size >= cap) return;
     const f = spots[Math.floor(this.rnd() * spots.length)], at = this.spot(f);
     if (!at || spots.some((q) => (q.x - at.x) ** 2 + (q.z - at.z) ** 2 < NEAR * NEAR)) return;

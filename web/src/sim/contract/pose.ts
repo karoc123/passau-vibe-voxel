@@ -23,7 +23,9 @@ export interface WalkPose extends Pose { moving: boolean; arm?: WeaponId; swim?:
   down?: boolean;
   /** an NPC's: what enemy it is (drawn as one), about to do something to see coming (a blow drawn back, a fuse) */
   enemy?: EnemyKind;
-  warn?: boolean }
+  warn?: boolean;
+  /** crouching, the page's word: slower, lower, and seen by the crowd's enemies only near */
+  crouch?: boolean }
 /** where on a solid thing's roof the walker stands, as its page saw the thing: the thing's id (sim/solids.ts Solid),
  * v across and u along it from its middle, y over its roof. The page sees a moving car or train a round trip late; the
  * host puts the walker there on the thing as it has it (only in a walker's input: the host keeps its own pose) */

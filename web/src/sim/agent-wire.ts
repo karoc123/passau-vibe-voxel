@@ -263,7 +263,7 @@ export class AgentWire {
 
 const wireWalk = (p: WalkPose): WalkPose => ({ ...p, x: round(p.x, MM), y: round(p.y, MM), z: round(p.z, MM), h: round(p.h, RAD) });
 const sameWalk = (a: WalkPose, b: WalkPose) => a.x === b.x && a.y === b.y && a.z === b.z && a.h === b.h && a.moving === b.moving
-  && a.arm === b.arm && a.swim === b.swim;
+  && a.arm === b.arm && a.swim === b.swim && a.crouch === b.crouch;
 
 // a boat's id on the wire: a ship's id, -1 - an excursion boat's
 const boatKey = (p: BoatPose) => p.kind === 'ship' ? p.id : -1 - p.id;
