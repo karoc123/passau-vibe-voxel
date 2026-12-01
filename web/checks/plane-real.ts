@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { Meta } from '../src/core/meta';
-import { collisionWorld, PlaneFlight, type PlaneConfig, type PlaneWorld } from '../src/sim/craft/plane-flight';
+import { collisionWorld, findGyroplaneStart, GYROPLANE, PlaneFlight, type PlaneConfig, type PlaneWorld } from '../src/sim/craft/plane-flight';
 import type { PlaneEvent } from '../src/sim/contract/crafts';
 import type { PlaneInput } from '../src/sim/contract/inputs';
 import { waterTop } from '../src/sim/river';
@@ -8,7 +8,7 @@ import type { Check } from './check';
 import { holdPath } from './plane-checks';
 import { jetHold } from './jet-checks';
 import { VoxelCollision } from '../src/sim/craft/voxel-collision';
-import { fetchedCollision } from './world';
+import { fetchedCollision, makeWorld } from './world';
 import { TileCache } from '../src/core/tile-cache';
 import { liveEdits } from '../src/core/live-edits';
 import { fetchGzip } from '../src/fetch';
@@ -93,6 +93,72 @@ function danube(col: VoxelCollision) {
     danubeLine.then((line) => console.log(`(the Danube's line: ${line.length} points in ${Math.round(performance.now() - t0)} ms)`));
   }
   return danubeLine;
+}
+
+export async function runGyroplaneRealChecks(meta: Meta): Promise<Check[]> {
+  const c = GYROPLANE, col = fetchedCollision(meta, { radius: c.RADIUS, horizon: c.HORIZON });
+  try {
+    const w = collisionWorld(col, meta.H), x = 773, z = 688;
+    const start = await known(col, x, z, () => findGyroplaneStart(w, x, z, Math.PI / 2));
+    if (!start) throw new Error('no gyroplane start near Schalding');
+    const f = new PlaneFlight(c);
+    // Across this cap seam the wheels step down by about 0.27 m while the raw ground stays level.
+    f.reset(start);
+    let braking = false, low = start.y;
+    const brake = await run(f, w, col, 10, (q) => {
+      braking ||= q.v >= 10;
+      return { turn: 0, pitch: braking ? -1 : 0, throttle: braking ? 0 : 1 };
+    }, (q) => {
+      low = Math.min(low, q.p.y);
+      return q.state !== 'ground' || (braking && q.v < 0.1);
+    });
+    const brakeCheck = { name: 'gyroplane_brakes_across_cap', pass: braking && f.state === 'ground' &&
+      f.p.x > 795 && f.v < 0.1 && start.y - low > 0.2 && !brake.events.length,
+      detail: { state: f.state, x: r1(f.p.x), speed: r1(f.v), drop: r1(start.y - low), events: JSON.stringify(brake.events) } };
+
+    f.reset(start);
+    const launch = await run(f, w, col, 8, () => ({ turn: 0, pitch: 0.7, throttle: 1 }), (q) => q.state !== 'ground');
+    const tookOff = launch.events.some((e) => e.type === 'takeoff'), takeoffY = f.p.y;
+    const climb = tookOff ? await run(f, w, col, 1, () => ({ turn: 0, pitch: 0.7, throttle: 1 }), (q) => q.state !== 'air') : null;
+    const runwayCheck = { name: 'gyroplane_takeoff_after_cap', pass: tookOff && f.state === 'air' &&
+      f.p.x > 795 && f.p.y > takeoffY + 1,
+      detail: { tookOff, state: f.state, x: r1(f.p.x), climb: r1(f.p.y - takeoffY), events: JSON.stringify(climb?.events ?? launch.events) } };
+
+    const capX = 794, floor = w.surface(capX, z)!.ground, y = floor + c.GEAR.height;
+    f.reset({ x: capX, y, z, heading: Math.PI / 2, ground: true, speed: c.V_TAKEOFF });
+    f.engine = 1;
+    const lift = await run(f, w, col, 1, () => ({ turn: 0, pitch: 0.7, throttle: 1 }), (q) => q.state === 'crashed');
+    const onCap = { name: 'gyroplane_takeoff_on_cap', pass: lift.events.some((e) => e.type === 'takeoff') &&
+      f.state === 'air' && f.p.y > y + 1, detail: { state: f.state, climb: r1(f.p.y - y), events: JSON.stringify(lift.events) } };
+    return [brakeCheck, runwayCheck, onCap];
+  } finally { col.release(); }
+}
+
+export async function runGyroplaneObstacleCheck(): Promise<Check> {
+  const c = GYROPLANE, x = 28.75;
+  const { meta, collision } = await makeWorld({
+    size: [80, 80],
+    ground: (x, z) => x >= 30 && z < 40 ? 12 : 10,
+    groundCap: (x, z) => x >= 30 && z < 40 ? 12 : 9.6875,
+    boxes: [{ x0: 30, x1: 31, z0: 45, z1: 70, y0: 10, y1: 13, mat: 'wall' }],
+  });
+  const col = fetchedCollision(meta, { radius: c.RADIUS, horizon: c.HORIZON });
+  try {
+    const w = collisionWorld(col, meta.H), results = [];
+    for (const [z, what] of [[20, 'terrain'], [55, 'structure']] as const) {
+      const floor = await known(col, x, z, () => w.surface(x, z));
+      const y = floor.ground + c.GEAR.height, f = new PlaneFlight(c);
+      for (const [phase, pitch] of [['roll', 0], ['lift', 0.7]] as const) {
+        f.reset({ x, y, z, heading: Math.PI / 2, ground: true, speed: c.V_TAKEOFF });
+        f.engine = 1;
+        const r = await run(f, w, col, 0.3, () => ({ turn: 0, pitch, throttle: 1 }), (q) => q.state === 'crashed');
+        const tookOff = r.events.some((e) => e.type === 'takeoff');
+        results.push({ phase, what, expected: tookOff === (phase === 'lift') && r.events.some((e) => e.type === 'crash' && e.what === what),
+          events: r.events.map((e) => e.type === 'crash' ? e.what : e.type).join(',') });
+      }
+    }
+    return { name: 'gyroplane_gear_keeps_obstacles', pass: results.every((r) => r.expected), detail: { results: JSON.stringify(results) } };
+  } finally { col.release(); collision.release(); }
 }
 
 export async function runRealChecks(meta: Meta, c: PlaneConfig): Promise<Check[]> {

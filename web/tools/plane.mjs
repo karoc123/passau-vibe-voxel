@@ -16,6 +16,7 @@ import { web } from './data-dir.mjs';
 const PF = await imp('src/sim/craft/plane-flight.ts');
 const PC = await imp('checks/plane-checks.ts');
 const JC = await imp('checks/jet-checks.ts');
+const RC = await imp('checks/plane-real.ts');
 const args = process.argv.slice(2);
 const type = args.includes('--type') ? args[args.indexOf('--type') + 1] : 'all';
 if (!['all', 'floatplane', 'jet'].includes(type)) throw new Error(`--type floatplane | jet, not ${type}`);
@@ -30,12 +31,13 @@ const t0 = performance.now();
 const out = [...(type === 'all' ? PC.runGyroplaneChecks() : []), ...(type !== 'jet' ? PC.runPlaneChecks(cfg) : []), ...(type !== 'floatplane' ? JC.runJetChecks(jet) : [])];
 const D = `${web}/public/data/`;
 if (fs.existsSync(`${D}meta.json`) && fs.existsSync(`${D}tiles/1`)) {
-  const RC = await imp('checks/plane-real.ts');
   serveTiles(D); // the node files from disk at the paths VoxelCollision fetches
   const meta = JSON.parse(fs.readFileSync(`${D}meta.json`, 'utf8'));
+  if (type === 'all') out.push(...await RC.runGyroplaneRealChecks(meta));
   if (type !== 'jet') out.push(...await RC.runRealChecks(meta, cfg));
   if (type !== 'floatplane') out.push(...await RC.runJetRealChecks(meta, jet));
 } else console.log('skip  real data (no public/data)');
+if (type === 'all') out.push(await RC.runGyroplaneObstacleCheck());
 if (args.includes('--json')) console.log(JSON.stringify(out, null, 1));
 else for (const o of out) console.log(`${o.pass ? 'PASS' : 'FAIL'}  ${o.name.padEnd(18)} ${Object.entries(o.detail).map(([k, v]) => `${k}=${v}`).join(' ')}`);
 console.log(`(${((performance.now() - t0) / 1000).toFixed(1)} s)`);
