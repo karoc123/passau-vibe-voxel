@@ -29,7 +29,7 @@ kept in the browser) and the **Help**. **Graphics** (a quality preset, under Adv
 browser); then under **Sandbox** what is granted for trying things out: **Vehicles** (every vehicle there is, put down
 near the view with you in it), **Time & weather** (the day, the hour, the weather; kept in the URL only: on a server
 the day and hour are the world's, changed for everyone) and **Debug** (NPCs, the enemy
-plane, the frame rate); last **Credits & licences**. Top left beside ☰ are the search and,
+plane, the zombies' rate and horde chance, zombies put down ahead, the frame rate); last **Credits & licences**. Top left beside ☰ are the search and,
 in a vehicle, its status (speed, height, what it has to say); on a phone the search is the map's alone. The frame rate, the triangles drawn
 and the ping are a line under Debug, and on the screen if switched on there: on a desktop at the top right, on a phone
 (where it is on at first) the rate and the ping alone under ☰. An open map or panel closes first.
@@ -412,6 +412,7 @@ Every query parameter the viewer reads (`web/src/main.ts`, `focus.ts`, `settings
 | `play` | alone, without the start menu (the tools, a shared link) |
 | `seed=` | the street life's random seed (default: a new one each load) |
 | `autores=1\|0` | measure resolution and detail once even under automation (`1`) or never (`0`; `autores.ts`) |
+| `zombies=`, `horde=` | the zombies round each player: their rate (0 none, 1 the usual, up to 30) and the chance (0..1) a group is a horde of 8 to 14; asked of the world once joined, as the Debug sliders do |
 | `lifephys=0` | no Rapier bodies for traffic cars near edits (they drive on over a hole; see Driving) |
 | `lpnear=`, `lpmax=` | debug knobs of those bodies: the reach round an edit in m (default 60), the most bodies (default 60) |
 | `res=`, `detail=`, `shadow=`, `ao=`, `bloom=`, `tilt=`, `refl=`, `grade=`, `lod=0\|1\|2\|4\|8`, `lodpx=`, `prepass=`, `occl=`, `dist=`, `taa=` | the graphics settings (the menu's Graphics), each described in `web/src/settings.ts`; the URL wins over what the visitor stored |
@@ -623,7 +624,16 @@ bandages); a weapon whose slot holds another is offered, **G** swaps them. The h
 about (1 the usual, 0 none). The orbit menu's Debug, Try a weapon, puts one in its slot, its rounds without end. Every weapon that fires has a magazine and the rounds
 carried besides: an empty magazine reloads on its own from them, **R** reloads before. The slots at the bottom show
 the rounds in the magazine and those carried. **B** puts on a bandage (when carried and hurt): standing still for 3 s
-gives 40 health back; walking off or a hit undoes it, the bandage kept.
+gives 40 health back; walking off or a hit undoes it, the bandage kept. **C** (or Ctrl held; on a touch screen ⤓ over
+Jump) crouches: slower, and the zombies see you only within 22 m and lose you sooner. A zombie's blow that leaves you
+under half your health injures you: you run slower until a bandage is done. On a touch screen ↻ reloads and ✚ puts on a
+bandage beside Jump while they would do something; a weapon to take is a button over Get in.
+
+Zombies (Debug: their rate and horde chance; `?zombies=`) come round each player on the footways out of sight and go
+when far. Walkers shamble, sprinters run, screamers wake those near, brutes take a lot, bombers burst near you, climbers
+come up walls. Each draws its blow back before it lands (its arms up, a bomber glowing): step away and it misses. A
+close weapon is drawn back too before its blow lands, knocks a zombie back and cancels its blow; a car at speed runs
+them over. Shots are heard far, a blow a few metres; they are drawn as red dots on the maps.
 The katana sweeps enemies ahead at normal pace. Sprint toward a target to make a faster forward strike.
 The pump shotgun fires a spread of pellets that loses much of its effect at distance. The foregrip cycles after each shot.
 The crossbow fires a quiet bolt with a visible curved flight. Aim ahead of moving targets.
