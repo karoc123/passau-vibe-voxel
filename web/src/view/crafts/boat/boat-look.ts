@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CraftView } from '../../../client/sim-client';
 import type { CoreOf } from '../../../sim/crafts';
-import type { CraftFrame, CraftLook } from '../craft-look';
+import type { CraftFrame, CraftLook, CraftShow } from '../craft-look';
 
 // The speedboat: boxes merged into one geometry with vertex colours, as the cars and the river boats; its nav lights
 // brightened at night (the bloom picks them up, as the cars' lamps); a trail of foam behind it at speed. Local frame as
@@ -142,4 +142,8 @@ class BoatLook implements CraftLook<'boat'> {
   }
 }
 
-export const boatLook = () => new BoatLook();
+export const show: CraftShow<'boat'> = {
+  look: () => new BoatLook(),
+  name: 'Boat',
+  icon: 'boat',
+};

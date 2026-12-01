@@ -61,15 +61,6 @@ export const BOAT = frozen({
 });
 export type BoatTuning = typeof BOAT;
 
-export const JETSKI: BoatTuning = frozen({
-  ...BOAT,
-  length: 3.2, beam: 1.25, draft: 0.35, freeboard: 1.8,
-  vmax: 21, vrev: 4, thrust: 9.5,
-  turn: 1.8, turnFull: 4.5, turnResponse: 8, grip: 5.2, driftGrip: 1.5,
-  bankGain: 0.04, bankLimit: 0.48,
-  pitchAccel: 0.02, pitchLimit: 0.21,
-});
-
 const SAFE_EVERY = 0.5, SAFE_KEEP = 20;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));

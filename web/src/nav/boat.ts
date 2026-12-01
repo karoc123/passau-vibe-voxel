@@ -4,7 +4,9 @@ import type { Meta } from '../core/meta';
 import { clamp } from '../util';
 import { findSpawn, NO_BOAT_INPUT, type BoatDrawn } from '../sim/craft/boat-motion';
 import type { BoatInput } from '../sim/contract/inputs';
-import { craftLook } from '../view/crafts';
+import type { CraftFamilies, CraftType } from '../sim/contract/ids';
+import { CRAFT_TYPES, craftOf } from '../sim/crafts';
+import { craftLook, craftShow } from '../view/crafts';
 import type { CraftLook } from '../view/crafts/craft-look';
 import type { Nav } from './nav';
 import { CraftLink, type CraftContext, type CraftEnv, type CraftSpot, type PlayerCraft } from './craft';
@@ -31,9 +33,12 @@ const BACK = 9.5, UP = 3.4, AHEAD = 8; // the chase camera: behind and over the 
 const INTRO_MS = 900;
 
 type Phase = 'off' | 'finding' | 'on';
-const WATERCRAFT = ['boat', 'jetski'] as const;
-type Watercraft = typeof WATERCRAFT[number];
-const LABEL: Record<Watercraft, string> = { boat: 'Boat', jetski: 'Jet ski' };
+// every craft of the boat family, one button each (the first the default)
+type Watercraft = { [K in CraftType]: CraftFamilies[K] extends 'boat' ? K : never }[CraftType];
+const WATERCRAFT = CRAFT_TYPES.filter((t): t is Watercraft => craftOf(t).family === 'boat');
+const name = (type: Watercraft) => craftShow(type).name;
+// (a gun on one: its gunner's seat a press of C away)
+const GUN = Object.fromEntries(WATERCRAFT.map((t) => [t, craftOf(t).seats.some((q) => q.mount)])) as Record<Watercraft, boolean>;
 
 export class BoatMode implements PlayerCraft {
   readonly id = 'boat';
@@ -66,16 +71,13 @@ export class BoatMode implements PlayerCraft {
   constructor(ctx: CraftContext) {
     const { nav, camera, target, meta, host, canvas, env } = ctx;
     this.nav = nav; this.target = target; this.meta = meta; this.env = env;
-    this.link = new CraftLink<Watercraft>(ctx, 'boat');
-    this.models = { boat: craftLook('boat'), jetski: craftLook('jetski') };
+    this.link = new CraftLink<Watercraft>(ctx, WATERCRAFT[0]);
+    this.models = Object.fromEntries(WATERCRAFT.map((t) => [t, craftLook(t)])) as Record<Watercraft, CraftLook<Watercraft>>;
     for (const model of Object.values(this.models)) nav.actors.add(model.group);
     this.rig = new ChaseRig(camera);
     this.touch = new TouchSticks(canvas, { camera: 'right' });
     const P = this.panel = new ModePanel(host, 'boat', 'Drive a boat', ctx.offer);
-    this.actions = {
-      boat: P.button(LABEL.boat, () => this.toggle('boat')),
-      jetski: P.button(LABEL.jetski, () => this.toggle('jetski')),
-    };
+    this.actions = Object.fromEntries(WATERCRAFT.map((t) => [t, P.button(name(t), () => this.toggle(t))])) as Record<Watercraft, HTMLButtonElement>;
     this.speed = P.line('speed');
     addEventListener('keydown', (e) => {
       if (this.phase === 'off' || !gameKey(e)) return;
@@ -101,7 +103,7 @@ export class BoatMode implements PlayerCraft {
   }
 
   // into the boat at (x, z) heading h (tools), else on the water nearest the map's focus, facing downstream
-  enter(at?: CraftSpot, type: Watercraft = 'boat') {
+  enter(at?: CraftSpot, type: Watercraft = WATERCRAFT[0]) {
     if (this.phase !== 'off' || !this.link.sim || !this.nav.enterCraft(this)) return false;
     this.link.open(type);
     this.start = at ? { x: at.x, z: at.z, h: at.h, t0: performance.now() } : null;
@@ -113,9 +115,9 @@ export class BoatMode implements PlayerCraft {
 
   // into a boat left in the world, or from its gun (from: the gunner's shell)
   board(craft: CraftView, from?: PlayerCraft) {
-    if (craft.type !== 'boat' && craft.type !== 'jetski') return false;
+    if (!(WATERCRAFT as readonly CraftType[]).includes(craft.type)) return false;
     if (this.phase !== 'off' || !this.link.sim || !this.nav.enterCraft(this, from)) return false;
-    this.link.open(craft.type);
+    this.link.open(craft.type as Watercraft);
     this.link.board(craft.id);
     this.panel.silence();
     this.go(craft.core.pose.h, craft.core.pose.y);
@@ -198,7 +200,7 @@ export class BoatMode implements PlayerCraft {
   }
 
   get help(): Help {
-    const type = this.link.type, gun = type === 'boat' ? ' · C: to the gun' : '';
+    const type = this.link.type, gun = GUN[type] ? ' · C: to the gun' : '';
     return { id: type, keys: `W/S throttle and reverse · A/D steer · Space drift${gun} · T unstick · X get out`,
       touch: "Left thumb: drag up for throttle, down to reverse, sideways to steer. Hold the right button to drift. The menu's Back to a safe spot puts you back on open water." };
   }
@@ -246,7 +248,7 @@ export class BoatMode implements PlayerCraft {
       const action = this.actions[type], here = active && this.link.type === type;
       action.hidden = active && !here;
       action.disabled = !here && (!this.nav.canStartCraft || !this.link.sim);
-      ModePanel.text(action, here ? `Exit ${LABEL[type].toLowerCase()}` : LABEL[type]);
+      ModePanel.text(action, here ? `Exit ${name(type).toLowerCase()}` : name(type));
     }
     P.details.hidden = !active && !note;
     this.speed.hidden = !on;

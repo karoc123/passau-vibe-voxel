@@ -1,9 +1,10 @@
 // (the page offers a free seat and draws who sits where by it; the host, Entities, holds them to it)
+import { DEG } from '../core/num';
 import type { Vec3 } from '../core/vec';
 import type { Pose } from './contract/pose';
 import type { CraftType, Role, VehicleId } from './contract/ids';
 import { byCraft } from './crafts';
-import { at, DEG, rows, seats, spec, type Mount, type SeatPlace, type SeatSpec } from './seat-spec';
+import { at, rows, seats, spec, type Mount, type SeatPlace, type SeatSpec } from './seat-spec';
 
 const WATER_CANNON: Mount = Object.freeze({ weapon: 'water', at: Object.freeze({ x: 0, y: 3.3, z: -0.86 }), yaw: 0, arc: Math.PI,
   pitch: Object.freeze([-25 * DEG, 40 * DEG]) as readonly [number, number] });

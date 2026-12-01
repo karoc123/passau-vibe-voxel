@@ -30,7 +30,7 @@ const { HOOK, hookAim, holdAt } = await imp('src/sim/hook.ts');
 const { HookLine } = await imp('src/view/hook-line.ts');
 const { StreetLife } = await imp('src/view/life.ts');
 const { craftSolids } = await imp('src/sim/solids.ts');
-const { CRAFT } = await imp('src/sim/craft/craft-motion.ts');
+const { craftOf } = await imp('src/sim/crafts/index.ts'), GLIDE = craftOf('paraglider').tuning.law;
 const { Glide } = await imp('src/nav/glide.ts');
 const { MoveKeys } = await imp('src/nav/move-keys.ts');
 
@@ -254,13 +254,13 @@ const fly = (hook, sample = hook && { at: hook }) => {
 const motion = () => glider.craft.core.motion;
 // 50 m over the street, 70 m west of the tower, flying at it
 glider.open();
-glider.spawn({ x: 80, y: G + 50, z: 128, h: Math.PI / 2, speed: CRAFT.paraglider.trim });
+glider.spawn({ x: 80, y: G + 50, z: 128, h: Math.PI / 2, speed: GLIDE.trim });
 for (let i = 0; i < 400 && !(glider.craft && motion().p.x > 82); i++) { fly(); await new Promise((r) => setTimeout(r, 2)); }
 check(A.c.seat()?.role === 'pilot' && motion().p.x > 82, `A flies the paraglider (x ${glider.craft?.core.motion.p.x.toFixed(1)})`);
 
 // a point 150 m up and away: beyond the range, the wing glides as it did
 for (let i = 0; i < 30; i++) fly({ x: 150, y: G + 190, z: 128 });
-check(motion().speed < CRAFT.paraglider.trim + 0.5 && motion().velocity.y < 0, `a point beyond the range: the wing glides on (${motion().speed.toFixed(1)} m/s, ${motion().velocity.y.toFixed(1)} m/s up)`);
+check(motion().speed < GLIDE.trim + 0.5 && motion().velocity.y < 0, `a point beyond the range: the wing glides on (${motion().speed.toFixed(1)} m/s, ${motion().velocity.y.toFixed(1)} m/s up)`);
 
 // a helicopter 40 m off and higher, flying away at 8 m/s: the hook's point is on it as it goes (the shell puts it there each
 // frame, nav/special-craft.ts), and the wing is reeled after it until it is there
@@ -290,7 +290,7 @@ check(shot?.hold?.id === 'craft9' && d0 > 40 && d0 < HOOK.range && near < HOOK.n
 check(B.c.hooks().some((h) => h.craft === glider.craft.id && h.hold?.id === 'craft9') && !!observedLine(),
   'B sees a paraglider pilot’s hook in the air with its moving hold');
 // (back where it was, for the tower)
-glider.place({ x: 80, y: G + 50, z: 128, h: Math.PI / 2, speed: CRAFT.paraglider.trim });
+glider.place({ x: 80, y: G + 50, z: 128, h: Math.PI / 2, speed: GLIDE.trim });
 for (let i = 0; i < 5; i++) fly();
 
 // the hook high on the tower's face: reeled up and on, let go near it (as the shell does), the glide back
@@ -315,7 +315,7 @@ for (let i = 0; i < 4 / STEP; i++) {
   peak = Math.max(peak, p.y);
 }
 const m = motion();
-check(!glider.craft.core.ended && m.speed < CRAFT.paraglider.trim + 2 && m.velocity.y < 0 && m.velocity.y > -4 && A.c.seat()?.role === 'pilot',
+check(!glider.craft.core.ended && m.speed < GLIDE.trim + 2 && m.velocity.y < 0 && m.velocity.y > -4 && A.c.seat()?.role === 'pilot',
   `let go: the wing glides again (${m.speed.toFixed(1)} m/s, sinking ${(-m.velocity.y).toFixed(1)} m/s; carried ${(peak - yHook).toFixed(1)} m higher first)`);
 check(!observedLine(), 'B no longer sees the paraglider line after release');
 check(wingIn === 0, `the wing never in a voxel, the tower's among them (${wingIn} frames)`);

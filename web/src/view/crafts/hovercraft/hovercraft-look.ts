@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { CraftView } from '../../../client/sim-client';
 import type { CoreOf } from '../../../sim/crafts';
 import { HOVER_HEIGHT, type SpecialLaw } from '../../../sim/craft/craft-motion';
-import { box, parts, placeYXZ, Spin, type CraftFrame, type CraftLook } from '../craft-look';
+import { box, parts, placeYXZ, Spin, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
 
 // A passenger hovercraft (Griffon 2000 class, about 20 seats), small enough for the Danube, the Inn and the wider
 // streets: 12.8 x 5.8 m on its skirt, the cabin 6.6 m long with a window to every row, 4.1 m to the fan ducts' top over
@@ -149,4 +149,10 @@ class HovercraftLook implements CraftLook<'hovercraft'> {
   hide() { this.group.visible = false; }
 }
 
-export const hovercraftLook = () => new HovercraftLook();
+export const show: CraftShow<'hovercraft'> = {
+  look: () => new HovercraftLook(),
+  name: 'Hovercraft',
+  icon: 'boat',
+  chase: { back: 22, up: 7.5, look: 1.8, drop: 0 },
+  help: ['W/S thrust and reverse · A/D steer (it drifts) · X get out', 'Left stick: thrust, reverse and steer.'],
+};

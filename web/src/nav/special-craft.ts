@@ -5,8 +5,9 @@ import { ChaseRig, clearShare, followAngle, MouseLook } from './chase-rig';
 import { CraftLink, type CraftContext, type CraftSpot, type PlayerCraft } from './craft';
 import type { CraftView } from '../client/sim-client';
 import { canopyFits, craftWorld, SPAWN_HEIGHT } from '../sim/craft/craft-collision';
-import { CRAFT_SCALE, GLIDER_HEIGHT, hoverAircraft, type CraftKind } from '../sim/craft/craft-motion';
-import { craftLook } from '../view/crafts';
+import { GLIDER_HEIGHT, hoverAircraft, type CraftKind } from '../sim/craft/craft-motion';
+import { CRAFT_TYPES, craftOf } from '../sim/crafts';
+import { craftLook, craftShow } from '../view/crafts';
 import type { CraftInput } from '../sim/contract/inputs';
 import { NO_CRAFT_INPUT } from '../sim/craft/special-core';
 import { gameKey, gamepad, HeldKeys, inFocus, onFocusLoss, padAxis, PAUSED } from './input';
@@ -22,28 +23,6 @@ import { HOOK, hookAim, holdAt, type HookHold } from '../sim/hook';
 // paraglider the host placed on high ground is boarded as they are: the host launches it over its drop.
 
 const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyE']);
-// the chase camera: back and up from the craft (m), at what it looks (m over the model's origin); the feet `drop` m
-// under the motion's point (the paraglider's is the pilot's middle); the helicopter's framing scales with its model
-// (CRAFT_SCALE), so it fills the view as before
-const CS = CRAFT_SCALE.helicopter;
-const CONFIG = {
-  hovercraft: { name: 'Hovercraft', back: 22, up: 7.5, look: 1.8, drop: 0,
-    help: ['W/S thrust and reverse · A/D steer (it drifts) · X get out', 'Left stick: thrust, reverse and steer.'] },
-  helicopter: { name: 'Helicopter', back: 17 * CS, up: 6 * CS, look: 1.2 * CS, drop: 0,
-    help: ['W/S nose down and up (forward, back) · A/D turn · Q/E sideways · Space climb · Shift descend · let go: it hovers · X get out (high up: under a paraglider)',
-      'Left stick: forward, back and turn. Right stick: up/down to climb and descend, sideways to slide.'] },
-  // (no hover hold: its pilot flies for its door gunners, who ride along)
-  gunship: { name: 'Military helicopter', back: 22, up: 7.5, look: 1.5, drop: 0,
-    help: ['W/S nose down and up · A/D turn · Q/E sideways · Space climb · Shift descend · let go: it hovers · X get out',
-      'Left stick: forward, back and turn. Right stick: climb, descend, slide.'] },
-  airship: { name: 'Airship', back: 24, up: 6.5, look: 3.1, drop: 0,
-    help: ['W/S forward and back · A/D turn · Q/E sideways · Space climb · Shift descend · let go: it hovers · X get out',
-      'Left stick: forward, back and turn. Right stick: climb, descend and slide.'] },
-  paraglider: { name: 'Paraglider', back: 13, up: 3.5, look: 3, drop: GLIDER_HEIGHT,
-    help: ['A/D steer · W dive · S brake (flare to land) · right mouse button: grappling hook at the middle of the view (again: let go) · X fold it away (falling: X opens it again)',
-      'Left stick: turn, dive and brake. The hook buttons over the thumbs: grappling hook at the middle of the view (again: let go). Fold paraglider: a free fall; falling, Open paraglider.'] },
-} as const;
-
 class SpecialCraft implements PlayerCraft {
   readonly view = 'own';
   readonly boards: readonly CraftKind[];
@@ -71,7 +50,7 @@ class SpecialCraft implements PlayerCraft {
   protected hold: HookHold | null = null;
 
   constructor(protected readonly ctx: CraftContext, readonly id: CraftKind) {
-    const { canvas, host, camera, nav } = ctx, cfg = CONFIG[id];
+    const { canvas, host, camera, nav } = ctx, cfg = craftShow(id);
     this.link = new CraftLink(ctx, id);
     this.boards = [id];
     this.model = craftLook(id);
@@ -95,7 +74,7 @@ class SpecialCraft implements PlayerCraft {
     this.draw();
   }
 
-  get help(): Help { const [keys, touch] = CONFIG[this.id].help; return { id: this.id, keys, touch }; }
+  get help(): Help { const [keys, touch] = craftShow(this.id).help; return { id: this.id, keys, touch }; }
 
   enter(at?: CraftSpot) {
     if (this.id === 'paraglider' || this.phase !== 'off' || !this.link.sim || !this.ctx.nav.enterCraft(this)) return false;
@@ -148,7 +127,7 @@ class SpecialCraft implements PlayerCraft {
     const c = this.phase === 'on' ? this.craft : null;
     if (!c) return false;
     const { p, velocity: v, heading } = c.core.motion;
-    if (!this.ctx.nav.fall(new THREE.Vector3(p.x, p.y - CONFIG[this.id].drop, p.z), new THREE.Vector3(v.x, v.y, v.z), heading)) return false;
+    if (!this.ctx.nav.fall(new THREE.Vector3(p.x, p.y - craftShow(this.id).chase.drop, p.z), new THREE.Vector3(v.x, v.y, v.z), heading)) return false;
     this.panel.say('Falling: X opens the paraglider again.', 3000);
     return true;
   }
@@ -162,7 +141,7 @@ class SpecialCraft implements PlayerCraft {
   update(_dt: number) {
     if (this.phase === 'finding') this.findStart();
     if (this.phase === 'on' && this.link.refused()) {
-      this.panel.say(`Someone else took that ${CONFIG[this.id].name.toLowerCase()}.`, 2500);
+      this.panel.say(`Someone else took that ${craftShow(this.id).name.toLowerCase()}.`, 2500);
       this.ctx.nav.flyUp();
     }
     if (this.phase === 'on') {
@@ -256,7 +235,7 @@ class SpecialCraft implements PlayerCraft {
   }
 
   private render(dt: number) {
-    const c = this.craft!, collision = this.link.col!, m = c.core.drawn(this.link.alpha), cfg = CONFIG[this.id], group = this.model.group;
+    const c = this.craft!, collision = this.link.col!, m = c.core.drawn(this.link.alpha), cfg = craftShow(this.id).chase, group = this.model.group;
     this.model.draw(c, { dt, alpha: this.link.alpha, night: this.ctx.env.night(), now: performance.now() });
     this.camYaw = followAngle(this.camYaw, m.h, 4, dt);
     this.mouseLook.swing(this.offset.set(-Math.sin(this.camYaw) * cfg.back, cfg.up, -Math.cos(this.camYaw) * cfg.back), dt);
@@ -277,7 +256,7 @@ class SpecialCraft implements PlayerCraft {
     this.panel.el.hidden = this.id === 'paraglider' && !active && !this.panel.saying;
     this.action.hidden = this.id === 'paraglider' && !active;
     this.action.disabled = !active && (!this.ctx.nav.canStartCraft || !this.link.sim);
-    ModePanel.text(this.action, active ? `Exit ${CONFIG[this.id].name.toLowerCase()}` : CONFIG[this.id].name);
+    ModePanel.text(this.action, active ? `Exit ${craftShow(this.id).name.toLowerCase()}` : craftShow(this.id).name);
     this.panel.details.hidden = !active && !this.panel.saying;
     this.telemetry.hidden = !on;
     const core = this.craft?.core, result = core?.result;
@@ -294,21 +273,9 @@ class SpecialCraft implements PlayerCraft {
   }
 }
 
-export class HovercraftMode extends SpecialCraft {
-  constructor(ctx: CraftContext) { super(ctx, 'hovercraft'); }
-}
-
-export class HelicopterMode extends SpecialCraft {
-  constructor(ctx: CraftContext) { super(ctx, 'helicopter'); }
-}
-
-export class GunshipMode extends SpecialCraft {
-  constructor(ctx: CraftContext) { super(ctx, 'gunship'); }
-}
-
-export class AirshipMode extends SpecialCraft {
-  constructor(ctx: CraftContext) { super(ctx, 'airship'); }
-}
+/** a shell of each special craft flown from a panel of its own (the paraglider is the walker's wing: ParagliderMode) */
+export const SPECIAL_MODES = CRAFT_TYPES.filter((t): t is CraftKind => craftOf(t).family === 'special' && t !== 'paraglider')
+  .map((id) => class extends SpecialCraft { constructor(ctx: CraftContext) { super(ctx, id); } });
 
 export class ParagliderMode extends SpecialCraft {
   constructor(ctx: CraftContext) {

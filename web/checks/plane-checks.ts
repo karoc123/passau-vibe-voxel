@@ -1,11 +1,13 @@
-import { CRAFT_TYPES, makeCore } from '../src/sim/crafts';
+import { craftOf, CRAFT_TYPES, makeCore } from '../src/sim/crafts';
 import { PlaneCore } from '../src/sim/craft/plane-core';
-import { findRunwayStart, GYROPLANE, PLANE, PlaneFlight, type PlaneConfig, type PlaneWorld } from '../src/sim/craft/plane-flight';
+import { findRunwayStart, PLANE, PlaneFlight, type PlaneConfig, type PlaneWorld } from '../src/sim/craft/plane-flight';
 import { DEFAULT_TUNING } from '../src/sim/tuning';
 import type { PlaneEvent } from '../src/sim/contract/crafts';
 import type { PlaneInput } from '../src/sim/contract/inputs';
 import type { Check } from './check';
 import { BoxWorld } from './world';
+
+const GYROPLANE = craftOf('gyroplane').tuning.law;
 
 // Headless checks of the plane's flight (plane-flight.ts; web/tools/plane.mjs). A synthetic world of boxes (ground,
 // hills, walls, roofs, a river whose water is the ground's top as in the voxels: world.ts BoxWorld), swept as
@@ -51,7 +53,7 @@ function open(c = PLANE) {
 export function runGyroplaneChecks(): Check[] {
   const c = GYROPLANE, f = new PlaneFlight(c), w = open(c);
   const x = 100, z = 1500, h = Math.PI / 2;
-  const start = findRunwayStart(w, x, z, h);
+  const start = findRunwayStart(w, x, z, h, GYROPLANE);
   if (!start) throw new Error('no gyroplane start in the open meadow');
   f.reset(start);
   const idle = fly(f, w, 2, () => ({ pitch: 1, turn: 0, throttle: 0 }));
@@ -72,8 +74,8 @@ export function runGyroplaneChecks(): Check[] {
   flooded.add({ x0: 20, x1: 205, z0: 1445, z1: 1555, kind: 'terrain', water: true, top: w.ground });
   const blocked = open(c);
   blocked.add({ x0: 20, x1: 205, z0: 1445, z1: 1555, kind: 'structure', top: w.ground + 12 });
-  const inWater = findRunwayStart(flooded, x, z, h);
-  const onRoof = findRunwayStart(blocked, x, z, h);
+  const inWater = findRunwayStart(flooded, x, z, h, GYROPLANE);
+  const onRoof = findRunwayStart(blocked, x, z, h, GYROPLANE);
   const safeStart = [inWater, onRoof].every((p) => p === false || (p && w.ground + c.GEAR.height === p.y &&
     (p.x < 20 || p.x >= 205 || p.z < 1445 || p.z >= 1555)));
 

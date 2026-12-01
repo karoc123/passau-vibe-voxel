@@ -8,7 +8,8 @@ import { imp } from './lib.mjs';
 
 const { makeWorld, fetchedCollision } = await imp('checks/world.ts');
 const { craftWorld, CRAFT_RADIUS, SPAWN_HEIGHT } = await load('sim/craft/craft-collision.ts');
-const { CraftMotion, CRAFT } = await load('sim/craft/craft-motion.ts');
+const { CraftMotion } = await load('sim/craft/craft-motion.ts');
+const { craftOf } = await load('sim/crafts/index.ts'), law = (kind) => craftOf(kind).tuning.law;
 const { meta } = await makeWorld({
   size: [128, 128],
   ground: (_x, z) => z < 40 ? 5 : 6,
@@ -27,7 +28,7 @@ async function craft(kind) {
   const col = fetchedCollision(meta, { radius: CRAFT_RADIUS[kind] });
   for (let i = 0; i < 1000; i++) {
     col.prefetch({ x: 64, y: 0, z: 64 }, { x: 0, y: 0, z: 0 });
-    if (col.surface(64, 64)) return { motion: new CraftMotion(kind, CRAFT[kind]), world: craftWorld(kind, col) };
+    if (col.surface(64, 64)) return { motion: new CraftMotion(kind, law(kind)), world: craftWorld(kind, col) };
     await new Promise((done) => setTimeout(done, 5));
   }
   throw new Error('Synthetic craft collision tiles did not load');
@@ -79,7 +80,7 @@ check('hovercraft glides on with the throttle let go', glideResult === 'moving' 
 
 // (each kind on the helicopter's law, from the height it is put down at: its skids on the ground, not in it)
 for (const kind of ['helicopter', 'gunship']) {
-  const heli = await craft(kind), H = CRAFT[kind], top = H.accel / H.drag;
+  const heli = await craft(kind), H = law(kind), top = H.accel / H.drag;
   heli.motion.reset({ x: 64, y: 6 + SPAWN_HEIGHT[kind], z: 50 }, 0);
   run(heli, 2.5, { lift: 1 });
   const altitude = heli.motion.p.y;

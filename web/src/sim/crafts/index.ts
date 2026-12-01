@@ -19,7 +19,8 @@ import { jetski } from './jetski/jetski';
 import { paraglider } from './paraglider/paraglider';
 
 const CRAFTS = {
-  boat, jetski, hovercraft, helicopter, paraglider, drone, floatplane, gyroplane, jet, fighter, gunship, airship,
+  // (in the panels' order)
+  boat, jetski, floatplane, jet, fighter, gyroplane, hovercraft, helicopter, gunship, airship, paraglider, drone,
 } satisfies { readonly [K in CraftType]: { readonly type: K; readonly family: CraftFamilies[K] } };
 type Crafts = typeof CRAFTS;
 

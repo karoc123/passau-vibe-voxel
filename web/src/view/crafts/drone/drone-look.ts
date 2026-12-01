@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CraftView } from '../../../client/sim-client';
 import type { CoreOf } from '../../../sim/crafts';
-import { parts, type CraftFrame, type CraftLook, type Part } from '../craft-look';
+import { parts, type CraftFrame, type CraftLook, type Part, type CraftShow } from '../craft-look';
 
 // A 5-inch FPV quad, 0.25 m motor to motor; the origin its middle, nose -z (as its camera looks). Its own pilot sees
 // through its camera, so only others see this.
@@ -24,7 +24,11 @@ class DroneLook implements CraftLook<'drone'> {
   hide() { this.group.visible = false; }
 }
 
-export const droneLook = () => new DroneLook();
+export const show: CraftShow<'drone'> = {
+  look: () => new DroneLook(),
+  name: 'Drone',
+  icon: 'plane',
+};
 
 function drone(group: THREE.Group, part: Part) {
   const FRAME = 0x26292b, PROP = 0x9aa3a8, NOSE = 0xd4562c;

@@ -1,4 +1,7 @@
-import { JET, PLANE, PlaneFlight, type PlaneConfig } from '../src/sim/craft/plane-flight';
+import { craftOf } from '../src/sim/crafts';
+import { PLANE, PlaneFlight, type PlaneConfig } from '../src/sim/craft/plane-flight';
+
+const JET = craftOf('jet').tuning.law;
 import type { PlaneInput } from '../src/sim/contract/inputs';
 import type { Check } from './check';
 import { fly, levelSpeed } from './plane-checks';

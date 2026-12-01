@@ -26,3 +26,5 @@ export function rng(seed: number) {
   };
 }
 export type Rng = ReturnType<typeof rng>;
+/** radians in a degree */
+export const DEG = Math.PI / 180;

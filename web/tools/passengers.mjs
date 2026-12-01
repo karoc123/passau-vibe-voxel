@@ -27,7 +27,7 @@ globalThis.addEventListener ??= () => {};
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
-const { GYROPLANE } = await imp('src/sim/craft/plane-flight.ts');
+const GYROPLANE = (await imp('src/sim/crafts/index.ts')).craftOf('gyroplane').tuning.law;
 const { STEP } = await imp('src/sim/road-net.ts');
 const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
 const { fromBox } = await imp('src/sim/walk-bounds.ts');

@@ -1,6 +1,7 @@
 import type { CraftView } from '../client/sim-client';
 import type { CommandResult } from '../sim/contract/commands';
 import type { EntityRef, Role, Seat } from '../sim/contract/ids';
+import { CRAFT_TYPES, craftOf } from '../sim/crafts';
 import { SEATS, seatsAfter, vehicleSeats } from '../sim/seats';
 import { carShape, craftBox } from '../sim/solids';
 import { vehicleOf } from '../sim/vehicles';
@@ -27,8 +28,8 @@ import type { Nav } from './nav';
 
 // m from its sides: a step inside the host's Tuning.walk.board, so a walk the host has not yet taken is no refusal
 const REACH = 3;
-// the shells whose own keys have E (fpv.ts, special-craft.ts)
-const E_TAKEN = new Set(['fpv', 'helicopter', 'gunship', 'airship', 'hovercraft', 'paraglider']);
+// the shells whose own keys have E (fpv.ts, special-craft.ts: every special craft's)
+const E_TAKEN = new Set<string>(['fpv', ...CRAFT_TYPES.filter((t) => craftOf(t).family === 'special')]);
 // (one is got into only where the host placed it, before its flight)
 const NOT_BOARDED = 'paraglider';
 /** the keys that get in (E) and out (E where free, X anywhere; X: the paraglider opened and folded away) */

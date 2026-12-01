@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import type { CraftView } from '../../../client/sim-client';
+import { clamp } from '../../../core/num';
 import type { CoreOf } from '../../../sim/crafts';
-import { GYROPLANE } from '../../../sim/craft/plane-flight';
-import { orient, parts, Spin, type CraftFrame, type CraftLook } from '../craft-look';
+import { craftOf } from '../../../sim/crafts';
+
+const LAW = craftOf('gyroplane').tuning.law;
+import { orient, parts, Spin, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
 
 class GyroplaneLook implements CraftLook<'gyroplane'> {
   readonly group = new THREE.Group();
@@ -29,8 +32,8 @@ class GyroplaneLook implements CraftLook<'gyroplane'> {
     part(g, metal, [0.12, 0.60, 0.10], 0, -0.04, 1.26).rotation.x = -0.24;
     part(g, dark, [0.6, 0.39, 0.45], 0, 0.24, -0.62);
     part(g, metal, [0.15, 2.05, 0.15], 0, 0.88, -0.43).rotation.x = -0.20;
-    this.rotor.position.set(0, GYROPLANE.WING_Y, 0);
-    part(this.rotor, dark, [GYROPLANE.WING_X * 2, 0.048, 0.19], 0, 0, 0);
+    this.rotor.position.set(0, LAW.WING_Y, 0);
+    part(this.rotor, dark, [LAW.WING_X * 2, 0.048, 0.19], 0, 0, 0);
     for (const x of [-3.02, 3.02]) part(this.rotor, white, [0.41, 0.052, 0.20], x, 0, 0);
     this.prop.position.set(0, 0.30, -0.97);
     part(this.prop, dark, [0.105, 1.36, 0.046], 0, 0, 0);
@@ -41,7 +44,7 @@ class GyroplaneLook implements CraftLook<'gyroplane'> {
     const ring = new THREE.CylinderGeometry(radius, radius, 0.15, 12).rotateZ(Math.PI / 2);
     for (const [x, z] of [[0, 1.62], [-0.73, -0.38], [0.73, -0.38]]) {
       const wheel = new THREE.Group();
-      wheel.position.set(x, radius - GYROPLANE.GEAR.height, z);
+      wheel.position.set(x, radius - LAW.GEAR.height, z);
       const mesh = new THREE.Mesh(ring, tyre);
       mesh.castShadow = true;
       wheel.add(mesh);
@@ -66,4 +69,11 @@ class GyroplaneLook implements CraftLook<'gyroplane'> {
   hide() { this.group.visible = false; }
 }
 
-export const gyroplaneLook = () => new GyroplaneLook();
+export const show: CraftShow<'gyroplane'> = {
+  look: () => new GyroplaneLook(),
+  name: 'Gyroplane',
+  icon: 'plane',
+  chase: { back: 9, up: 3, look: 14, lag: 4, rollLag: 3, fov: (v) => clamp(55 + (v - 12) * 0.35, 55, 66) },
+  help: ['A/D steer · W/S nose down/up · Space/Shift throttle · S to lift off after rolling · nose down to brake on the ground · X out · T last safe point',
+    'Left thumb: sideways to steer, up/down for the nose. Raise the throttle with the right slider and pull the nose up after rolling. Nose down brakes on the ground.'],
+};

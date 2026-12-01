@@ -1,4 +1,7 @@
+import type { CraftType } from '../sim/contract/ids';
+import { CRAFT_TYPES } from '../sim/crafts';
 import { el } from '../util';
+import { craftShow } from '../view/crafts';
 
 /** a health as the HUD shows it: points and max (null: full, or not known) */
 type Shown = { hp: number; max: number } | null;
@@ -13,9 +16,8 @@ const ICONS = {
   fuel: '<path d="M3 2h5.2c.6 0 1 .4 1 1v3h1c.8 0 1.4.6 1.4 1.4v3.8a.7.7 0 0 0 1.4 0V6.3l-1.6-1.6.8-.8 1.9 1.9v5.4a1.8 1.8 0 0 1-3.6 0V7.4c0-.2-.1-.3-.3-.3h-1V14H2V3c0-.6.4-1 1-1zm.6 1.6v3h4v-3z"/>',
 } as const;
 type Icon = keyof typeof ICONS;
-// the vehicle's bar: the icon of what kind it is (a kind not named here: the car's)
-const VEHICLE_ICON: Record<string, Icon> = { boat: 'boat', jetski: 'boat', hovercraft: 'boat', helicopter: 'helicopter', gunship: 'helicopter', airship: 'plane',
-  paraglider: 'plane', drone: 'plane', floatplane: 'plane', gyroplane: 'plane', jet: 'plane', fighter: 'plane' };
+// the vehicle's bar: the icon of what kind it is (a craft's says, a car's is the car)
+const vehicleIcon = (type: string): Icon => (CRAFT_TYPES as readonly string[]).includes(type) ? craftShow(type as CraftType).icon : 'car';
 
 /** the player's own health and the vehicle's they are in, small, over the weapon slots; a hit to either flashes the
  * crash tint (hit() is how hard, 0..1, for the camera's shake) */
@@ -60,7 +62,7 @@ export function makeHealthHud() {
       if ((vehicle?.key ?? '') !== lastKey) {
         lastKey = vehicle?.key ?? '';
         last[1] = b;
-        if (vehicle) mark(it, VEHICLE_ICON[vehicle.type] ?? 'car', vehicle.type[0].toUpperCase() + vehicle.type.slice(1));
+        if (vehicle) mark(it, vehicleIcon(vehicle.type), vehicle.type[0].toUpperCase() + vehicle.type.slice(1));
       }
       it.r.hidden = !vehicle;
       box.classList.toggle('down', !!own && own.hp === 0);

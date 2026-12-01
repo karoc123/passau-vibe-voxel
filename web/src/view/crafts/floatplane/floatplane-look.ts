@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CraftView } from '../../../client/sim-client';
+import { clamp } from '../../../core/num';
 import type { CoreOf } from '../../../sim/crafts';
 import { PLANE } from '../../../sim/craft/plane-flight';
-import { box, orient, type CraftFrame, type CraftLook } from '../craft-look';
+import { box, orient, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
 
 // A high-wing two-seater on floats, 7 m long, 9 m span, nose +z, the floats' bottoms FLOAT_H under the flight's point
 // (the fuselage's cube's centre). One merged body with vertex colours, the propeller with a faint disc, the lights.
@@ -95,4 +96,11 @@ class FloatplaneLook implements CraftLook<'floatplane'> {
   hide() { this.group.visible = false; }
 }
 
-export const floatplaneLook = () => new FloatplaneLook();
+export const show: CraftShow<'floatplane'> = {
+  look: () => new FloatplaneLook(),
+  name: 'Plane',
+  icon: 'plane',
+  chase: { back: 14, up: 4, look: 30, lag: 4, rollLag: 3, fov: (v) => clamp(56 + (v - 25) * 0.33, 56, 74) },
+  help: ['A/D turn · W/S nose down/up · Space/Shift throttle up and down · X out (high up: under a paraglider) · T last safe point',
+    'Left thumb: sideways to turn, up/down for the nose. Right slider: throttle.'],
+};

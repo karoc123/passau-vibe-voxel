@@ -1,34 +1,25 @@
 // The one list of the craft looks: one line a package.
 import type { CraftType } from '../../sim/contract/ids';
-import { airshipLook } from './airship/airship-look';
-import { boatLook } from './boat/boat-look';
-import type { CraftLook } from './craft-look';
-import { droneLook } from './drone/drone-look';
-import { fighterLook } from './fighter/fighter-look';
-import { gyroplaneLook } from './gyroplane/gyroplane-look';
-import { gunshipLook } from './gunship/gunship-look';
-import { floatplaneLook } from './floatplane/floatplane-look';
-import { helicopterLook } from './helicopter/helicopter-look';
-import { hovercraftLook } from './hovercraft/hovercraft-look';
-import { jetskiLook } from './jetski/jetski-look';
-import { jetLook } from './jet/jet-look';
-import { paragliderLook } from './paraglider/paraglider-look';
+import { show as airship } from './airship/airship-look';
+import { show as boat } from './boat/boat-look';
+import type { CraftLook, CraftShow } from './craft-look';
+import { show as drone } from './drone/drone-look';
+import { show as fighter } from './fighter/fighter-look';
+import { show as floatplane } from './floatplane/floatplane-look';
+import { show as gunship } from './gunship/gunship-look';
+import { show as gyroplane } from './gyroplane/gyroplane-look';
+import { show as helicopter } from './helicopter/helicopter-look';
+import { show as hovercraft } from './hovercraft/hovercraft-look';
+import { show as jet } from './jet/jet-look';
+import { show as jetski } from './jetski/jetski-look';
+import { show as paraglider } from './paraglider/paraglider-look';
 import { wrecked } from './wreck';
 
-const LOOKS: { readonly [K in CraftType]: () => CraftLook<K> } = {
-  boat: boatLook,
-  jetski: jetskiLook,
-  hovercraft: hovercraftLook,
-  helicopter: helicopterLook,
-  paraglider: paragliderLook,
-  drone: droneLook,
-  floatplane: floatplaneLook,
-  gyroplane: gyroplaneLook,
-  jet: jetLook,
-  fighter: fighterLook,
-  gunship: gunshipLook,
-  airship: airshipLook,
+const SHOWS: { readonly [K in CraftType]: CraftShow<K> } = {
+  boat, jetski, hovercraft, helicopter, paraglider, drone, floatplane, gyroplane, jet, fighter, gunship, airship,
 };
 
+/** what a craft of type is to the page */
+export const craftShow = <K extends CraftType>(type: K): CraftShow<K> => SHOWS[type] as CraftShow<K>;
 /** a new look of a craft of type */
-export const craftLook = <K extends CraftType>(type: K): CraftLook<K> => wrecked(type, LOOKS[type]());
+export const craftLook = <K extends CraftType>(type: K): CraftLook<K> => wrecked(type, SHOWS[type].look() as CraftLook<K>);

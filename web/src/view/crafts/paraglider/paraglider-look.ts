@@ -3,7 +3,7 @@ import type { CraftView } from '../../../client/sim-client';
 import type { CoreOf } from '../../../sim/crafts';
 import { GLIDER_HEIGHT } from '../../../sim/craft/craft-motion';
 import { FIGURE_SCALE } from '../../../sim/figure';
-import { parts, placeYXZ, type CraftFrame, type CraftLook, type Part } from '../craft-look';
+import { parts, placeYXZ, type CraftFrame, type CraftLook, type Part, type CraftShow } from '../craft-look';
 
 // A pilot seated in the harness under a 10 m arc of wing, its lines 6-7 m long. The model's origin is at the feet, the
 // motion's point GLIDER_HEIGHT over them (the pilot's middle): drawn that much lower.
@@ -28,7 +28,14 @@ class ParagliderLook implements CraftLook<'paraglider'> {
   hide() { this.group.visible = false; }
 }
 
-export const paragliderLook = () => new ParagliderLook();
+export const show: CraftShow<'paraglider'> = {
+  look: () => new ParagliderLook(),
+  name: 'Paraglider',
+  icon: 'plane',
+  chase: { back: 13, up: 3.5, look: 3, drop: GLIDER_HEIGHT },
+  help: ['A/D steer · W dive · S brake (flare to land) · right mouse button: grappling hook at the middle of the view (again: let go) · X fold it away (falling: X opens it again)',
+    'Left stick: turn, dive and brake. The hook buttons over the thumbs: grappling hook at the middle of the view (again: let go). Fold paraglider: a free fall; falling, Open paraglider.'],
+};
 
 // a thin bar from a to b (struts, lines)
 function bars(part: Part) {

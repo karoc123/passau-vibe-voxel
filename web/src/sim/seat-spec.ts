@@ -49,4 +49,3 @@ export const spec = (role: Role, index: number, place?: SeatPlace, mount?: Mount
 // there; their mount), then each other seat as its place or, a gunner's, its mount (the figure behind it, legs so)
 export const seats = (role: 'driver' | 'pilot', controls: SeatPlace | null, others: readonly (SeatPlace | { mount: Mount; legs: number })[] = [], mount?: Mount): readonly SeatSpec[] =>
   Object.freeze([spec(role, 0, controls ?? undefined, mount), ...others.map((o, i) => 'mount' in o ? spec('passenger', i, behind(o.mount, o.legs), o.mount) : spec('passenger', i, o))]);
-export const DEG = Math.PI / 180;

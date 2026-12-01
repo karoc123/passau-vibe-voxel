@@ -105,16 +105,13 @@ const daylight = new Daylight(renderer, scene, gfx.now.shadow || 2048);
 const post = makePost(renderer, scene, camera, daylight.sky);
 const nav = new Nav(camera, controls, renderer.domElement, (v) => goTo.flyTo(v), onMode);
 movingActors.add(nav.actors);
-// the player's crafts (nav/craft.ts), one line each; their panels in this order. Loaded once the city is shown (boot)
+// the player's crafts (nav/craft.ts), one line each (the special crafts' one for all); their panels in this order. Loaded once the city is shown (boot)
 const CRAFTS = () => [
   import('./nav/fpv').then((m) => m.FpvMode),
   import('./nav/drive').then((m) => m.DriveMode),
   import('./nav/boat').then((m) => m.BoatMode),
   import('./nav/plane').then((m) => m.PlaneMode),
-  import('./nav/special-craft').then((m) => m.HovercraftMode),
-  import('./nav/special-craft').then((m) => m.HelicopterMode),
-  import('./nav/special-craft').then((m) => m.GunshipMode),
-  import('./nav/special-craft').then((m) => m.AirshipMode),
+  import('./nav/special-craft').then((m) => m.SPECIAL_MODES),
   import('./nav/passenger').then((m) => m.PassengerMode),
 ];
 let crafts: PlayerCraft[] = [];
@@ -526,7 +523,7 @@ async function boot() {
   };
   const wing = new ParagliderMode(ctx);
   nav.wing = wing;
-  crafts = [...modes.map((C) => new C(ctx)), wing];
+  crafts = [...modes.flat().map((C) => new C(ctx)), wing];
   hook('__crafts', crafts); // (the shells, for the tools: judder.mjs enters one at a spot)
   craftsView = new CraftsView(nav.actors);
 }

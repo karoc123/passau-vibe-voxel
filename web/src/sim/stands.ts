@@ -14,7 +14,8 @@ import type { Berth } from './boat-traffic';
 import { findSpawn, type BoatPose } from './craft/boat-motion';
 import { craftWorld, SPAWN_HEIGHT } from './craft/craft-collision';
 import type { CraftKind } from './craft/craft-motion';
-import { FIGHTER, PLANE } from './craft/plane-flight';
+import { craftOf } from './crafts';
+
 import { VoxelCollision } from './craft/voxel-collision';
 import { CAR_COLOURS } from './flow';
 import { at } from './path';
@@ -22,6 +23,9 @@ import type { Tuning } from './tuning';
 import type { Road } from './types';
 import { trafficType } from './vehicles';
 import { laneOffset } from './road-net';
+
+// (the floatplanes' bottoms over the water: the floats', the combat plane's)
+const FLOAT_H = { floatplane: craftOf('floatplane').tuning.law.FLOAT_H, fighter: craftOf('fighter').tuning.law.FLOAT_H };
 
 
 
@@ -358,12 +362,12 @@ export class Stands {
         while (run < RUN_MAX && wet(x + sx * run, z + sz * run)) run += 6;
         if (run < RUN) continue;
         while (side < SIDE_MAX && wet(x + sz * side, z - sx * side) && wet(x - sz * side, z + sx * side)) side += 6;
-        if (side >= SIDE) planes.push({ spot: { x, y: q.water + PLANE.FLOAT_H, z, h, water: true }, score: -(run + 2 * side) });
+        if (side >= SIDE) planes.push({ spot: { x, y: q.water + FLOAT_H.floatplane, z, h, water: true }, score: -(run + 2 * side) });
       }
     }
     pick('craft', 'floatplane', planes);
     // (the combat plane on the same water, its own stand clear of the floatplane's)
-    pick('craft', 'fighter', planes.map((c) => ({ ...c, spot: { ...c.spot, y: c.spot.y - PLANE.FLOAT_H + FIGHTER.FLOAT_H } })));
+    pick('craft', 'fighter', planes.map((c) => ({ ...c, spot: { ...c.spot, y: c.spot.y - FLOAT_H.floatplane + FLOAT_H.fighter } })));
     yield;
 
     // the hovercraft: room on the bank, facing the water nearest

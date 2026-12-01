@@ -11,8 +11,10 @@ The words the owner and the code use for the same thing. One name per thing; use
   street life, a **rider** on a bike or a motorbike, a craft's own pilot): three quarters of a grown-up, about 1.4 m,
   the eyes at about 1.28 m (owner 2026-11-27); it climbs a block's step all the same.
 - **Ride**: following a person or a car, or driving a car (the car driven is a craft on the ride's camera).
-- **Craft**: a vehicle that owns the camera and the input: drone, boat, hovercraft, helicopter, military helicopter,
-  floatplane, jet, combat plane, paraglider.
+- **Craft**: a vehicle that owns the camera and the input: drone, boat, jet ski, hovercraft, helicopter, military
+  helicopter, airship, floatplane, jet, combat plane, gyroplane, paraglider.
+- **Family**: the core a craft runs, so its law, events and wire state: boat, special (hovercraft, helicopters,
+  airship, paraglider), drone, plane. One kind of shell flies a family's crafts.
 - **Helicopter**: the light, unarmed one, a two-seater (pilot and one passenger).
 - **Military helicopter**: a bigger helicopter with its own numbers and four seats: the pilot, a **door gun** each
   side (a gunner's seat), a bench without a gun. Its pilot flies for the gunners. `gunship` in code. Not "attack helicopter"

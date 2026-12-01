@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import type { CraftView } from '../../../client/sim-client';
 import type { CoreOf } from '../../../sim/crafts';
 import { CRAFT_SCALE } from '../../../sim/craft/craft-motion';
-import { parts, placeYXZ, type CraftFrame, type CraftLook, type Part } from '../craft-look';
+import { parts, placeYXZ, type CraftFrame, type CraftLook, type Part, type CraftShow } from '../craft-look';
+// (scaled as its model is)
+const S = CRAFT_SCALE.helicopter;
 
 // A light twin (as an H135/H145): 12 m rotor, 10.1 m fuselage with the tail, 3.7 m to the rotor hub, written at a base
 // size (10 / 8.4 / 3.1) and drawn CRAFT_SCALE times that, as its collision probes are; the origin over the skids,
@@ -34,7 +36,15 @@ class HelicopterLook implements CraftLook<'helicopter'> {
   hide() { this.group.visible = false; }
 }
 
-export const helicopterLook = () => new HelicopterLook();
+export const show: CraftShow<'helicopter'> = {
+  look: () => new HelicopterLook(),
+  name: 'Helicopter',
+  icon: 'helicopter',
+  // (its framing scales with its model, so it fills the view as at 1x)
+  chase: { back: 17 * S, up: 6 * S, look: 1.2 * S, drop: 0 },
+  help: ['W/S nose down and up (forward, back) · A/D turn · Q/E sideways · Space climb · Shift descend · let go: it hovers · X get out (high up: under a paraglider)',
+    'Left stick: forward, back and turn. Right stick: up/down to climb and descend, sideways to slide.'],
+};
 
 function helicopter(group: THREE.Group, part: Part) {
   const PAINT = 0xc8372d, WHITE = 0xe8e4da, GLASS = 0x2a4250, DARK = 0x2a3238, METAL = 0x5b666d;

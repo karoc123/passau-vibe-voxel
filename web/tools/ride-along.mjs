@@ -40,7 +40,7 @@ const { vehicleOf } = await imp('src/sim/vehicles.ts');
 const { SEATS } = await imp('src/sim/seats.ts');
 const { AIRCRAFT } = await imp('src/nav/craft.ts');
 const { craftMeets, reach, craftReach } = await imp('src/sim/solids.ts');
-const { CRAFT, GLIDER_HEIGHT } = await imp('src/sim/craft/craft-motion.ts'), GLIDE = CRAFT.paraglider;
+const { GLIDER_HEIGHT } = await imp('src/sim/craft/craft-motion.ts'), GLIDE = (await imp('src/sim/crafts/index.ts')).craftOf('paraglider').tuning.law;
 const host = serve({ dir: dataDir, host: '127.0.0.1', port: 0, query: 'seed=3', log: (l) => log(`host: ${l}`) });
 const hostPort = await host.port, sim = host.server.sim;
 const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'ride-along-gate-'));

@@ -17,10 +17,11 @@ the hovercraft's fans turn meant changing both, and both knew which craft has a 
   keep the camera, the input and the panel; the drawing of the others knows no craft by name.
 - What a look animates from must be on the wire: a moving part driven by the pilot's input reads an eased value the
   core keeps (the hovercraft's throttle), since other pages never see the input.
-- Sizes stay with the sim: the solid shape table is the one source a craft's walker collision, boarding reach and
-  shot box are taken from; the collision probes follow the model's measures.
+- Sizes stay with the sim: the craft's own package (ADR 0035) holds the shape its walker collision, boarding reach
+  and shot box are taken from; the collision probes follow the model's measures.
 
 ## Consequences
 
-- A new moving part, or a new look, changes one folder; a new craft type adds a folder and a registry line.
+- A new moving part, or a new look, changes one folder. Besides its model, a look's package says what the page calls
+  the craft, its bar's icon, and what its family's shell asks of it (its help, its chase camera).
 - The layer check fails an import of a package from outside it or the registry.

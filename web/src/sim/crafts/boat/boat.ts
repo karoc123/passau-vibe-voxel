@@ -1,6 +1,7 @@
+import { DEG } from '../../../core/num';
 import { frozen } from '../../../core/frozen';
 import { BOAT, BoatCore } from '../../craft/boat-motion';
-import { at, DEG, seats, type Mount } from '../../seat-spec';
+import { at, seats, type Mount } from '../../seat-spec';
 import { tough } from '../../toughness';
 import { craft } from '../craft';
 
