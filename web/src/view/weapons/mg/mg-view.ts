@@ -7,17 +7,21 @@ const FLASH_S = 0.05, FLASHES = 16;
 // Fire from afar must be traced back to its gun: a tracer and a flash are never thinner than FAR_W of their distance
 // from the eye (a few pixels), and another's tracer is a long streak, its flash held longer, where the own would blind.
 const FAR_W = 0.0025, THEIR_L = 14, THEIR_FLASH_S = 0.12;
+const MOUNT_FLASH_S = 0.08, MOUNT_FLASH_L = 0.52, MOUNT_FLASH_R = 0.12;
+const FORWARD = new THREE.Vector3(0, 0, 1);
 const SPARKS = 512, SPARKS_PER_HIT = 10, SPARK_S = 0.35, SPARK_V = 5, GRAVITY = 12;
 
 const glow = (color: number) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
 
 // (hit: sparks where it ends, once its head is there)
 interface Tracer { mesh: THREE.Mesh; from: THREE.Vector3; dir: THREE.Vector3; len: number; s: number; hit: boolean; tail: number }
-interface Flash { mesh: THREE.Mesh; t: number; r: number }
+interface Flash { mesh: THREE.Mesh; t: number; r: number; mounted: boolean }
 
 /** the machine gun's look: a flash at the muzzle, a tracer down the shot, sparks where it stopped */
 export function mgView(): WeaponView {
   const group = new THREE.Group(), unit = new THREE.BoxGeometry(1, 1, 1), ball = new THREE.IcosahedronGeometry(1, 1);
+  // With the flare's base at the origin it stays on the barrel as the chase camera moves.
+  const flare = new THREE.ConeGeometry(1, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5);
   const tracerMat = glow(0xffd27a), flashMat = glow(0xffe8a0);
   const tracers: Tracer[] = [], flashes: Flash[] = [];
   for (let i = 0; i < TRACERS; i++) {
@@ -31,7 +35,8 @@ export function mgView(): WeaponView {
     const mesh = new THREE.Mesh(ball, flashMat);
     mesh.visible = false;
     group.add(mesh);
-    flashes.push({ mesh, t: 0, r: 0 });
+    mesh.name = 'mg-muzzle-flash';
+    flashes.push({ mesh, t: 0, r: 0, mounted: false });
   }
   // the sparks: position, velocity and age per spark, drawn as points
   const pos = new Float32Array(SPARKS * 3), vel = new Float32Array(SPARKS * 3), age = new Float32Array(SPARKS).fill(Infinity);
@@ -44,12 +49,27 @@ export function mgView(): WeaponView {
   group.add(sparks);
   let nextSpark = 0, nextTracer = 0, nextFlash = 0;
 
-  const flash = (at: THREE.Vector3, secs: number) => {
+  const sizeFlash = (f: Flash, away: number) => {
+    if (f.mounted) {
+      const r = Math.min(0.18, Math.max(f.r, away * FAR_W));
+      f.mesh.scale.set(1.35 * r, 0.72 * r, MOUNT_FLASH_L);
+    } else f.mesh.scale.setScalar(Math.max(f.r, away * FAR_W));
+  };
+  const flash = (at: THREE.Vector3, secs: number, along?: THREE.Vector3) => {
     const f = flashes[nextFlash++ % FLASHES];
     f.t = secs;
     f.mesh.position.copy(at);
-    f.r = 0.12 + Math.random() * 0.08;
-    f.mesh.scale.setScalar(f.r);
+    f.mounted = !!along;
+    if (along) {
+      f.mesh.geometry = flare;
+      f.mesh.quaternion.setFromUnitVectors(FORWARD, along);
+      f.r = MOUNT_FLASH_R;
+    } else {
+      f.mesh.geometry = ball;
+      f.mesh.quaternion.identity();
+      f.r = 0.12 + Math.random() * 0.08;
+    }
+    sizeFlash(f, 0);
     f.mesh.visible = true;
   };
   const tracer = (from: THREE.Vector3, to: THREE.Vector3, hit: boolean, tail: number) => {
@@ -62,7 +82,7 @@ export function mgView(): WeaponView {
     if (T.len < 1e-3) { T.s = Infinity; if (hit) spark(to, new THREE.Vector3(0, 1, 0)); return; }
     T.dir.divideScalar(T.len);
     T.s = 0;
-    T.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), T.dir);
+    T.mesh.quaternion.setFromUnitVectors(FORWARD, T.dir);
   };
   const spark = (at: THREE.Vector3, back: THREE.Vector3) => {
     for (let k = 0; k < SPARKS_PER_HIT; k++) {
@@ -80,15 +100,21 @@ export function mgView(): WeaponView {
       if (e.kind !== 'shot') return;
       const from = new THREE.Vector3(e.at.x, e.at.y, e.at.z), to = new THREE.Vector3(e.to.x, e.to.y, e.to.z);
       const dir = to.clone().sub(from).normalize();
-      if (!own) flash(from.clone().addScaledVector(dir, 0.6), THEIR_FLASH_S);
+      if (!own) {
+        if (e.mounted && dir.lengthSq()) flash(from, MOUNT_FLASH_S, dir);
+        else flash(from.clone().addScaledVector(dir, 0.6), THEIR_FLASH_S);
+      }
       tracer(from, to, !!e.hit, own ? TRACER_L : THEIR_L);
     },
-    fired(muzzle, dir) { flash(muzzle.clone().addScaledVector(dir, 0.1), FLASH_S); },
+    fired(muzzle, dir, mounted) {
+      if (mounted) flash(muzzle, FLASH_S, dir);
+      else flash(muzzle.clone().addScaledVector(dir, 0.1), FLASH_S);
+    },
     update(dt, eye) {
       for (const f of flashes) {
         if (!f.mesh.visible) continue;
         if ((f.t -= dt) <= 0) f.mesh.visible = false;
-        else f.mesh.scale.setScalar(Math.max(f.r, FAR_W * f.mesh.position.distanceTo(eye)));
+        else sizeFlash(f, f.mesh.position.distanceTo(eye));
       }
       for (const T of tracers) {
         if (T.s >= T.len) { T.mesh.visible = false; continue; }

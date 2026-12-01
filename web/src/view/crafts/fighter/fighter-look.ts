@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CraftView } from '../../../client/sim-client';
 import type { CoreOf } from '../../../sim/craft/cores';
+import { mountOf, SEATS } from '../../../sim/seats';
 import { FIGHTER } from '../../../sim/craft/plane-flight';
 import { box, orient, type CraftFrame, type CraftLook } from '../craft-look';
 
@@ -22,6 +23,7 @@ class FighterLook implements CraftLook<'fighter'> {
 
   constructor() {
     const floatH = FIGHTER.FLOAT_H, y0 = -floatH + 1.55; // the fuselage's floor over the main float's bottom
+    const { at: muzzle } = mountOf(SEATS.craft.fighter, { role: 'pilot', index: 0 })!;
     const wy = y0 + 0.15; // the low wing (the flight's WING_Y)
     const parts = [
       // fuselage: the cockpit section, the rear tapering in two boxes, the long cowling and its yellow ring
@@ -36,8 +38,8 @@ class FighterLook implements CraftLook<'fighter'> {
       box(0.66, 0.08, 1.32, 0, y0 + 1.55, 0.25, DARK),
       box(0.4, 0.4, 0.8, 0, y0 + 1.2, -0.75, OLIVE),
       // the two MG barrels over the cowling, the mount's point at their muzzles (sim/seats.ts)
-      box(0.08, 0.08, 1.0, 0.18, y0 + 1.15, 3.1, METAL),
-      box(0.08, 0.08, 1.0, -0.18, y0 + 1.15, 3.1, METAL),
+      box(0.08, 0.08, 1.0, muzzle.x + 0.18, muzzle.y, muzzle.z - 0.5, METAL),
+      box(0.08, 0.08, 1.0, muzzle.x - 0.18, muzzle.y, muzzle.z - 0.5, METAL),
       // the low wing (two halves, a little dihedral), grey below, yellow leading edges near the tips
       box(4.25, 0.16, 1.7, 2.45, wy, 0.4, OLIVE, 0, 0.06),
       box(4.25, 0.16, 1.7, -2.45, wy, 0.4, OLIVE, 0, -0.06),

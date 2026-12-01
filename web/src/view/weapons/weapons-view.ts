@@ -67,7 +67,7 @@ export class WeaponsView {
 
   /** Flash from the mount as drawn while its shot is on the way to the host. */
   firedFromMount(weapon: WeaponId, at: THREE.Vector3Like, dir: THREE.Vector3Like) {
-    this.views.get(weapon)?.fired?.(new THREE.Vector3().copy(at), new THREE.Vector3().copy(dir));
+    this.views.get(weapon)?.fired?.(new THREE.Vector3().copy(at), new THREE.Vector3().copy(dir), true);
   }
 
   /** the frame's events and effects; avatars: the others on foot as drawn, each given the gun in their hand; eye:

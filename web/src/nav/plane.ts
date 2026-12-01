@@ -5,7 +5,7 @@ import { clamp, el } from '../util';
 import type { Nav } from './nav';
 import { CraftLink, type CraftContext, type CraftEnv, type CraftSpot, type PlayerCraft } from './craft';
 import type { CraftView } from '../client/sim-client';
-import type { PlaneCore, PlaneDrawn } from '../sim/craft/plane-core';
+import { planeNose, type PlaneCore, type PlaneDrawn } from '../sim/craft/plane-core';
 import { collisionWorld, FIGHTER, findGyroplaneStart, GYROPLANE, JET, PLANE, type PlaneConfig } from '../sim/craft/plane-flight';
 import { mountOf, mountPoint, SEATS, type Mount } from '../sim/seats';
 import { REACH, weaponById } from '../sim/weapons';
@@ -390,10 +390,10 @@ export class PlaneMode implements PlayerCraft {
   private shoot(d: PlaneDrawn, dt: number) {
     const m = this.gun, w = m && weaponById(m.weapon), sim = this.link.sim, nav = this.nav;
     if (!m || !w || !sim) return;
-    const f = d.fwd, h = Math.atan2(f.x, f.z), pitch = Math.asin(clamp(f.y, -1, 1));
-    const from = mountPoint(m, { x: d.p.x, y: d.p.y, z: d.p.z, h, pitch }), dir = { x: f.x, y: f.y, z: f.z };
+    const nose = planeNose(d), { h, pitch } = nose, f = d.fwd;
+    const from = mountPoint(m, nose);
     const air = this.craft?.core.flight.state === 'air';
-    nav.arms.update(dt, sim, h, pitch, this.camera, air && inFocus() && (this.trigger || !!gamepad()?.buttons[0]?.pressed), { weapon: w.id, from, to: () => aimPoint(sim, nav.world, from, dir) });
+    nav.arms.update(dt, sim, h, pitch, this.camera, air && inFocus() && (this.trigger || !!gamepad()?.buttons[0]?.pressed), { weapon: w.id, from, to: () => aimPoint(sim, nav.world, from, f) });
     const s = this.v4.set(from.x, from.y, from.z).addScaledVector(this.v3.set(f.x, f.y, f.z), REACH);
     this.camera.updateMatrixWorld();
     s.project(this.camera);

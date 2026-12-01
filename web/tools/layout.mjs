@@ -215,6 +215,32 @@ const holdFires = async (P, kind = 'shot') => {
   await cdp.detach();
   return on ? null : 'a thumb held still at the gun did not fire repeatedly';
 };
+const fighterFires = async (P) => {
+  // The programmatic entry has no preceding touch to tell Nav which pointer the pilot uses.
+  await P.evaluate(() => window.__three.nav.releaseMouse());
+  await T(P, () => !document.pointerLockElement);
+  const cdp = await P.context().newCDPSession(P), at = await centre(P, '.plane-fire');
+  const since = await P.evaluate(() => window.__sim.tick);
+  try {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    const onNose = await T(P, (since) => {
+      const sim = window.__sim, c = sim.craftOf(), scene = window.__three.scene;
+      if (!c || !sim.eventsSince(since).some((e) => e.kind === 'shot' && e.player === sim.player && e.mounted)) return false;
+      const d = c.core.drawn(sim.ownAlpha), m = { x: d.p.x + d.up.x * 1.1 + d.fwd.x * 3.6,
+        y: d.p.y + d.up.y * 1.1 + d.fwd.y * 3.6, z: d.p.z + d.up.z * 1.1 + d.fwd.z * 3.6 };
+      let found = false;
+      scene.traverse((o) => {
+        if (o.name === 'mg-muzzle-flash' && o.visible && o.position.distanceTo(m) < 0.1 &&
+            o.scale.z > 0.4 && o.scale.z > 2 * o.scale.x && o.scale.z > 2 * o.scale.y) found = true;
+      });
+      return found;
+    }, since, 5000);
+    return onNose ? null : 'the fighter did not show a short forward flash at its nose while firing';
+  } finally {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  }
+};
 // (the phone has no T: the menu's entry)
 const resetPuts = async (P) => {
   await P.evaluate(() => window.__menu.menu.open());
@@ -319,7 +345,7 @@ const SITUATIONS = [
     help: ['passenger', /look/i, /look/i] },
   { name: 'the floatplane', into: plane('floatplane', 0), touch: ['#plane-throttle', '#board-button'], reset: true, fuel: true, help: ['floatplane', /throttle/i, /throttle/i] },
   { name: 'the jet', into: plane('jet', 1), touch: ['#plane-throttle', '#board-button'], reset: true, fuel: true, help: ['jet', /throttle/i, /throttle/i] },
-  { name: 'the combat plane', into: plane('fighter', 2), touch: ['#plane-throttle', '.plane-fire', '#board-button'], reset: true, fuel: true, help: ['fighter', /fire/i, /fire/i] },
+  { name: 'the combat plane', into: plane('fighter', 2), thumb: fighterFires, touch: ['#plane-throttle', '.plane-fire', '#board-button'], reset: true, fuel: true, help: ['fighter', /fire/i, /fire/i] },
   // (X high up: beside the plane falling, then the paraglider open over the player)
   { name: 'under the paraglider', into: async (P) => {
     await P.keyboard.press('KeyX');
