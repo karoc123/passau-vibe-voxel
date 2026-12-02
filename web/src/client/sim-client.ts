@@ -33,6 +33,7 @@ import type { CraftId, CraftType, PlayerId, Role, Seat } from '../sim/contract/i
 import type { FrameTime } from '../sim/contract/inputs';
 import { EVENT_TICKS, type DriveNote, type SimEvent } from '../sim/contract/events';
 import type { Ack, AvatarState, DriverSnapshot, EditNote, KitWire, PickupWire, PlayerReads, SeenHook, Snapshot, TimeOfDay } from '../sim/contract/snapshot';
+import type { Zone } from '../sim/contract/commands';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import type { BodyDraw, BoatView, CarState, Person, PersonState } from '../sim/contract/agents';
 import { AgentRead, reckon, type Sampled } from '../sim/agent-wire';
@@ -96,6 +97,8 @@ export interface SimClient {
   kit(): KitWire | null;
   /** what lies about near the player (cm) */
   pickups(): readonly PickupWire[];
+  /** the zone (sim/zone.ts; another object when it changed), or null: none */
+  zone(): Zone | null;
   /** the last seat input of this client's the sim took (seq, the tick it was applied in), or null */
   ack(): Ack | null;
   /** the player's car, or null while they drive none */
@@ -237,6 +240,7 @@ export class MirrorSimClient implements SimClient {
   private last: Snapshot & { player: PlayerReads } | null = null;
   // what lies about near the player, as last sent
   private lying: readonly PickupWire[] = [];
+  private marked: Zone | null = null;
   private dt = 0;
   // the page's tick in progress and the time into it (s): its frames' time in ticks, never reset (a new session's host
   // learns its offset afresh)
@@ -317,6 +321,7 @@ export class MirrorSimClient implements SimClient {
     // (a new session's wire sends the lives hurt afresh: one healed meanwhile would be held hurt; what lies about too)
     this.lives.clear();
     this.lying = [];
+    this.marked = null;
     this.drawn = null;
     this.buffer.length = 0;
     this.at = null;
@@ -441,6 +446,7 @@ export class MirrorSimClient implements SimClient {
     if (!w.player && !held) { this.refuse(new Error('sim: host sent no player reads')); return; }
     const s = this.last = { ...w, player: w.player ?? { ...held!, results: [] } };
     if (w.pickups) this.lying = w.pickups;
+    if (w.zone !== undefined) this.marked = w.zone;
     const B = this.buffer;
     // (a snapshot of a tick already held is the newer word on it)
     if (B.length && B[B.length - 1].tick >= s.tick) B.pop();
@@ -540,6 +546,7 @@ export class MirrorSimClient implements SimClient {
   /** the player's kit as last sent (null: they carry nothing) */
   kit() { return this.last?.player.kit ?? null; }
   pickups() { return this.lying; }
+  zone() { return this.marked; }
   ack() { return this.last?.player.ack ?? null; }
   driver() { return this.last?.player.driver ?? null; }
   driverNotes() { return this.last ? this.reads.take(this.events, this.last.player.id, this.seat(), 'drive', this.tick).map((e) => e.note) : []; }

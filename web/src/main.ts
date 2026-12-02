@@ -56,6 +56,7 @@ import { LEVELS } from './sim/tank';
 import { shake } from './nav/chase-rig';
 import { WeaponsView } from './view/weapons/weapons-view';
 import { LootView } from './view/loot-view';
+import { ZoneView } from './view/zone-view';
 import { CARRIED } from './sim/weapons';
 import { KIT_SLOTS } from './sim/contract/snapshot';
 import { wreckSmoke } from './view/wreck-smoke';
@@ -124,7 +125,7 @@ let crafts: PlayerCraft[] = [];
 let craftsView: CraftsView | null = null;
 const bar = new Bar();
 const menu = makeMenu(prefs, {
-  paused: pause,
+  paused: (on) => { pause(on); if (on) showZone(); },
   resumed: (mouse) => { if (mouse) nav.resumeMouse(); },
   canOrbit: () => !nav.onMap,
   toOrbit: () => nav.flyUp(),
@@ -202,6 +203,22 @@ const enemyMenu = makeEnemyMenu(debugBox, (cmd) => sim?.send(cmd), () => sim?.se
   });
   debugBox.append(b);
 }
+// the zone (sim/zone.ts) round where the player is, or round the map's focus: a few houses wide, green as a way out.
+// One tile that puts it down or clears it (beside the plane's: on a small phone the Debug section is one scroll at
+// most), its label the zone's as the menu opens
+const ZONE_R = 30, ZONE_COLOR = 0x3ad17a;
+const zoneButton = el('button', 'menu-entry', '', debugBox);
+zoneButton.type = 'button';
+const showZone = (held = !!sim?.zone()) => { zoneButton.textContent = held ? 'Clear the zone' : 'Zone here'; };
+// (no sim read yet: it is declared below)
+showZone(false);
+zoneButton.addEventListener('click', () => {
+  if (!sim) return;
+  const p = nav.mapPose(), put = !sim.zone();
+  sim.send({ kind: 'request', request: { kind: 'zone', zone: put ? { x: p.x, z: p.z, r: ZONE_R, color: ZONE_COLOR } : null } });
+  showZone(put);
+  toast(put ? `Zone put down here, ${ZONE_R} m round` : 'Zone cleared');
+});
 const precip = new Precip(scene);
 const map = new THREE.Box3();
 let world: World | null = null, labels: Labels | null = null;
@@ -210,7 +227,7 @@ let minimap: Minimap | null = null, fullmap: FullMap | null = null;
 const waypoint = new Waypoint(scene);
 // the world sim's client (client/sim-client.ts: the page reaches the sim only through it) and its presentation, once the
 // traffic is loaded (the crafts wait for it and for the host's hello, whose tuning their cores are made with: simReady)
-let weapons: WeaponsView | null = null, loot: LootView | null = null;
+let weapons: WeaponsView | null = null, loot: LootView | null = null, zoneView: ZoneView | null = null;
 let pieces: FallingPieces | null = null;
 let sim: SimClient | null = null, pageTime: PageTime | null = null, life: StreetLife | null = null, fountains: Fountains | null = null;
 // the rivers' points (flood.json `river`, sim/river.ts) for the boat and the floatplane: null until loaded, [] if none
@@ -478,10 +495,10 @@ async function boot() {
   labels = new Labels(meta.labels, goTo.onLabel);
   labels.gate = city.gate;
   labels.visible = labelsOn;
-  const mapView = new MapData(meta), marks = { pose: nav.mapPose, waypoint, others: otherPlayers };
+  const mapView = new MapData(meta), marks = { pose: nav.mapPose, waypoint, others: otherPlayers, zone: () => sim?.zone() ?? null };
   const full = fullmap = new FullMap(mapView, marks);
   minimap = new Minimap(mapView, marks, () => full.open());
-  hook('__map', { minimap, full, waypoint, labels });
+  hook('__map', { minimap, full, waypoint, labels, zone: () => zoneView });
   bar.search.setItems(goTo.searchItems(meta));
   fetchJson<{ places: Place[] }>(dataUrl(CLIENT_FILES.places)).then(({ places }) => {
     bar.search.setItems(goTo.searchItems(meta, places));
@@ -530,6 +547,7 @@ async function boot() {
     life = nav.life = new StreetLife(scene, client);
     nav.arms.view = weapons = new WeaponsView(scene, client);
     loot = new LootView(scene, client);
+    zoneView = new ZoneView(scene, client, () => world);
     nav.sim = client;
     pieces = new FallingPieces(client, frameOf(meta), meta.palette);
     movingActors.add(life.group, pieces.group);
@@ -699,6 +717,7 @@ renderer.setAnimationLoop(frameLoop({
     }
     craftsView?.update(sim, dt, daylight.night, nav.craftView);
     loot?.update();
+    zoneView?.update();
     weapons?.update(dt, life?.group.visible ? life.avatarsDrawn() : [], camera.position, nav.swimming,
       nav.onFoot ? { weapon: nav.arms.weapon?.id ?? null, camera } : undefined);
     pieces?.update(dt);

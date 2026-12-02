@@ -9,6 +9,7 @@ import type { FullMap } from '../fullmap';
 import type { Labels } from '../labels';
 import type { Minimap } from '../minimap';
 import type { Waypoint } from '../waypoint';
+import type { ZoneView } from '../view/zone-view';
 import type { Prefs } from '../ui/menu';
 import type { NameTags } from '../ui/name-tags';
 
@@ -26,8 +27,8 @@ export interface DebugHooks {
   __board: () => boolean;
   // the player's craft shells (judder.mjs enters one at a spot)
   __crafts: PlayerCraft[];
-  // the maps and the waypoint (tools/maps.mjs)
-  __map: { minimap: Minimap; full: FullMap; waypoint: Waypoint; labels: Labels | null };
+  // the maps, the waypoint and the zone's wall in the world (tools/maps.mjs)
+  __map: { minimap: Minimap; full: FullMap; waypoint: Waypoint; labels: Labels | null; zone: () => ZoneView | null };
   // the Esc menu, the player's settings, the frames shown, the names over the others (tools/menu.mjs)
   __menu: { menu: { open(): void; close(): void; isOpen(): boolean }; prefs: Prefs; fps: () => number; tags: NameTags };
 }

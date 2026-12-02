@@ -1,4 +1,4 @@
-import { type DrawnMark, drawOther, drawPin, drawPlayer, drawScale, INK, type MapData, type MapMarks, OUTSIDE } from './minimap';
+import { type DrawnMark, drawOther, drawPin, drawPlayer, drawScale, drawZone, INK, type MapData, type MapMarks, OUTSIDE } from './minimap';
 import { el } from './util';
 
 const CELL = 4; // metres per pixel of the city's picture
@@ -201,6 +201,8 @@ export class FullMap {
     const c = this.marks, ctx = c.getContext('2d')!, w = this.w, h = this.h;
     ctx.setTransform(c.width / w, 0, 0, c.height / h, 0, 0);
     ctx.clearRect(0, 0, w, h);
+    const zone = this.at.zone();
+    if (zone) { const { sx, sy } = this.toScreen(zone.x, zone.z); drawZone(ctx, sx, sy, zone.r * this.s, zone.color); }
     this.drawnOthers = [];
     for (const o of this.at.others()) {
       const { sx, sy } = this.toScreen(o.x, o.z);

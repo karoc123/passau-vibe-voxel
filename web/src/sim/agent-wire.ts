@@ -12,6 +12,7 @@ import { ENEMY_KINDS, type VehicleId } from './contract/ids';
 import type { RoadPose, WalkPose } from './contract/pose';
 import { NPC_ARM, NPC_ARMED, NPC_DOWN, NPC_KIND, NPC_KIND_SHIFT, NPC_MOVING, NPC_SWIM, NPC_WARN, type AvatarState, type PickupWire, type AvatarWire, type CarBody, type CraftState, type DetachedWire, type HealthWire,
   type NpcWire, type PlayerReads, type Snapshot } from './contract/snapshot';
+import type { Zone } from './contract/commands';
 import { PH_RIDE, PH_WALK, STEP } from './road-net';
 
 // (every kind must fit the flags' kind bits)
@@ -103,6 +104,7 @@ export class AgentWire {
   private gen = 0;
   private playerKey = '';
   private pickupsKey = '[]';
+  private zoneSent: Readonly<Zone> | null = null;
   // the health sent of each life the client holds below its max, by key
   private readonly lives = new Map<string, number>();
 
@@ -150,6 +152,13 @@ export class AgentWire {
     this.bodies.set(id, { gen: this.gen, key, rest, p1: w.p1 });
     if (h?.p1 && w.p0 && samePose(h.p1, w.p0)) delete w.p0;
     return { ...w, ...(w.p0 !== undefined ? { p0: w.p0 && slim(w.p0) } : {}), p1: w.p1 && slim(w.p1) };
+  }
+
+  /** the zone, or undefined when it is the one sent before (the same object: sim/zone.ts replaces it) */
+  zone(z: Readonly<Zone> | null): Zone | null | undefined {
+    if (z === this.zoneSent) return undefined;
+    this.zoneSent = z;
+    return z && { ...z };
   }
 
   /** what lies about near the session's player, or undefined when it is what was sent before */

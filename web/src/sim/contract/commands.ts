@@ -114,7 +114,8 @@ export type Refusal = 'loading' | 'failed' | 'taken' | 'far';
  *   crowd        the crowd of enemies round the players: its rate (0: none, the crowd taken away; 1: the usual) and
  *                the chance a group of it is a horde (without: kept)
  *   arm          the weapon put in its slot of the player's kit to try it out (the orbit menu's): its rounds have
- *                no end from then on */
+ *                no end from then on
+ *   zone         the zone put down, the one before gone (null: cleared); its radius bounded by the host */
 export type ControlRequest =
   | { kind: 'craft'; type: CraftType; spot: CraftSpot }
   | { kind: 'placeCraft'; spot: CraftSpot }
@@ -126,7 +127,11 @@ export type ControlRequest =
   | { kind: 'npc'; duty: 'guard' | 'patrol' | 'lookout' | 'pilot' }
   | { kind: 'enemy'; enemy: EnemyKind; count?: number; at?: EnemySpot }
   | { kind: 'crowd'; rate: number; horde?: number }
-  | { kind: 'arm'; weapon: WeaponId };
+  | { kind: 'arm'; weapon: WeaponId }
+  | { kind: 'zone'; zone: Zone | null };
+
+/** a marked area (sim/zone.ts): the circle of radius r (m) round x, z, drawn in color (0xrrggbb) */
+export interface Zone { x: number; z: number; r: number; color: number }
 
 /** where enemies are put down: map x, z, on the highest floor there; h: the way a guard there watches */
 export interface EnemySpot { x: number; z: number; h: number }

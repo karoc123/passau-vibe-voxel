@@ -5,6 +5,7 @@ import type { ControlRequest, CraftSpot, EnemySpot } from './contract/commands';
 import type { CraftId, CraftType, EnemyKind, PlayerId, Seat, WeaponId } from './contract/ids';
 import type { Craft } from './craft/craft-core';
 import type { WalkPose } from './contract/pose';
+import type { Zone } from './contract/commands';
 
 /** the face of the world sim the controls turn (WorldSim's) */
 export interface WorldControls {
@@ -35,6 +36,8 @@ export interface WorldControls {
   setCrowd(rate: number, horde?: number): void;
   /** weapon put in its slot of the player's kit to try it out, its rounds without end (false: no weapon carried) */
   arm(player: PlayerId, weapon: WeaponId): boolean;
+  /** the zone put down, the one before gone (null: cleared) */
+  setZone(zone: Zone | null): void;
 }
 
 /** a player's request turned on w: true, done; false, it could not be (no craft flown, not on foot, ...) */
@@ -63,8 +66,17 @@ export function control(w: WorldControls, player: PlayerId, r: ControlRequest): 
     case 'enemy': return w.addEnemies(player, r.enemy, Math.max(1, Math.min(MOST, r.count ?? 1)), r.at);
     case 'crowd': w.setCrowd(Math.max(0, Math.min(MOST_RATE, r.rate)), r.horde === undefined ? undefined : Math.max(0, Math.min(1, r.horde))); return true;
     case 'arm': return w.arm(player, r.weapon);
+    case 'zone': {
+      const z = r.zone;
+      if (!z) { w.setZone(null); return true; }
+      if (![z.x, z.z, z.r, z.color].every(Number.isFinite)) return false;
+      w.setZone({ x: z.x, z: z.z, r: Math.max(LEAST_ZONE_R, Math.min(MOST_ZONE_R, z.r)), color: Math.trunc(z.color) & 0xffffff });
+      return true;
+    }
   }
 }
 
 // enemies a request puts down at most; the crowd's rate at most (a page's word bounded: the host's cost)
 const MOST = 30, MOST_RATE = 30;
+// a zone's radius (m): one a player can step into, at most a district (its ring drawn round it, its players checked)
+const LEAST_ZONE_R = 3, MOST_ZONE_R = 500;

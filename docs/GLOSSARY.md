@@ -95,6 +95,10 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Stand**: where a placed vehicle of one class stands, found by the host from the map's voxels and roads; **stocked**
   while a player is near, empty past that; **used** once its vehicle is taken, moved, harmed or wrecked (the vehicle
   then a left one like any other), **refilled** a while later out of sight.
+- **Zone**: a marked area, a circle with a colour, one at a time: put down and cleared by a host control (in the
+  sandbox from the menu's Debug), drawn as a wall in the world and a ring on the maps; the host tells when a player in
+  the world comes **into** it or goes **out of** it. What it is for (extraction, an objective) is a round's rule, not
+  the zone's. Not "area", "region" or "trigger".
 - **Landing room**: level, dry, open ground round a point, wide enough to set a craft down on.
 - **Asleep**: a placed craft not yet touched: not stepped, sent once.
 - **NPC**: a body on foot the host runs (no player behind it), by the players' walk; drawn as an avatar. Not "bot".
