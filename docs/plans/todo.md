@@ -1,6 +1,7 @@
 # To do
 
-Open work only. When something lands, delete its line. Owner questions are in `FRAGEN.md`.
+Open work only. When something lands, delete its line. Owner questions are in `FRAGEN.md`. Agreed tasks sized for
+one agent each: `backlog.md` (owner 2026-12-02).
 
 ## Next, in this order (owner 2026-11-27)
 
@@ -17,8 +18,7 @@ Open work only. When something lands, delete its line. Owner questions are in `F
   Wind and weather noted for later. "Only on foot" needs no block.
   Order (the owner leaves it to us): NPCs on foot (built, ADR 0017, 0018: guard or patrol, sight, MG, search, lives,
   their samples; enemy camps built, ADR 0022: one at the Oberhaus, hits, hearing, alarms, leash; left: cover,
-  flanking, a field of view, more camps, the numbers tried in play); a fuel tank (built, ADR 0020; the minutes halved again after play; left: refuelling, the minutes tried in play, a car's roll-out
-  without engine braking); the gunner built (ADR 0019; left: the swing's numbers tried in play), no scout; the grappling hook built (ADR 0029; left: the numbers tried in play); NPCs in vehicles
+  flanking, a field of view, more camps, the numbers tried in play); a fuel tank (built, ADR 0020, with the fuel can; the minutes halved again after play; left: the minutes tried in play); the gunner built (ADR 0019; left: the swing's numbers tried in play), no scout; the grappling hook built (ADR 0029; left: the numbers tried in play); NPCs in vehicles
   only once enemies on foot have been seen and played;
   air defence (owner 2026-11-27): no zones, a gun with a sight line, manned by an NPC, a player may take a gun won,
   it fires at whatever its mount can aim at, a reaction time and tracers warn (concept in the scratchpad's
@@ -32,10 +32,10 @@ Open work only. When something lands, delete its line. Owner questions are in `F
   door guns, no pilot's gun, no hover hold, a co-op craft, sandbox only; today's helicopter a two-seater; left: its
   numbers, the swing and the drawn tilt against the level mount tried in play, firing from a pass at speed, a place on
   the map such as the Oberhaus once the camp is cleared, NPC door gunners later). Health and
-  damage built (ADR 0015); left of it: the crowd not harmed, the
+  damage built (ADR 0015); left of it: the
   numbers tried in play (a hard landing or a drone's bump may wreck too readily). Placed vehicles built as a first draft (ADR 0016; how and where not yet refined with
   the owner, expect changes);
-  left of it: cars at the mapped car parks too, a crater under an asleep craft, the draw cost of a dozen standing
+  left of it: the draw cost of a dozen standing
   crafts on the phone, the numbers (wake 400 m, refill 300 s) tried in play. A helicopter stands on a vessel's deck
   (carried by the host; the page's run ahead sets it down but does not carry it: corrected each snapshot); the other
   crafts meet a deck as a wall.
@@ -109,18 +109,12 @@ knockback; the zombies' bystanders).
   stay, on desktop and phone. Not done: a filled eave step's fascia into a crater keeps the roof's look. Then the
   collapse, `house-interiors.md`.
 
-- Q7: the Wels-Passau railway's Inn bridge near Ingling (ways 131994367, 131994370) is a through truss; the deck is
-  right, the truss is not drawn.
-- Q5 leftover at -1102,1292: a 1–2 m strip 10 m over LoD2 where the surface model's step lies a cell off LoD2's.
 - Road spots the general fixes leave: `roads.md`.
-- ALKIS ponds that OSM does not map (about 23 000 cells) stay land; drawing them is a possible package.
 - `voxelize.py` stage split (each stage a function over a context, one per commit under the golden check): only when a
   pipeline feature needs it.
 
 ## Small defects
 
-- Shader warnings in the Windows browser's log (owner 2026-12-02): a texture read in a loop of varying length (X3595:
-  its mip level may be wrong there: shimmer), and constants past float precision (X4122). Find the shaders, fix X3595.
 - The edit keep radius (600 m) and delay (120 s) are guesses.
 - Temporary damage needs the tile cache to expose a node's raw files.
 - Kept things: crafts and cars left still go 120 s after the last player leaves (only craters last, until the host
