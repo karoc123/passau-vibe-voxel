@@ -501,7 +501,7 @@ loosens lateral grip. A standard gamepad uses the left stick, RT/LT, and the bot
 the same car where you stop, T puts it back on the road, and the menu's **Back to orbit mode** (**Esc**) takes you back to the map. The city car turns tighter at parking speed. The classic RWD can slide in a turn under throttle.
 The off-roader has more clearance over dirt ridges and more body roll in turns. In the police estate and the fire engine, **B** (or the
 touch button above the handbrake) switches the blue lights and siren together. Nearby players see and hear them. They
-switch off when you leave the wheel. The electric sport sedan accelerates quickly. Letting go of the accelerator
+switch off when you leave the wheel. **G** sounds the horn, which draws the zombies within ~80 m. The electric sport sedan accelerates quickly. Letting go of the accelerator
 slows it and recovers some charge, shown beside its speed. The fire engine has a separate roof seat for the water
 cannon. Board as a passenger or switch to it with **C**. Use the existing gunner controls to aim and spray while
 someone else drives. The tractor is a single-seater that can crawl up unpaved slopes. The Ape has a single seat and an open

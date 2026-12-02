@@ -114,6 +114,8 @@ export interface Walk { pose: WalkPose; at: number; from: WalkPose; fromAt: numb
 // and the next jump, which the other players see as a stutter. Moving, such a tick goes on at the walk's velocity, for
 // at most GUESS_S after the last pose taken; the next pose taken replaces the guess.
 const GUESS_S = 0.1;
+// a horn's blast (s) and how far it draws the zombies (m); a parked car's alarm, set off by a shot, likewise
+const HORN = 0.6, HORN_LURE = 80, ALARM = 30, ALARM_LURE = 100;
 
 // (a player craft, Craft: sim/craft/craft-core.ts)
 // (asleep: a stand's, untouched: not stepped, its collision let go, until a seat is taken or it is harmed; on: the solid
@@ -203,6 +205,8 @@ export class WorldSim {
   readonly lives = new Lives();
   // the vehicles at 0, wrecks ("car:12", "craft:3"); the last place each player stood on the ground
   private readonly wrecks = new Set<string>();
+  // the cars whose horn or alarm sounds (Car noise), by id: till when (clock)
+  private readonly sounding = new Map<number, number>();
   private readonly safe = new Map<PlayerId, WalkPose>();
   // the stands' cars' ids: far past any the traffic reaches, so stocking a car never shifts the traffic's own
   private nextStandCar = STAND_CARS;
@@ -547,6 +551,7 @@ export class WorldSim {
     if (this.landing.length) this.landing = this.landing.filter((l) => l.tick > t0 || (this.damaged.push(l), false));
     this.lap?.('settle');
     this.fly();
+    if (this.sounding.size) this.hush();
     this.lap?.('shots');
     for (const P of this.players.values()) {
       const W = P.walk;
@@ -698,6 +703,11 @@ export class WorldSim {
         if (s?.role !== 'driver' || s.entity.id !== cmd.car || this.lives.down.has(p) || this.wrecked(s.entity)) break;
         const car = this.carById(cmd.car);
         if (car && vehicleOf(car).signal) car.signal = !car.signal;
+        break;
+      }
+      case 'horn': {
+        const s = this.seat(p), car = s?.role === 'driver' && s.entity.id === cmd.car ? this.carById(cmd.car) : undefined;
+        if (car && !this.lives.down.has(p) && !this.wrecked(s!.entity)) this.sound(car, 'horn', HORN, HORN_LURE);
         break;
       }
       case 'reload': {
@@ -1013,6 +1023,11 @@ export class WorldSim {
     const life = damage && this.lifeOf(hit);
     if (!life || !damage) return;
     this.hurt(life, damage.kind, damage.points * share, from);
+    // (a car out of the traffic no one drives is parked: its alarm goes off)
+    if (hit.kind === 'car' && !this.wrecked(hit) && ![...this.players.values()].some((P) => P.seat?.role === 'driver' && P.seat.entity.id === hit.id)) {
+      const car = this.carById(hit.id);
+      if (car?.detachedPose) this.sound(car, 'alarm', ALARM, ALARM_LURE);
+    }
     // An NPC hit from outside its view still turns toward its attacker.
     if (life.kind === 'npc' && this.players.has(by)) this.foes.hit(life.id, from, by);
   }
@@ -1035,6 +1050,8 @@ export class WorldSim {
         this.due.push({ kind: 'projectileEnd', weapon: f.weapon, player: f.player, projectile: f.id,
           at: to(at, 100), from: to(f.p.at, 100), hit });
         if (hit && hit !== 'world') this.hurtByHit(f.player, f.p.at, f.damage, hit);
+        const burns = hit && weaponById(f.weapon)?.burns;
+        if (burns) this.foes.lure(at, burns.lure, this.clock, this.clock + burns.s);
       }
       return false;
     });
@@ -1120,6 +1137,28 @@ export class WorldSim {
     if (held?.entity.kind !== 'avatar' || !W || (role ?? this.entities.seat(entity)?.role) === 'walker' || !this.entities.exists(entity)) return true;
     const box = this.boxOf(entity);
     return box && reaches(W.pose, box, this.tuning.walk.board) ? true : 'far';
+  }
+
+  // car's horn or alarm sounding for s s, the zombies within lure m going to it meanwhile (a horn: its blast); its
+  // alarm not drowned by a horn
+  private sound(car: Car, noise: 'horn' | 'alarm', s: number, lure: number) {
+    const at = this.entities.pose({ kind: 'car', id: car.id });
+    if (!at) return;
+    const till = this.clock + s;
+    this.foes.lure(at, lure, this.clock, noise === 'alarm' ? till : this.clock);
+    if (car.noise === 'alarm' && noise === 'horn') return;
+    car.noise = noise;
+    this.sounding.set(car.id, Math.max(till, this.sounding.get(car.id) ?? till));
+  }
+
+  // the horns and alarms over by now stopped
+  private hush() {
+    for (const [id, till] of this.sounding) {
+      if (this.clock < till) continue;
+      this.sounding.delete(id);
+      const c = this.carById(id);
+      if (c) c.noise = undefined;
+    }
   }
 
   private signalOff(id: number) {
@@ -1595,6 +1634,7 @@ export class WorldSim {
     if (c.tank) c.tank.wrecked = true;
     c.col = WRECK_COL;
     if (c.signal) c.signal = false;
+    c.noise = undefined;
     for (const [p, P] of this.players) if (P.seat?.role === 'driver' && P.seat.entity.id === v.id) this.phys?.input(p, PARK);
     if (c.detachedPose || this.phys?.wreckCar(c, T)) return;
     const at = T.carPose(c, c.s, c.off, { x: 0, y: 0, z: 0, h: 0, pitch: 0 });
