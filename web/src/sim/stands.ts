@@ -33,7 +33,10 @@ const FLOAT_H = { floatplane: craftOf('floatplane').tuning.law.FLOAT_H, fighter:
 interface Column { ground: number; top: number; water: number }
 /** the columns a finder may read: null where it may not (off the map, outside what it was given); throws NOT_IN where
  * a node is not in yet */
-interface Columns { at(x: number, z: number): Column | null }
+interface Columns {
+  at(x: number, z: number): Column | null;
+  openWater(x: number, z: number): boolean | null;
+}
 const NOT_IN = new Error('stands: a node not in');
 
 // a column is open where nothing but grass stands on its ground (m); level within LEVEL m of the middle; the room's
@@ -55,12 +58,24 @@ function landingRoom(c: Columns, x: number, z: number, r: number): number | null
 
 /** the columns of a craft's collision within box [x0, z0, x1, z1) */
 function collisionColumns(col: VoxelCollision, box: readonly [number, number, number, number]): Columns {
+  const contains = (x: number, z: number) =>
+    x >= box[0] && z >= box[1] && x < box[2] && z < box[3] && col.built.at(Math.floor(x), Math.floor(z));
   return {
     at(x, z) {
-      if (x < box[0] || z < box[1] || x >= box[2] || z >= box[3] || !col.built.at(Math.floor(x), Math.floor(z))) return null;
+      if (!contains(x, z)) return null;
       const s = col.surface(x, z), w = s && col.waterColumn(x, z, -1e9, -1e9);
       if (!s || !w) throw NOT_IN;
       return { ground: s.ground, top: s.top, water: w.water };
+    },
+    openWater(x, z) {
+      if (!contains(x, z)) return null;
+      const w = col.waterColumn(x, z, -1e9, -1e9);
+      if (!w) throw NOT_IN;
+      if (w.water < 0) return false;
+      const s = col.surface(x, z);
+      if (!s) throw NOT_IN;
+      // A quay wall or pier can stand in the water and block a boat's launch.
+      return s.top <= w.water + OPEN;
     },
   };
 }
@@ -304,9 +319,8 @@ export class Stands {
     const dirs = Array.from({ length: 8 }, (_, k) => k * Math.PI / 4);
     let near: ReturnType<Stands['roadsIn']> | null = null;
     const offRoad = (x: number, z: number, r: number) => (near ??= this.roadsIn(box))(x, z, r);
-    // open water: none with a quay wall or a pier standing in it (a boat put beside one faced into it)
-    const wet = (x: number, z: number) => { const q = C.at(x, z); return !!q && q.water >= 0 && q.top <= q.water + OPEN; };
-    const dry = (x: number, z: number) => C.at(x, z) !== null && !wet(x, z);
+    const wet = C.openWater;
+    const dry = (x: number, z: number) => wet(x, z) === false;
     // The craft's height: what its own probes rest on, swept down from over the ground found. The columns' tops are
     // the sloped caps as drawn, up to a metre under the voxels' the craft collides with; set down at a cap, its skids
     // stood inside the voxels and every sweep out of them met them at once (it could not lift off). null: no room.
