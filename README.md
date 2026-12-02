@@ -493,12 +493,12 @@ Roof and wall collisions follow the source voxels, including where a rendered ro
 
 ## Driving
 
-Choose **Take the wheel** among the menu's **Vehicles** to drive the car you're following or pick a nearby car.
+The menu's **Vehicles** shows every vehicle as a tile, grouped Road, Water and Air. A road tile takes the car you're
+following, or a nearby one, and makes it that vehicle: car, city car, coupé, classic RWD, police estate, electric sport
+sedan, fire engine, tractor, Ape, van, pickup, off-roader, bus, motorbike or camper van (`web/src/sim/vehicles.ts`).
 W/S (or the up/down arrows) accelerate, brake and reverse. A/D or the left/right arrows steer. Space applies the handbrake and
 loosens lateral grip. A standard gamepad uses the left stick, RT/LT, and the bottom face button. **Park car** leaves
-the same car where you stop, T puts it back on the road, and the menu's **Back to orbit mode** (**Esc**) takes you back to the map. **Vehicle: …** beside
-**Take the wheel** (or V) picks what the car taken becomes: as it is (any), car, city car, coupé, classic RWD, police estate, electric sport sedan, fire engine, tractor, Ape, van, pickup, off-roader, bus, motorbike or camper van
-(`web/src/sim/vehicles.ts`). The city car turns tighter at parking speed. The classic RWD can slide in a turn under throttle.
+the same car where you stop, T puts it back on the road, and the menu's **Back to orbit mode** (**Esc**) takes you back to the map. The city car turns tighter at parking speed. The classic RWD can slide in a turn under throttle.
 The off-roader has more clearance over dirt ridges and more body roll in turns. In the police estate and the fire engine, **B** (or the
 touch button above the handbrake) switches the blue lights and siren together. Nearby players see and hear them. They
 switch off when you leave the wheel. The electric sport sedan accelerates quickly. Letting go of the accelerator
@@ -626,7 +626,9 @@ carried besides: an empty magazine reloads on its own from them, **R** reloads b
 the rounds in the magazine and those carried. **B** puts on a bandage (when carried and hurt): standing still for 3 s
 gives 40 health back; walking off or a hit undoes it, the bandage kept. **C** (or Ctrl held; on a touch screen ⤓ over
 Jump) crouches: slower, and the zombies see you only within 22 m and lose you sooner. A zombie's blow that leaves you
-under half your health injures you: you run slower until a bandage is done. On a touch screen ↻ reloads and ✚ puts on a
+under half your health injures you: you run slower until a bandage is done. **Back to orbit mode** takes you out of the
+world, also while down: nothing there harms you any more, and Walk here puts you back on foot at full health, your
+weapons and rounds kept. On a touch screen ↻ reloads and ✚ puts on a
 bandage beside Jump while they would do something; a weapon to take is the button that also gets in.
 
 Zombies (Debug: their rate and horde chance; `?zombies=`) come round each player on the footways out of sight and go

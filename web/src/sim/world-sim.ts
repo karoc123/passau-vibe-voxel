@@ -257,7 +257,12 @@ export class WorldSim {
     addCraft: (type) => this.addCraft(type),
     placeCraft: (id, spot) => this.placeCraft(id, spot),
     removeCraft: (id) => this.removeCraft(id),
-    walk: (player, pose) => this.walk(player, pose),
+    walk: (player, pose) => {
+      // (from orbit onto foot: back whole, the kit kept)
+      const away = !this.seat(player), ok = this.walk(player, pose);
+      if (ok && away) this.whole(player);
+      return ok;
+    },
     sit: (player, seat) => this.enterSeat(player, seat) === true,
     setTime: (hour, day) => this.setTime(hour, day),
     arm: (player, weapon) => {
@@ -688,10 +693,12 @@ export class WorldSim {
       }
       case 'request': this.result(p, cmd.request.kind, !this.lives.down.has(p) && control(this.controls, p, cmd.request)); break;
       case 'leaveSeat': {
-        if (this.lives.down.has(p)) break;
-        // (out onto foot: put down beside what was left, in the same tick, so no tick shows neither)
-        const s = this.seat(p), box = s && s.role !== 'walker' && cmd.pose && finitePose(cmd.pose) ? this.boxOf(s.entity) : null;
+        // (out onto foot: put down beside what was left, in the same tick, so no tick shows neither; one down goes to
+        // orbit, which always takes them: no body left for the enemies, and none put back when the down is over)
+        const down = this.lives.down.has(p), s = this.seat(p);
+        const box = !down && s && s.role !== 'walker' && cmd.pose && finitePose(cmd.pose) ? this.boxOf(s.entity) : null;
         this.leaveSeat(p);
+        if (down) this.whole(p);
         if (box) this.walk(p, besideBox({ ...cmd.pose!, moving: false }, box, this.tuning.walk.board));
         break;
       }
@@ -699,8 +706,7 @@ export class WorldSim {
         this.leaveSeat(p);
         (this.players as Map<PlayerId, PlayerState>).delete(p);
         this.held();
-        this.lives.heal(lifeKey({ kind: 'player', id: p }));
-        this.lives.down.delete(p);
+        this.whole(p);
         this.safe.delete(p);
         break;
       }
@@ -838,7 +844,7 @@ export class WorldSim {
     this.blows = this.blows.filter((b) => {
       if (this.clock < b.at - 1e-9) return true;
       const W = this.players.get(b.player)?.walk;
-      if (W && this.seat(b.player)?.role === 'walker' && !this.lives.down.has(b.player)) {
+      if (W && this.inWorld(b.player)?.role === 'walker') {
         const p = W.pose;
         this.shoot(b.player, b.own, b.w, { x: p.x, y: p.y + EYE, z: p.z }, b.dir, b.run);
       }
@@ -1453,10 +1459,15 @@ export class WorldSim {
     return { kind: e.kind, id: e.id };
   }
 
+  // the seat of a player in the world (seated, not down), or null: no body there to aim at or harm (orbit has none)
+  private inWorld(player: PlayerId): Seat | null {
+    return this.lives.down.has(player) ? null : this.seat(player) ?? null;
+  }
+
   // life's type's toughness (Tuning.health), or null: not in the world
   private toughness(life: Life): Toughness | null {
     const H = this.tuning.health;
-    if (life.kind === 'player') return this.players.has(life.id) ? H.player : null;
+    if (life.kind === 'player') return this.inWorld(life.id) ? H.player : null;
     if (life.kind === 'npc') {
       const n = this.npcs.all.get(life.id);
       return n?.dead === null ? (n.kind ? ENEMIES[n.kind].toughness : H.npc) : null;
@@ -1470,7 +1481,6 @@ export class WorldSim {
   // points of a kind off life (from: where it came from, if known); at 0 a vehicle is wrecked, a player down (one down
   // takes no more), a person of the crowd falls; one hurt runs from it
   private hurt(life: Life, kind: DamageKind, points: number, from?: Vec3) {
-    if (life.kind === 'player' && this.lives.down.has(life.id)) return;
     const t = this.toughness(life), d = t ? points * t.take[kind] : 0;
     if (!t || !(d > 0)) return;
     const { was, hp } = this.lives.take(life, t.max, d);
@@ -1595,13 +1605,19 @@ export class WorldSim {
     this.apply({ player, cmd: { kind: 'handsOff' } });
   }
 
-  // a player down back at full health, on foot where they last stood; out of a seat held first
-  private comeBack(player: PlayerId) {
+  // player whole again: not down, full health, no injury carried over (the kit kept)
+  private whole(player: PlayerId) {
     this.lives.down.delete(player);
     this.lives.heal(lifeKey({ kind: 'player', id: player }));
+    const k = this.players.get(player)?.kit;
+    if (k) k.injured = false;
+  }
+
+  // a player down back at full health, on foot where they last stood; out of a seat held first
+  private comeBack(player: PlayerId) {
+    this.whole(player);
     const P = this.players.get(player), s = this.seat(player), e = s && this.entities.pose(s.entity);
-    // (back whole: no injury carried over)
-    if (P?.kit) P.kit.injured = false;
+    if (!s) return;
     const was: WalkPose | null = this.safe.get(player) ?? P?.walk?.pose ?? (e ? { ...e, moving: false } : null);
     if (!was) return;
     const at = { x: was.x, y: was.y, z: was.z, h: was.h, moving: false };
@@ -1663,7 +1679,7 @@ export class WorldSim {
   // NPC n's blow of points at player: on foot it hurts them, in a vehicle the vehicle (half: its body takes it); seen
   // as a contact by whom it struck
   private struck(n: { id: number; pose: { x: number; y: number; z: number } }, player: PlayerId, points: number) {
-    const s = this.seat(player), at = { x: n.pose.x, y: n.pose.y + EYE, z: n.pose.z };
+    const s = this.inWorld(player), at = { x: n.pose.x, y: n.pose.y + EYE, z: n.pose.z };
     if (!s) return;
     const walker = s.role === 'walker', life: Life = walker ? { kind: 'player', id: player } : s.entity.kind === 'car' || s.entity.kind === 'craft' ? { kind: s.entity.kind, id: s.entity.id } : { kind: 'player', id: player };
     this.hurt(life, 'melee', walker ? points : points * 0.5);
@@ -1677,9 +1693,10 @@ export class WorldSim {
   private prey() {
     const prey: { player: PlayerId; at: Vec3; low: boolean }[] = [];
     for (const [p, P] of this.players) {
-      if (this.lives.down.has(p) || !P.seat) continue;
-      if (P.seat.role === 'walker') { if (P.walk) prey.push({ player: p, at: { x: P.walk.pose.x, y: P.walk.pose.y + CHEST, z: P.walk.pose.z }, low: !!P.walk.pose.crouch }); continue; }
-      const e = P.seat.entity, c = e.kind === 'craft' ? this.crafts.get(e.id) : null;
+      const s = this.inWorld(p);
+      if (!s) continue;
+      if (s.role === 'walker') { if (P.walk) prey.push({ player: p, at: { x: P.walk.pose.x, y: P.walk.pose.y + CHEST, z: P.walk.pose.z }, low: !!P.walk.pose.crouch }); continue; }
+      const e = s.entity, c = e.kind === 'craft' ? this.crafts.get(e.id) : null;
       const b = c ? (c.placed ? craftBox(c.type, c.core.pose) : null) : this.boxOf(e);
       if (b) prey.push({ player: p, at: { x: b.x, y: b.y + b.ht / 2, z: b.z }, low: false });
     }

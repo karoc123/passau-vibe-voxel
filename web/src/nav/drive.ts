@@ -14,6 +14,7 @@ import type { VehicleId } from '../sim/contract/ids';
 import { gameKey, gamepad, HeldKeys, inFocus, onFocusLoss, padAxis, PAUSED } from './input';
 import { shake } from './chase-rig';
 import { HoldButton, ModePanel } from './mode-panel';
+import type { TileButton } from '../ui/garage';
 import './drive.css';
 
 // The drive mode sends the local player’s commands to the world sim's client (client/sim-client.ts; the sim's road physics). Here: the panel, the input, the
@@ -23,13 +24,6 @@ import './drive.css';
 const RETRY_MS = 400;
 
 const KEYS: ReadonlySet<string> = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space']);
-// what the player takes the wheel of (the type button, V): 'any', the traffic vehicle as it is, or a type of the
-// catalog (sim/vehicles.ts) the vehicle taken becomes; remembered
-const CHOICES: ('any' | VehicleId)[] = ['any', ...VEHICLE_IDS];
-const CHOICE_KEY = 'voxel.drive.vehicle';
-const readChoice = (): 'any' | VehicleId => {
-  try { const v = localStorage.getItem(CHOICE_KEY); return CHOICES.includes(v as VehicleId) ? v as VehicleId : 'any'; } catch { return 'any'; }
-};
 // the touch stick's steering: |x|^STEER_CURVE, so a small deflection steers gently and the full one locks
 const STEER_CURVE = 1.7;
 
@@ -46,9 +40,10 @@ export class DriveMode implements PlayerCraft {
   private readonly keys = new HeldKeys(KEYS);
   private readonly signalButton = makeSignalButton(() => this.toggleSignal());
   private readonly panel: ModePanel;
-  private readonly action: HTMLButtonElement;
-  private readonly typeButton: HTMLButtonElement;
-  private choice = readChoice();
+  private readonly park: TileButton;
+  private readonly tiles: TileButton[];
+  // what the car taken becomes (a type of sim/vehicles.ts, its tile's), or as it is (boarded by E)
+  private choice: VehicleId | undefined;
   private readonly speed: HTMLDivElement;
   private pending: Ride | null = null;
   private driving: Ride | null = null;
@@ -67,13 +62,11 @@ export class DriveMode implements PlayerCraft {
     // (the right side is the camera's: no stick, so a drive never steers from the right thumb)
     this.touch = new TouchSticks(canvas, { camera: 'right' });
     const P = this.panel = new ModePanel(host, 'drive', 'Drive a car', offer);
-    this.action = P.button('', () => this.toggle());
-    this.typeButton = P.button('', () => this.cycleType(), 'drive-type');
-    this.typeButton.title = 'What to drive (V)';
+    this.park = P.button({ group: 'Road', name: '' }, () => { if (this.driving) this.nav.leaveCraft(); });
+    this.tiles = VEHICLE_IDS.map((id) => P.button({ group: 'Road', name: VEHICLES[id].name, id, paint: VEHICLES[id].paint }, () => this.take(id)));
     this.speed = P.line('speed');
     addEventListener('keydown', e => {
       if (!gameKey(e)) return;
-      if (e.code === 'KeyV' && !this.driving && !this.nav.craftView && !e.repeat) { this.cycleType(); e.preventDefault(); return; }
       if (!this.driving) return;
       if (e.code === 'KeyB' && this.signalCar()) { if (!e.repeat) this.toggleSignal(); e.preventDefault(); return; }
       if (e.code === 'KeyT') { if (!e.repeat) this.reset(); e.preventDefault(); return; }
@@ -124,20 +117,19 @@ export class DriveMode implements PlayerCraft {
 
   reset() { if (this.driving) this.world?.send({ kind: 'request', request: { kind: 'resetDriver' } }); }
 
-  // the panel's button: take the wheel, or park
-  private toggle() {
-    if (this.driving) this.nav.leaveCraft();
-    else this.enter();
-  }
+  // the wheel taken with the car as it is (E beside it, the tools)
+  enter() { return this.take(); }
 
-  // take the wheel of the car followed, else of the one nearest the focus (once the client is there: prepare)
-  enter() {
+  // take the wheel of the car followed, else of the one nearest the focus (once the client is there: prepare); it
+  // becomes choice
+  private take(choice?: VehicleId) {
     if (this.driving || this.nav.craftView) return false;
+    this.choice = choice;
     if (this.nav.ride?.ref.kind !== 'car') {
       const life = this.nav.life;
       if (!life?.group.visible) return false;
-      const choice = life.nearest('car', this.focus, null) ?? life.first('car');
-      if (choice) this.nav.startRide(choice);
+      const car = life.nearest('car', this.focus, null) ?? life.first('car');
+      if (car) this.nav.startRide(car);
     }
     if (this.nav.ride?.ref.kind !== 'car') return false;
     this.pending = this.nav.ride;
@@ -167,8 +159,7 @@ export class DriveMode implements PlayerCraft {
 
   // the wheel of ride's car asked for (the host warms the terrain round it; refused while its road physics loads)
   private claim(world: SimClient, ride: Ride) {
-    world.send({ kind: 'enterSeat', entity: { kind: 'car', id: ride.ref.id }, role: 'driver',
-      choice: this.choice === 'any' ? undefined : this.choice });
+    world.send({ kind: 'enterSeat', entity: { kind: 'car', id: ride.ref.id }, role: 'driver', choice: this.choice });
     this.taken = false;
     this.retryAt = null;
   }
@@ -200,12 +191,6 @@ export class DriveMode implements PlayerCraft {
     if (car && inFocus()) this.world?.send({ kind: 'signal', car: car.id });
   }
 
-  private cycleType() {
-    this.choice = CHOICES[(CHOICES.indexOf(this.choice) + 1) % CHOICES.length];
-    try { localStorage.setItem(CHOICE_KEY, this.choice); } catch { /* not remembered */ }
-    this.draw();
-  }
-
   private input(): CarInput {
     const pressed = (...codes: string[]) => this.keys.any(...codes);
     const pad = gamepad(), stick = padAxis(pad?.axes[0]);
@@ -227,11 +212,10 @@ export class DriveMode implements PlayerCraft {
     const active = this.driving, following = this.nav.ride?.ref.kind === 'car', P = this.panel;
     const life = this.nav.life, driven = active && life?.agent(active.ref);
     P.active = !!(active || this.pending);
-    ModePanel.text(this.action, active ? `Park ${driven && driven.kind === 'car' ? vehicleOf(driven).name.toLowerCase() : 'car'}` : 'Take the wheel');
-    this.typeButton.hidden = !!active || !!this.pending;
-    ModePanel.text(this.typeButton, `Vehicle: ${this.choice === 'any' ? 'any' : VEHICLES[this.choice].name}`);
-    this.action.disabled = !!this.pending || (!active && (!life?.group.visible ||
-      (!following && !life.first('car'))));
+    this.park.el.hidden = !active;
+    ModePanel.text(this.park.name, `Park ${driven && driven.kind === 'car' ? vehicleOf(driven).name.toLowerCase() : 'car'}`);
+    const none = !life?.group.visible || (!following && !life.first('car'));
+    for (const t of this.tiles) { t.el.hidden = !!active || !!this.pending; t.el.disabled = none; }
     P.details.hidden = !active && !this.pending;
     this.speed.hidden = !active;
     P.status.hidden = !this.pending && !active;

@@ -20,6 +20,7 @@ import { TouchSticks } from '../touch/sticks';
 import { gameKey, gamepad, HeldKeys, inFocus, onFocusLoss, padAxis, PAUSED } from './input';
 import { ChaseRig, clearShare, follow, followAngle, shake } from './chase-rig';
 import { ModePanel } from './mode-panel';
+import type { TileButton } from '../ui/garage';
 import { nearestRiver, waterTop } from '../sim/river';
 import './plane.css';
 
@@ -80,10 +81,10 @@ export class PlaneMode implements PlayerCraft {
   private readonly touch: TouchSticks;
   private readonly keys = new HeldKeys(KEYS);
   private readonly panel: ModePanel;
-  private readonly enterButton: HTMLButtonElement;
-  private readonly enterWater: HTMLButtonElement;
+  private readonly enterButton: TileButton;
+  private readonly enterWater: TileButton;
   // (the other aircraft's)
-  private readonly enterOthers: HTMLButtonElement[];
+  private readonly enterOthers: TileButton[];
   // the combat plane's gun: its mount, the trigger held (the mouse's, the touch button's), the gunsight's dot and the
   // touch button
   private gun: Mount | null = null;
@@ -116,9 +117,9 @@ export class PlaneMode implements PlayerCraft {
     this.link = new CraftLink<AircraftId>(ctx, FIRST);
     const P = this.panel = new ModePanel(host, 'plane', 'Plane', offer);
     const first = AIRCRAFT[FIRST];
-    this.enterButton = P.button(first.name, () => this.toggle(false, first));
-    this.enterWater = P.button(`${first.name} on the river`, () => this.toggle(true, first));
-    this.enterOthers = PLANES.slice(1).map((id) => P.button(AIRCRAFT[id].name, () => this.toggle(false, AIRCRAFT[id])));
+    this.enterButton = P.button({ group: 'Air', name: first.name, id: FIRST }, () => this.toggle(false, first));
+    this.enterWater = P.button({ group: 'Air', name: `${first.name} on the river`, id: FIRST }, () => this.toggle(true, first));
+    this.enterOthers = PLANES.slice(1).map((id) => P.button({ group: 'Air', name: AIRCRAFT[id].name, id }, () => this.toggle(false, AIRCRAFT[id])));
     this.telemetry = P.line('telemetry');
     this.rig = new ChaseRig(camera);
     this.use(first);
@@ -455,12 +456,12 @@ export class PlaneMode implements PlayerCraft {
     const c = this.craft, f = c?.core.flight, active = this.phase !== 'off', on = active && this.phase === 'flying' && !!f, P = this.panel;
     P.active = active;
     P.details.hidden = !active;
-    this.enterButton.textContent = active ? `Exit ${this.type.name.toLowerCase()}` : AIRCRAFT[FIRST].name;
+    ModePanel.text(this.enterButton.name, active ? `Exit ${this.type.name.toLowerCase()}` : AIRCRAFT[FIRST].name);
     const canStart = this.nav.canStartCraft && !!this.link.sim;
-    this.enterButton.disabled = !active && !canStart;
-    this.enterWater.hidden = active;
-    for (const b of this.enterOthers) { b.hidden = active; b.disabled = !canStart; }
-    this.enterWater.disabled = !canStart || !this.env.river()?.length;
+    this.enterButton.el.disabled = !active && !canStart;
+    this.enterWater.el.hidden = active;
+    for (const b of this.enterOthers) { b.el.hidden = active; b.el.disabled = !canStart; }
+    this.enterWater.el.disabled = !canStart || !this.env.river()?.length;
     const pct = Math.round(this.throttle * 100);
     (this.slider.querySelector('.fill') as HTMLElement).style.height = `${pct}%`;
     (this.slider.querySelector('.knob') as HTMLElement).style.bottom = `calc(${this.throttle} * (100% - 24px))`;

@@ -248,7 +248,7 @@ const vehiclesMenu = async () => {
 await P.evaluate(() => window.__three.nav.setOrbit());
 await wait(800);
 await vehiclesMenu();
-await P.locator('button', { hasText: /^Combat plane$/ }).click({ timeout: 10000 }).catch((e) => log(`combat plane button: ${e.message}`));
+await P.locator('#menu button.tile', { has: P.locator('.tile-name', { hasText: /^Combat plane$/ }) }).click({ timeout: 10000 }).catch((e) => log(`combat plane button: ${e.message}`));
 const flying = await P.waitForFunction(() => window.__three.nav.craft?.mouse === true, null, { timeout: 30000 }).then(() => true, () => false);
 let planeMouse = flying && await until(locked, 5000);
 if (flying && !planeMouse) { await P.mouse.click(480, 320); planeMouse = await until(locked, 5000); }
@@ -308,7 +308,7 @@ const enter = async (type) => {
   if (!entry) return false;
   await P.evaluate((d) => { const T = window.__three; T.controls.target.set(d.x, d.y, d.z); T.camera.position.set(d.x, d.y + 60, d.z + 60); T.camera.lookAt(T.controls.target); }, entry.target ?? cathedral);
   await vehiclesMenu();
-  await P.locator('button', { hasText: entry.button }).click({ timeout: 10000 }).catch((e) => log(`${type} button: ${e.message}`));
+  await P.locator('#menu button.tile', { has: P.locator('.tile-name', { hasText: entry.button }) }).click({ timeout: 10000 }).catch((e) => log(`${type} button: ${e.message}`));
   const inIt = await P.waitForFunction((t) => window.__sim.craftOf()?.type === t && window.__sim.craftOf().placed && window.__three.nav.craft?.mouse === true, type, { timeout: 30000 }).then(() => true, () => false);
   // (the glide in from the map's view over)
   await wait(1200);

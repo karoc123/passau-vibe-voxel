@@ -15,6 +15,7 @@ import { TouchSticks } from '../touch/sticks';
 import { gameKey, gamepad, HeldKeys, inFocus, onFocusLoss, padAxis, PAUSED } from './input';
 import { ChaseRig, clearShare, follow, followAngle, MouseLook, shake } from './chase-rig';
 import { HoldButton, ModePanel } from './mode-panel';
+import type { TileButton } from '../ui/garage';
 import { downstream, nearestRiver } from '../sim/river';
 import './boat.css';
 
@@ -55,7 +56,7 @@ export class BoatMode implements PlayerCraft {
   private readonly drift = new HoldButton('boat-drift-button', 'Drift', 'Drift (hold)');
   private readonly keys = new HeldKeys(KEYS);
   private readonly panel: ModePanel;
-  private readonly actions: Record<Watercraft, HTMLButtonElement>;
+  private readonly actions: Record<Watercraft, TileButton>;
   private readonly speed: HTMLDivElement;
   private readonly rig: ChaseRig;
   private phase: Phase = 'off';
@@ -77,7 +78,7 @@ export class BoatMode implements PlayerCraft {
     this.rig = new ChaseRig(camera);
     this.touch = new TouchSticks(canvas, { camera: 'right' });
     const P = this.panel = new ModePanel(host, 'boat', 'Drive a boat', ctx.offer);
-    this.actions = Object.fromEntries(WATERCRAFT.map((t) => [t, P.button(name(t), () => this.toggle(t))])) as Record<Watercraft, HTMLButtonElement>;
+    this.actions = Object.fromEntries(WATERCRAFT.map((t) => [t, P.button({ group: 'Water', name: name(t), id: t }, () => this.toggle(t))])) as Record<Watercraft, TileButton>;
     this.speed = P.line('speed');
     addEventListener('keydown', (e) => {
       if (this.phase === 'off' || !gameKey(e)) return;
@@ -246,9 +247,9 @@ export class BoatMode implements PlayerCraft {
     P.active = active;
     for (const type of WATERCRAFT) {
       const action = this.actions[type], here = active && this.link.type === type;
-      action.hidden = active && !here;
-      action.disabled = !here && (!this.nav.canStartCraft || !this.link.sim);
-      ModePanel.text(action, here ? `Exit ${name(type).toLowerCase()}` : name(type));
+      action.el.hidden = active && !here;
+      action.el.disabled = !here && (!this.nav.canStartCraft || !this.link.sim);
+      ModePanel.text(action.name, here ? `Exit ${name(type).toLowerCase()}` : name(type));
     }
     P.details.hidden = !active && !note;
     this.speed.hidden = !on;

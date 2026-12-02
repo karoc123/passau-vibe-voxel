@@ -173,7 +173,7 @@ const enter = (shell, type, at) => async (P) => {
 // (as a player gets one: ☰, then its entry among the menu's vehicles, by a real tap or click)
 const fromMenu = (label, shell, type, focus) => async (P, touch) => {
   await toMap(P, focus);
-  const b = await centre(P, '#menu-button'), entry = P.locator('#menu button.menu-entry', { hasText: new RegExp(`^${label}$`) });
+  const b = await centre(P, '#menu-button'), entry = P.locator('#menu button.tile', { has: P.locator('.tile-name', { hasText: new RegExp(`^${label}$`) }) });
   await (touch ? P.touchscreen.tap(b.x, b.y) : P.mouse.click(b.x, b.y));
   // (the vehicles in a tab of their own: chosen first, as a player does)
   const tab = P.locator('#menu [role=tab]', { hasText: /^Vehicles/ });

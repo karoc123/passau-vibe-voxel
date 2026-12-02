@@ -42,6 +42,7 @@ import { focusView } from './focus';
 import { ViewDistance } from './view-distance';
 import { banner, toast } from './ui/toast';
 import { makeCredits } from './ui/credits';
+import { makeGarage } from './ui/garage';
 import { loadPrefs, makeMenu, preselect, skipStart, startMenu } from './ui/menu';
 import { NameTags } from './ui/name-tags';
 import { makeEnemyMenu } from './ui/enemy-menu';
@@ -129,15 +130,8 @@ const menu = makeMenu(prefs, {
   toOrbit: () => nav.flyUp(),
   changed: (p) => sim?.setName(p.name),
 });
-// the vehicles of the sandbox: each craft's buttons (nav/mode-panel.ts), in a tab of the menu
-const vehicles = menu.section('Vehicles', 'sandbox').box;
-vehicles.classList.add('tiles');
-const offer = (label: string, run: () => void, cls = '') => {
-  const b = el('button', `menu-entry ${cls}`, label, vehicles);
-  b.type = 'button';
-  b.addEventListener('click', () => { menu.close(); run(); });
-  return b;
-};
+// the vehicles of the sandbox: each craft's tiles (nav/mode-panel.ts), in a tab of the menu
+const offer = makeGarage(menu.section('Vehicles', 'sandbox').box, () => menu.close());
 const gfxSection = menu.section('Graphics');
 // the menu's day, hour and weather (ui/day-weather.ts); the day and hour asked of the world through the client (PageTime)
 const dayWeather = makeDayWeather({ box: menu.section('Time &amp; weather', 'sandbox').box, days: DAYS, daylight, ask: (h, d) => pageTime?.ask(h, d) });
@@ -587,7 +581,8 @@ function feelHealth(now: number) {
   // (a page's first look: the events held from before it came are not its)
   if (!backSeen) { backSeen = S.tick; return; }
   for (const ev of S.eventsSince(backSeen)) {
-    if (ev.kind !== 'back' || ev.player !== me) continue;
+    // (one gone to orbit stays there: the host has them in no seat, and a back sent before it took that is stale)
+    if (ev.kind !== 'back' || ev.player !== me || nav.onMap || !s) continue;
     const t = ev.to;
     void nav.setWalk({ at: new THREE.Vector3(t.x, t.y, t.z), exact: true, facing: new THREE.Vector3(Math.sin(t.h), 0, Math.cos(t.h)) });
   }

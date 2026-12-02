@@ -1,3 +1,4 @@
+import type { Offer, Tile } from '../ui/garage';
 import { el } from '../util';
 import { onFocusLoss } from './input';
 
@@ -6,9 +7,6 @@ import { onFocusLoss } from './input';
 // `.mode-active` while its mode is on (style.css: then it takes the row, and in a craft the other panels hide; which
 // mode is on is body[data-mode], main.ts). Classes: generic (mode-status) and the mode's own
 // (`<name>-status`, ...) for what differs.
-/** a button that gets into a vehicle or out of it, put where the page offers them (main.ts: the menu) */
-export type Offer = (label: string, run: () => void, cls?: string) => HTMLButtonElement;
-
 export class ModePanel {
   readonly el = document.createElement('aside');
   readonly details: HTMLDivElement;
@@ -25,8 +23,8 @@ export class ModePanel {
     host.append(this.el);
   }
 
-  /** the mode's button, where the page offers the vehicles (the menu): run on click */
-  button(label: string, run: () => void, cls = '') { return this.offer(label, run, cls); }
+  /** the mode's tile, where the page offers the vehicles (the menu's garage): run on click */
+  button(tile: Tile, run: () => void) { return this.offer(tile, run); }
 
   /** a line in the detail box */
   line(cls: string, html = '') { return el('div', `${this.name}-${cls}`, html, this.details); }

@@ -12,6 +12,7 @@ import type { CraftInput } from '../sim/contract/inputs';
 import { NO_CRAFT_INPUT } from '../sim/craft/special-core';
 import { gameKey, gamepad, HeldKeys, inFocus, onFocusLoss, padAxis, PAUSED } from './input';
 import { ModePanel } from './mode-panel';
+import type { TileButton } from '../ui/garage';
 import { TouchSticks } from '../touch/sticks';
 import './special-craft.css';
 import { HOOK, hookAim, holdAt, type HookHold } from '../sim/hook';
@@ -27,7 +28,7 @@ class SpecialCraft implements PlayerCraft {
   readonly view = 'own';
   readonly boards: readonly CraftKind[];
   private readonly panel: ModePanel;
-  private readonly action: HTMLButtonElement;
+  private readonly action: TileButton;
   private readonly telemetry: HTMLDivElement;
   private readonly model;
   private readonly rig: ChaseRig;
@@ -61,7 +62,7 @@ class SpecialCraft implements PlayerCraft {
     });
     this.panel = new ModePanel(host, id, cfg.name, ctx.offer);
     this.panel.el.classList.add('special-craft');
-    this.action = this.panel.button(cfg.name, () => {
+    this.action = this.panel.button({ group: 'Air', name: cfg.name, id }, () => {
       if (this.phase === 'off') this.enter();
       else nav.flyUp();
     });
@@ -254,9 +255,9 @@ class SpecialCraft implements PlayerCraft {
     const active = this.phase !== 'off', on = this.phase === 'on';
     this.panel.active = active;
     this.panel.el.hidden = this.id === 'paraglider' && !active && !this.panel.saying;
-    this.action.hidden = this.id === 'paraglider' && !active;
-    this.action.disabled = !active && (!this.ctx.nav.canStartCraft || !this.link.sim);
-    ModePanel.text(this.action, active ? `Exit ${craftShow(this.id).name.toLowerCase()}` : craftShow(this.id).name);
+    this.action.el.hidden = this.id === 'paraglider' && !active;
+    this.action.el.disabled = !active && (!this.ctx.nav.canStartCraft || !this.link.sim);
+    ModePanel.text(this.action.name, active ? `Exit ${craftShow(this.id).name.toLowerCase()}` : craftShow(this.id).name);
     this.panel.details.hidden = !active && !this.panel.saying;
     this.telemetry.hidden = !on;
     const core = this.craft?.core, result = core?.result;

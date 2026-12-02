@@ -12,6 +12,7 @@ import type { CraftView } from '../client/sim-client';
 import { clamp, el } from '../util';
 import { gameKey, HeldKeys, inFocus, onFocusLoss } from './input';
 import { modeButton, ModePanel } from './mode-panel';
+import type { TileButton } from '../ui/garage';
 import './fpv.css';
 
 const ARM_THROTTLE = 0.06;
@@ -49,7 +50,7 @@ export class FpvMode implements PlayerCraft {
   private readonly impactTint = el('div', 'fpv-impact-tint');
   private readonly panel: ModePanel;
   private readonly telemetry: HTMLDivElement;
-  private readonly enterExit: HTMLButtonElement;
+  private readonly enterExit: TileButton;
   private readonly armRadio: HTMLButtonElement;
   private readonly armKeys: HTMLButtonElement;
   private readonly armTouch: HTMLButtonElement;
@@ -73,7 +74,7 @@ export class FpvMode implements PlayerCraft {
     this.touch = new FpvTouch(canvas, () => this.pause('Touch interrupted. Choose Fly with touch to resume.'));
     this.impactTint.setAttribute('aria-hidden', 'true');
     const P = this.panel = new ModePanel(host, 'fpv', 'FPV Acro', offer);
-    this.enterExit = P.button('FPV Acro', () => this.toggle());
+    this.enterExit = P.button({ group: 'Air', name: 'FPV Acro', id: 'drone' }, () => this.toggle());
     this.telemetry = P.line('telemetry');
     const actions = P.line('actions');
     this.armTouch = modeButton('Fly with touch', () => this.arm('touch'), actions);
@@ -296,8 +297,8 @@ export class FpvMode implements PlayerCraft {
     P.active = active;
     P.el.classList.toggle('flying', flying); // (style.css: the compact strip while it flies)
     P.details.hidden = !active;
-    this.enterExit.textContent = active ? 'Exit FPV' : 'FPV Acro';
-    this.enterExit.disabled = !active && (!this.nav.canStartCraft || !this.link.sim);
+    ModePanel.text(this.enterExit.name, active ? 'Exit FPV' : 'FPV Acro');
+    this.enterExit.el.disabled = !active && (!this.nav.canStartCraft || !this.link.sim);
     this.armRadio.hidden = !canArm;
     this.armRadio.disabled = !this.controller || this.controller.throttle > ARM_THROTTLE;
     this.armKeys.hidden = !canArm;

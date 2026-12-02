@@ -11,7 +11,7 @@ import type { Meta } from '../core/meta';
 import type { Pose } from '../sim/contract/pose';
 import type { Nav } from './nav';
 import type { Help } from '../ui/help';
-import type { Offer } from './mode-panel';
+import type { Offer } from '../ui/garage';
 import type { RiverPoints } from '../sim/river';
 
 // A craft the player gets into: the drone (fpv.ts), the car (drive.ts), the boat
@@ -186,8 +186,10 @@ export class CraftLink<K extends CraftType> {
   /** out: the craft left where it is (for anyone to enter; the sim drops it once no player is near), or, drop, taken
    * out of the world; the shell's collision let go */
   close(drop = false) {
-    // (moved to a passenger's seat of it already: the seat switch, which a leaveSeat would undo)
-    if (this.held && this.sim?.seat()?.role !== 'passenger') this.sim?.send(drop ? { kind: 'request', request: { kind: 'dropCraft' } } : { kind: 'leaveSeat', pose: this.ctx.nav.stepOut ?? undefined });
+    // (moved to a passenger's seat of it already: the seat switch, which a leaveSeat would undo; put out on foot by the
+    // host already (a crash): its walk is the body now, and a leaveSeat would take it to orbit, whole again)
+    const role = this.sim?.seat()?.role;
+    if (this.held && role !== 'passenger' && role !== 'walker') this.sim?.send(drop ? { kind: 'request', request: { kind: 'dropCraft' } } : { kind: 'leaveSeat', pose: this.ctx.nav.stepOut ?? undefined });
     this.held = false;
     this.col?.release();
     this.col = null;

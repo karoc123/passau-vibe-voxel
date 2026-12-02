@@ -290,6 +290,29 @@ delete sim.shotWorld; delete sim.speedOf;
 const brHp = sim.lives.hp(`npc:${br.id}`);
 check(wk2.dead !== null && br.dead === null && brHp > 200, `a car at 90 km/h runs a walker over (${wk2.dead !== null ? 'dead' : 'alive'}), a brute hardly (${brHp?.toFixed(0)} of 280)`);
 
+// down beside brutes, A goes to orbit: no body left there (not put back on foot when the down would be over, no more
+// harm); back on foot from orbit whole (full health, not injured), the kit kept, also when it left hurt but standing
+clearAll(); heal('a');
+walk(A, 150.5, 150.5);
+await tick(20);
+for (let i = 0; i < 10; i++) sim.addEnemy({ x: 150.5 + i * 0.4, y: G, z: 153 }, 'brute');
+await tick(60 * 30, () => sim.isDown('a'));
+const downed = sim.isDown('a'), kitWas = JSON.stringify(sim.kitOf(sim.players.get('a')).held), orbitAt = sim.tick;
+A.c.send({ kind: 'leaveSeat' });
+let harmed = 0;
+await tick(Math.ceil(sim.tuning.health.downMs / 1000 / STEP) + 60, () => { if (hp('a') < 100) harmed++; });
+const putBack = !!sim.players.get('a')?.seat || A.c.eventsSince(orbitAt).some((e) => e.kind === 'back' && e.player === 'a');
+walk(A, 150.5, 150.5);
+await tick(2);
+const kitNow = JSON.stringify(sim.kitOf(sim.players.get('a')).held), downBack = hp('a');
+clearAll();
+sim.lives.take({ kind: 'player', id: 'a' }, 100, 70); sim.kitOf(sim.players.get('a')).injured = true;
+A.c.send({ kind: 'leaveSeat' }); await tick(2);
+walk(A, 150.5, 150.5); await tick(2);
+const hurtBack = hp('a'), hurtInjured = sim.kitOf(sim.players.get('a')).injured;
+check(downed && !putBack && harmed === 0 && downBack === 100 && kitNow === kitWas && hurtBack === 100 && !hurtInjured,
+  `down beside brutes, gone to orbit: ${putBack ? 'put back on foot' : 'left there'}, ${harmed} ticks harmed; back on foot from orbit at ${downBack}, the kit ${kitNow === kitWas ? 'kept' : 'changed'}; hurt to 30 and injured, back at ${hurtBack}${hurtInjured ? ' injured' : ''}`);
+
 // the host's cost of 300 zombies after A (two thirds far)
 clearAll(); heal('a');
 walk(A, 256.5, 40.5);
