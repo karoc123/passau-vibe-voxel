@@ -5,11 +5,13 @@
 // to be put down. A paraglider let go of in the air glides down empty and lands with nothing told (only a pilot reads a
 // craft's events). A walk asked for far over the crafts' ceiling, under the ground or at no number starts within the
 // world's height or not at all. A parked camper is reached from off its nose by its real length, a motorbike not from
-// as far. Then on the real data (when there): the same as the helicopter's for a car of the traffic, its seat taken
+// as far. A player on a motorbike drawn sitting on its saddle, the one rider on it, on their own page and another's:
+// got on by walking up to it, out of the garage, or from its pillion by the seat switch. Then on the real data (when there): the same as the helicopter's for a car of the traffic, its seat taken
 // with the road physics, and the car left parked with the walker beside it; a car rolling slowly and one going at
 // the street's speed each got into from beside it, going on under its new driver; a motorbike of the traffic taken, its
 // rider put off on the footway beside it, running.
 // usage (in web/): node tools/board.mjs; prints PASS lines, or FAIL and exit 1
+import * as THREE from 'three';
 import { imp, sessionLink, synthData } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
 
@@ -24,9 +26,10 @@ const FAST = 8;
 const fail = [], pass = (s) => console.log(`PASS ${s}`), check = (ok, s) => (ok ? pass(s) : fail.push(s));
 const settle = () => new Promise((r) => setImmediate(r));
 
-// a host's players: a client each, ticked together (each tick after one frame of commands)
+// a host's players: a client each, ticked together (each tick after one frame of commands); watch(p): p's page drawing
+// its street life every tick (view/life.ts, three.js in Node, no renderer)
 function players(host, traffic) {
-  const all = [];
+  const all = [], lives = [];
   const add = (name) => {
     const link = sessionLink(host.connect(name)), c = new MirrorSimClient(new CloneLink(link), traffic(), null, host.hello);
     const p = { c, link, name };
@@ -34,9 +37,20 @@ function players(host, traffic) {
     return p;
   };
   const tick = async (n = 1) => {
-    for (let i = 0; i < n; i++) { for (const p of all) p.c.update(STEP); host.update(STEP); for (const p of all) p.link.deliver(); await settle(); }
+    for (let i = 0; i < n; i++) {
+      for (const p of all) p.c.update(STEP);
+      host.update(STEP);
+      for (const p of all) p.link.deliver();
+      for (const l of lives) l.update(STEP, 0, { x: 0, z: 0 });
+      await settle();
+    }
   };
-  return { add, tick };
+  const watch = (p) => {
+    const scene = new THREE.Scene(), life = new StreetLife(scene, p.c);
+    lives.push(life);
+    return { scene, life };
+  };
+  return { add, tick, watch };
 }
 const walk = (p, x, y, z, h = 0) => {
   p.c.send({ kind: 'view', view: { focus: { x, z } } });
@@ -49,6 +63,37 @@ const { craftBox, carShape } = await imp('src/sim/solids.ts');
 const { CEILING } = await imp('src/sim/craft/voxel-collision.ts');
 const { SPAWN_HEIGHT } = await imp('src/sim/craft/craft-collision.ts');
 const { PALETTE, VEHICLES } = await imp('src/sim/vehicles.ts');
+const { StreetLife } = await imp('src/view/life.ts');
+const { HIPS } = await imp('src/view/avatars.ts');
+const { FIGURE_SCALE } = await imp('src/sim/figure.ts');
+
+// player name's figure as page W draws it on motorbike id, or what is wrong: its hips in the bike's frame as W draws the
+// bike (x left, y up, z ahead) on its saddle (the look's: 0.3 m wide, its top 0.86 m up, from 0.69 m behind the middle to
+// 0.03 m), and a ray at its head from the side and from behind meeting this figure first (no other rider drawn on it)
+const ray = new THREE.Raycaster();
+function riderOn(W, name, id) {
+  const f = W.life.avatars.figure(name), d = W.life.drawn('car', id);
+  for (let o = f?.group; o; o = o.parent) if (!o.visible) return 'figure hidden';
+  if (!f?.group.parent || !d) return f ? 'figure not in the scene' : 'no figure';
+  if (W.life.avatarsDrawn().some((a) => a.player === name)) return 'drawn on foot';
+  W.scene.updateMatrixWorld(true);
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-(d.pitch ?? 0), d.h ?? 0, (d.roll ?? 0) + (d.lean ?? 0), 'YXZ'));
+  const hips = f.group.localToWorld(new THREE.Vector3(0, HIPS, 0)).sub(new THREE.Vector3(d.x, d.y, d.z)).applyQuaternion(q.clone().invert());
+  const where = [hips.x, hips.y, hips.z].map((v) => v.toFixed(2)).join(' ');
+  if (Math.abs(hips.x) > 0.15 || hips.y < 0.8 || hips.y > 1 || hips.z < -0.69 || hips.z > -0.03) return `hips off the saddle (${where})`;
+  const head = f.group.localToWorld(new THREE.Vector3(0, HIPS + 0.75 * FIGURE_SCALE, 0));
+  W.scene.traverse((o) => { if (o.isInstancedMesh) o.boundingSphere = null; });
+  for (const dir of [[1, 0, 0], [-1, 0, 0], [0, 0.2, -1]]) {
+    const from = head.clone().add(new THREE.Vector3(...dir).normalize().applyQuaternion(q).multiplyScalar(4));
+    ray.set(from, head.clone().sub(from).normalize());
+    ray.far = 5;
+    const hit = ray.intersectObject(W.scene, true).find((h) => !h.object.material.transparent)?.object;
+    let mine = false;
+    for (let o = hit; o; o = o.parent) if (o === f.group) mine = true;
+    if (!mine) return `from ${dir}: ${hit?.type ?? 'nothing'} met first`;
+  }
+  return null;
+}
 
 // the scenario on one vehicle: ref, its footprint now (box()), the seat's role; wait: ticks for a seat's answer
 async function scenario(what, host, P, ref, role, box, wait = 2) {
@@ -147,7 +192,7 @@ async function scenario(what, host, P, ref, role, box, wait = 2) {
   check(!a.ok && Math.abs(a.y - G) < 0.01, `a walk asked at no height is refused, the body where it was (${a.y})`);
 
   // (parked side by side, nose to +z; a walker that far off its nose, in its line)
-  const park = (vt, x) => host.sim.traffic.parkAgain({ len: VEHICLES[vt].len, bus: false, vt, col: '#808080' }, { x, y: G, z: 160, h: 0, pitch: 0 });
+  const park = (vt, x) => host.sim.traffic.parkAgain({ len: VEHICLES[vt].len, bus: false, vt, col: '#808080' }, { x, y: G, z: 160, h: 0, pitch: 0, roll: 0 });
   const camper = park('camper', 260), moto = park('moto', 280);
   const offNose = async (car, d, name) => {
     const p = P.add(name), hz = carShape(car).hz;
@@ -161,6 +206,38 @@ async function scenario(what, host, P, ref, role, box, wait = 2) {
   check(r.length === 1 && r[0].reason !== 'far', `a camper reached from ${(BOARD - 0.4).toFixed(1)} m off its nose (${carShape(camper).hz.toFixed(2)} m from its middle: ${JSON.stringify(r)})`);
   r = await offNose(moto, BOARD + 0.4, 'moto');
   check(r.length === 1 && r[0].reason === 'far', `a motorbike not reached from ${(BOARD + 0.4).toFixed(1)} m off its nose (${JSON.stringify(r)})`);
+
+  // a player on a motorbike is drawn sitting on it, on their own page from the chase view and on another's: got on by
+  // walking up to it, as one out of the garage (a car beside them taken as a motorbike), and from its pillion by the
+  // seat switch once its rider got off
+  await host.sim.loadPhysics({ x: 300, z: 160 });
+  const car = park('car', 310), seen = P.add('bike-watch'), V = P.watch(seen);
+  walk(seen, 295, G, 150);
+  const onBike = async (name, ref, get) => {
+    const p = P.add(name), W = P.watch(p);
+    walk(p, ref.detachedPose.x + 1.5, G, 160);
+    await P.tick(3);
+    const id = await get(p);
+    await P.tick(10);
+    const s = p.c.seat(), bike = V.life.agent({ kind: 'car', id }); 
+    const wrong = s?.role !== 'driver' || s.entity.id !== id ? `not at its controls (${JSON.stringify(s)})` : bike?.vt !== 'moto' ? `a ${bike?.vt ?? 'car'}, no motorbike` : null;
+    return { p, own: wrong ?? riderOn(W, name, id), other: wrong ?? riderOn(V, name, id) };
+  };
+  const enter = (ref, extra = {}) => async (p) => { p.c.send({ kind: 'enterSeat', entity: { kind: 'car', id: ref.id }, role: 'driver', ...extra }); return ref.id; };
+  const ways = [['walked up to', await onBike('bike-walk', moto, enter(moto))], ['out of the garage', await onBike('bike-garage', car, enter(car, { choice: 'moto' }))]];
+  const pillion = P.add('bike-pillion'), WP = P.watch(pillion), rider = ways[0][1].p;
+  walk(pillion, 278.5, G, 160);
+  await P.tick(3);
+  pillion.c.send({ kind: 'enterSeat', entity: { kind: 'car', id: moto.id }, role: 'passenger' });
+  await P.tick(5);
+  rider.c.send({ kind: 'leaveSeat' });
+  await P.tick(5);
+  pillion.c.send({ kind: 'changeSeat' });
+  await P.tick(10);
+  const s = pillion.c.seat(), off = s?.role !== 'driver' ? `not at its controls (${JSON.stringify(s)})` : null;
+  ways.push(['moved up from its pillion', { own: off ?? riderOn(WP, 'bike-pillion', moto.id), other: off ?? riderOn(V, 'bike-pillion', moto.id) }]);
+  for (const [how, w] of ways) check(w.own === null && w.other === null,
+    `a motorbike ${how}: its rider drawn sitting on it, on their own page (${w.own ?? 'seen'}) and on another's (${w.other ?? 'seen'})`);
   // (a car's seat asked for starts the road physics loading: not disposed under it)
   for (let i = 0; i < 6000 && !host.sim.physics && !host.sim.physFailed; i++) await settle();
   host.dispose();

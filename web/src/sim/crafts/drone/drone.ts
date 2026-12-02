@@ -14,6 +14,6 @@ export const drone = craft({
   // its frame and props
   solid: { light: [{ hx: 0.18, hz: 0.18, y0: -0.06, top: 0.06 }] },
   // flown from afar
-  seats: seats('pilot', null),
+  seats: seats('pilot', 'afar'),
   air: true,
 });
