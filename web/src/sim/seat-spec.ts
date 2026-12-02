@@ -16,8 +16,7 @@ export interface Mount { readonly weapon: WeaponId; readonly at: Readonly<Vec3>;
 export interface SeatPlace { readonly x: number; readonly y: number; readonly z: number; readonly legs: number }
 
 /** a seat of an entity's model: its role and which of that role's seats (0: the first); its place (none: nobody is
- * drawn in it: the look has its own rider, or it is flown from afar); it may have a mount (a passenger's with one is
- * a gunner's) */
+ * drawn in it, the vehicle flown from afar); it may have a mount (a passenger's with one is a gunner's) */
 export interface SeatSpec { readonly role: Role; readonly index: number; readonly place?: SeatPlace; readonly mount?: Mount }
 
 // The places were read off the looks (the cars' models, the crafts' looks) for a grown-up; the figure is smaller
@@ -45,7 +44,9 @@ export const SEAT_NEAR = 0.15;
 const behind = (m: Mount, legs: number): SeatPlace => Object.freeze({ x: m.at.x, y: m.at.y - EYE_UP, z: m.at.z - EYE_AHEAD, legs });
 
 export const spec = (role: Role, index: number, place?: SeatPlace, mount?: Mount): SeatSpec => Object.freeze({ role, index, ...(place && { place }), ...(mount && { mount }) });
-// a vehicle type's seats, in the order the seat switch goes round them: the controls (their place, if one is drawn
-// there; their mount), then each other seat as its place or, a gunner's, its mount (the figure behind it, legs so)
-export const seats = (role: 'driver' | 'pilot', controls: SeatPlace | null, others: readonly (SeatPlace | { mount: Mount; legs: number })[] = [], mount?: Mount): readonly SeatSpec[] =>
-  Object.freeze([spec(role, 0, controls ?? undefined, mount), ...others.map((o, i) => 'mount' in o ? spec('passenger', i, behind(o.mount, o.legs), o.mount) : spec('passenger', i, o))]);
+// a vehicle type's seats, in the order the seat switch goes round them: the controls (their place, or 'afar': flown
+// from afar, nobody drawn there; their mount), then each other seat as its place or, a gunner's, its mount (the figure
+// behind it, legs so). Sat in, the controls always have a place: a look's own figure (a motorbike's rider of the
+// traffic) is gone once a player sits there, so the player's figure is the only one drawn on it
+export const seats = (role: 'driver' | 'pilot', controls: SeatPlace | 'afar', others: readonly (SeatPlace | { mount: Mount; legs: number })[] = [], mount?: Mount): readonly SeatSpec[] =>
+  Object.freeze([spec(role, 0, controls === 'afar' ? undefined : controls, mount), ...others.map((o, i) => 'mount' in o ? spec('passenger', i, behind(o.mount, o.legs), o.mount) : spec('passenger', i, o))]);

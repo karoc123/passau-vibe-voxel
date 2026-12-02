@@ -12,7 +12,7 @@ const WATER_CANNON: Mount = Object.freeze({ weapon: 'water', at: Object.freeze({
 /** The seats of each vehicle type, declared once: which there are, each one's role, place and mount. Everything else
  * reads them here: the host's seat table, the seat switch (seatsAfter), the figures drawn, the seat views, the guns.
  * A car's driver sits beside the front passenger (left-hand drive), the others in rows from the front (a motorbike's
- * rider is part of its model, its pillion's legs down its sides; a bus four across behind the driver, the rows over a
+ * rider on its saddle, its pillion behind, legs down its sides; a bus four across behind the driver, the rows over a
  * 12 m bus: one of another length stretches them with it); a craft's are its package's. A walker's is a player's
  * avatar's (none on a person of the crowd: a player on foot is a body of their own) */
 export const SEATS: {
@@ -35,8 +35,8 @@ export const SEATS: {
     pickup: seats('driver', at(0.4, 0.6, 0.6), [at(-0.4, 0.6, 0.6)]),
     offroad: seats('driver', at(0.42, 0.83, 0.22), [at(-0.42, 0.83, 0.22), at(0.42, 0.83, -0.99), at(-0.42, 0.83, -0.99)]),
     bus: seats('driver', at(0.75, 1.0, 5.0), rows(30, [0.85, 0.4, -0.4, -0.85], 1.0, 3.6, 1.15)),
-    // (the hips on its saddle, not lifted)
-    moto: seats('driver', null, [Object.freeze({ x: 0, y: 0.88, z: -0.6, legs: 0.45 })]),
+    // (the hips on its saddle, not lifted, the rider where the traffic's sits)
+    moto: seats('driver', Object.freeze({ x: 0, y: 0.88, z: -0.15, legs: 0.6 }), [Object.freeze({ x: 0, y: 0.88, z: -0.6, legs: 0.45 })]),
     camper: seats('driver', at(0.45, 1.05, 2.35), [at(-0.45, 1.05, 2.35), at(0.45, 1.2, -1.4), at(-0.45, 1.2, -1.4)]),
   },
   craft: byCraft((c) => c.seats),
