@@ -100,8 +100,9 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **NPC**: a body on foot the host runs (no player behind it), by the players' walk; drawn as an avatar. Not "bot".
   An enemy NPC keeps a **duty**: a **guard** stands at its **post** facing one way, a **patrol** walks its **loop**.
 - **Mind**: an enemy NPC's state machine: **post**, **attack** (a player, on foot or in a vehicle, noticed by a clear
-  sight line: fires, follows
-  a little), **search** (walks to where it last saw them, looks round), **back** (to its post). Not "AI".
+  sight line in its **field of view**, ~120° ahead: fires, follows
+  a little), **search** (walks to where it last saw them, looks round), **back** (to its post). Not "AI". Hit, a
+  guard takes **cover**: a spot near whose voxels hide its body from the shooter, not its eyes, and fires from there.
 - **Enemy kind**: what an enemy NPC is, a package each: the **guard** (a spawner's, with a gun) or a **zombie** kind
   (walker, sprinter, screamer, brute, bomber, climber). The zombies are the **crowd's enemies**: put down round the
   players at the world's **zombie rate**, a group now and then a **horde**. Not "monster", not "mob".

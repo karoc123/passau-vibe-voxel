@@ -156,8 +156,8 @@ check(patrol && patrol.brain.state !== 'post', `its patrol hears the shots and g
 walk(A, 20.5, O.z, Math.PI / 2);
 await tick(60);
 
-// alarm: two of one squad 100 m apart; the one that notices A tells the other, which cannot see A
-const near = sim.addNpc({ x: 100.5, y: G, z: 230.5 }, undefined, { kind: 'guard', x: 100.5, z: 230.5, h: 0 }, 7);
+// alarm: two of one squad 100 m apart; the one that notices A (facing them) tells the other, which cannot see A
+const near = sim.addNpc({ x: 100.5, y: G, z: 230.5 }, undefined, { kind: 'guard', x: 100.5, z: 230.5, h: Math.PI }, 7);
 const far = sim.addNpc({ x: 200.5, y: G, z: 230.5 }, undefined, { kind: 'guard', x: 200.5, z: 230.5, h: 0 }, 7);
 const n1 = N.all.get(near), n2 = N.all.get(far);
 walk(A, 100.5, 200.5, 0);

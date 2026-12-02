@@ -1009,7 +1009,7 @@ export class WorldSim {
     if (!life || !damage) return;
     this.hurt(life, damage.kind, damage.points * share, from);
     // An NPC hit from outside its view still turns toward its attacker.
-    if (life.kind === 'npc' && this.players.has(by)) this.foes.hit(life.id, from, by);
+    if (life.kind === 'npc' && this.players.has(by)) this.foes.hit(life.id, from, by, this.clock);
   }
 
   private fly() {

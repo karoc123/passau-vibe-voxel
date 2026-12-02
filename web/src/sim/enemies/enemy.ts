@@ -9,8 +9,8 @@ import type { Toughness } from '../toughness';
 /** what an enemy perceives (its host's: the players, on foot or in a vehicle, and the voxels between, within its
  * sight); a player is where it aims at them */
 export interface Senses {
-  /** the nearest player it sees, or null */
-  nearest(): { player: PlayerId; at: Vec3 } | null;
+  /** the nearest player it sees (of those where look passes, if given), or null */
+  nearest(look?: (at: Vec3) => boolean): { player: PlayerId; at: Vec3 } | null;
   /** where player is if it sees them now, else null (down or gone: null too) */
   sees(player: PlayerId): Vec3 | null;
   /** whether player crouches (seen only near, lost sooner) */
@@ -18,10 +18,15 @@ export interface Senses {
   /** the nearest it sees within r m of the others on a side hostile to its own (a person of the crowd, an NPC; a
    * player is nearest's), where it aims at them; null: none */
   bystander(r: number): Vec3 | null;
+  /** whether the line from a to b is clear of the voxels */
+  clear(a: Vec3, b: Vec3): boolean;
+  /** the dry floor under top at (x, z) with room over it to stand, or undefined: none known, under water, or no room */
+  floor(x: number, z: number, top: number): number | undefined;
 }
 
-/** where the enemy is: its feet, and whether it still walks to a goal (false: arrived, or given up) */
-export interface Me { x: number; y: number; z: number; walking: boolean }
+/** where the enemy is: its feet, the way it faces (rad, as atan2(dx, dz)), and whether it still walks to a goal (false:
+ * arrived, or given up) */
+export interface Me { x: number; y: number; z: number; h: number; walking: boolean }
 
 /** the sides besides the players (every enemy's foes): the humans (a guard, a lookout, a patrol; the people of the
  * crowd) and the zombies */
@@ -92,6 +97,8 @@ export interface EnemySpec<M extends Brain = Brain> {
   hear(m: M): number;
   think(m: M, me: Me, s: Senses, now: number, rnd: () => number): Act;
   stun(m: M, until: number): void;
+  /** hit at clock now by a player's shot from `from` (besides the cue every enemy is given) */
+  hit?(m: M, from: Vec3, now: number): void;
 }
 
 /** at kept as where m last saw its target (in its own point: what the senses hand over is theirs, reused) */
