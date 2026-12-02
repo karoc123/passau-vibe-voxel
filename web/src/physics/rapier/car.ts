@@ -45,6 +45,7 @@ const MAX_STEER = 0.55, STEER_FALL = 14; // rad, m/s (CarBuild tune: steer, stee
 // a bike (CarBuild bike): drawn leaning into its turns, at most LEAN_MAX (rad), eased over LEAN_S; a wheelie of up to
 // WHEELIE (rad) under full throttle from low speed; kept upright on its wheels (bike())
 const LEAN_MAX = 0.8, LEAN_S = 0.12, WHEELIE = 0.16;
+const ROLLING = 0.008; // share of full braking: a car rolling with no power (the car ~0.07 m/s^2, a third of lifting off)
 const RIGHT_AIR = 0.3; // s: in the air this long a bike is still kept upright (a bump, a kerb's hop)
 const STEP_MIN = 0.25, STEP_MAX = 1.15; // m: risers the wedge helps up
 // m: the wedge's run, its profile in this many planes along a smoothstep (a 1 m step: ~17° at its steepest; shorter
@@ -130,7 +131,8 @@ export class RapierCar {
     const B = this.build, BRAKE = B.brake;
     if (input.gas > 0) engine = v > -0.5 ? input.gas * B.engine * (v < B.top ? 1 : 0) : 0;
     if (input.brake > 0) {
-      if (v > 0.8) brake = input.brake * BRAKE;
+      // (no power: no reverse either, so the pedal holds it even creeping down a slope)
+      if (v > 0.8 || !this.tank.power) brake = input.brake * BRAKE;
       else engine = -input.brake * B.engine * 0.6 * (v > -8 ? 1 : 0); // reverse
     }
     if (input.gas > 0 && v < -0.5) brake = input.gas * BRAKE;
@@ -138,8 +140,10 @@ export class RapierCar {
     const speed = Math.abs(v);
     if (!input.gas && !input.brake) {
       // Fade the lift-off braking at walking pace so the car can still creep into a parking space.
-      if (!input.handbrake && !this.tank.wrecked && T?.regen && speed > 0.5) regen = T.regen * Math.min(1, (speed - 0.5) / 4.5);
-      brake = BRAKE * (0.027 + regen);
+      if (!input.handbrake && this.tank.power && T?.regen && speed > 0.5) regen = T.regen * Math.min(1, (speed - 0.5) / 4.5);
+      // (with no power the engine is off: no engine braking, only the tyres' rolling, so it runs out long and a
+      // gentle slope speeds it up)
+      brake = BRAKE * (this.tank.power ? 0.027 + regen : ROLLING);
     }
     if (!this.tank.power) engine = 0;
     // (parked is the engine off)

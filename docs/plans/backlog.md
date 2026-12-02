@@ -60,12 +60,6 @@ Commits stay local.
 - **Depends on:** 3.
 - **Where:** `sim/crafts/<new>/`, `sim/spawners.ts`, `sim/seat-spec.ts`, `ui/garage.ts`, ADR 0023.
 
-### 7. Rolling out on an empty tank
-- **Behaviour:** with an empty tank, a car rolls freely with little friction and a long run, faster downhill. Only
-  the brake stops it.
-- **Where:** `sim/tank.ts` and the car's drive (ADR 0020).
-- **Size:** small, ~20–30 lines.
-
 ### 21. Fire
 - **Behaviour:**
   - A fire burns at a point, with flames and smoke.
