@@ -1,7 +1,7 @@
 // Incoming fire told to the player it is aimed at (client/incoming.ts, the one place that reads a host's event as
 // fire at the page's player; ui/incoming.ts draws its arcs) through a real host in Node (host/node.ts nodeHost, a
 // client over a CloneLink) on a flat synthetic world, once per kind of enemy shooter: an NPC on foot at a player on
-// foot, a camp's lookout at a player in a helicopter, an enemy plane at a player on foot. Each time, from the events
+// foot, a spawner's lookout at a player in a helicopter, an enemy plane at a player on foot. Each time, from the events
 // the player's page is sent: a hit names where the shooter is (as the host has it), a shot that misses close by is a
 // near miss from there too, and the arc's place on the screen's rim is the side a camera sees the shooter on. A
 // kind of shooter added to the game gets its run here. The view: another's tracer far off is wide enough to see.
@@ -24,13 +24,13 @@ performance.now = () => simMs;
 
 const G = 5, SIZE = 2816, O = { x: 1408.5, z: 1408.5 };
 const { dir, data } = await synthData({ size: [SIZE, SIZE], ground: () => G, surface: () => 'earth', boxes: [] });
-// (the player stands through every hit; a camp of its lookout alone, no plane of its own)
+// (the player stands through every hit; a spawner of its lookout alone, no plane of its own)
 const H = DEFAULT_TUNING.health;
-const tuning = { ...DEFAULT_TUNING, camps: { ...DEFAULT_TUNING.camps, squad: [0], planes: 0 }, health: { ...H, player: { ...H.player, max: 1e6 } } };
+const tuning = { ...DEFAULT_TUNING, spawners: { ...DEFAULT_TUNING.spawners, squad: [0], planes: 0 }, health: { ...H, player: { ...H.player, max: 1e6 } } };
 
 // a host with player a, whose page reads its events as the viewer does: where(): the player's place, as the page has it
-function world(camps = []) {
-  const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, tuning, camps, stands: false }, structuredClone(data));
+function world(spawners = []) {
+  const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, tuning, spawners, stands: false }, structuredClone(data));
   const sim = host.sim, link = sessionLink(host.connect('a')), c = new MirrorSimClient(new CloneLink(link), { roads: [], peds: [], ctrls: [] }, null, host.hello);
   const W = { host, sim, c, each: null, got: [] };
   let seen = 0;
@@ -93,10 +93,10 @@ function points(g, what) {
   W.host.dispose();
 }
 
-// ---- a camp's lookout fires at a player in a helicopter 150 m off, 60 m up; seen from there its tracer is wide
+// ---- a spawner's lookout fires at a player in a helicopter 150 m off, 60 m up; seen from there its tracer is wide
 {
-  const camp = { name: 'test', x: O.x, z: O.z, h: 0, lookout: { x: O.x, z: O.z, h: 0 } };
-  const W = world([camp]), { sim, c } = W, spot = { x: O.x + 30, y: G + 60, z: O.z + 280, h: Math.PI / 2 };
+  const spawner = { name: 'test', x: O.x, z: O.z, h: 0, lookout: { x: O.x, z: O.z, h: 0 } };
+  const W = world([spawner]), { sim, c } = W, spot = { x: O.x + 30, y: G + 60, z: O.z + 280, h: Math.PI / 2 };
   c.send({ kind: 'view', view: { focus: { x: spot.x, z: spot.z } } });
   c.send({ kind: 'request', request: { kind: 'craft', type: 'helicopter', spot } });
   W.where = () => spot;
@@ -106,7 +106,7 @@ function points(g, what) {
   W.each = () => sim.placeCraft(id, spot);
   const lookout = () => [...sim.npcs.all.values()].find((n) => n.brain?.duty?.kind === 'lookout' && n.dead === null);
   W.shooter = (by) => { const n = lookout(); return n && by === `npc${n.id}` ? { ...n.pose } : null; };
-  // (a camp mans no place in front of a player: the helicopter comes near once its lookout stands)
+  // (a spawner mans no place in front of a player: the helicopter comes near once its lookout stands)
   for (let i = 0; i < 300 && !lookout(); i++) await W.tick();
   spot.z = O.z + 150;
   const scene = new THREE.Scene(), view = new WeaponsView(scene, c), eye = new THREE.Vector3(spot.x, spot.y, spot.z);

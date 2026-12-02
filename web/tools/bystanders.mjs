@@ -1,7 +1,7 @@
 // The others a zombie goes for besides the players (sim/bystanders.ts), through a real host in Node on a synthetic
 // world with no player near: a person of the crowd a walker comes near runs from it, faster than it walks, and away;
 // one that cannot get away (a footway two metres long) is struck down by its blows, gone from the crowd and drawn
-// falling on the page; a camp's guard beside a walker is hurt by its blows. A person shot by a player is hurt and runs.
+// falling on the page; a spawner's guard beside a walker is hurt by its blows. A person shot by a player is hurt and runs.
 // usage (in web/): node tools/bystanders.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
 
@@ -16,7 +16,7 @@ const settle = () => new Promise((r) => setImmediate(r));
 const G = 5, FOOT = 300, TRAP = 340;
 const { dir, data } = await synthData({ size: [512, 384], ground: () => G, surface: () => 'earth', boxes: [] });
 data.traffic.peds = [{ p: [[20, FOOT, G], [500, FOOT, G]], a: 0, b: 1, w: 2 }, { p: [[300, TRAP, G], [302, TRAP, G]], a: 2, b: 3, w: 1 }];
-const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, camps: [], interest: 400 }, data), sim = host.sim, N = sim.npcs, T = sim.traffic;
+const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, spawners: [], interest: 400 }, data), sim = host.sim, N = sim.npcs, T = sim.traffic;
 const link = sessionLink(host.connect('a')), A = new MirrorSimClient(new CloneLink(link), { roads: [], peds: data.traffic.peds, ctrls: [] }, null, host.hello);
 const tick = async (n = 1, each) => {
   for (let i = 0; i < n; i++) {

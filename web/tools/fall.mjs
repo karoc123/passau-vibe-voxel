@@ -29,7 +29,7 @@ const deck = { x0: 4, x1: 380, z0: 118, z1: 155, y0: DECK - 1, y1: DECK, mat: 'r
 const pier = { x0: 377, x1: 380, z0: 118, z1: 155, y0: G, y1: DECK - 1, mat: 'wall' };
 const { dir, data } = await synthData({ size: [384, 256], ground: () => G, surface: () => 'earth', boxes: [deck, pier] });
 data.traffic.roads = [{ a: 0, b: 1, w: 1, lanes: 1, v: 12, c: 1, o0: 0, p: [[8, LANE, DECK], [376, LANE, DECK]] }];
-const server = nodeHost(dir, { world: 'tiles', stands: false, camps: [], physics: { bodies: true }, interest: 400 }, data);
+const server = nodeHost(dir, { world: 'tiles', stands: false, spawners: [], physics: { bodies: true }, interest: 400 }, data);
 const sim = server.sim, T = sim.traffic;
 
 const players = [];

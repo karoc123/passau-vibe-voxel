@@ -372,7 +372,7 @@ packages and builds the page itself when the commit changed. By hand, for develo
 cd web
 pnpm install                                 # once: the host needs ws
 tools/wt.sh serve                            # the host on port 5300, every interface; prints the URL to give pages
-tools/wt.sh serve --port 5300 'seed=3' # the world's start as a page's URL would give it (?seed=, ?camps=, ...)
+tools/wt.sh serve --port 5300 'seed=3' # the world's start as a page's URL would give it (?seed=, ?spawners=, ...)
 tools/wt.sh serve 'active=600'               # the street life's radius round each player in m (default 350)
 tools/wt.sh serve 'interest=1500'            # what each player is sent: the agents, crafts, bodies, events within m (default active + 150)
 tools/wt.sh serve 'every=2'                  # every 2nd tick's snapshot: half the bytes, but drawn motion stops every few frames
@@ -636,7 +636,7 @@ when far. Walkers shamble, sprinters run, screamers wake those near, brutes take
 come up walls. Each draws its blow back before it lands (its arms up, a bomber glowing): step away and it misses. A
 close weapon is drawn back too before its blow lands, knocks a zombie back and cancels its blow; a car at speed runs
 them over. Shots are heard far, a blow a few metres; they are drawn as red dots on the maps. With no player in sight a
-zombie goes for the passers-by and a camp's guards near it: people run from a zombie a few metres off, and two blows
+zombie goes for the passers-by and a spawner's guards near it: people run from a zombie a few metres off, and two blows
 fell one. A passer-by is hurt by shots and blasts too, and runs. Taking a motorbike out of the traffic puts its rider
 off on the footway beside it, running.
 The katana sweeps enemies ahead at normal pace. Sprint toward a target to make a faster forward strike.

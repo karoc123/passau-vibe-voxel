@@ -1,8 +1,8 @@
-// The lookout, air defence's first step (a camp's NPC with Tuning.lookout's long sight and tight spread; players in
+// The lookout, air defence's first step (a spawner's NPC with Tuning.lookout's long sight and tight spread; players in
 // vehicles as targets in sim/world-sim.ts, sim/enemies/foes.ts) through a real host in Node (host/node.ts nodeHost, a client over a
-// CloneLink) on a synthetic world: a camp with its lookout alone, a row of houses south of it. A helicopter flown 20 s
+// CloneLink) on a synthetic world: a spawner with its lookout alone, a row of houses south of it. A helicopter flown 20 s
 // at 60 m past it 150 m off in clear sight loses health (its pilot a share); the same flight behind the houses loses
-// none; with the lookout dead none; a second run loses exactly as much as the first (the spread is seeded). The camp
+// none; with the lookout dead none; a second run loses exactly as much as the first (the spread is seeded). The spawner
 // mans its lookout when the pilot comes near and takes it away when they are far. On the real data (when there): the
 // Oberhaus's lookout, a helicopter 60 m over the old town side of it: the host holds the voxels between, the lookout
 // fires, the helicopter loses health. Printed: what a pass costs, the long sight's cost a tick.
@@ -20,17 +20,17 @@ const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.lo
 const settle = () => new Promise((r) => setImmediate(r));
 const MAX = HEALTH.craft.helicopter.max;
 
-// flat ground; the camp's lookout at L on the ground; houses 20 m high in a row 20..30 m south of it
-const G = 5, L = { x: 384.5, z: 256.5 }, CAMP = { name: 'test', x: L.x, z: L.z, h: 0, lookout: { x: L.x, z: L.z, h: 0 } };
+// flat ground; the spawner's lookout at L on the ground; houses 20 m high in a row 20..30 m south of it
+const G = 5, L = { x: 384.5, z: 256.5 }, SPAWNER = { name: 'test', x: L.x, z: L.z, h: 0, lookout: { x: L.x, z: L.z, h: 0 } };
 const HOUSES = [];
 for (let x = L.x - 240; x < L.x + 240; x += 14) HOUSES.push({ x0: Math.floor(x), x1: Math.floor(x) + 12, z0: Math.floor(L.z) - 30, z1: Math.floor(L.z) - 20, y0: G, y1: G + 20, mat: 'wall' });
 const { dir, data } = await synthData({ size: [768, 512], ground: () => G, surface: () => 'earth', boxes: HOUSES });
 // (the lookout alone: the squad's fire would muddle what the lookout does)
-const tuning = { ...DEFAULT_TUNING, camps: { ...DEFAULT_TUNING.camps, squad: [0] } };
+const tuning = { ...DEFAULT_TUNING, spawners: { ...DEFAULT_TUNING.spawners, squad: [0] } };
 
-// a host with the camp and a pilot P in a helicopter held at (x, y, z); fly(): along +x from there at speed for secs,
+// a host with the spawner and a pilot P in a helicopter held at (x, y, z); fly(): along +x from there at speed for secs,
 // placed each tick (its own laws would need a pilot's hand: the flight's line is the point here)
-async function pilot(at, host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, tuning, camps: [CAMP] }, data), traffic = { roads: [], peds: [], ctrls: [] }) {
+async function pilot(at, host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, tuning, spawners: [SPAWNER] }, data), traffic = { roads: [], peds: [], ctrls: [] }) {
   const sim = host.sim, link = sessionLink(host.connect('p')), c = new MirrorSimClient(new CloneLink(link), traffic, null, host.hello);
   let spot = { ...at, h: Math.PI / 2 }, id = null;
   const tick = async (n = 1, each) => {
@@ -76,13 +76,13 @@ const pass = async (side, kill = false) => {
 
 const open = await pass(1);
 console.log(`a pass in clear sight: ${open.shots} shots, ${open.hits} hits, the helicopter ${open.lost.toFixed(0)} of ${MAX}, its pilot ${open.hurt.toFixed(1)}; the lookout's mind ${(open.msTick * 1000).toFixed(0)} us a tick`);
-check(open.manned, 'the camp mans its lookout when a helicopter comes near');
+check(open.manned, 'the spawner mans its lookout when a helicopter comes near');
 check(open.lost > 0 && open.lost < MAX && open.hurt > 0, `a helicopter 20 s at 60 m past the lookout in clear sight loses health (${open.lost.toFixed(0)} of ${MAX}), its pilot a share (${open.hurt.toFixed(1)})`);
 check(open.msTick < 0.2, `the lookout's long sight costs the host under 0.2 ms a tick (${(open.msTick * 1000).toFixed(0)} us)`);
-// gone far: the lookout taken away with the camp
+// gone far: the lookout taken away with the spawner
 open.P.put({ x: L.x + 600, z: L.z + 200 });
 await open.P.tick(30);
-check(!open.P.lookout() && open.P.sim.npcs.all.size === 0, `the pilot far, the camp's lookout is taken away (${open.P.sim.npcs.all.size} NPCs)`);
+check(!open.P.lookout() && open.P.sim.npcs.all.size === 0, `the pilot far, the spawner's lookout is taken away (${open.P.sim.npcs.all.size} NPCs)`);
 open.P.host.dispose();
 
 const again = await pass(1);
@@ -97,10 +97,10 @@ const dead = await pass(1, true);
 check(dead.manned && dead.lost === 0 && !dead.back, `with the lookout dead it loses none, and none is put back (${dead.lost.toFixed(0)})`);
 dead.P.host.dispose();
 
-// the real data: the Oberhaus's lookout and a helicopter 60 m over the ground 205 m off towards the old town (within the camp's wake, beyond its unseen)
+// the real data: the Oberhaus's lookout and a helicopter 60 m over the ground 205 m off towards the old town (within the spawner's wake, beyond its unseen)
 if (hasData()) {
   const real = readHostData(DATA), host = nodeHost(DATA, { world: 'tiles', physics: { bodies: false } }, real), sim = host.sim;
-  const C = sim.campPlaces.find((c) => c.lookout), K = C.lookout, d = 205;
+  const C = sim.spawnerPlaces.find((c) => c.lookout), K = C.lookout, d = 205;
   // (the ground under the helicopter read once the host has it: the lookout's own hold covers it)
   const tx = K.x + Math.sin(K.h) * d, tz = K.z + Math.cos(K.h) * d;
   const P = await pilot({ x: tx, y: 200, z: tz }, host, structuredClone(real.traffic)), n = P.lookout();

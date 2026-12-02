@@ -16,7 +16,7 @@ later a lobby starts a round that a game master system rolls and runs.
 - **The world has no rules about use.** A vehicle that is there may be boarded; a weapon fired; blasts break walls.
   Whether there is traffic, a crowd, enemies or loot is a question of what is in the world, not of permission.
 - **The world has controls.** Everything that may be turned from outside the sim is one face of it: the time of day,
-  the camps' places, putting down a craft or an NPC, whether voxels may be edited by players, and later the density
+  the spawners' places, putting down a craft or an NPC, whether voxels may be edited by players, and later the density
   of traffic and crowd, spawns by enemy kind, events, loot. The orbit menu turns them through a player's request
   today.
 - **A round is a game master turning the controls over time.** It is not built yet. A quiet city, a rising infection

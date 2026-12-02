@@ -5,7 +5,7 @@ packages, and on [ADR 0036](0036-the-world-has-controls.md).
 
 ## Context
 
-The camps' guards had one mind wired into the host. Zombies brought six more kinds, each with its own numbers and a
+The spawners' guards had one mind wired into the host. Zombies brought six more kinds, each with its own numbers and a
 trick (a scream, a fuse, climbing), and hundreds of them at once. Written into the host as the guards were, every kind
 would have added branches to its tick, its health, its wire and its drawing.
 

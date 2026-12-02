@@ -16,7 +16,7 @@ export interface Mind extends Brain {
   readonly duty: Duty;
   /** its own numbers (Tuning.npc, a lookout's Tuning.lookout) */
   readonly k: NpcTuning;
-  /** the camp whose squad it is in (null: none, a debug NPC) */
+  /** the spawner whose squad it is in (null: none, a debug NPC) */
   readonly squad: number | null;
   state: MindState;
   /** when the target was last seen (s; seen: where, the point it aims at: a chest, a vehicle's middle) */

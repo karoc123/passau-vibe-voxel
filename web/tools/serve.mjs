@@ -2,7 +2,7 @@
 // interface by default, so a phone on the LAN reaches it. It logs only who comes and goes: a Pi's SD card is not worn
 // by a line every few seconds. SIGUSR2 (./voxel dump) writes its last two minutes of ticks to --dumps (default
 // .run/dumps) and prints the file's path; tools/host-dump.mjs reads it.
-// usage (in web/): node tools/serve.mjs [--port 5300] [--host 0.0.0.0] [--dumps DIR] [query, e.g. 'seed=3&camps=0']
+// usage (in web/): node tools/serve.mjs [--port 5300] [--host 0.0.0.0] [--dumps DIR] [query, e.g. 'seed=3&spawners=0']
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

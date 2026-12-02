@@ -108,7 +108,7 @@ export type Refusal = 'loading' | 'failed' | 'taken' | 'far';
  *   npc          an NPC enemy put down a few metres ahead of the player on foot (where the host has them): a guard
  *                or a lookout facing them, or a patrol walking a loop round the spot; or, pilot, wherever the player
  *                is, an enemy plane called to guard that place (the menu's Debug)
- *   enemy        count enemies of a kind (sim/enemies/) put down with no camp: at a spot, wherever the player is,
+ *   enemy        count enemies of a kind (sim/enemies/) put down with no spawner: at a spot, wherever the player is,
  *                or without one a few metres ahead of the player on foot (the menu's Debug); a guard stands its post
  *                there
  *   crowd        the crowd of enemies round the players: its rate (0: none, the crowd taken away; 1: the usual) and

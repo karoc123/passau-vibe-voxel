@@ -40,7 +40,7 @@ const boxes = [
 ];
 const wet = (x, z) => x >= 60 && x < 200 && z >= 190 && z < 230;
 const { dir, data } = await synthData({ size: [256, 256], ground: (x, z) => (wet(x, z) ? 1 : G), surface: () => 'earth', boxes });
-const server = nodeHost(dir, { world: 'tiles', stands: false, camps: [], physics: { bodies: true }, interest: 400 }, data);
+const server = nodeHost(dir, { world: 'tiles', stands: false, spawners: [], physics: { bodies: true }, interest: 400 }, data);
 server.trackEdits();
 const sim = server.sim, N = data.meta.tiles.N, frame = frameOf(data.meta);
 

@@ -5,16 +5,17 @@ Status: accepted (2026-11-27). Builds on [ADR 0021](0021-the-combat-plane.md), [
 
 ## Decision
 
-- An enemy camp may have planes, a number in the tuning: the Oberhaus has one, however many players come. Its
-  alarm calls one a few seconds later; shot down, the next comes only with the camp's refill.
+- A spawner may have planes, a number in the tuning or its place's own: the Oberhaus has one, however many players
+  come; the Racklau harbour none. Its alarm calls one a few seconds later; shot down, the next comes only with the
+  spawner's refill.
 - The plane appears already flying, out of every player's sight (past the radius in which crafts are sent), and is
   taken away only out of sight again. Boarding a moored plane comes later.
 - Its pilot flies it with a player's input and trigger: the gun is the nose's, so it hits only where it flies the
   nose. It passes at one player at a time (on foot or in any vehicle, the paraglider too) within its leash round
-  the camp: out, turn in, a shallow dive with a few seconds of fire, pull out, climb away; a pause before the next.
+  the spawner: out, turn in, a shallow dive with a few seconds of fire, pull out, climb away; a pause before the next.
 - The ground goes first: it looks ahead along its path and climbs before anything else, and it begins no pass
   without a way to climb out past the target.
-- Its pilot holds the seat (no player can take it) but is no player: presence, a camp waking, what is sent and to
+- Its pilot holds the seat (no player can take it) but is no player: presence, a spawner waking, what is sent and to
   whom count only players.
 - The pilot dies with the plane: shot down (as any combat plane) or crashed, its controls are let go for good and
   the wreck stays down. Bailing out on a paraglider later is left open.

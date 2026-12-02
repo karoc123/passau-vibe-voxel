@@ -1,5 +1,5 @@
 // The others an enemy goes for besides the players: the people of the crowd and the NPCs, of a side hostile to its own
-// (a zombie: the people and a camp's guards; a guard: the zombies). The people near a zombie run from it. The crowd is
+// (a zombie: the people and a spawner's guards; a guard: the zombies). The people near a zombie run from it. The crowd is
 // put in cells once a tick, when first asked: each zombie looking for one would otherwise pass over every person. No
 // three.js, no DOM (tools/core-deps.mjs).
 import { CellHash } from '../core/cell-hash';

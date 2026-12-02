@@ -14,7 +14,7 @@
 // - fuel: how long a car's tank lasts (sim/tank.ts FUEL): WorldSim, the own car
 // - npc: an enemy's own numbers (NPC below, kept here as stands: its code, sim/npc-mind.ts, is the domain's): WorldSim
 // - lookout: a lookout's (LOOKOUT below, likewise): WorldSim
-// - camps: when an enemy camp is manned, how big its squad, when it is refilled, its planes (CAMPS below, likewise): Camps
+// - spawners: when a spawner is manned, how big its squad, when it is refilled, its planes (SPAWNERS below, likewise): Spawners
 // - pilot: an enemy plane's pilot's (PILOT below, likewise; its code: sim/pilot-mind.ts): WorldSim
 // A tool that varies tuning builds a copy ({ ...RIDE, stiffness: 40 }) and passes it, as tools/rapier-car.mjs --set
 // and tools/plane.mjs --set do.
@@ -46,7 +46,7 @@ export interface NpcTuning {
   readonly sight: number; readonly react: number; readonly burst: number; readonly pause: number;
   readonly spread: number; readonly spreadPerM: number; readonly leash: number; readonly hear: number;
 }
-// (a body 0.6 m wide at 20 m is ±0.015 rad: about one shot in three meets it. A leash keeps a camp a place: without, a
+// (a body 0.6 m wide at 20 m is ±0.015 rad: about one shot in three meets it. A leash keeps a spawner a place: without, a
 // player draws its squad across the map. The MG reaches 250 m: one firing past the sight is heard)
 const NPC: NpcTuning = frozen({ sight: 60, react: 0.6, burst: 3, pause: 0.9, spread: 0.01, spreadPerM: 0.0016, leash: 120, hear: 150 });
 // A lookout is air defence's first step (owner 2026-11-27): an NPC with a long sight and a steady aim at a high place.
@@ -55,18 +55,18 @@ const NPC: NpcTuning = frozen({ sight: 60, react: 0.6, burst: 3, pause: 0.9, spr
 // react is the warning, time to turn away before the first burst. It never leaves its place: no leash)
 const LOOKOUT: NpcTuning = frozen({ sight: 250, react: 2, burst: 4, pause: 2, spread: 0.006, spreadPerM: 0.00008, leash: 0, hear: 150 });
 
-/** wake: m from a player within which a camp is manned; sleep: m no player may be within for its NPCs to be taken
+/** wake: m from a player within which a spawner is manned; sleep: m no player may be within for its NPCs to be taken
  * away (their number kept); unseen: m no player may be within for one to be put down; refill: s after its first loss
- * that a camp is at full strength again (its planes too); squad: its size by the players within wake (1, 2, ...;
+ * that a spawner is at full strength again (its planes too); squad: its size by the players within wake (1, 2, ...;
  * more: the last); loop: m, the half side of its patrol's square; planes: the enemy planes its alarm calls, however
- * many players; call: s from the alarm until one is called */
-export interface CampTuning {
+ * many players (a place may list its own); call: s from the alarm until one is called */
+export interface SpawnerTuning {
   readonly wake: number; readonly sleep: number; readonly unseen: number; readonly refill: number;
   readonly squad: readonly number[]; readonly loop: number; readonly planes: number; readonly call: number;
 }
-// (alone a camp must stay winnable; clearing one should pay off longer than taking a vehicle, whose stand refills in
+// (alone a spawner must stay winnable; clearing one should pay off longer than taking a vehicle, whose stand refills in
 // 300 s. One plane even for four players (owner 2026-11-27); it shows ~25 s after the call: time to take cover)
-const CAMPS: CampTuning = frozen({ wake: 300, sleep: 400, unseen: 200, refill: 600, squad: frozen([2, 3, 4, 4]), loop: 8, planes: 1, call: 5 });
+const SPAWNERS: SpawnerTuning = frozen({ wake: 300, sleep: 400, unseen: 200, refill: 600, squad: frozen([2, 3, 4, 4]), loop: 8, planes: 1, call: 5 });
 
 /** an enemy plane's pilot's: sight: m within which it sees a player; leash: m from its home a target may be;
  * appear: m no player may be within where it appears or is taken away; circle: m, the radius it circles home at;
@@ -98,16 +98,16 @@ export interface Tuning {
   readonly fuel: FuelTuning;
   readonly npc: NpcTuning;
   readonly lookout: NpcTuning;
-  readonly camps: CampTuning;
+  readonly spawners: SpawnerTuning;
   readonly pilot: PilotTuning;
 }
 
 /** the parts the page runs as the host does, so the host sends them in its hello: the crafts' motion laws and tanks
  * (a mirror's and a prediction's cores are made with them) and the cars' ride and tank (the driver's own car run
- * ahead). Not the host's own (presence, walk, health, stands, npc, lookout, camps, pilot): they would only lengthen every hello */
+ * ahead). Not the host's own (presence, walk, health, stands, npc, lookout, spawners, pilot): they would only lengthen every hello */
 export type ClientTuning = Pick<Tuning, 'ride' | 'crafts' | 'fuel'>;
 
 export const DEFAULT_TUNING: Tuning = frozen({ ride: RIDE, crafts: CRAFT_TUNING,
   presence: PRESENCE, walk: WALK_BOUNDS, health: HEALTH, stands: STANDS, fuel: FUEL,
-  npc: NPC, lookout: LOOKOUT, camps: CAMPS, pilot: PILOT });
+  npc: NPC, lookout: LOOKOUT, spawners: SPAWNERS, pilot: PILOT });
 

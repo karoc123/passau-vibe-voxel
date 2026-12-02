@@ -6,12 +6,12 @@ and [ADR 0022](0022-enemy-camps.md); answers 0018's "a player in a vehicle is no
 ## Decision
 
 - Air defence is no zone: it is fire from a place in the world, cut off by a sight line. Its first step tries the
-  feel with no gun: a **lookout**, an enemy NPC that guards a high place of a camp.
+  feel with no gun: a **lookout**, an enemy NPC that guards a high place of a spawner.
 - Any enemy NPC takes a player in a vehicle as a target, as one on foot: it needs a clear line to the vehicle's body
   and aims at its middle; a hit harms the vehicle, and its share reaches those in it.
 - A lookout differs from a guard only by its numbers, its own in the tuning: a long sight (250 m), a tight spread, a
   two-second warning before its first burst, no leash. None is fixed in code.
-- A camp may list a lookout's place; it is manned, stood down and refilled with its squad. The Oberhaus has one, at
+- A spawner may list a lookout's place; it is manned, stood down and refilled with its squad. The Oberhaus has one, at
   the edge of a level top at the castle's west end, chosen from the voxels for the open sky over the old town and
   the rivers. The debug request can put one down too.
 - Its starting numbers: a helicopter 20 s in its clear sight 150 m off loses about half its health.
