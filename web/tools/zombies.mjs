@@ -8,7 +8,8 @@
 // round it; a climber climbs a wall to the player on its top. A blow is read on the page as incoming from the
 // striker; a crouching player is not seen from 30 m, a standing one is; struck under half its health a player is
 // injured till a bandage is done. A bat's blow lands after its windup and knocks the walker
-// back; the page draws the bat drawn back and swung through, the eyes shaken, the walker flashing and bleeding. 300
+// back; the page draws the bat drawn back and swung through, the eyes shaken, the walker flashing and bleeding.
+// Decoys: a burning flare, a horn and a parked car's alarm draw the walkers within their reach and none past it. 300
 // of them cost the host under a few ms a tick.
 // usage (in web/): node tools/zombies.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
@@ -23,6 +24,8 @@ const { ENEMY_LOOKS } = await imp('src/view/enemies/index.ts');
 const { frameLoop } = await imp('src/app/frame.ts');
 const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
 const { incoming } = await imp('src/client/incoming.ts');
+const { VEHICLES } = await imp('src/sim/vehicles.ts');
+const { EYE } = await imp('src/sim/figure.ts');
 
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
 const settle = () => new Promise((r) => setImmediate(r));
@@ -311,6 +314,75 @@ walk(A, 150.5, 150.5); await tick(2);
 const hurtBack = hp('a'), hurtInjured = sim.kitOf(sim.players.get('a')).injured;
 check(downed && !putBack && harmed === 0 && downBack === 100 && kitNow === kitWas && hurtBack === 100 && !hurtInjured,
   `down beside brutes, gone to orbit: ${putBack ? 'put back on foot' : 'left there'}, ${harmed} ticks harmed; back on foot from orbit at ${downBack}, the kit ${kitNow === kitWas ? 'kept' : 'changed'}; hurt to 30 and injured, back at ${hurtBack}${hurtInjured ? ' injured' : ''}`);
+
+// decoys: a flare burning where it came down draws the walkers within 60 m, a horn within 80 m, a parked car's alarm
+// (a shot set it off) within 100 m for 30 s; a walker 8 m past each is told nothing. Each a walker r - 8 m off one
+// side of it, one r + 8 m off the other, put down after what set it off (their own shot heard no further), A far off
+// or out of their sight. Horn and alarm sound on A's page (view/sound.ts's loops)
+clearAll(); heal('a');
+const DX = 300, DZ = 190, flat = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
+const decoy = async (at, r) => {
+  const near = N.all.get(sim.addEnemy({ x: at.x, y: G, z: at.z - (r - 8) }, 'walker')), far = N.all.get(sim.addEnemy({ x: at.x, y: G, z: at.z + r + 8 }, 'walker'));
+  const was = [flat(near.pose, at), flat(far.pose, at)];
+  await tick(30 * 8);
+  const came = was[0] - flat(near.pose, at), went = near.brain.seen && flat(near.brain.seen, at) < 1.5;
+  const told = far.brain.seen !== null || far.brain.state !== 'wander';
+  clearAll();
+  return { ok: came > 8 && went && !told, said: `the walker ${was[0].toFixed(0)} m off came ${came.toFixed(1)} m nearer in 8 s, the one ${was[1].toFixed(0)} m off ${told ? 'was told' : 'stayed'}` };
+};
+const noise = (id) => A.c.traffic.detachedCars.find((c) => c.id === id)?.noise;
+const heardOnPage = (id, sound, at) => {
+  eye.position.set(at.x, G + 1.6, at.z - 10); eye.lookAt(at.x, G + 1, at.z);
+  life.update(STEP, 0, { x: at.x, z: at.z }, eye);
+  return life.signals.loops.some((l) => l.key === `${sound}${id}` && l.sound === sound && flat(l.at, at) < 1);
+};
+// the flare: fired along +x, A away once it is down
+walk(A, DX - 40, DZ);
+A.c.send({ kind: 'request', request: { kind: 'arm', weapon: 'flare' } });
+await tick(3);
+let flareAt = null;
+const shot = sim.tick;
+A.c.send({ kind: 'fire', slot: 3, h: Math.PI / 2, pitch: 0.25 });
+await tick(30 * 5, () => { flareAt = A.c.eventsSince(shot).find((e) => e.kind === 'projectileEnd' && e.weapon === 'flare' && e.hit)?.at ?? null; return !!flareAt; });
+walk(A, 480, 40);
+await tick(2);
+const flared = flareAt ? await decoy(flareAt, 60) : { ok: false, said: 'no flare came down' };
+check(flared.ok, `a burning flare draws the walkers within 60 m: ${flared.said}`);
+// the horn: A at the wheel of a car
+await sim.loadPhysics({ x: DX, z: DZ });
+const hornCar = sim.traffic.parkAgain({ len: VEHICLES.car.len, bus: false, vt: 'car', col: '#808080' }, { x: DX, y: G, z: DZ, h: Math.PI / 2, pitch: 0, roll: 0 });
+walk(A, DX, DZ + 2.5);
+await tick(3);
+A.c.send({ kind: 'enterSeat', entity: { kind: 'car', id: hornCar.id }, role: 'driver' });
+await tick(30, () => A.c.seat()?.role === 'driver');
+const hornAt = { x: hornCar.detachedPose.x, z: hornCar.detachedPose.z };
+const hornNear = N.all.get(sim.addEnemy({ x: DX, y: G, z: DZ - 72 }, 'walker')), hornFar = N.all.get(sim.addEnemy({ x: DX, y: G, z: DZ + 88 }, 'walker'));
+await tick(2);
+A.c.send({ kind: 'horn', car: hornCar.id });
+let honked = false;
+await tick(8, () => { honked ||= noise(hornCar.id) === 'horn' && heardOnPage(hornCar.id, 'horn', hornAt); });
+await tick(30 * 6);
+const hornWent = hornNear.brain.seen && flat(hornNear.brain.seen, hornAt) < 1.5, hornTold = hornFar.brain.seen !== null || hornFar.brain.state !== 'wander';
+check(honked && hornWent && 72 - flat(hornNear.pose, hornAt) > 8 && !hornTold && !noise(hornCar.id),
+  `a horn sounds (on the page: ${honked}) and draws the walker 72 m off (${(72 - flat(hornNear.pose, hornAt)).toFixed(1)} m nearer in 6 s); the one 88 m off ${hornTold ? 'was told' : 'stayed'}`);
+A.c.send({ kind: 'leaveSeat', pose: { x: DX, y: G, z: DZ + 2.5, h: 0, moving: false } });
+await tick(5);
+clearAll(); heal('a');
+// the alarm: a parked car shot at from 12 m
+const alarmCar = sim.traffic.parkAgain({ len: VEHICLES.car.len, bus: false, vt: 'car', col: '#808080' }, { x: DX + 20, y: G, z: DZ, h: 0, pitch: 0, roll: 0 });
+const alarmAt = { x: DX + 20, z: DZ };
+walk(A, DX + 20, DZ - 12);
+A.c.send({ kind: 'request', request: { kind: 'arm', weapon: 'mg' } });
+await tick(5);
+A.c.send({ kind: 'fire', slot: 1, h: 0, pitch: Math.atan2(G + 0.8 - G - EYE, 12) });
+await tick(3);
+const ringing = noise(alarmCar.id) === 'alarm';
+const alarmed = await decoy(alarmAt, 100);
+const rang = heardOnPage(alarmCar.id, 'alarm', alarmAt);
+await tick(30 * 23);
+check(ringing && rang && alarmed.ok && !noise(alarmCar.id) && !heardOnPage(alarmCar.id, 'alarm', alarmAt),
+  `a parked car shot at sounds its alarm (on the page ${rang}), over after 30 s, drawing the walkers within 100 m: ${alarmed.said}`);
+clearAll(); heal('a');
 
 // the host's cost of 300 zombies after A (two thirds far)
 clearAll(); heal('a');

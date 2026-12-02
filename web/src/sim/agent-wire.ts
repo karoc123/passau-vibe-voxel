@@ -474,7 +474,9 @@ const UNDER_WAY = new Set(['detachedPose', 'v', 'brake', 's', 'ds', 'off', 'dOff
 
 const merged = (was: CarState | undefined, d: DetachedWire): CarState => {
   const c = { ...was, ...d } as Record<string, unknown>;
-  for (const k in d) if (c[k] === null) delete c[k];
+  // (a key cleared is kept as undefined, not deleted: the page's car of that id is assigned over, and a key missing
+  // would leave it as it was)
+  for (const k in d) if (c[k] === null) c[k] = undefined;
   return c as unknown as CarState;
 };
 

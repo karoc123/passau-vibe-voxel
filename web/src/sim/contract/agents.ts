@@ -64,6 +64,7 @@ export interface CarState {
   col: string; // its paint ('#rrggbb')
   brake: number;
   signal?: boolean; // its blue lights and siren on (sim/vehicles.ts VehicleType signal), switched by the driver
+  noise?: 'horn' | 'alarm'; // its horn sounding (its driver's) or its alarm (a parked car shot at)
   v: number;
   wait: number;
   detachedPose?: RoadPose; // its pose out of the traffic: authoritative, independent of drawing

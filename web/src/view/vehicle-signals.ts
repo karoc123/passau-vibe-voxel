@@ -10,10 +10,10 @@ const OVER = 0.012;
 const FLASH_TICKS = 5;
 
 /** The lit lamps of the vehicles whose signal is on, following each car as drawn (a predicted one too), and the
- * sirens they sound. */
+ * sirens they sound; the horns and alarms sounding, from where the cars are drawn. */
 export class VehicleSignals {
   readonly group = new THREE.Group();
-  /** the frame's sirens, where their cars are drawn */
+  /** the frame's sirens, horns and alarms, where their cars are drawn */
   readonly loops: Loop[] = [];
   private readonly lit = new Map<number, THREE.Mesh>();
   private readonly box = new THREE.BoxGeometry(1, 1, 1);
@@ -23,9 +23,11 @@ export class VehicleSignals {
 
   update(cars: readonly CarState[], drawn: (id: number) => RoadPose | undefined, tick: number) {
     this.loops.length = 0;
-    if (!this.lit.size && !cars.some((c) => c.signal)) return;
+    if (!this.lit.size && !cars.some((c) => c.signal || c.noise)) return;
     const seen = new Set<number>();
     for (const car of cars) {
+      const at = car.noise ? drawn(car.id) : undefined;
+      if (at && car.noise) this.loops.push({ key: `${car.noise}${car.id}`, sound: car.noise, at });
       const lamps = car.signal ? vehicleOf(car).signal?.lamps : undefined, pose = lamps?.length && drawn(car.id);
       if (!lamps || !pose) continue;
       seen.add(car.id);

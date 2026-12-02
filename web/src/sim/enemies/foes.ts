@@ -1,5 +1,5 @@
 // The host's side of the enemies on foot: each tick each mind thinks on what its NPC perceives and the host carries
-// out what it wants by the same rules for every kind; what they are told (a shot heard, a hit, a scream); the crowd
+// out what it wants by the same rules for every kind; what they are told (a shot heard, a hit, a scream, a decoy); the crowd
 // round the players, as many as the rate asks, now and then a horde. No three.js, no DOM (tools/core-deps.mjs).
 import type { Vec3 } from '../../core/vec';
 import type { EnemyKind, PlayerId } from '../contract/ids';
@@ -46,6 +46,9 @@ export interface FoesWorld {
 // a sound under QUIET m (a blow, not a shot) is drowned for LOUD s after a blast
 const QUIET = 20, LOUD = 4;
 const PER = 28, MOST = 600, NEAR = 50, FAR_OFF = 135, GONE = 175, EVERY = 1.5, HORDE = [8, 14], HORDE_R = 8;
+// a decoy (a flare burning, a car alarm) pulls again every LURE s while it lasts: a zombie come within its reach
+// since, or one that searched there and gave up, goes to it
+const LURE = 1;
 // what a crowd is made of, by weight (the kinds' share: walkers most, the others now and then)
 const WEIGHTS: Partial<Record<EnemyKind, number>> = { walker: 0.72, sprinter: 0.12, screamer: 0.04, brute: 0.03, bomber: 0.04, climber: 0.05 };
 // the footways' points by cells of CELL m (where a crowd is put down), every SPACING m along them
@@ -58,6 +61,7 @@ export class Foes {
   private readonly crowd = new Set<number>();
   private nextGroup = 0;
   private loudTill = -Infinity;
+  private lures: { at: Vec3; r: number; till: number; next: number }[] = [];
   private spots: Map<number, Vec3[]> | null = null;
   private readonly eyes = { x: 0, y: 0, z: 0 };
   private readonly seen = { x: 0, y: 0, z: 0 };
@@ -71,6 +75,7 @@ export class Foes {
   /** the minds' tick at clock now: each thinks, its act carried out */
   think(now: number) {
     const N = this.w.npcs, prey = this.w.prey();
+    for (const l of this.lures) if (now >= l.next && now < l.till) { l.next = now + LURE; this.pull(l); }
     for (const n of N.all.values()) {
       const m = n.brain;
       if (!m || n.dead !== null) continue;
@@ -152,6 +157,23 @@ export class Foes {
     this.w.npcs.near(at.x, at.z, Math.min(radius, 400), (n) => {
       const m = n.brain;
       if (m && !m.cue && Math.hypot(n.pose.x - at.x, n.pose.z - at.z) <= Math.min(radius, enemyOf(m).hear(m))) cue(m, { x: at.x, y: at.y, z: at.z });
+    });
+  }
+
+  /** a decoy at `at` at clock now (a flare burning, a horn, a car alarm): the zombies within r m go to it, and those
+   * that come within r m till clock till. A decoy carries as far as it does, whatever an enemy's hearing of a shot */
+  lure(at: Vec3, r: number, now: number, till = now) {
+    this.lures = this.lures.filter((l) => l.till > now);
+    const l = { at: { x: at.x, y: at.y, z: at.z }, r, till, next: now + LURE };
+    this.pull(l);
+    if (till > now) this.lures.push(l);
+  }
+
+  // the zombies within l.r m of l.at sent there
+  private pull(l: { at: Vec3; r: number }) {
+    this.w.npcs.near(l.at.x, l.at.z, l.r, (n) => {
+      const m = n.brain;
+      if (m && enemyOf(m).side === 'zombies' && Math.hypot(n.pose.x - l.at.x, n.pose.z - l.at.z) <= l.r) cue(m, { ...l.at });
     });
   }
 

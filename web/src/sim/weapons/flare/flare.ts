@@ -11,6 +11,6 @@ export const FLARE_BURN = 25;
 export const flare: Weapon = {
   id: 'flare', kit: 'utility', name: 'Flare gun', rate: 1 / 1.5, kick: { pitch: 0.028, yaw: 0.005 },
   magazine: { size: 1, reload: 1.5, carry: 6 },
-  range: SPEED * FLARE_SECONDS, damage: null,
+  range: SPEED * FLARE_SECONDS, damage: null, burns: { s: FLARE_BURN, lure: 60 },
   fire: (_world, from, dir) => ballistic(from, dir, SPEED, FLARE_SECONDS, { kind: 'direct' }),
 };

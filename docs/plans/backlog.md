@@ -27,19 +27,6 @@ Commits stay local.
 
 ## 2. Game, in parallel
 
-### 1. Decoys
-- **Behaviour:** these sources pull zombies within the given radius:
-  - a flare burning on the ground, ~60 m, while it burns;
-  - a driver's horn, on a key, ~80 m;
-  - a parked car shot at sets off its alarm, ~100 m for ~30 s.
-- **Sound:** horn and alarm only report to the silent `view/sound.ts`, as sirens do. There is no real audio.
-- **Where:**
-  - `sim/enemies/foes.ts` (`heard`).
-  - `sim/weapons/flare/`.
-  - `sim/world-sim.ts`: car hits, and the horn request.
-- **Done when:** a check in `zombies` shows a zombie walking to each kind of decoy.
-- **Not:** bells, sirens or waves; the game master; real sound.
-
 ### 4. Revive
 - **Behaviour:**
   - Down lasts ~30 s, and the player crawls slowly meanwhile.
@@ -99,9 +86,9 @@ Commits stay local.
 - **Behaviour:**
   - An object started with E.
   - Its progress runs while a player is near and pauses when everyone leaves.
-  - It is loud: it draws zombies, through the hearing from 1.
+  - It is loud: it draws zombies, as the decoys do (`Foes.lure`).
   - A host control and a sandbox menu entry.
-- **Depends on:** 26 (its area). It shares the noise mechanism with 1.
+- **Depends on:** 26 (its area).
 
 ## 3. Performance
 

@@ -70,6 +70,7 @@ export class DriveMode implements PlayerCraft {
       if (!this.driving) return;
       if (e.code === 'KeyB' && this.signalCar()) { if (!e.repeat) this.toggleSignal(); e.preventDefault(); return; }
       if (e.code === 'KeyT') { if (!e.repeat) this.reset(); e.preventDefault(); return; }
+      if (e.code === 'KeyG') { if (!e.repeat) this.horn(); e.preventDefault(); return; }
       if (this.keys.press(e)) e.preventDefault();
     });
     onFocusLoss(() => this.touch.clear());
@@ -112,7 +113,7 @@ export class DriveMode implements PlayerCraft {
     if (sink > 0) offset.y -= 1.6 * Math.sin(Math.min(1, (1 - sink) * 4) * Math.PI / 2);
   }
 
-  readonly help: Help = { id: 'drive', keys: 'W/S accelerate and brake/reverse · A/D steer · Space handbrake · B blue lights and siren · T back on the road · E get out',
+  readonly help: Help = { id: 'drive', keys: 'W/S accelerate and brake/reverse · A/D steer · Space handbrake · B blue lights and siren · G horn · T back on the road · E get out',
     touch: 'Left thumb: drag up for gas, down to brake/reverse, sideways to steer. Hold the right button for the handbrake. In the police car or the fire engine, tap the light above it for the blue lights and siren. The menu\'s Back to a safe spot puts the car back on the road.' };
 
   reset() { if (this.driving) this.world?.send({ kind: 'request', request: { kind: 'resetDriver' } }); }
@@ -189,6 +190,11 @@ export class DriveMode implements PlayerCraft {
   private toggleSignal() {
     const car = this.signalCar();
     if (car && inFocus()) this.world?.send({ kind: 'signal', car: car.id });
+  }
+
+  private horn() {
+    const ref = this.driving?.ref, seat = this.world?.seat();
+    if (ref && seat?.role === 'driver' && seat.entity.id === ref.id && inFocus()) this.world?.send({ kind: 'horn', car: ref.id });
   }
 
   private input(): CarInput {
