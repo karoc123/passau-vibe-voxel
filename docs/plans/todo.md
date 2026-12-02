@@ -119,6 +119,8 @@ knockback; the zombies' bystanders).
 
 ## Small defects
 
+- Shader warnings in the Windows browser's log (owner 2026-12-02): a texture read in a loop of varying length (X3595:
+  its mip level may be wrong there: shimmer), and constants past float precision (X4122). Find the shaders, fix X3595.
 - The edit keep radius (600 m) and delay (120 s) are guesses.
 - Temporary damage needs the tile cache to expose a node's raw files.
 - Kept things: crafts and cars left still go 120 s after the last player leaves (only craters last, until the host
