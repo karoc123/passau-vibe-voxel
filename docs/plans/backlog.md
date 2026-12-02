@@ -66,15 +66,6 @@ Commits stay local.
 - **Where:** `sim/tank.ts` and the car's drive (ADR 0020).
 - **Size:** small, ~20–30 lines.
 
-### 15. Guards: field of view and cover
-- **Behaviour:**
-  - Guards see ~120° ahead, so a player can sneak up from behind.
-  - Under fire, a guard moves to the nearest point within ~10 m that voxels hide from the shooter, and fires from
-    there.
-- **Packaging:** a module of its own in `sim/enemies/guard/`, off with one line and gone with its file.
-- **Depends on:** 3.
-- **Not:** flanking.
-
 ### 21. Fire
 - **Behaviour:**
   - A fire burns at a point, with flames and smoke.

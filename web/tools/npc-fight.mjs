@@ -4,7 +4,8 @@
 // player gone behind a building, it searches where it saw them and goes back to its post; a patrol walks its loop;
 // one NPC killed by the MG and one by a grenade lie (drawn so on the page), take no more harm, and are gone later;
 // the debug request puts a guard and a patrol down ahead of the player; the enemy control puts a guard down at a spot
-// with no spawner: it stands its post, fires at a walker in sight and takes a player in sight over it. Printed: the bytes 10 NPCs in sight cost a
+// with no spawner: it stands its post, fires at a walker in sight and takes a player in sight over it; a guard does not
+// notice a player behind it and does one ahead; hit, it goes behind a low wall near and fires over it. Printed: the bytes 10 NPCs in sight cost a
 // player (deflated, as over the network), the host's cost with 10 and 50 NPCs, some fighting.
 // usage (in web/): node tools/npc-fight.mjs; prints PASS lines, or FAIL and exit 1
 import zlib from 'node:zlib';
@@ -13,17 +14,18 @@ import { imp, sessionLink, synthData } from './lib.mjs';
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
-const { EYE } = await imp('src/sim/figure.ts');
+const { CHEST, EYE } = await imp('src/sim/figure.ts');
 
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
 const settle = () => new Promise((r) => setImmediate(r));
 
 // flat ground at G; a wall along z 80 (x 60..140) with B behind it; a building (x 120..126, z 110..140) A hides behind;
-// the patrol's square far off (x 300 ± 8, z 60 ± 8)
+// the patrol's square far off (x 300 ± 8, z 60 ± 8); a low wall, 1 m (x 335..341, z 194..195), cover near W's post
 const G = 5, GUARD = { x: 100.5, z: 100.5 }, LOOP = [[308, 68], [308, 52], [292, 52], [292, 68]].map(([x, z]) => ({ x: x + 0.5, z: z + 0.5 }));
 const boxes = [
   { x0: 60, x1: 140, z0: 80, z1: 81, y0: G, y1: G + 4, mat: 'wall' },
   { x0: 120, x1: 126, z0: 110, z1: 140, y0: G, y1: G + 8, mat: 'wall' },
+  { x0: 335, x1: 341, z0: 194, z1: 195, y0: G, y1: G + 1, mat: 'wall' },
 ];
 const { dir, data } = await synthData({ size: [384, 256], ground: () => G, surface: () => 'earth', boxes });
 const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, spawners: [] }, data), sim = host.sim, N = sim.npcs;
@@ -125,11 +127,38 @@ check(!!walker && walker.dead !== null && near(lone, S, 0.5), `it fires at a wal
 B.c.send({ kind: 'request', request: { kind: 'enemy', enemy: 'walker', at: { x: S.x + 20, z: S.z + 20, h: 0 } } });
 await tick(30);
 const busy = lone.brain.foe !== null;
-walk(A, S.x, S.z - 25, 0);
+// (ahead of it as it faces the walker)
+walk(A, S.x + 25, S.z + 5, -Math.PI / 2);
 await tick(15);
 check(busy && lone.brain.state === 'attack' && lone.brain.target === 'a' && lone.brain.foe === null,
   `fighting a walker, it turns to A once in sight (${lone.brain.state}, target ${lone.brain.target})`);
 for (const n of fresh()) N.all.delete(n.id);
+
+// a wary guard: W at its post beside the low wall, facing +z, does not notice A 6 m behind it, notices A ahead; hit
+// by A, it goes behind the wall (A's shots at its chest meet the wall) and fires at A over it
+const W = { x: 345.5, z: 192.5 }, wid = sim.addNpc({ x: W.x, y: G, z: W.z }, undefined, { kind: 'guard', x: W.x, z: W.z, h: 0 }), w = N.all.get(wid);
+walk(A, W.x, W.z - 6, 0);
+await tick(90);
+check(w.brain.state === 'post' && w.brain.target === null, `a guard does not notice A 6 m behind it in 3 s (${w.brain.state})`);
+walk(A, 340.5, 210.5, Math.PI);
+await tick(15);
+check(w.brain.state === 'attack' && w.brain.target === 'a', `it notices A 18 m ahead in 0.5 s (${w.brain.state})`);
+const full = sim.lives.hp(`npc:${wid}`);
+for (let i = 0; i < 20 && sim.lives.hp(`npc:${wid}`) === full; i++) { sim.lives.heal('player:a'); fireAt(A, 'mg', w.pose.x, G + CHEST, w.pose.z); await tick(2); }
+let hid = null;
+t0 = sim.tick;
+for (let i = 0; i < 5 / STEP && hid === null; i++) { sim.lives.heal('player:a'); await tick(); if (!w.goal && w.pose.z < 194 && w.pose.x < 341) hid = sim.tick; }
+const moved = Math.hypot(w.pose.x - W.x, w.pose.z - W.z);
+check(hid !== null && moved > 1 && moved <= 10, `hit, it goes behind the low wall ${moved.toFixed(1)} m off in ${hid === null ? '-' : ((hid - t0) * STEP).toFixed(1)} s (at ${w.pose.x.toFixed(1)}, ${w.pose.z.toFixed(1)})`);
+const tw = sim.tick;
+for (let i = 0; i < 6; i++) { fireAt(A, 'mg', w.pose.x, G + CHEST, w.pose.z); await tick(4); }
+const aimed = A.c.eventsSince(tw).filter((e) => e.kind === 'shot' && e.player === 'a'), walled = aimed.filter((e) => e.hit === 'world').length;
+const t2 = sim.tick;
+for (let i = 0; i < 90; i++) { sim.lives.heal('player:a'); await tick(); }
+const over = shotsBy(A, wid, t2);
+check(aimed.length >= 5 && walled === aimed.length && over.length >= 6 && over.some((e) => e.hit?.kind === 'avatar') && Math.hypot(w.pose.x - W.x, w.pose.z - W.z) === moved,
+  `A's shots at its chest meet the wall (${walled} of ${aimed.length}); it stays and fires at A over it (${over.length} shots in 3 s, ${over.filter((e) => e.hit?.kind === 'avatar').length} hits)`);
+N.all.delete(wid);
 
 // killed by the MG: A fires at the guard from 25 m (it fires back)
 walk(A, 100.5, 125.5, Math.PI);

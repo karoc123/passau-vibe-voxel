@@ -4,11 +4,12 @@ import { HEALTH } from '../../health';
 import { weaponById } from '../../weapons';
 import type { EnemySpec } from '../enemy';
 import { aimFrom, think, type Mind } from './guard-mind';
+import { wary } from './wary';
 
 const MG = 'mg';
 const rate = weaponById(MG)?.rate ?? 10;
 
-export const GUARD: EnemySpec<Mind> = {
+const PLAIN: EnemySpec<Mind> = {
   kind: 'guard',
   side: 'humans',
   // (as tough as a player: ten MG hits, a grenade at its feet)
@@ -27,3 +28,6 @@ export const GUARD: EnemySpec<Mind> = {
   },
   stun(m, until) { m.ready = Math.max(m.ready, until); },
 };
+
+// (PLAIN alone: a guard that sees all round and stands in the open)
+export const GUARD = wary(PLAIN);

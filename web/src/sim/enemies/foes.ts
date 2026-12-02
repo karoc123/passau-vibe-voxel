@@ -80,11 +80,11 @@ export class Foes {
       // A mind may try its target and then look for the nearest player from the same spot.
       let checked: (typeof prey)[number] | undefined, visible = false;
       const senses: Senses = {
-        nearest: () => {
+        nearest: (look) => {
           let best: PlayerId | null = null, bd = Infinity;
           for (const q of prey) {
             const d = Math.hypot(q.at.x - me.x, q.at.z - me.z);
-            if (d >= bd || d > sight(q)) continue;
+            if (d >= bd || d > sight(q) || (look && !look(q.at))) continue;
             if (q === checked ? !visible : !this.w.clear(E, q.at, sight(q))) continue;
             bd = d; best = q.player; this.copy(q.at);
           }
@@ -100,8 +100,10 @@ export class Foes {
         },
         low: (player) => !!prey.find((r) => r.player === player)?.low,
         bystander: (r) => this.w.bystander(me.x, me.z, r, spec.side, (at) => this.w.clear(E, at, far)),
+        clear: (a, b) => this.w.clear(a, b, Infinity),
+        floor: (x, z, top) => this.w.floor(x, z, top),
       };
-      this.act(n, m, spec.think(m, { x: me.x, y: me.y, z: me.z, walking: n.goal !== null }, senses, now, this.rnd));
+      this.act(n, m, spec.think(m, { x: me.x, y: me.y, z: me.z, h: me.h, walking: n.goal !== null }, senses, now, this.rnd));
     }
   }
 
@@ -156,10 +158,12 @@ export class Foes {
   /** a blast at clock now: the quiet sounds drowned for a while */
   loud(now: number) { this.loudTill = Math.max(this.loudTill, now + LOUD); }
 
-  /** NPC id hit by player by from `from`: it turns to them, however far (no free shots from afar) */
-  hit(id: number, from: Vec3, by: PlayerId) {
+  /** NPC id hit by player by from `from` at clock now: it turns to them, however far (no free shots from afar) */
+  hit(id: number, from: Vec3, by: PlayerId, now: number) {
     const m = this.w.npcs.all.get(id)?.brain;
-    if (m) cue(m, { ...from }, by);
+    if (!m) return;
+    cue(m, { ...from }, by);
+    enemyOf(m).hit?.(m, from, now);
   }
 
   /** NPC id knocked back: no blow of its before until */
