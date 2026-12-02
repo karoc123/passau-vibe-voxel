@@ -12,7 +12,7 @@
 // No three.js, no DOM (tools/core-deps.mjs).
 import type { Car } from '../types';
 import type { BodyWire, CarState, CarWire, PersonWire } from '../contract/agents';
-import { AgentWire, round, wireBody, wireCarBody, wireCore, wirePose } from '../agent-wire';
+import { AgentWire, npcSample, round, wireBody, wireCarBody, wireCore, wirePose } from '../agent-wire';
 import type { CommandResult } from '../contract/commands';
 import type { PlayerId } from '../contract/ids';
 import type { Ack, AvatarWire, CraftState, DetachedWire, EditNote, NpcWire, SeenHook, Snapshot } from '../contract/snapshot';
@@ -34,6 +34,15 @@ function craftStates(sim: WorldSim) {
   }
   craftsAt.set(sim, C = { tick: sim.tick, m });
   return m;
+}
+
+const npcsAt = new WeakMap<WorldSim, { tick: number; samples: Map<number, NpcWire> }>();
+
+function npcSamples(sim: WorldSim) {
+  let cache = npcsAt.get(sim);
+  if (!cache) { cache = { tick: sim.tick, samples: new Map() }; npcsAt.set(sim, cache); }
+  if (cache.tick !== sim.tick) { cache.samples.clear(); cache.tick = sim.tick; }
+  return cache.samples;
 }
 
 // m: an NPC nearer the player is sent as its drift asks, one further only every few ticks
@@ -89,9 +98,16 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     if (owner !== player && w.line && !sim.lives.down.has(owner)) hooks.push({ player: owner, ...w.line });
   }
   const npcs: NpcWire[] = [];
-  for (const [id, n] of sim.npcs.all) {
-    const p = n.pose, w = (!S || S.sees('avatar', id, p.x, p.z)) && wire.npc(id, p, n.prev, tick, !!S && !S.near(p.x, p.z, NPC_NEAR));
-    if (w) npcs.push(w);
+  if (sim.npcs.all.size) {
+    const samples = npcSamples(sim);
+    for (const [id, n] of sim.npcs.all) {
+      const p = n.pose;
+      if (S && !S.sees('avatar', id, p.x, p.z)) continue;
+      let sample = samples.get(id);
+      if (!sample) { sample = npcSample(id, p, n.prev); samples.set(id, sample); }
+      const w = wire.npc(sample, tick, !!S && !S.near(p.x, p.z, NPC_NEAR));
+      if (w) npcs.push(w);
+    }
   }
   const drivers: [number, PlayerId][] = [];
   for (const id of sim.players.keys()) {

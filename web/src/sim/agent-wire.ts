@@ -21,6 +21,19 @@ if (ENEMY_KINDS.length > NPC_KIND >> NPC_KIND_SHIFT) throw new Error('ENEMY_KIND
 // it drifted past FAR_DRIFT m or turned FAR_TURN rad (a figure a few pixels tall)
 const TURN = 0.1, FAR_TICKS = 15, FAR_DRIFT = 0.8, FAR_TURN = 0.4;
 
+/** An NPC's sample is the same for every session. Its delivery depends on what that session last got. */
+export function npcSample(id: number, pose: WalkPose, prev: WalkPose): NpcWire {
+  const flags = (pose.moving ? NPC_MOVING : 0) | (pose.swim ? NPC_SWIM : 0) | (pose.down ? NPC_DOWN : 0) | (pose.arm === NPC_ARM ? NPC_ARMED : 0)
+    | (pose.warn ? NPC_WARN : 0) | (pose.enemy ? (ENEMY_KINDS.indexOf(pose.enemy) + 1) << NPC_KIND_SHIFT : 0);
+  return [id, Math.round(pose.x * CM), Math.round(pose.y * CM), Math.round(pose.z * CM), Math.round(pose.h * 1000),
+    Math.round((pose.x - prev.x) / STEP * CM), Math.round((pose.z - prev.z) / STEP * CM), flags];
+}
+
+function headingWithin(a: number, b: number, turn: number) {
+  const delta = (a - b) / 1000;
+  return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) <= turn;
+}
+
 /** v rounded to 1/k (k a power of ten): cm for lengths, cm/s for speeds; -0 as 0 so JSON writes no sign */
 export const round = (v: number, k: number) => Math.round(v * k) / k + 0;
 const CM = 100, MM = 1000;
@@ -183,20 +196,21 @@ export class AgentWire {
   /** an NPC at tick (pose, and prev the tick before: its velocity), or null while the client's reckoning of the
    * sample sent before holds: within DRIFT, turned less than TURN rad, doing the same. Far (past the page's close
    * look), only every FAR_TICKS-th tick, by FAR_DRIFT. One standing is not sent at all */
-  npc(id: number, pose: WalkPose, prev: WalkPose, tick: number, far: boolean): NpcWire | null {
-    const flags = (pose.moving ? NPC_MOVING : 0) | (pose.swim ? NPC_SWIM : 0) | (pose.down ? NPC_DOWN : 0) | (pose.arm === NPC_ARM ? NPC_ARMED : 0)
-      | (pose.warn ? NPC_WARN : 0) | (pose.enemy ? (ENEMY_KINDS.indexOf(pose.enemy) + 1) << NPC_KIND_SHIFT : 0);
-    const w: NpcWire = [id, Math.round(pose.x * CM), Math.round(pose.y * CM), Math.round(pose.z * CM), Math.round(pose.h * 1000),
-      Math.round((pose.x - prev.x) / STEP * CM), Math.round((pose.z - prev.z) / STEP * CM), flags];
-    const h = this.npcs.get(id);
-    if (h && h.w[7] === flags) {
+  npc(w: NpcWire, tick: number, far: boolean): NpcWire | null {
+    const id = w[0], h = this.npcs.get(id);
+    if (h && h.w[7] === w[7]) {
       h.gen = this.gen;
-      const o = h.w, dt = (tick - h.tick) * STEP, err = (Math.hypot(o[1] + o[5] * dt - w[1], o[3] + o[6] * dt - w[3]) + Math.abs(o[2] - w[2])) / CM;
-      const dh = Math.abs(Math.atan2(Math.sin((w[4] - o[4]) / 1000), Math.cos((w[4] - o[4]) / 1000))), dv = Math.hypot(w[5] - o[5], w[6] - o[6]) / CM;
-      // (each on its own tick of the round, by its id: a crowd's samples spread over the ticks, not all in one)
+      // Spread the samples by id, so a whole crowd need not be sent together.
       const t = tick + id;
-      if (far ? t % FAR_TICKS !== 0 || (err <= FAR_DRIFT && dh <= FAR_TURN)
-        : err + dv * STEP <= URGENT && (t % AGENT_TICKS !== 0 || (err + dv * AHEAD <= DRIFT && dh <= TURN))) return null;
+      if (far && t % FAR_TICKS !== 0) return null;
+      const o = h.w, dt = (tick - h.tick) * STEP;
+      const err = (Math.hypot(o[1] + o[5] * dt - w[1], o[3] + o[6] * dt - w[3]) + Math.abs(o[2] - w[2])) / CM;
+      if (far) {
+        if (err <= FAR_DRIFT && headingWithin(w[4], o[4], FAR_TURN)) return null;
+      } else {
+        const dv = Math.hypot(w[5] - o[5], w[6] - o[6]) / CM;
+        if (err + dv * STEP <= URGENT && (t % AGENT_TICKS !== 0 || (err + dv * AHEAD <= DRIFT && headingWithin(w[4], o[4], TURN)))) return null;
+      }
     }
     this.npcs.set(id, { gen: this.gen, w, tick });
     return w;
