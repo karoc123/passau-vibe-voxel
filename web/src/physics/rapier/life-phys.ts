@@ -31,7 +31,7 @@ import { FIGURE_TOP, RIDER_TOP } from '../../sim/figure';
 import { fallen, STEP as TICK, type CarPose, type Traffic, type TrafficBodies, type WallBox } from '../../sim/traffic';
 import { EditBoxes } from '../../sim/edit-boxes';
 import type { BodyDraw, BodyPose } from '../../sim/contract/agents';
-import { bodyPoseAt, drawnBodyPose } from '../../sim/body-pose';
+import { bodyPoseAt, drawnBodyPose, LYING } from '../../sim/body-pose';
 import type { Car } from '../../sim/types';
 import { carShape, WALKER_HEAD, WALKER_R } from '../../sim/solids';
 import type { RoadPose } from '../../sim/contract/pose';
@@ -174,7 +174,9 @@ export class LifePhysics implements TrafficBodies {
     // (the next tick's time: when the driver's clocks start)
     const now = (T.tickNumber + 1) * TICK * 1000;
     const body = this.bodies.get(c.id);
-    const pose = body && body.state !== 'path' ? this.poseAt(body, 1) : c.detachedPose ?? this.pathPose(c, T);
+    const at = body && body.state !== 'path' ? this.poseAt(body, 1) : c.detachedPose ?? this.pathPose(c, T);
+    // (a motorbike left lying on its side is picked up)
+    const pose = Math.abs(at.roll ?? 0) > LYING / 2 ? { ...at, roll: 0 } : at;
     const driver = new PlayerCar(c, pose, now);
     if (!T.detachCar(c, pose)) return false;
     this.drivers.set(c.id, driver);
@@ -197,13 +199,19 @@ export class LifePhysics implements TrafficBodies {
     this.inputs.set(player, { ...input });
   }
 
-  /** the player's car parks where it is (back on the road first if sunk or fallen) */
+  /** the player's car parks where it is (back on the road first if sunk; a motorbike its rider came off lying there on
+   * its side) */
   releaseWheel(player: string) {
     const driver = this.players.get(player);
     if (!driver) return;
-    const body = this.bodies.get(driver.car.id);
-    if (driver.sinkUntil || driver.fallUntil || body?.drive?.status === 'water') this.recover(driver);
-    else if (body) {
+    const body = this.bodies.get(driver.car.id), c = driver.car;
+    if (driver.sinkUntil || body?.drive?.status === 'water') this.recover(driver);
+    else if (driver.fallUntil) {
+      // (no body: one would stand up on its hidden wheels)
+      const at = body ? this.poseAt(body, 1) : c.detachedPose!;
+      if (body) this.remove(body);
+      c.detachedPose = { ...at, pitch: 0, roll: driver.fallSide * LYING };
+    } else if (body) {
       body.state = 'park';
       body.driver = undefined;
       body.age = body.still = 0;
@@ -236,6 +244,9 @@ export class LifePhysics implements TrafficBodies {
       ...(car && !driver.waiting ? { body: car.save(this.origin) } : {}),
     };
   }
+
+  /** whether the player's rider came off their motorbike (PlayerCar.fall) */
+  cameOff(player: string) { return !!this.players.get(player)?.fallUntil; }
 
   driverNotes(player: string) { return this.players.get(player)?.notes.splice(0) ?? []; }
 

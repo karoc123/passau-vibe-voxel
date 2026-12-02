@@ -52,16 +52,6 @@ Commits stay local.
 - **Done when:** a check in `zombies` shows a zombie walking to each kind of decoy.
 - **Not:** bells, sirens or waves; the game master; real sound.
 
-### 2. Thrown off a motorbike
-- **Behaviour:**
-  - On a crash above ~25 km/h, the rider is thrown forward and lands on foot.
-  - The rider takes fall damage by speed and is down at high speed.
-  - The bike lies there and can be ridden again.
-  - Below the threshold, nothing changes.
-- **Where:** `sim/world-sim.ts` (`harm`, `crash`), `sim/health.ts`. The zombies branch did this once: commit
-  9ac556beb, "dismount on crash".
-- **Done when:** a check in an existing gate crashes a bike above and below the threshold.
-
 ### 4. Revive
 - **Behaviour:**
   - Down lasts ~30 s, and the player crawls slowly meanwhile.

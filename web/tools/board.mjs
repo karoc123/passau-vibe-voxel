@@ -6,7 +6,9 @@
 // craft's events). A walk asked for far over the crafts' ceiling, under the ground or at no number starts within the
 // world's height or not at all. A parked camper is reached from off its nose by its real length, a motorbike not from
 // as far. A player on a motorbike drawn sitting on its saddle, the one rider on it, on their own page and another's:
-// got on by walking up to it, out of the garage, or from its pillion by the seat switch. Then on the real data (when there): the same as the helicopter's for a car of the traffic, its seat taken
+// got on by walking up to it, out of the garage, or from its pillion by the seat switch. One ridden into a wall at ~45
+// km/h throws its rider off, on foot beside it, hurt, the bike lying there and ridden again; one bumped into it at ~15
+// km/h keeps its rider. Then on the real data (when there): the same as the helicopter's for a car of the traffic, its seat taken
 // with the road physics, and the car left parked with the walker beside it; a car rolling slowly and one going at
 // the street's speed each got into from beside it, going on under its new driver; a motorbike of the traffic taken, its
 // rider put off on the footway beside it, running.
@@ -141,7 +143,9 @@ async function scenario(what, host, P, ref, role, box, wait = 2) {
 // a synthetic flat world, ground at y 5
 {
   const G = 5;
-  const { dir, data } = await synthData({ size: [384, 256], ground: () => G, boxes: [] });
+  // (a wall across a motorbike's way)
+  const WALL = { x0: 330, x1: 380, z0: 60, z1: 64, y0: G, y1: G + 2, mat: 'wall' };
+  const { dir, data } = await synthData({ size: [384, 256], ground: () => G, boxes: [WALL] });
   const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false } }, data);
   const traffic = () => ({ roads: [], peds: [], ctrls: [] }), P = players(host, traffic);
   const pilot = P.add('pilot');
@@ -238,6 +242,40 @@ async function scenario(what, host, P, ref, role, box, wait = 2) {
   ways.push(['moved up from its pillion', { own: off ?? riderOn(WP, 'bike-pillion', moto.id), other: off ?? riderOn(V, 'bike-pillion', moto.id) }]);
   for (const [how, w] of ways) check(w.own === null && w.other === null,
     `a motorbike ${how}: its rider drawn sitting on it, on their own page (${w.own ?? 'seen'}) and on another's (${w.other ?? 'seen'})`);
+
+  // a motorbike ridden into the wall: at ~25 km/h or more its rider thrown off beside it (no room ahead), on foot, hurt
+  // by the speed, told so on their page, the bike left lying there on its side and ridden again, picked up; a bump
+  // slower than that leaves its rider on it, whole
+  const crashInto = async (name, x, kmh) => {
+    const bike = host.sim.traffic.parkAgain({ len: VEHICLES.moto.len, bus: false, vt: 'moto', col: '#808080' }, { x, y: G, z: WALL.z0 - 30, h: 0, pitch: 0, roll: 0 });
+    const p = P.add(name), ref = { kind: 'car', id: bike.id };
+    walk(p, x + 1.5, G, WALL.z0 - 30);
+    await P.tick(3);
+    p.c.send({ kind: 'enterSeat', entity: ref, role: 'driver' });
+    await P.tick(10);
+    const on = () => host.sim.seat(name)?.role === 'driver', now = () => Math.abs(host.sim.driverSnapshot(name)?.kmh ?? 0);
+    let top = 0;
+    for (let i = 0; i < 600 && on() && !(top > kmh - 2 && now() < 1); i++) {
+      top = Math.max(top, now());
+      p.c.send({ kind: 'seatInput', role: 'driver', input: { gas: now() < kmh ? 1 : 0, brake: 0, steer: 0, handbrake: false } });
+      await P.tick(1);
+    }
+    await P.tick(10);
+    const pose = host.sim.entities.pose(ref), drawn = V.life.drawn('car', bike.id), at = host.sim.players.get(name)?.walk?.pose;
+    return { p, ref, top, pose, roll: drawn?.roll ?? NaN, at, hp: p.c.health(`player:${name}`)?.hp ?? null, role: p.c.seat()?.role };
+  };
+  const fast = await crashInto('bike-fast', 340, 45), slow = await crashInto('bike-slow', 360, 15), f1 = (v) => v?.toFixed(1);
+  const nose = (r) => r.pose.z + carShape(host.sim.carById(r.ref.id)).hz, apart = fast.at && Math.hypot(fast.at.x - fast.pose.x, fast.at.z - fast.pose.z);
+  check(fast.top > 25 && fast.role === 'walker' && apart < 2.5 && fast.at.z < WALL.z0 && fast.hp !== null && fast.hp < 100 && !host.sim.isDown('bike-fast'),
+    `a motorbike into a wall at ${f1(fast.top)} km/h: its rider thrown off, on foot beside it (${fast.role}, ${f1(apart)} m from it, short of the wall), hurt (health ${f1(fast.hp)}), on their page`);
+  check(Math.abs(fast.roll) > 1.2 && Math.abs(host.sim.carById(fast.ref.id).detachedPose.roll) > 1.2 && WALL.z0 - nose(fast) < 1,
+    `the motorbike its rider came off lies where it hit, on its side (rolled ${f1(fast.roll)} on another page; its nose ${f1(WALL.z0 - nose(fast))} m off the wall)`);
+  fast.p.c.send({ kind: 'enterSeat', entity: fast.ref, role: 'driver' });
+  await P.tick(10);
+  const back = fast.p.c.seat(), up = V.life.drawn('car', fast.ref.id)?.roll ?? NaN;
+  check(back?.role === 'driver' && back.entity.id === fast.ref.id && Math.abs(up) < 0.3, `the motorbike ridden again, picked up (${JSON.stringify(back)}, rolled ${f1(up)})`);
+  check(slow.top > 10 && slow.top < 25 && WALL.z0 - nose(slow) < 0.6 && slow.role === 'driver' && slow.hp === null,
+    `a motorbike bumped into the wall at ${f1(slow.top)} km/h (its nose ${f1(WALL.z0 - nose(slow))} m off it): its rider still on it (${slow.role}), whole (${slow.hp ?? 'full'})`);
   // (a car's seat asked for starts the road physics loading: not disposed under it)
   for (let i = 0; i < 6000 && !host.sim.physics && !host.sim.physFailed; i++) await settle();
   host.dispose();
