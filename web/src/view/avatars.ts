@@ -10,6 +10,7 @@ import { ARM, flinch, GEO, HIP, HIT_MS, HIT_RED, LABEL_UP, LEAN, RUN, SHOULDER, 
 import { Blood } from './blood';
 import { CrowdView } from './enemies/crowd-view';
 import { ENEMY_LOOKS } from './enemies';
+import type { EnemyLook } from './enemies/look';
 
 // The other players on foot, each a figure of its own (owner: on foot always an avatar of its own, never one of the
 // crowd): limbs that swing with its speed and an outfit by player, so two players are told apart and neither is
@@ -21,7 +22,7 @@ const SHADOW = 30;
 
 /** where a player's figure is drawn (its feet, heading) and what it carries from frame to frame: its gait's phase,
  * its speed eased (input reaches the host unevenly: a tick without a step would stop the legs), its last frame drawn */
-interface Drawn extends RoadPose, Struck { ph: number; v: number; frame: number; arm?: WeaponId; down?: boolean; crouch?: boolean; crowd?: boolean }
+interface Drawn extends RoadPose, Struck { ph: number; v: number; frame: number; arm?: WeaponId; down?: boolean; crouch?: boolean; crowd?: EnemyLook; swim?: boolean; warn?: boolean }
 
 /** an avatar's drawn pose d eased dt s towards where it is between its ticks (a tick its walker's input missed
  * stands still: this keeps it walking on) */
@@ -155,9 +156,10 @@ const SWIM_TILT = 1.3, SW = { e: new THREE.Euler(), v: new THREE.Vector3(), hit:
  * seats */
 export class Avatars {
   readonly group = new THREE.Group();
-  /** where they are seen from (a crowd's enemy near it casts a shadow) */
-  viewer: { x: number; z: number } = { x: 0, z: 0 };
   private readonly crowd = new CrowdView();
+  private readonly frustum = new THREE.Frustum();
+  private readonly viewProjection = new THREE.Matrix4();
+  private readonly crowdBounds = new THREE.Sphere();
   private readonly figures = new Map<string, Figure>();
   private readonly drawnBy = new Map<number, Drawn & { player: string }>();
   private readonly blood = new Blood();
@@ -187,9 +189,7 @@ export class Avatars {
   update(avatars: readonly AvatarState[], me: string | null, seated: ReadonlySet<string>, a: number, dt: number, at: (av: AvatarState, a: number, out: Pose) => Pose,
     sitting: readonly Seated[] = []) {
     this.frame++;
-    if (!this.crowd.group.parent) this.group.add(this.crowd.group);
-    this.crowd.begin();
-    const to = { x: 0, y: 0, z: 0, h: 0 }, here = new Set<string>(), t = performance.now(), V = this.viewer;
+    const to = { x: 0, y: 0, z: 0, h: 0 }, here = new Set<string>(), t = performance.now();
     for (const s of sitting) {
       if (here.has(s.player)) continue;
       this.figureOf(s.player).sit(s);
@@ -212,17 +212,42 @@ export class Avatars {
       d.v += ((p.moving && step < V_MAX ? step : 0) - d.v) * (1 - Math.exp(-dt / V_S));
       d.ph += dt * (av.pose.swim ? (p.moving ? 5 : 2) : 2 * Math.PI * d.v / (2 * (STEP_M + STEP_V * d.v)));
       const look = p.enemy && ENEMY_LOOKS[p.enemy];
-      d.crowd = !!look?.crowd;
-      if (look && look.crowd) this.crowd.push(d, look, !!p.swim, !!p.down, !!p.warn, (d.x - V.x) ** 2 + (d.z - V.z) ** 2 < SHADOW * SHADOW, t);
-      else {
+      d.crowd = look && look.crowd ? look : undefined;
+      if (d.crowd) {
+        d.swim = p.swim;
+        d.warn = p.warn;
+      } else {
         this.figureOf(av.player).pose(d, !!p.swim, d.arm !== undefined && !!weaponById(d.arm), !!p.down, t);
         here.add(av.player);
       }
     }
-    this.crowd.end();
     this.blood.update(dt);
     for (const [id, d] of this.drawnBy) if (d.frame !== this.frame) this.drawnBy.delete(id);
     for (const [player, f] of this.figures) if (!here.has(player)) { this.group.remove(f.group); f.dispose(); this.figures.delete(player); }
+  }
+
+  // The camera is placed after the poses. Keep the poses for hits and collision, even when no instance is needed.
+  drawCrowd(camera: THREE.Camera) {
+    const C = this.crowd;
+    if (!this.drawnBy.size && !C.group.parent) return;
+    camera.updateMatrixWorld();
+    this.frustum.setFromProjectionMatrix(this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const bounds = this.crowdBounds, V = camera.position, t = performance.now();
+    C.begin();
+    for (const d of this.drawnBy.values()) {
+      const look = d.crowd;
+      if (!look) continue;
+      const shadow = (d.x - V.x) ** 2 + (d.z - V.z) ** 2 < SHADOW * SHADOW;
+      if (!shadow) {
+        // Bound the arms even in a windup, and the whole figure lying down or swimming.
+        bounds.center.set(d.x, d.y, d.z);
+        bounds.radius = (SHOULDER + ARM) * S * look.scale + 0.4;
+        if (!this.frustum.intersectsSphere(bounds)) continue;
+      }
+      if (!C.group.parent) this.group.add(C.group);
+      C.push(d, look, !!d.swim, !!d.down, !!d.warn, shadow, t);
+    }
+    C.end();
   }
 
   private figureOf(player: string) {
@@ -238,6 +263,6 @@ export class Avatars {
   /** where the other players on foot are drawn this frame (by player; arm: the slot in their hand; hand: their figure's
    * grip) */
   drawn(): { player: string; pose: Readonly<Drawn>; arm?: WeaponId; hand?: THREE.Object3D; enemy?: boolean }[] {
-    return [...this.drawnBy.values()].map((d) => ({ player: d.player, pose: d, arm: d.arm, hand: this.figures.get(d.player)?.hand, enemy: d.crowd }));
+    return [...this.drawnBy.values()].map((d) => ({ player: d.player, pose: d, arm: d.arm, hand: this.figures.get(d.player)?.hand, enemy: !!d.crowd }));
   }
 }

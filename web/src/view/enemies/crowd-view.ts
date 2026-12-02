@@ -113,9 +113,17 @@ export class CrowdView {
     part.setMatrixAt(i, M.limb);
   }
 
-  // a far batch with room for twice as many
   private grow(b: Batch) {
-    for (const m of b.parts) { this.group.remove(m); m.dispose(); }
-    return batch(this.group, b.cap * 2, false);
+    // Keep the figures already written this frame when the camera turns towards a larger crowd.
+    const larger = batch(this.group, b.cap * 2, false);
+    larger.count = b.count;
+    for (let i = 0; i < b.parts.length; i++) {
+      const old = b.parts[i], next = larger.parts[i];
+      next.instanceMatrix.array.set(old.instanceMatrix.array);
+      if (old.instanceColor && next.instanceColor) next.instanceColor.array.set(old.instanceColor.array);
+      this.group.remove(old);
+      old.dispose();
+    }
+    return larger;
   }
 }

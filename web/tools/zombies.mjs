@@ -18,6 +18,9 @@ const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const THREE = await import('three');
 const { StreetLife } = await imp('src/view/life.ts');
+const { Avatars } = await imp('src/view/avatars.ts');
+const { ENEMY_LOOKS } = await imp('src/view/enemies/index.ts');
+const { frameLoop } = await imp('src/app/frame.ts');
 const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
 const { incoming } = await imp('src/client/incoming.ts');
 
@@ -196,7 +199,12 @@ await tick(30, () => kb.brain.blowAt >= 0);
 const scene = new THREE.Scene(), life = new StreetLife(scene, A.c), weapons = new WeaponsView(scene, A.c);
 const bat = weapons.views.get('bat'), held = bat.model(), pivot = held.children[0], eye = new THREE.PerspectiveCamera();
 eye.position.set(300.5, G + 1.6, 60.5); eye.lookAt(300.5, G + 1.4, 62);
-const draw = () => { life.update(STEP, 0, { x: 300.5, z: 60.5 }); weapons.update(STEP, [], eye.position, false); bat.pose('a', held, true); };
+const draw = () => {
+  life.update(STEP, 0, { x: 300.5, z: 60.5 }, eye);
+  life.avatars.drawCrowd(eye);
+  weapons.update(STEP, [], eye.position, false);
+  bat.pose('a', held, true);
+};
 draw();
 const rest = pivot.rotation.y, before = { ...kb.body.pos }, pulled = sim.tick;
 A.c.send({ kind: 'fire', slot: 2, h: 0, pitch: -0.1 });
@@ -216,6 +224,59 @@ check(landed !== null && (landed - pulled) * STEP >= 0.06 && pushed > 1 && kb.bo
   `a bat's blow lands ${(((landed ?? pulled) - pulled) * STEP).toFixed(2)} s after the pull and knocks the walker ${pushed.toFixed(2)} m back, its own blow lost (health ${hp('a')})`);
 check(back < -0.5 && through > 1 && punched > 0.05 && flashed,
   `the page draws the bat drawn back (${back.toFixed(2)} rad) at the pull and swung through (${through.toFixed(2)} rad) as it lands; the hit shakes the eyes (${punched.toFixed(3)} m), the walker flashes and bleeds (${flashed})`);
+
+// A sharp turn keeps the whole visible crowd and the nearby shadows, and a hit can still find a figure off screen.
+const view = new Avatars(), cam = new THREE.OrthographicCamera(-10, 10, 5, -5, 0.1, 600);
+const kinds = Object.keys(ENEMY_LOOKS).filter((kind) => ENEMY_LOOKS[kind].crowd);
+const postures = [{}, { down: true }, { swim: true }, { warn: true }];
+const crowdViews = [];
+for (const z of [70, -70, -12]) for (const enemy of kinds) for (const posture of postures) {
+  const id = crowdViews.length;
+  // The feet are past the right or left plane, but the body crosses it.
+  const pose = { x: Math.abs(z) > 30 ? 10.02 : 0, y: G, z, h: 0, moving: false, enemy, ...posture };
+  crowdViews.push({ id, player: `npc${id}`, pose, prev: pose });
+}
+const rowSize = kinds.length * postures.length;
+const poseCrowd = () => view.update(crowdViews, null, new Set(), 0, STEP, (av, _a, out) => Object.assign(out, av.pose));
+cam.position.set(0, G + 1.6, 0);
+const crowdPart = (shadow) => view.crowd.group.children.find((o) => o.castShadow === shadow);
+const crowdZ = (shadow) => {
+  const part = crowdPart(shadow), m = new THREE.Matrix4();
+  return Array.from({ length: part?.count ?? 0 }, (_, i) => { part.getMatrixAt(i, m); return m.elements[14]; });
+};
+const noop = () => {};
+let lookZ = 70;
+const frame = frameLoop({
+  input: noop, sim: noop, poses: poseCrowd, cameras: () => cam.lookAt(0, G + 1.6, lookZ),
+  cameraReaders: () => view.drawCrowd(cam), render: noop,
+}, 0);
+cam.lookAt(0, G + 1.6, -70);
+frame(16);
+const front = crowdZ(false), shadow = crowdZ(true);
+view.struck(crowdViews[rowSize + 2].id, cam.position);
+lookZ = -70;
+frame(32);
+const backView = crowdZ(false);
+const firstShirt = crowdPart(false).instanceColor.array.slice(0, 3);
+check(front.length === rowSize && front.every((z) => z > 65) && shadow.length === rowSize && shadow.every((z) => z < 0)
+  && backView.length === rowSize && backView.every((z) => z < -65) && view.blood.mesh.count > 0,
+  'every crowd kind and posture is drawn at the edge on the first frame in view, with nearby shadows and off-screen hits kept');
+
+// Turning into a large crowd can fill the far batch for the first time.
+const hordeSize = 530;
+for (let i = 0; i < hordeSize; i++) {
+  const id = crowdViews.length, pose = { x: i % 16 - 8, y: G, z: -55 - Math.floor(i / 16), h: 0, moving: false, enemy: 'walker' };
+  crowdViews.push({ id, player: `npc${id}`, pose, prev: pose });
+}
+lookZ = 70;
+frame(48);
+const beforeTurn = crowdZ(false).length;
+lookZ = -70;
+frame(64);
+const horde = crowdZ(false);
+check(beforeTurn === rowSize && horde.length === rowSize + hordeSize && horde.every((z) => z <= -55)
+  && firstShirt.every((v, i) => v === crowdPart(false).instanceColor.array[i]),
+  `turning towards a horde draws all ${rowSize + hordeSize} visible figures on the first frame (drawn ${horde.length})`);
 
 // a vehicle at 90 km/h runs a walker over, a brute hardly (the car stood in for: a body and its speed)
 clearAll(); heal('a');

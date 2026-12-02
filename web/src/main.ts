@@ -757,6 +757,11 @@ renderer.setAnimationLoop(frameLoop({
     if (city?.complete) document.body.classList.remove('loading');
     daylight.sky.mesh.position.copy(camera.position);
     streamer?.update(camera);
+    if (life?.group.visible) {
+      const posesAt = performance.now();
+      life.avatars.drawCrowd(camera);
+      simMs += performance.now() - posesAt;
+    }
     daylight.fitShadow(focus(), camera, viewDist, map);
     redraws = daylight.redraws + daylight.patches;
     if (stillChanged()) stillDue = true;
