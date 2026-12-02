@@ -46,7 +46,7 @@ const CONTROLS = 'button, input, select, summary, a[href], [role=slider], #minim
 const DISPLAYS = '#health, #arms .slots, #arms .crosshair, #help, #bar .mode-active .mode-detail, #perf';
 // the touch buttons there are (a new one is named here, and in the situations it belongs to)
 const TOUCH_BUTTONS = ['#jump-button', '#hook-button', '#board-button', '#seat-button', '#handbrake-button',
-  '#boat-drift-button', '#plane-throttle', '.plane-fire', '#hook-button-left', '#view-button', '#reload-button', '#bandage-button', '#take-button', '#crouch-button'];
+  '#boat-drift-button', '#plane-throttle', '.plane-fire', '#hook-button-left', '#view-button', '#reload-button', '#bandage-button', '#crouch-button'];
 
 const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'layout-gate-'));
@@ -422,7 +422,7 @@ const SITUATIONS = [
   { name: 'back at the wheel of the car', into: toWheel, touch: ['#handbrake-button', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['drive', /steer.*handbrake/i, /stick|thumb/i] },
   { name: 'the hovercraft', into: fromMenu('Hovercraft', 'hovercraft'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['hovercraft', /thrust/i, /stick/i] },
   { name: 'the helicopter', into: enter('helicopter'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['helicopter', /climb/i, /stick/i] },
-  { name: 'on foot beside the helicopter', into: async (P) => { await P.keyboard.press('KeyX'); return (await afoot(P)) && T(P, () => document.querySelector('#board-button:not([hidden])'), null, 20000); }, thumb: weaponSwaps,
+  { name: 'on foot beside the helicopter', into: async (P) => { await P.keyboard.press('KeyE'); return (await afoot(P)) && T(P, () => document.querySelector('#board-button:not([hidden])'), null, 20000); }, thumb: weaponSwaps,
     touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button', '#board-button'], help: ['walk', ...FOOT_HELP] },
   { name: 'the military helicopter', into: fromMenu('Military helicopter', 'gunship'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['gunship', /climb/i, /stick/i] },
   { name: 'at the military helicopter\'s gun', into: nextSeat, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
@@ -447,9 +447,9 @@ const SITUATIONS = [
   { name: 'the floatplane', into: plane('floatplane', 0), touch: ['#plane-throttle', '#board-button'], reset: true, fuel: true, help: ['floatplane', /throttle/i, /throttle/i] },
   { name: 'the jet', into: plane('jet', 1), touch: ['#plane-throttle', '#board-button'], reset: true, fuel: true, help: ['jet', /throttle/i, /throttle/i] },
   { name: 'the combat plane', into: plane('fighter', 2), thumb: fighterFires, touch: ['#plane-throttle', '.plane-fire', '#board-button'], reset: true, fuel: true, help: ['fighter', /fire/i, /fire/i] },
-  // (X high up: beside the plane falling, then the paraglider open over the player)
+  // (E high up: beside the plane falling, then the paraglider open over the player)
   { name: 'under the paraglider', into: async (P) => {
-    await P.keyboard.press('KeyX');
+    await P.keyboard.press('KeyE');
     for (let i = 0; i < 8 && !(await T(P, () => window.__three.nav.craft?.id === 'paraglider', null, 2500)); i++) await P.keyboard.press('KeyX');
     return inCraft(P, 'paraglider', 'paraglider');
   }, touch: ['#hook-button', '#hook-button-left', '#board-button'], help: ['paraglider', /steer.*hook/i, /hook/i] },

@@ -23,12 +23,11 @@ import { letGo } from '../sim/walk-bounds';
 import { FootTouch } from '../touch/foot';
 import { HookLine } from '../view/hook-line';
 
-// Orbit, walk and ride share one set of keys (W/S forward and back, A/D turn or on foot step sideways, Q/E nose up and
-// down, Shift faster; arrows forward, back, turn: move-keys.ts) and one gesture language for mouse, trackpad and touch:
+// Orbit, walk and ride share one set of keys (W/S forward and back, A/D turn or on foot step sideways, Shift faster; arrows forward, back, turn: move-keys.ts) and one gesture language for mouse, trackpad and touch:
 //   orbit: drag moves the map, right-drag turns and tilts, wheel zooms at the cursor, double-click flies there
 //   walk:  first person; a click takes the mouse (pointer lock) and it looks, Space jumps, Esc flies up; 1, 2 and the
-//          wheel choose a weapon, the left button fires (held: again at its rate), the right fires the
-//          grappling hook (foot.ts hookShot)
+//          wheel choose a weapon, the left button fires (held: again at its rate), Q fires the
+//          grappling hook (foot.ts hookShot; the right button is kept free for a zoom)
 //   walk on touch: the left thumb is a stick that walks (up ahead, sideways steps; pushed far, runs), the right thumb
 //          drags to look, taps to fire once, held still fires on (touch/foot.ts)
 //   ride:  following a pedestrian or a car; move keys step off onto foot (off a person: where they stood)
@@ -216,7 +215,7 @@ export class Nav {
       if (this.onFoot && /^Digit\d$/.test(e.code)) { this.arms.select(+e.code.slice(5)); e.preventDefault(); return; }
       if (this.onFoot && e.code === 'KeyR' && !e.repeat) { this.arms.reload(); e.preventDefault(); return; }
       if (this.onFoot && e.code === 'KeyB' && !e.repeat) { this.arms.bandage(); e.preventDefault(); return; }
-      if (this.onFoot && e.code === 'KeyG' && !e.repeat) { this.arms.take(); e.preventDefault(); return; }
+      if (this.onFoot && e.code === 'KeyQ' && !e.repeat) { this.hookShot(); e.preventDefault(); return; }
       if (this.onFoot && e.code === 'KeyC' && !e.repeat) { this.foot.crouching = !this.foot.crouching; e.preventDefault(); return; }
       if (this.onFoot && e.code === 'ControlLeft') { this.foot.crouching = true; e.preventDefault(); return; }
       if (e.code === 'Space' && this.onFoot) { this.foot.jump(); e.preventDefault(); return; }
@@ -288,7 +287,6 @@ export class Nav {
     dom.addEventListener('mousedown', (e) => {
       if (!this.onFoot || document.pointerLockElement !== dom) return;
       if (e.button === 0) this.arms.trigger = true;
-      else if (e.button === 2) this.hookShot();
     });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.arms.trigger = false; });
     dom.addEventListener('mousemove', e => {
@@ -310,7 +308,6 @@ export class Nav {
       if (this.onFoot && e.pointerType === 'mouse') {
         this.requestMouse();
         if (e.button === 0) this.arms.trigger = true;
-        else if (e.button === 2) this.hookShot();
         return;
       }
       if ((this.onSticks || this.onFoot) && e.pointerType === 'touch') return;

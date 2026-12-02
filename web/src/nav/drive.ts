@@ -119,7 +119,7 @@ export class DriveMode implements PlayerCraft {
     if (sink > 0) offset.y -= 1.6 * Math.sin(Math.min(1, (1 - sink) * 4) * Math.PI / 2);
   }
 
-  readonly help: Help = { id: 'drive', keys: 'W/S accelerate and brake/reverse · A/D steer · Space handbrake · B blue lights and siren · T back on the road · X get out',
+  readonly help: Help = { id: 'drive', keys: 'W/S accelerate and brake/reverse · A/D steer · Space handbrake · B blue lights and siren · T back on the road · E get out',
     touch: 'Left thumb: drag up for gas, down to brake/reverse, sideways to steer. Hold the right button for the handbrake. In the police car or the fire engine, tap the light above it for the blue lights and siren. The menu\'s Back to a safe spot puts the car back on the road.' };
 
   reset() { if (this.driving) this.world?.send({ kind: 'request', request: { kind: 'resetDriver' } }); }

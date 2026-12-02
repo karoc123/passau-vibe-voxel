@@ -201,7 +201,7 @@ export class BoatMode implements PlayerCraft {
 
   get help(): Help {
     const type = this.link.type, gun = GUN[type] ? ' · C: to the gun' : '';
-    return { id: type, keys: `W/S throttle and reverse · A/D steer · Space drift${gun} · T unstick · X get out`,
+    return { id: type, keys: `W/S throttle and reverse · A/D steer · Space drift${gun} · T unstick · E get out`,
       touch: "Left thumb: drag up for throttle, down to reverse, sideways to steer. Hold the right button to drift. The menu's Back to a safe spot puts you back on open water." };
   }
 

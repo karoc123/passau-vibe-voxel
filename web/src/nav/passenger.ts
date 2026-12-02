@@ -115,9 +115,9 @@ export class PassengerMode implements PlayerCraft {
   }
 
   get help(): Help {
-    return this.gun ? { id: 'gunner', keys: 'Mouse: aim · Left button: fire (a click takes the mouse) · X get out',
+    return this.gun ? { id: 'gunner', keys: 'Mouse: aim · Left button: fire (a click takes the mouse) · E get out',
       touch: 'Drag to aim, tap to fire, hold to keep firing. Get out leaves.' }
-      : { id: 'passenger', keys: 'Drag: look around · V: seat or chase view · X get out',
+      : { id: 'passenger', keys: 'Drag: look around · V: seat or chase view · E get out',
         touch: 'Drag to look around. The eye button swaps the seat\'s view and the chase view, Get out leaves.' };
   }
 

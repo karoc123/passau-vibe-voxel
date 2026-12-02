@@ -8,8 +8,8 @@
 // at the gun and on foot (out with X) firing shots the host records; the combat plane from the map, the mouse taken;
 // the boat's chase view swung by the mouse; every aircraft from the map, the mouse taken, X
 // low in the air (no canopy fits) leaving P beside it at its height, falling; each plane crashed leaving its wreck there
-// and P on foot beside it (in the river swimming); X high up putting P under a paraglider
-// that flies; first of all, on the map, the wheel zooms (orbit mode's alone); the grappling hook's touch button shown there; X under the
+// and P on foot beside it (in the river swimming); E high up putting P under a paraglider
+// that flies; first of all, on the map, the wheel zooms (orbit mode's alone); the grappling hook's touch button shown there; E under the
 // paraglider folding it away and X in the fall opening one again; last, on foot, a tap on the hook button firing a hook.
 // usage (in web/): node tools/ride-along.mjs [-v] [--headed]; prints PASS/FAIL lines
 import fs from 'node:fs';
@@ -216,14 +216,14 @@ const boatTurn = await locked() ? await swung() : -1;
 check(boatTurn > 0.3, `at the speedboat's wheel the mouse moved swings the chase view (${boatTurn.toFixed(2)} rad)`);
 await gunCycle(true);
 const hull = await P.evaluate(() => { const p = window.__sim.craftOf().core.pose; return { x: p.x, z: p.z }; });
-await P.keyboard.press('KeyX');
+await P.keyboard.press('KeyE');
 const onFoot = await P.waitForFunction(() => window.__three.nav.onFoot && window.__sim.seat()?.role === 'walker', null, { timeout: 30000 }).then(() => true, () => false);
 // out of the boat on the river beside it, swimming once the step out has sunk into the water: not set down on a bank
 // somewhere (owner 2026-11-28)
 const swimming = await P.waitForFunction(() => window.__three.nav.foot.swimming, null, { timeout: 5000 }).then(() => true, () => false);
 const out = await P.evaluate(() => { const f = window.__three.nav.foot; return { x: f.pos.x, z: f.pos.z }; });
 const off = Math.hypot(out.x - hull.x, out.z - hull.z);
-check(onFoot && off < 6 && swimming, `X on the river: P beside the boat (${off.toFixed(1)} m from its middle), swimming (${swimming})`);
+check(onFoot && off < 6 && swimming, `E on the river: P beside the boat (${off.toFixed(1)} m from its middle), swimming (${swimming})`);
 // (the MG out of the orbit menu: bare hands swing, they do not shoot, and draw nothing in the hand)
 await P.evaluate(() => { window.__sim.send({ kind: 'request', request: { kind: 'arm', weapon: 'mg' } }); window.__three.nav.arms.select(1); });
 await until(() => P.evaluate(() => { window.__three.nav.arms.select(1); return window.__three.nav.arms.weapon?.id === 'mg'; }), 5000);
@@ -255,7 +255,7 @@ if (flying && !planeMouse) { await P.mouse.click(480, 320); planeMouse = await u
 check(flying && planeMouse, `the combat plane flying: the mouse taken (${planeMouse})`);
 check(flying && await firesOnClick(), 'a click in the combat plane fires a shot the host records');
 
-// Every aircraft (nav/craft.ts AIRCRAFT: each type a player sits in in the air) from the map: X high up puts P under
+// Every aircraft (nav/craft.ts AIRCRAFT: each type a player sits in in the air) from the map: E high up puts P under
 // an open paraglider. Each takes the mouse (the combat plane fires with it).
 const cathedral = { x: dom.x, y: dom.z ?? 20, z: dom.y };
 // Near Schalding, the open meadow gives the gyroplane room for its ground start and the airship a clear berth.
@@ -383,32 +383,32 @@ for (const type of AIRCRAFT) {
     }
   }
   const id = await P.evaluate(() => window.__sim.craftOf()?.id), p = id != null && sim.crafts.get(id)?.core.pose;
-  await P.keyboard.press('KeyX');
+  await P.keyboard.press('KeyE');
   const glides = inIt && await underCanopy(), left = id != null && sim.crafts.get(id);
   // (beside it, not under it: the two as the host has them once the page is under the wing, neither's reach in the
   // other's)
   const w0 = wing(), l0 = left ? left.core.pose : null, apart = w0 && l0 ? Math.hypot(w0.x - l0.x, w0.z - l0.z) : 0, need = craftReach(type) + craftReach('paraglider');
   const flight = glides ? await flies() : { ok: false, why: 'not under one' };
   check(flight.ok, `the paraglider out of the ${type} flies: ${flight.why}`);
-  check(glides && !!left && left.pilot === null && apart > need, `X high in the ${type} (${p ? `${p.y.toFixed(0)} m` : 'not in it'}): P under an open paraglider beside it (${apart.toFixed(1)} m apart, their reach ${need.toFixed(1)}), the ${type} flying on empty (${JSON.stringify(await P.evaluate(() => [window.__three.nav.craft?.id, window.__sim.seat()?.role]))})`);
+  check(glides && !!left && left.pilot === null && apart > need, `E high in the ${type} (${p ? `${p.y.toFixed(0)} m` : 'not in it'}): P under an open paraglider beside it (${apart.toFixed(1)} m apart, their reach ${need.toFixed(1)}), the ${type} flying on empty (${JSON.stringify(await P.evaluate(() => [window.__three.nav.craft?.id, window.__sim.seat()?.role]))})`);
 }
 
 // the grappling hook's touch button: shown under the paraglider (P is under one now); on foot a tap on it fires a
 // hook at what the view's middle meets (here the ground a few metres ahead)
 const hookButton = () => P.evaluate(() => { const b = document.querySelector('#hook-button'); return !!b && getComputedStyle(b).display !== 'none'; });
 check(await hookButton(), 'under the paraglider the grappling hook\'s touch button is shown');
-// X is the paraglider's one key: under it (out of the last aircraft) X folds it away into a fall on foot, the button
-// saying so; falling, X opens one again, and that one flies as well.
+// under the paraglider (out of the last aircraft) E folds it away into a fall on foot, the button saying so;
+// falling, X opens one again, and that one flies as well.
 const button = () => P.evaluate(() => { const b = document.querySelector('#board-button'); return b && !b.hidden ? b.textContent : null; });
 const fold = await button();
-await P.keyboard.press('KeyX');
+await P.keyboard.press('KeyE');
 const falling = await P.waitForFunction(() => window.__three.nav.onFoot && window.__three.nav.canOpen && window.__sim.seat()?.role === 'walker', null, { timeout: 10000 }).then(() => true, () => false);
 // (the page's seat is the host's word: the paraglider is gone there by now; X again at once, as the fall from here
 // lasts a few seconds only)
 const gone = falling && !wing(), open = await button();
 await P.keyboard.press('KeyX');
 check(falling && gone && /fold paraglider/i.test(fold ?? '') && /open paraglider/i.test(open ?? ''),
-  `X under the paraglider folds it away: P falls on foot, no paraglider left (the button: ${JSON.stringify(fold)}, then ${JSON.stringify(open)})`);
+  `E under the paraglider folds it away: P falls on foot, no paraglider left (the button: ${JSON.stringify(fold)}, then ${JSON.stringify(open)})`);
 const reopened = falling && await underCanopy(), second = reopened ? await flies() : { ok: false, why: 'not under one' };
 check(second.ok, `X falling on foot opens a paraglider that flies: ${second.why}`);
 // down on the river under it: P on foot in the water, swimming (owner 2026-11-28: no "choose a dry spot" back to the map);

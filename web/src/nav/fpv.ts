@@ -18,7 +18,7 @@ const ARM_THROTTLE = 0.06;
 const IMPACT_MESSAGE_MS = 950;
 const STILL = { x: 0, y: 0, z: 0 };
 const CAMERA_PITCH_AXIS = new THREE.Vector3(1, 0, 0);
-const FLIGHT_KEYS: ReadonlySet<string> = new Set(['KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyQ', 'KeyE', 'KeyR', 'KeyF']);
+const FLIGHT_KEYS: ReadonlySet<string> = new Set(['KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyZ', 'KeyV', 'KeyR', 'KeyF']);
 type Phase = 'loading' | 'ready' | 'flying' | 'paused';
 type InputSource = 'controller' | 'keyboard' | 'touch';
 
@@ -103,7 +103,7 @@ export class FpvMode implements PlayerCraft {
     this.renderPanel();
   }
 
-  readonly help: Help = { id: 'fpv', keys: 'W/S pitch · Q/E roll · A/D yaw · R/F throttle · T reset · Enter: arm again · X get out',
+  readonly help: Help = { id: 'fpv', keys: 'W/S pitch · {KeyZ}/{KeyV} roll · A/D yaw · R/F throttle · T reset · Enter: arm again · E get out',
     touch: 'Left thumb: throttle and yaw. Right thumb: pitch and roll.' };
 
   private get craft() { return this.on ? this.link.craft : null; }
@@ -274,7 +274,7 @@ export class FpvMode implements PlayerCraft {
   private keyboard(): FlightInput {
     const axis = (positive: string, negative: string) => 0.42 * (Number(this.keys.has(positive)) - Number(this.keys.has(negative)));
     return {
-      roll: axis('KeyE', 'KeyQ'),
+      roll: axis('KeyV', 'KeyZ'),
       pitch: axis('KeyW', 'KeyS'),
       yaw: axis('KeyD', 'KeyA'),
       throttle: DRONE.hover + (this.keys.has('KeyR') ? 0.38 : 0) - (this.keys.has('KeyF') ? DRONE.hover : 0),

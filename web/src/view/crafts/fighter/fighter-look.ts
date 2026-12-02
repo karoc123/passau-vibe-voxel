@@ -147,6 +147,6 @@ export const show: CraftShow<'fighter'> = {
   name: 'Combat plane',
   icon: 'plane',
   chase: { back: 14, up: 3.5, look: 40, lag: 5, rollLag: 3.5, fov: (v) => clamp(56 + (v - 25) * 0.3, 56, 74) },
-  help: ['A/D turn · W/S nose down/up · left mouse button: fire (aim with the nose: the dot) · Space/Shift throttle up and down · X out (high up: under a paraglider) · T last safe point',
+  help: ['A/D turn · W/S nose down/up · left mouse button: fire (aim with the nose: the dot) · Space/Shift throttle up and down · E out (high up: under a paraglider) · T last safe point',
     'Left thumb: sideways to turn, up/down for the nose. Fire button: the gun, aimed with the nose (the dot). Right slider: throttle.'],
 };

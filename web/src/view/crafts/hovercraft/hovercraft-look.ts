@@ -154,5 +154,5 @@ export const show: CraftShow<'hovercraft'> = {
   name: 'Hovercraft',
   icon: 'boat',
   chase: { back: 22, up: 7.5, look: 1.8, drop: 0 },
-  help: ['W/S thrust and reverse · A/D steer (it drifts) · X get out', 'Left stick: thrust, reverse and steer.'],
+  help: ['W/S thrust and reverse · A/D steer (it drifts) · E get out', 'Left stick: thrust, reverse and steer.'],
 };

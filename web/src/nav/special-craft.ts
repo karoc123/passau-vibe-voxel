@@ -22,7 +22,7 @@ import { HOOK, hookAim, holdAt, type HookHold } from '../sim/hook';
 // helicopter and the hovercraft stay in the world (board: back in); the paraglider, once landed or left, goes. A
 // paraglider the host placed on high ground is boarded as they are: the host launches it over its drop.
 
-const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyE']);
+const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyZ', 'KeyV']);
 class SpecialCraft implements PlayerCraft {
   readonly view = 'own';
   readonly boards: readonly CraftKind[];
@@ -227,7 +227,7 @@ class SpecialCraft implements PlayerCraft {
         (left?.x ?? 0), -1, 1),
       lift: clamp(keys.any('Space') - keys.any('ShiftLeft', 'ShiftRight') + (pad?.buttons[7]?.value ?? 0) -
         (pad?.buttons[6]?.value ?? 0) - padAxis(pad?.axes[3]) + (right?.y ?? 0), -1, 1),
-      side: clamp(keys.any('KeyE') - keys.any('KeyQ') + padAxis(pad?.axes[2]) +
+      side: clamp(keys.any('KeyV') - keys.any('KeyZ') + padAxis(pad?.axes[2]) +
         (right?.x ?? 0), -1, 1),
       ...(this.hook ? { hook: this.hook } : {}),
       ...(line && { line }),
@@ -280,10 +280,10 @@ export const SPECIAL_MODES = CRAFT_TYPES.filter((t): t is CraftKind => craftOf(t
 export class ParagliderMode extends SpecialCraft {
   constructor(ctx: CraftContext) {
     super(ctx, 'paraglider');
-    ctx.canvas.addEventListener('mousedown', (e) => { if (e.button === 2) this.hookShot(); });
+    addEventListener('keydown', (e) => { if (e.code === 'KeyQ' && gameKey(e) && !e.repeat) this.hookShot(); });
   }
 
-  // The right button, the touch button: the hook fired along the middle of the view from beside the pilot (the camera is behind them:
+  // Q, the touch button: the hook fired along the middle of the view from beside the pilot (the camera is behind them:
   // what stands between the two is not aimed at) at a voxel or a vehicle within the line's range of the pilot; with
   // the line out it lets go; at nothing the line flies out and comes back
   hookShot() {

@@ -69,8 +69,8 @@ export function makeSeatButton(press: () => void) {
   };
 }
 
-/** near a vehicle on foot, or in one: get in or out; in the air on foot or under the paraglider: open it, fold it
- *  away (the E and X keys', as a button to tap or click; nav/board.ts) */
+/** on foot near a weapon offered or a vehicle: take it or get in; in one: get out; in the air on foot or under the
+ *  paraglider: open it, fold it away (the E and X keys', as a button to tap or click; nav/board.ts) */
 export function makeBoardButton(press: () => void) {
   const b = button('board-button');
   b.hidden = true;
@@ -96,18 +96,3 @@ export const makeBandageButton = (press: () => void) => situational('bandage-but
 /** on foot: crouching on or off (C), pressed while crouching */
 export const makeCrouchButton = (press: () => void) => situational('crouch-button', '⤓', 'Crouch', press);
 
-/** on foot near a weapon whose slot holds another: it taken, the one in hand put down (G); what it says, null: hidden */
-export function makeTakeButton(press: () => void) {
-  const b = button('take-button');
-  b.hidden = true;
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(); });
-  let shown: string | null = null;
-  return {
-    set(label: string | null) {
-      if (label === shown) return;
-      shown = label;
-      b.hidden = label === null;
-      if (label !== null) b.textContent = label;
-    },
-  };
-}

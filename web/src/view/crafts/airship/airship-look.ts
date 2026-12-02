@@ -86,6 +86,6 @@ export const show: CraftShow<'airship'> = {
   name: 'Airship',
   icon: 'plane',
   chase: { back: 24, up: 6.5, look: 3.1, drop: 0 },
-  help: ['W/S forward and back · A/D turn · Q/E sideways · Space climb · Shift descend · let go: it hovers · X get out',
+  help: ['W/S forward and back · A/D turn · {KeyZ}/{KeyV} sideways · Space climb · Shift descend · let go: it hovers · E get out',
     'Left stick: forward, back and turn. Right stick: climb, descend and slide.'],
 };

@@ -63,19 +63,21 @@ export class Arms {
   /** the weapon in hand reloaded (R) */
   reload() { this.sim?.send({ kind: 'reload', slot: this.slot }); }
 
-  /** the weapon lying within reach (pos: the player's feet on the map) that walking over it does not take, its slot
-   * holding another: G swaps them */
-  offer(pos: { x: number; z: number }): Weapon | null {
+  /** the nearest weapon lying within reach (pos: the player's feet on the map) that walking over it does not take,
+   * its slot holding another, and how far (m): E swaps them */
+  offer(pos: { x: number; z: number }): { weapon: Weapon; dist: number } | null {
     const held = this.held;
+    let best: { weapon: Weapon; dist: number } | null = null;
     for (const [, item, x, , z] of this.sim?.pickups() ?? []) {
       const w = weaponById(item), slot = w?.kit && KIT_SLOTS.indexOf(w.kit);
       if (!w || slot === undefined || slot < 0 || !held[slot] || held[slot] === w.id) continue;
-      if (Math.hypot(x / 100 - pos.x, z / 100 - pos.z) < SWAP) return w;
+      const dist = Math.hypot(x / 100 - pos.x, z / 100 - pos.z);
+      if (dist < SWAP && dist < (best?.dist ?? Infinity)) best = { weapon: w, dist };
     }
-    return null;
+    return best;
   }
 
-  /** the weapon offered taken, the one in its slot put down (G) */
+  /** the weapon offered taken, the one in its slot put down (E) */
   take() { this.sim?.send({ kind: 'take' }); }
 
   /** a bandage put on (B) */

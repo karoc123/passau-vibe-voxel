@@ -74,7 +74,7 @@ const kit = A.kit();
 check(kit?.bandages === 1 && kit.held[0] === gun.item && !lying().some((s) => s.id === bandage.id || s.id === gun.id) &&
   !A.pickups().some(([id]) => id === bandage.id || id === gun.id), `walked over, a bandage and a ${gun.item} for the empty slot are taken, gone from host and page`);
 
-// a different primary: left lying, offered, G swaps it and puts the old one down there
+// a different primary: left lying, offered, E swaps it and puts the old one down there
 sim.loot.drop(gun.item === 'mg' ? 'revolver' : 'mg', gun.x + 20, 0, Z);
 const other = lying().find((s) => s.x === gun.x + 20);
 at(A, other.x, other.z);
@@ -85,8 +85,8 @@ const offered = arms.offer({ x: other.x, z: other.z });
 A.send({ kind: 'take' });
 tick(2);
 const back = lying().find((s) => s.item === gun.item && Math.hypot(s.x - other.x, s.z - other.z) < 0.5);
-check(left && offered?.id === other.item && A.kit()?.held[0] === other.item && !!back,
-  `a ${other.item} for a full slot is left and offered; G takes it and puts the ${gun.item} down there`);
+check(left && offered?.weapon.id === other.item && A.kit()?.held[0] === other.item && !!back,
+  `a ${other.item} for a full slot is left and offered; E takes it and puts the ${gun.item} down there`);
 
 // rounds for the weapon held, walked over: carried
 const ammo = find((s) => s.item === `ammo:${other.item}`);

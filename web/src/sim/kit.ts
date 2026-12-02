@@ -122,7 +122,7 @@ export class Kit {
       if (r) out.rounds.push([id!, r.left, this.endless ? -1 : r.reserve, ...(r.readyAt > 0 ? [1] : [])] as KitWire['rounds'][number]);
     }
     if (this.bandages) out.bandages = this.bandages;
-    if (this.wrap) out.bandaging = 1;
+    if (this.wrap) out.bandaging = BANDAGE.seconds;
     if (this.injured) out.injured = 1;
     return out;
   }

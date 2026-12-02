@@ -39,7 +39,7 @@ export const show: CraftShow<'gunship'> = {
   icon: 'helicopter',
   chase: { back: 22, up: 7.5, look: 1.5, drop: 0 },
   // (no hover hold: its pilot flies for its door gunners, who ride along)
-  help: ['W/S nose down and up · A/D turn · Q/E sideways · Space climb · Shift descend · let go: it hovers · X get out',
+  help: ['W/S nose down and up · A/D turn · {KeyZ}/{KeyV} sideways · Space climb · Shift descend · let go: it hovers · E get out',
     'Left stick: forward, back and turn. Right stick: climb, descend, slide.'],
 };
 
