@@ -1,9 +1,9 @@
 // What players find lying about (sim/loot.ts, its taking in sim/world-sim.ts, sim/kit.ts find) through a real host on
 // a flat synthetic world with one long footway: at the usual density things lie along the footway on its floor, the
-// same ones each time, a page near them is sent them and draws them (view/loot-view.ts); at density 0 none; walked
-// over, a bandage, a weapon for an empty slot and rounds for a weapon held are taken (gone from the host and the
-// page), a weapon whose slot holds another is left, offered, and G swaps it, the old one put down there; a spot
-// emptied fills again only once no player is near.
+// same ones each time, a page near them is sent them and draws them (view/loot-view.ts), every kind lying flat and
+// still on its floor; at density 0 none; walked over, a bandage, a weapon for an empty slot and rounds for a weapon
+// held are taken (gone from the host and the page), a weapon whose slot holds another is left, offered, and G swaps
+// it, the old one put down there; a spot emptied fills again only once no player is near.
 // usage (in web/): node tools/loot.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink } from './lib.mjs';
@@ -16,6 +16,7 @@ const { STEP } = await imp('src/sim/road-net.ts');
 const { weaponById } = await imp('src/sim/weapons/index.ts');
 const { Arms } = await imp('src/nav/arms.ts');
 const { LootView } = await imp('src/view/loot-view.ts');
+const { WEAPON_VIEWS } = await imp('src/view/weapons/index.ts');
 
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
 const Z = 64, traffic = () => ({ roads: [], peds: [{ p: [[10, Z, 0], [1400, Z, 0]], a: 0, b: 1, w: 2 }], ctrls: [] });
@@ -59,8 +60,26 @@ tick(2);
 check(none === 0 && sentNone === 0 && lying().map((s) => `${s.id}:${s.item}`).join() === ids, 'at density 0 nothing lies about; back at 1 the same things again');
 
 const scene = new THREE.Scene(), view = new LootView(scene, A);
-view.update(0.1);
+view.update();
 check(view.group.children.length === A.pickups().length, `the page draws what it is sent (${view.group.children.length})`);
+// (every item kind laid down once, so each model is looked at)
+const kinds = [...new Set(['bandage', 'ammo:mg', ...WEAPON_VIEWS.map((make) => make()).filter((v) => v.model).map((v) => v.id)])];
+kinds.forEach((item, i) => sim.loot.drop(item, 100 + i, 0, Z + 1));
+tick(2);
+view.update();
+const box = new THREE.Box3(), size = new THREE.Vector3(), poses = new Map(), off = [];
+for (const o of view.group.children) {
+  o.updateMatrixWorld(true);
+  box.setFromObject(o).getSize(size);
+  poses.set(o, o.matrixWorld.clone());
+  if (Math.abs(box.min.y) > 0.01 || size.y > Math.min(size.x, size.z) + 0.01) off.push(`${o.uuid.slice(0, 4)} bottom ${box.min.y.toFixed(2)} high ${size.y.toFixed(2)}`);
+}
+for (let i = 0; i < 5; i++) { tick(Math.ceil(1 / STEP)); view.update(); }
+const moved = [...poses].filter(([o, m]) => o.parent && (o.updateMatrixWorld(true), !o.matrixWorld.equals(m))).length;
+check(poses.size >= kinds.length && !off.length && moved === 0,
+  `each of ${poses.size} items lies flat on the floor (its thinnest side up) and stays still over 5 s${off.length ? `: ${off.join('; ')}` : ''}${moved ? `: ${moved} moved` : ''}`);
+for (const s of lying()) if (s.z === Z + 1) sim.loot.take(s.id);
+tick(2);
 
 // walked over: a bandage, a weapon for an empty slot taken (the footway's blocks looked at first, A walking along it)
 for (let x = 100; x <= 1300; x += 150) at(A, x);
