@@ -677,7 +677,7 @@ export class TrafficMirror {
   get ground() { return this.net.ground; }
   carPose: RoadNet['carPose'] = (c, s, off, out) => this.net.carPose(c, s, off, out);
   pathPoint: RoadNet['carPoint'] = (c, s, out, off) => this.net.carPoint(c, s, out, off);
-  personPoint: RoadNet['personPoint'] = (p, ds, out) => this.net.personPoint(p, ds, out);
+  personPoint: RoadNet['personPoint'] = (p, ds, out, flat) => this.net.personPoint(p, ds, out, flat);
   /** a signal's state now: green, amber, red */
   signal = (ctrl: number, axis: number) => signalAt(this.net.ctrls[ctrl], this.t, axis);
   roadVehicles = (): Car[] => this.detachedCars.length ? [...this.cars, ...this.detachedCars] : this.cars;

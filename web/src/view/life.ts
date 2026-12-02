@@ -335,9 +335,9 @@ export class StreetLife {
     const A = pt(), B = pt(), pos = new THREE.Vector3(), k = 1 - Math.exp(-dt * 10), T = this.traffic;
     this.people.forEach((p, i) => {
       let bob = 0;
-      // (where the mirror reckons them now)
+      // The point ahead gives the heading. Only the feet need the surface height.
       T.personPoint(p, 0, A);
-      T.personPoint(p, 0.5, B);
+      T.personPoint(p, 0.5, B, true);
       const r = this.follow(p.id, A, Math.atan2(B.x - A.x, B.y - A.y), 6, k);
       if (!p.wait) bob = Math.sin(p.ph / S);
       pos.set(r.x, r.y, r.z);
@@ -356,7 +356,7 @@ export class StreetLife {
     const one = new THREE.Vector3(1, 1, 1), T = this.traffic;
     this.riders.forEach((p, i) => {
       T.personPoint(p, 0, A);
-      T.personPoint(p, 1, B);
+      T.personPoint(p, 1, B, true);
       const r = this.follow(p.id, A, Math.atan2(B.x - A.x, B.y - A.y), 8, k);
       q.setFromAxisAngle(up, r.h);
       pos.set(r.x, r.y, r.z);
