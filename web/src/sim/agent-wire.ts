@@ -73,8 +73,14 @@ const drifts = (h: { s: number; v: number; tick: number }, s: number, v: number,
 /** how far (m; a quaternion's part, rad) a body's pose may move between two ticks and still be at rest, and stray from
  * the rest pose sent before it is sent again: a car's body standing in a queue jitters by a mm or so */
 export const STILL_M = 0.005, STILL_Q = 1e-3;
-const samePose = (a: BodyPose, b: BodyPose) => a.x === b.x && a.y === b.y && a.z === b.z && a.ride === b.ride && a.qx === b.qx
-  && a.qy === b.qy && a.qz === b.qz && a.qw === b.qw && a.lean === b.lean && a.wheelie === b.wheelie;
+// every field, not a list of them: one added to a pose is then sent when it changes (an object in it always is)
+const samePose = <P extends object>(a: P, b: P | undefined) => {
+  if (!b) return false;
+  const p = a as Record<string, unknown>, q = b as Record<string, unknown>;
+  for (const k in p) if (p[k] !== q[k]) return false;
+  for (const k in q) if (p[k] !== q[k]) return false;
+  return true;
+};
 const still = (a: BodyPose, b: BodyPose) => Math.abs(a.x - b.x) <= STILL_M && Math.abs(a.y - b.y) <= STILL_M && Math.abs(a.z - b.z) <= STILL_M
   && Math.abs(a.ride - b.ride) <= STILL_M && Math.abs(a.qx - b.qx) <= STILL_Q && Math.abs(a.qy - b.qy) <= STILL_Q
   && Math.abs(a.qz - b.qz) <= STILL_Q && Math.abs(a.qw - b.qw) <= STILL_Q && Math.abs((a.lean ?? 0) - (b.lean ?? 0)) <= STILL_Q
@@ -114,7 +120,7 @@ export class AgentWire {
       const v = now[k], w = was[k];
       if (v === w || (later && UNDER_WAY.has(k))) continue;
       if (k === 'detachedPose') {
-        if (c.detachedPose && sameRoadPose(c.detachedPose, was.detachedPose)) continue;
+        if (c.detachedPose && samePose(c.detachedPose, was.detachedPose)) continue;
       } else if (typeof v === 'object' && v && w && JSON.stringify(v) === JSON.stringify(w)) continue;
       (out ??= { id: c.id })[k] = v ?? null;
       was[k] = v;
@@ -454,8 +460,6 @@ const npcPose = (w: NpcWire, ticks: number): WalkPose => {
     ...(kind ? { enemy: kind } : {}), ...(f & NPC_WARN ? { warn: true } : {}) };
 };
 
-const sameRoadPose = (a: RoadPose, b: RoadPose | undefined) => b && a.x === b.x && a.y === b.y && a.z === b.z
-  && a.h === b.h && a.pitch === b.pitch && a.roll === b.roll;
 // what of a car out of the traffic changes as it goes (sent less often while its body is drawn)
 const UNDER_WAY = new Set(['detachedPose', 'v', 'brake', 's', 'ds', 'off', 'dOff', 'wait']);
 
