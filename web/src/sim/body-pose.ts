@@ -7,6 +7,9 @@ import type { BodyDraw, BodyPose } from './contract/agents';
 import type { RoadPose } from './contract/pose';
 import { FALL_MS } from './contract/snapshot';
 
+/** the roll (rad, to the side it fell) of a motorbike lying on its side */
+export const LYING = 1.45;
+
 const smooth01 = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 // a rotation's up (its y axis)
 const upOf = (x: number, y: number, z: number, w: number) => ({ x: 2 * (x * y - w * z), y: 1 - 2 * (x * x + z * z), z: 2 * (y * z + w * x) });
@@ -42,7 +45,7 @@ export function bodyPoseAt(p0: BodyPose, p1: BodyPose, a: number, drive: BodyDra
   if (f) {
     const now = (f.tick - 1 + a) * step * 1000;
     const k = Math.min(1, Math.max(0, (FALL_MS - (f.until - now)) / 450));
-    tilt += (f.side * 1.45 - tilt) * k * k;
+    tilt += (f.side * LYING - tilt) * k * k;
   }
   return { x, y: y + Math.sin(wheelie) * -drive.wheelZ, z, h, pitch: pitch + wheelie, roll: tilt };
 }

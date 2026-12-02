@@ -1544,6 +1544,33 @@ export class WorldSim {
     if (t && speed > t.safe) this.hurt(life, kind, (speed - t.safe) * this.tuning.health.perMs);
   }
 
+  // Those on motorbike id its rider came off (the road physics' word: a hit at speed, a hard landing, a tip over)
+  // thrown ahead of it, on foot where they land, each hurt as by a fall at the hit's speed (m/s), the bike left lying
+  // there. Never through a wall: a wall hit head on leaves no room ahead, and they land beside it
+  private throwOff(id: number, speed: number) {
+    const c = this.carById(id), at = this.entities.pose({ kind: 'car', id });
+    if (!c || !at) return;
+    const b = solidAt(carShape(c), at), W = this.walls, taken: { x: number; z: number }[] = [];
+    const u = { x: Math.sin(at.h), z: Math.cos(at.h) }, off = b.hz + WALKER_R + 0.2, far = Math.min(THROWN_FAR, speed * THROWN_S);
+    for (const [p, P] of [...this.players]) {
+      const e = P.seat?.entity;
+      if (e?.kind !== 'car' || e.id !== id || this.lives.down.has(p)) continue;
+      const to = { x: b.x + u.x * off, z: b.z + u.z * off };
+      let land: WalkPose | null = null;
+      if (!W) land = this.landed({ x: to.x + u.x * far, y: b.y, z: to.z + u.z * far }, at.h);
+      else if (bodyClear(W, to.x, to.z, b.y)) {
+        const steps = Math.ceil(far / 0.25);
+        for (let i = 0; i < steps; i++) if (!walkFrame(W, to, b.y, { x: u.x * far / steps, z: u.z * far / steps }, this.walkSolids(to.x, to.z))) break;
+        if (taken.every((q) => Math.hypot(q.x - to.x, q.z - to.z) > 2 * WALKER_R)) land = this.landed({ ...to, y: W.support(to.x, to.z, b.y + WALKER_STEP) }, at.h);
+      }
+      if (land) taken.push(land);
+      else land = this.beside([b], at.h, taken);
+      this.leaveSeat(p);
+      if (this.walk(p, land)) this.due.push({ kind: 'back', player: p, to: { ...this.players.get(p)!.walk!.pose } });
+      this.crash({ kind: 'player', id: p }, 'fall', speed);
+    }
+  }
+
   // a blast at `at`: every body within its reach hurt, less the further its box is from it
   private blast(at: { x: number; y: number; z: number }, damage: NonNullable<Weapon['damage']>) {
     const R = damage.reach ?? 0, m = R + BODY_FAR;
@@ -1605,8 +1632,13 @@ export class WorldSim {
     // (no voxels to ask: out from its side, a step further for each one out already)
     const at = (W && besideSolids(W, boxes, free)) ?? { x: b.x + Math.cos(b.h) * (b.hx + 1 + taken.length), y: b.y, z: b.z - Math.sin(b.h) * (b.hx + 1 + taken.length) };
     taken.push(at);
+    return this.landed(at, h);
+  }
+
+  // on foot at `at`, facing h: on the ground there, or afloat where that is water
+  private landed(at: Vec3, h: number): WalkPose {
     const water = this.traffic.water?.waterColumn(at.x, at.z, 0, 0)?.water ?? -1;
-    return water >= at.y - 0.5 ? { x: at.x, y: water - FLOAT, z: at.z, h, moving: false, swim: true } : { ...at, h, moving: false };
+    return water >= at.y - 0.5 ? { x: at.x, y: water - FLOAT, z: at.z, h, moving: false, swim: true } : { x: at.x, y: at.y, z: at.z, h, moving: false };
   }
 
   // a player down: their controls let go (as a connection lost), back after Tuning.health.downMs
@@ -1640,7 +1672,12 @@ export class WorldSim {
   private harm() {
     for (const [p, P] of this.players) {
       const s = P.seat;
-      if (s?.role === 'driver' && this.phys) { const v = this.phys.driverHit(p); if (v) this.crash({ kind: 'car', id: s.entity.id }, 'crash', v); }
+      if (s?.role === 'driver' && this.phys) {
+        // (those thrown off first: what the bike passes on reaches only those still on it)
+        const v = this.phys.driverHit(p);
+        if (this.phys.cameOff(p)) this.throwOff(s.entity.id, v);
+        if (v) this.crash({ kind: 'car', id: s.entity.id }, 'crash', v);
+      }
       if (s?.role === 'walker' && P.walk) this.fall(p, P.walk);
     }
     for (const [p, at] of this.lives.down) if (at <= this.clock + 1e-9) this.comeBack(p);
@@ -2037,6 +2074,8 @@ const NPC_AHEAD = 4, NPC_LOOP = 8;
 const CROWD_STOPS = 3, CROWD_AHEAD = 3.5;
 // s a body knocked back is stunned (no blow of its own); m/s a vehicle runs an enemy over at
 const STUN = 0.35, RUN_OVER = 4;
+// how far (m) one thrown off a vehicle flies ahead of it: the s at its crash's speed, at most m
+const THROWN_S = 0.3, THROWN_FAR = 6;
 // (a blast's, a crush's: nobody's own body left out)
 const NOBODY: EntityRef = { kind: 'person', id: -1 };
 // m a zombie's blow at a bystander reaches (a little past its own reach: it drew back at where they were); m/s a

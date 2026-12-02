@@ -8,11 +8,11 @@ import type { DriveNote, FallCause } from '../../sim/contract/events';
 import type { CarEvent } from './car';
 
 // a hit throws the rider off a bike when it costs FALL_HEAD (m/s) along the bike's heading in one step (head on into a
-// wall from ~30 km/h; a glancing scrape or a nudge on a car's corner costs little along it: tools/vehicles.mjs
+// wall from ~25 km/h; a glancing scrape or a nudge on a car's corner costs little along it: tools/vehicles.mjs
 // bike_wall, bike_scrape), or when something moving (a car, a coach) shoves it by FALL_SHOVE (m/s) in any direction (a
 // train into a standing bike: ~12, tools/rapier-car.mjs drive_moving_coach_bike). FALL_NOTE_MS: how long the note
 // says why.
-const FALL_HEAD = 8, FALL_SHOVE = 8, FALL_NOTE_MS = 4000, BACK_M = 12;
+const FALL_HEAD = 7, FALL_SHOVE = 8, FALL_NOTE_MS = 4000, BACK_M = 12;
 const BY = { impact: 'wall', coach: 'train', knock: 'car' } as const;
 
 /** a hit on the player's car by something moving: a train's coach, a car of the traffic (knock); speed: the closing
