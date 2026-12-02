@@ -29,7 +29,6 @@ import webcolors
 from affine import Affine
 from scipy import ndimage
 from shapely.geometry import LineString, Point, shape
-from shapely.ops import substring
 from shapely.strtree import STRtree
 from shapely.ops import unary_union as _uu
 from scipy.spatial import cKDTree
@@ -951,7 +950,8 @@ def ground_classes(ctx):
              [(o_, len(r_), g_ + BASE) for o_, r_, _, g_, _, _ in water_overrides])
     splash_pads = [(int(typ == "relation"), oid, geom) for oid, typ, t, geom in osm.areas if t.get("fountain") == "splash_pad" and not underground(t)]
 
-    # zebra crossings + lane markings on asphalt
+    # zebra crossings on asphalt (no lane markings: a dash one cell wide along a slanted road rasterises to ragged
+    # stairs, noise under the street lamps rather than a line)
     asph = np.isin(gcol, [C["asphalt"], C["asphalt_l"], C["parking"], C["road_paving"]])
     n_cross = 0
     for oid, t, line in osm.lines:
@@ -975,61 +975,12 @@ def ground_classes(ctx):
                 gcol[r, c] = C["mark"]
     note("zebra crossings:", n_cross)
 
-    lane_lines = []
-    for oid, t, line in osm.lines:
-        hw = t.get("highway")
-        if hw not in ("primary", "secondary", "trunk", "primary_link", "secondary_link") or underground(t):
-            continue
-        lanes = int(parse_len(t.get("lanes")) or (2 if hw in ("primary", "secondary", "tertiary") else 1))
-        if lanes < 2:
-            continue
-        width = parse_len(t.get("width")) or lanes * 3.1
-        lw = width / lanes
-        oneway = t.get("oneway") in ("yes", "-1")
-        for k in range(1, lanes):
-            off = -width / 2 + k * lw
-            try:
-                ln = line.offset_curve(off) if abs(off) > 0.2 else line
-            except Exception as exc:
-                note(f"skipped lane marking on OSM way {oid} at offset {off:+.2f} m: {exc!r}")
-                continue
-            if ln.is_empty or ln.length < 4:
-                continue
-            solid = (not oneway) and abs(off) < 0.6
-            if solid:
-                lane_lines.append(ln)
-                continue
-            # (an offset of a line that folds back on itself comes out in pieces: a MultiLineString)
-            for part in getattr(ln, "geoms", [ln]):
-                L = part.length
-                for s in np.arange(1.0, L - 1, 9.0):
-                    lane_lines.append(substring(part, s, min(s + 3, L)))
-    _deg, _hw = {}, {}
-    for oid, t, line in osm.lines:
-        b = (t.get("highway") or "").replace("_link", "")
-        if b not in HW or b not in ROADS or underground(t) or on_bridge(t):
-            continue
-        xy = [tuple(np.round(p, 1)) for p in line.coords]
-        for k, p in enumerate(xy):
-            _deg[p] = _deg.get(p, 0) + (k > 0) + (k < len(xy) - 1)
-            # (the carriageway's own width: an 8-lane approach is 25 m wide, and lane dashes ran on into its junction)
-            _wd = parse_len(t.get("width")) or (parse_len(t.get("lanes")) or 0) * 3.1
-            _hw[p] = max(_hw.get(p, 0), HW[b] / 2, _wd / 2)
-    _junc = [Point(p).buffer(_hw[p] + 4) for p, d in _deg.items() if d >= 3]
-    _junc += [geom for oid, typ, t, geom in osm.areas_with("area:highway") if t.get("junction") and not underground(t)]
-    lm = np.zeros((D, W), np.uint16)
-    burn(lm, [(l, 1) for l in lane_lines], all_touched=False)
-    junction_mask = np.zeros((D, W), np.uint16)
-    burn(junction_mask, [(j, 1) for j in _junc])
-    lm_mask = (lm > 0) & (junction_mask == 0) & np.isin(gcol, [C["asphalt"]])
-    gcol[lm_mask] = C["mark"]
-    note("lane marking cells:", int(lm_mask.sum()))
-    vars(ctx).update(RIVER_LV=RIVER_LV, SANITY=SANITY, TN=TN, core_slice=core_slice, junction_mask=junction_mask,
+    vars(ctx).update(RIVER_LV=RIVER_LV, SANITY=SANITY, TN=TN, core_slice=core_slice,
                      water_overrides=water_overrides,
                      bridge_lines=bridge_lines, bridge_rails=bridge_rails, bridge_road_polys=bridge_road_polys,
                      bridge_roads=bridge_roads, bridge_shapes=bridge_shapes, bridge_ways=bridge_ways,
                      cycle_shapes=cycle_shapes, explicit=explicit, foot_shapes=foot_shapes, gcol=gcol,
-                     is_road=is_road, lit_ground_ways=lit_ground_ways, lm=lm, parking_mask=parking_mask,
+                     is_road=is_road, lit_ground_ways=lit_ground_ways, parking_mask=parking_mask,
                      rail_beds=rail_beds, rails=rails, road_lines=road_lines, splash_pads=splash_pads, tn=tn,
                      tn_cover=tn_cover)
 
@@ -3322,11 +3273,11 @@ def bridges(ctx):
     """The bridges' decks and the ground at their ends (ground.py's decks passes): what stands on a lifted bridgehead
     (the lamps, the trees, the fountain jets) rises with it."""
     (GCTX, H, RIVER_LV, bmask, bridge_lines, bridge_rails, bridge_road_polys, bridge_shapes, bridge_ways, dsm,
-     dsm_mean, dtm, exg, explicit, g, gcol, is_road, jets, junction_mask, lamps, lm, nd_mean, osm, rails, topi,
+     dsm_mean, dtm, exg, explicit, g, gcol, is_road, jets, lamps, nd_mean, osm, rails, topi,
      tree_of_record, veg, vol) = (
         ctx.GCTX, ctx.H, ctx.RIVER_LV, ctx.bmask, ctx.bridge_lines, ctx.bridge_rails, ctx.bridge_road_polys,
         ctx.bridge_shapes, ctx.bridge_ways, ctx.dsm, ctx.dsm_mean, ctx.dtm, ctx.exg, ctx.explicit, ctx.g, ctx.gcol,
-        ctx.is_road, ctx.jets, ctx.junction_mask, ctx.lamps, ctx.lm, ctx.nd_mean, ctx.osm, ctx.rails, ctx.topi,
+        ctx.is_road, ctx.jets, ctx.lamps, ctx.nd_mean, ctx.osm, ctx.rails, ctx.topi,
         ctx.tree_of_record, ctx.veg, ctx.vol)
     # bridges / decks: over the rail cut (DTM drops below them) and the rivers. The deck follows the bridge ways
     # (bridge=yes roads, paths, tracks buffered to their width; man_made=bridge areas only near them). Its top takes the
@@ -3510,11 +3461,9 @@ def bridges(ctx):
     _bw |= _scrap & (deck_col > 0)
     _bwr = np.zeros((D, W), np.uint8)
     burn(_bwr, [(p_, 1) for p_ in bridge_road_polys])
-    _bwc = deck_col.copy()
-    _bwc[_bw & (lm > 0) & (junction_mask == 0) & (deck_col == C["asphalt"])] = C["mark"]
-    gcol[_bw] = _bwc[_bw]
+    gcol[_bw] = deck_col[_bw]
     _rb, _cb = np.nonzero(_bw)
-    vol[g[_rb, _cb] - 1, _rb, _cb] = _bwc[_rb, _cb]
+    vol[g[_rb, _cb] - 1, _rb, _cb] = deck_col[_rb, _cb]
     is_road |= _bw & (_bwr > 0)
     note("deck scraps on the ground dropped:", int(_scrap.sum()), "cells; bridge ways drawn on the ground where it reaches "
          "their level:", int(_bw.sum()), "cells")
@@ -3618,10 +3567,6 @@ def bridges(ctx):
     _dw, (_iw, _jw) = ndimage.distance_transform_edt(~_way, return_indices=True)
     _fill = deck & (deck_col == C["deck"]) & (deck_col[_iw, _jw] == C["ballast"]) & (_dw <= 4)
     deck_col[_fill] = C["ballast"]
-    # the lane markings of the roads on the bridges (they were painted on the ground under the deck)
-    _lm_deck = deck & (lm > 0) & (deck_col == C["asphalt"])
-    deck_col[_lm_deck] = C["mark"]
-    note("lane marking cells on decks:", int(_lm_deck.sum()))
     _rl = np.zeros((D, W), np.uint16)
     burn(_rl, bridge_rails + rails, all_touched=True)  # (the ground track's too: the deck runs on over the abutments)
     _on = deck & (_rl > 0) & np.isin(deck_col, [C["ballast"], C["trambed"]])  # rails lie on a track bed, a tram's too

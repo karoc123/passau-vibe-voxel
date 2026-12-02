@@ -5,7 +5,7 @@ Georgsberg between Veste Oberhaus and Veste Niederhaus) was left out with every 
 Such a tunnel is bored through the ground voxels along its centreline: the floor graded straight from one portal's
 road level to the other's (the street's level at each end of the way), the bore as wide as the carriageway and a
 kerb either side under an arched ceiling (4 m at the walls, 6 m at the crown; a footway 2.6-3.2 m), lined in pale
-masonry with a lamp every 8 m along the crown, the road paved with a dashed lane line. The rock over it stays. Where
+masonry with a lamp every 8 m along the crown, the road paved. The rock over it stays. Where
 the hill does not yet stand 2 m over the crown (the slope in front of a portal) the bore is an open cut down to the
 road, with stone walls; at the face a stone portal wall frames the arch, 2 m higher than the crown.
 
@@ -372,8 +372,7 @@ def _bore(vol, g, C, note, tunnels, lining, masonry, res):
                 add(r, c, z, max(z, int(g0[r, c])))
             on_road = d_ <= hr
             if road or (r, c) not in floor:
-                floor[(r, c)] = (z - 1, (C["mark"] if d_ < 0.5 and s_ % 6.0 < 3.0 and hr >= 2.5 else C["asphalt"])
-                                 if road and on_road else C["kerb"] if road else C["paving2"])
+                floor[(r, c)] = (z - 1, C["asphalt"] if road and on_road else C["kerb"] if road else C["paving2"])
             if on_road:
                 res.floor[r, c] = z if res.floor[r, c] < 0 else min(int(res.floor[r, c]), z)
             if road and bored and d_ < 0.5 and abs((s_ - sp0) % 8.0 - 4.0) < 0.5:
@@ -481,7 +480,7 @@ def _cover(vol, g, C, note, covered, lining, masonry, res, deck_lo=None):
             if kind == "rail":
                 v = C["rail"] if abs(d_ - 0.72) < 0.5 else C["ballast"]
             else:
-                v = C["mark"] if d_ < 0.5 and s_ % 6.0 < 3.0 and half >= 2.5 else C["asphalt"]
+                v = C["asphalt"]
             vol[z - 1, r, c] = v
             g[r, c] = z
             res.floor[r, c] = z if res.floor[r, c] < 0 else min(int(res.floor[r, c]), z)
@@ -596,7 +595,7 @@ def _test():
     for z in range(40):
         vol[z][g > z] = 1
     vol[LOWER + 5:LOWER + 7][:, deck_lo >= 0] = 1
-    C = dict(concrete=2, soil=3, asphalt=4, mark=5, kerb=6, paving2=7, rail=8, ballast=9, lamp=10)
+    C = dict(concrete=2, soil=3, asphalt=4, kerb=6, paving2=7, rail=8, ballast=9, lamp=10)
     bored = build(vol, g, None, C, [11, 12], lambda *a: None, plan_, deck_lo)
     ok = True
 
