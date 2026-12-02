@@ -5,6 +5,13 @@ export const coarsePointer = () => matchMedia('(pointer: coarse)').matches;
 
 export { fetchGzip, fetchJson } from './fetch';
 
+export function uploadAttributePrefix(attribute: THREE.BufferAttribute, count: number) {
+  // The attribute may still have a range pending if it was not drawn after the last update.
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
 export function dataTexture(data: Uint8Array | Uint16Array, w: number, h: number, format: THREE.PixelFormat,
   type: THREE.TextureDataType = THREE.UnsignedByteType) {
   const t = new THREE.DataTexture(data, w, h, format, type);

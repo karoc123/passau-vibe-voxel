@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { uploadAttributePrefix } from '../../util';
 
 /** sparks drawn as points, each falling for life s from where a burst threw it; the live ones packed to the front
  * (the draw range is their count), none allocated after the start. Cooling: each white-hot at first, going red and
@@ -9,7 +10,7 @@ export class Sparks {
   private readonly vel: Float32Array;
   private readonly age: Float32Array;
   private readonly col: Float32Array | null;
-  private readonly geo = new THREE.BufferGeometry();
+  private readonly geo = new THREE.BufferGeometry<{ position: THREE.BufferAttribute; color?: THREE.BufferAttribute }>();
   private next = 0;
 
   constructor(private readonly cap: number, private readonly life: number, private readonly gravity: number, color: number | 'cooling', size = 3) {
@@ -50,8 +51,9 @@ export class Sparks {
 
   update(dt: number) {
     const { pos, vel, age, life, col } = this;
+    const used = Math.min(this.next, this.cap);
     let n = 0;
-    for (let i = 0; i < this.cap; i++) {
+    for (let i = 0; i < used; i++) {
       if (age[i] >= life) continue;
       age[i] += dt;
       if (age[i] >= life) continue;
@@ -64,7 +66,10 @@ export class Sparks {
     }
     this.next = n;
     this.geo.setDrawRange(0, n);
-    if (n) this.geo.attributes.position.needsUpdate = true;
-    if (n && col) this.geo.attributes.color.needsUpdate = true;
+    if (n) {
+      uploadAttributePrefix(this.geo.getAttribute('position'), n);
+      const color = this.geo.getAttribute('color');
+      if (color) uploadAttributePrefix(color, n);
+    }
   }
 }
