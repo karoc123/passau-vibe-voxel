@@ -51,16 +51,39 @@ export interface OpenMeshes extends VehicleMeshes { pane: THREE.InstancedMesh }
 
 const partBox = ([w, h, l, x, y, z, c]: Part, colour: boolean) => box(w, h, l, x, y, z, colour ? new THREE.Color(PALETTE[c as keyof typeof PALETTE]).getHex() : undefined);
 
+function trimLamp(g: THREE.BoxGeometry, opaque: readonly THREE.Box3[]) {
+  g.computeBoundingBox();
+  const bounds = g.boundingBox!, index = g.index!, kept: number[] = [];
+  // Only test lamps, since a buried face of a shadow caster can still change its depth in the shadow map.
+  // BoxGeometry lists each axis's positive face before its negative face.
+  for (let face = 0; face < 6; face++) {
+    const axis = face >> 1, u = (axis + 1) % 3, v = (axis + 2) % 3, positive = face % 2 === 0;
+    const plane = (positive ? bounds.max : bounds.min).getComponent(axis);
+    const buried = opaque.some((b) => {
+      const lo = b.min.getComponent(axis), hi = b.max.getComponent(axis);
+      return (positive ? lo <= plane && plane < hi : lo < plane && plane <= hi)
+        && b.min.getComponent(u) < bounds.min.getComponent(u) && b.max.getComponent(u) > bounds.max.getComponent(u)
+        && b.min.getComponent(v) < bounds.min.getComponent(v) && b.max.getComponent(v) > bounds.max.getComponent(v);
+    });
+    if (!buried) for (let j = 0; j < 6; j++) kept.push(index.getX(face * 6 + j));
+  }
+  if (kept.length < index.count) g.setIndex(kept);
+}
+
 function vehicleMeshes(model: readonly Part[], n: number, mats: { body: THREE.Material; dark: THREE.Material; head: THREE.Material; tail: THREE.Material }): VehicleMeshes {
-  const parts = (want: (c: string) => boolean, colour: boolean) => {
-    const gs = model.filter((p) => want(p[6])).map((p) => partBox(p, colour));
-    return gs.length ? merge(...gs) : new THREE.BufferGeometry();
+  const boxes = (want: (c: string) => boolean, colour = false) => model.filter((p) => want(p[6])).map((p) => partBox(p, colour));
+  const combine = (gs: THREE.BoxGeometry[]) => gs.length ? merge(...gs) : new THREE.BufferGeometry();
+  const paint = boxes((c) => c === 'paint'), fixed = boxes((c) => c !== 'paint' && c !== 'head' && c !== 'tail', true);
+  const opaque = [...paint, ...fixed].map((g) => { g.computeBoundingBox(); return g.boundingBox!; });
+  const lamp = (kind: 'head' | 'tail') => {
+    const gs = boxes((c) => c === kind);
+    for (const g of gs) trimLamp(g, opaque);
+    return combine(gs);
   };
-  const fixed = (c: string) => c !== 'paint' && c !== 'head' && c !== 'tail';
-  const body = instanced(parts((c) => c === 'paint', false), mats.body, n, { shadow: true, color: true });
-  const dark = instanced(parts(fixed, true), mats.dark, n, { shadow: true });
-  const head = instanced(parts((c) => c === 'head', false), mats.head, n);
-  const tail = instanced(parts((c) => c === 'tail', false), mats.tail, n, { color: true });
+  const body = instanced(combine(paint), mats.body, n, { shadow: true, color: true });
+  const dark = instanced(combine(fixed), mats.dark, n, { shadow: true });
+  const head = instanced(lamp('head'), mats.head, n);
+  const tail = instanced(lamp('tail'), mats.tail, n, { color: true });
   // Every part follows the same transform. Sharing the attribute also shares its GPU buffer.
   dark.instanceMatrix = head.instanceMatrix = tail.instanceMatrix = body.instanceMatrix;
   return { body, dark, head, tail };
