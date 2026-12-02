@@ -1,7 +1,7 @@
 // What may be turned from outside the sim: by the orbit menu through a player's request today, by a round's game
 // master later. Controls, not rules: whatever is in the world may be used by whoever is there. No three.js, no DOM
 // (tools/core-deps.mjs).
-import type { ControlRequest, CraftSpot } from './contract/commands';
+import type { ControlRequest, CraftSpot, EnemySpot } from './contract/commands';
 import type { CraftId, CraftType, EnemyKind, PlayerId, Seat, WeaponId } from './contract/ids';
 import type { Craft } from './craft/craft-core';
 import type { WalkPose } from './contract/pose';
@@ -28,9 +28,9 @@ export interface WorldControls {
   /** an NPC enemy put down a few metres ahead of the player on foot, a guard, a lookout or on a patrol round there
    * (false: the player is not on foot); pilot: an enemy plane called to where the player is (false: nowhere for it) */
   addNpc(player: PlayerId, duty: 'guard' | 'patrol' | 'lookout' | 'pilot'): boolean;
-  /** count enemies of a kind with no post put down a few metres ahead of the player on foot (false: not on foot, or a
-   * kind with a post) */
-  addEnemies(player: PlayerId, kind: EnemyKind, count: number): boolean;
+  /** count enemies of a kind put down in a cluster at `at` with no camp (a guard: each at its own post there, facing
+   * h), or without it a few metres ahead of the player on foot (false: not on foot, or no ground there) */
+  addEnemies(player: PlayerId, kind: EnemyKind, count: number, at?: EnemySpot): boolean;
   /** the crowd of enemies round the players at rate (0: none), a group a horde at the chance horde (without: kept) */
   setCrowd(rate: number, horde?: number): void;
   /** weapon put in its slot of the player's kit to try it out, its rounds without end (false: no weapon carried) */
@@ -60,7 +60,7 @@ export function control(w: WorldControls, player: PlayerId, r: ControlRequest): 
     case 'walk': return w.walk(player, r.pose);
     case 'setTime': w.setTime(r.hour, r.day); return true;
     case 'npc': return w.addNpc(player, r.duty);
-    case 'enemy': return w.addEnemies(player, r.enemy, Math.max(1, Math.min(MOST, r.count ?? 1)));
+    case 'enemy': return w.addEnemies(player, r.enemy, Math.max(1, Math.min(MOST, r.count ?? 1)), r.at);
     case 'crowd': w.setCrowd(Math.max(0, Math.min(MOST_RATE, r.rate)), r.horde === undefined ? undefined : Math.max(0, Math.min(1, r.horde))); return true;
     case 'arm': return w.arm(player, r.weapon);
   }

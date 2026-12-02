@@ -15,13 +15,20 @@ export interface Senses {
   sees(player: PlayerId): Vec3 | null;
   /** whether player crouches (seen only near, lost sooner) */
   low(player: PlayerId): boolean;
-  /** the nearest within r m of the others a hunter goes for (a person of the crowd, a guard), where it aims at them;
-   * null: none */
+  /** the nearest it sees within r m of the others on a side hostile to its own (a person of the crowd, an NPC; a
+   * player is nearest's), where it aims at them; null: none */
   bystander(r: number): Vec3 | null;
 }
 
 /** where the enemy is: its feet, and whether it still walks to a goal (false: arrived, or given up) */
 export interface Me { x: number; y: number; z: number; walking: boolean }
+
+/** the sides besides the players (every enemy's foes): the humans (a guard, a lookout, a patrol; the people of the
+ * crowd) and the zombies */
+export type Side = 'humans' | 'zombies';
+
+/** whether one of side a goes for one of side b */
+export const hostile = (a: Side, b: Side) => a !== b;
 
 /** what the mind wants this tick: walk to goal (null: stand; undefined: as before) at speed (m/s), straight at it
  * (direct: a target in sight) and up to its floor goalY (a climber); face h while standing; fire its weapon at a
@@ -72,8 +79,9 @@ export interface EnemySpec<M extends Brain = Brain> {
   readonly burst?: Burst;
   /** m round it within which the others of the crowd are woken when it notices a player (none: its squad is) */
   readonly rally?: number;
-  /** it goes for the people of the crowd and the guards too, and they run from it (a zombie) */
-  readonly hunts?: boolean;
+  /** its side: it goes for those of the others it sees (players first), and the people of the crowd run from a
+   * zombie */
+  readonly side: Side;
   /** a new mind at clock now (a kind put down anywhere: the crowd's; one with a post makes its own) */
   mind?(now: number, rnd: () => number): M;
   /** the unit direction its weapon fires in from `from` at `to` (strayed by its own spread) */

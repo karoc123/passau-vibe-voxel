@@ -10,25 +10,6 @@ Commits stay local.
 
 ## 1. Foundations
 
-### 3. Sides and enemies placed anywhere
-- **Goal:** hostility follows sides, not camps, so the game master can later put enemies anywhere.
-- **Behaviour:**
-  - Sides: players, humans (guard, lookout, patrol) and zombies.
-  - An enemy targets whatever it sees on a hostile side.
-  - Guards take players first, then zombies. Zombies take players first, then human NPCs, as they already do.
-  - Guards now fire at zombies, so a camp becomes a place where both sides wear each other down. Players may lure a
-    horde there.
-- **Where:**
-  - `sim/enemies/` (`enemy.ts` `Senses`, `foes.ts`, `guard/guard-mind.ts`, `zombie.ts`).
-  - `sim/camps.ts`.
-  - The `enemy` control in `sim/controls.ts`, today `addEnemies` near the player.
-- **Done when:**
-  - The host can place an enemy of a kind at a position with no camp.
-  - A guard placed without a camp stands its post.
-  - A guard fires at a zombie in sight and prefers a player.
-  - A check in an existing gate (`npc-fight` or `zombies`) proves it.
-- **Not:** squads, alarms or leashes for enemies placed without a camp. No game master.
-
 ### 10. Shot traces through one body table per tick
 - **Goal:** keep the host's tick cheap under sustained fire by 5+ players. Read `shot-traces-research.md` first.
 - **Behaviour:** nothing visible. Hits stay the same.

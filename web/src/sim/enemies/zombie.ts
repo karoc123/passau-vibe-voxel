@@ -71,7 +71,7 @@ export function zombie(z: ZombieSpec): EnemySpec<ZombieMind> {
     blow: z.blow,
     burst: z.fuse,
     rally: RALLY,
-    hunts: true,
+    side: 'zombies',
     mind: (now, rnd) => ({
       kind: z.kind, cue: null, target: null, seen: null, seenAt: -Infinity, state: 'wander', inSight: false,
       // (their first looks spread over the ticks: not all of a horde's rays in one)

@@ -7,7 +7,7 @@ import { EYE } from '../figure';
 import type { Npc, Npcs } from '../npcs';
 import { at as pathAt } from '../path';
 import type { PedEdge } from '../types';
-import { cue, type Act, type Brain, type Burst, type Senses } from './enemy';
+import { cue, type Act, type Brain, type Burst, type Senses, type Side } from './enemy';
 import { enemyOf, ENEMIES } from './index';
 
 /** what the foes act through (WorldSim's) */
@@ -23,8 +23,9 @@ export interface FoesWorld {
   fire(n: Npc<Brain>, eyes: Vec3, dir: Vec3): void;
   /** a blow of points by NPC n at player */
   strike(n: Npc<Brain>, player: PlayerId, points: number): void;
-  /** the nearest within r m of (x, z) of the others a hunter goes for, where it aims at them; null: none */
-  bystander(x: number, z: number, r: number): Vec3 | null;
+  /** the nearest within r m of (x, z) of the others on a side hostile to side that sees passes, where it aims at
+   * them; null: none */
+  bystander(x: number, z: number, r: number, side: Side, sees: (at: Vec3) => boolean): Vec3 | null;
   /** a blow of points by NPC n at the bystander nearest in its reach (none there now: it misses) */
   maul(n: Npc<Brain>, points: number): void;
   /** a blast at `at` (an NPC's: one that burst) */
@@ -98,7 +99,7 @@ export class Foes {
           return q && visible ? this.copy(q.at) : null;
         },
         low: (player) => !!prey.find((r) => r.player === player)?.low,
-        bystander: (r) => this.w.bystander(me.x, me.z, r),
+        bystander: (r) => this.w.bystander(me.x, me.z, r, spec.side, (at) => this.w.clear(E, at, far)),
       };
       this.act(n, m, spec.think(m, { x: me.x, y: me.y, z: me.z, walking: n.goal !== null }, senses, now, this.rnd));
     }

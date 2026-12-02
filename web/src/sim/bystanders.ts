@@ -1,9 +1,12 @@
-// The others a hunting enemy (a zombie) goes for besides the players: the people of the crowd and the enemies that do
-// not hunt (a camp's guards). The people near one run from it. The crowd is put in cells once a tick, when first
-// asked: each zombie looking for one would otherwise pass over every person. No three.js, no DOM (tools/core-deps.mjs).
+// The others an enemy goes for besides the players: the people of the crowd and the NPCs, of a side hostile to its own
+// (a zombie: the people and a camp's guards; a guard: the zombies). The people near a zombie run from it. The crowd is
+// put in cells once a tick, when first asked: each zombie looking for one would otherwise pass over every person. No
+// three.js, no DOM (tools/core-deps.mjs).
 import { CellHash } from '../core/cell-hash';
+import type { Vec3 } from '../core/vec';
 import type { Person } from './contract/agents';
 import { ENEMIES } from './enemies';
+import { hostile, type Side } from './enemies/enemy';
 import { CHEST } from './figure';
 import type { Life } from './health';
 import type { Npcs } from './npcs';
@@ -22,34 +25,38 @@ export class Bystanders {
   private placed: Placed[] = [];
   private stale = true;
   private tickNo = 0;
+  private readonly at = { x: 0, y: 0, z: 0 };
   private readonly found = { life: null as (Life & { kind: 'npc' | 'person' }) | null, at: { x: 0, y: 0, z: 0 } };
 
   constructor(private readonly traffic: () => Traffic, private readonly npcs: Npcs) {}
 
-  /** a tick begins: the crowd has moved, and a share of the hunters scare the people near them */
+  /** a tick begins: the crowd has moved, and a share of the enemies hostile to the people scare those near them */
   tick() {
     this.stale = true;
     const k = this.tickNo++ % SLICE;
     for (const n of this.npcs.all.values()) {
-      if (n.dead !== null || !n.kind || !ENEMIES[n.kind].hunts || n.id % SLICE !== k) continue;
+      if (n.dead !== null || !n.kind || !hostile(ENEMIES[n.kind].side, 'humans') || n.id % SLICE !== k) continue;
       const { x, z } = n.pose, T = this.traffic();
       this.place().near(x, z, FRIGHT, (q) => T.scare(q.p, x, z));
     }
   }
 
-  /** the nearest within r m of (x, z): its life and its chest (shared: copy it), or null */
-  nearest(x: number, z: number, r: number) {
-    const F = this.found;
+  /** the nearest within r m of (x, z) on a side hostile to side, and seen (sees: asked only of one nearer than the
+   * best yet; none: any): its life and its chest (shared: copy it), or null */
+  nearest(x: number, z: number, r: number, side: Side, sees?: (at: Vec3) => boolean) {
+    const F = this.found, at = this.at;
     let bd = r * r;
     F.life = null;
-    this.place().near(x, z, r, (q) => {
-      const d = (q.x - x) ** 2 + (q.z - z) ** 2;
-      if (d <= bd) { bd = d; F.life = { kind: 'person', id: q.p.id }; F.at.x = q.x; F.at.y = q.y + CHEST; F.at.z = q.z; }
-    });
+    const take = (kind: 'npc' | 'person', id: number, px: number, py: number, pz: number) => {
+      const d = (px - x) ** 2 + (pz - z) ** 2;
+      if (d > bd) return;
+      at.x = px; at.y = py + CHEST; at.z = pz;
+      if (sees && !sees(at)) return;
+      bd = d; F.life = { kind, id }; F.at.x = at.x; F.at.y = at.y; F.at.z = at.z;
+    };
+    if (hostile(side, 'humans')) this.place().near(x, z, r, (q) => take('person', q.p.id, q.x, q.y, q.z));
     this.npcs.near(x, z, r, (n) => {
-      if (!n.kind || ENEMIES[n.kind].hunts) return;
-      const p = n.pose, d = (p.x - x) ** 2 + (p.z - z) ** 2;
-      if (d <= bd) { bd = d; F.life = { kind: 'npc', id: n.id }; F.at.x = p.x; F.at.y = p.y + CHEST; F.at.z = p.z; }
+      if (n.kind && hostile(side, ENEMIES[n.kind].side)) take('npc', n.id, n.pose.x, n.pose.y, n.pose.z);
     });
     return F.life ? F : null;
   }

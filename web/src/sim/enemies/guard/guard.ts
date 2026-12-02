@@ -1,5 +1,5 @@
-// A camp's guard (a lookout, a patrol: the same with another post or other numbers): an MG at a post, the players
-// it sees fired at in bursts. No three.js, no DOM (tools/core-deps.mjs).
+// A guard, a camp's or one put down on its own (a lookout, a patrol: the same with another post or other numbers): an
+// MG at a post, the players it sees fired at in bursts, the zombies it sees when it fights no player. No three.js, no DOM (tools/core-deps.mjs).
 import { HEALTH } from '../../health';
 import { weaponById } from '../../weapons';
 import type { EnemySpec } from '../enemy';
@@ -10,7 +10,7 @@ const rate = weaponById(MG)?.rate ?? 10;
 
 export const GUARD: EnemySpec<Mind> = {
   kind: 'guard',
- 
+  side: 'humans',
   // (as tough as a player: ten MG hits, a grenade at its feet)
   toughness: HEALTH.npc,
   speed: 4,

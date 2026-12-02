@@ -223,7 +223,7 @@ export class WorldSim {
       if (g && n.trigger.pull(g, this.clock)) this.shoot(`npc${n.id}`, { kind: 'avatar', id: n.id }, g, eyes, dir);
     },
     strike: (n, player, points) => this.struck(n, player, points),
-    bystander: (x, z, r) => this.bystanders.nearest(x, z, r)?.at ?? null,
+    bystander: (x, z, r, side, sees) => this.bystanders.nearest(x, z, r, side, sees)?.at ?? null,
     maul: (n, points) => this.mauled(n, points),
     burst: (at, b) => {
       // (drawn as a grenade's: no projectile of its own to end)
@@ -287,17 +287,23 @@ export class WorldSim {
       this.addNpc({ x, y, z }, undefined, duty);
       return true;
     },
-    addEnemies: (player, kind, count) => {
-      const W = this.players.get(player)?.walk;
-      if (this.seat(player)?.role !== 'walker' || !W || !ENEMIES[kind].mind) return false;
-      const p = W.pose;
+    addEnemies: (player, kind, count, at) => {
+      const p = this.players.get(player)?.walk?.pose;
+      if (!at && (this.seat(player)?.role !== 'walker' || !p)) return false;
+      // (at a spot: on its highest floor, where the ground is loaded; else ahead of the player on their floor, a guard
+      // facing them)
+      const c = at ?? { x: p!.x + Math.sin(p!.h) * NPC_AHEAD * 2, z: p!.z + Math.cos(p!.h) * NPC_AHEAD * 2, h: p!.h + Math.PI }, w = this.npcs.world;
+      let put = 0;
       for (let i = 0; i < count; i++) {
-        // (a few in a cluster ahead, not on one spot)
-        const a = p.h + (i ? (this.rnd() - 0.5) * 1.2 : 0), d = NPC_AHEAD * 2 + (i ? this.rnd() * 4 : 0);
-        const x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d;
-        this.addEnemy({ x, y: this.ground?.support(x, z, p.y + 2) ?? p.y, z }, kind);
+        // (a few in a cluster, not on one spot)
+        const a = this.rnd() * Math.PI * 2, d = i ? 1.5 + this.rnd() * 3 : 0, x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d;
+        const y = !at ? this.ground?.support(x, z, p!.y + 2) ?? p!.y : w?.waterColumn(x, z) ? w.support(x, z, CAMP_TOP) : null;
+        if (y === null) continue;
+        if (kind === 'guard') this.addNpc({ x, y, z }, undefined, { kind, x, z, h: c.h });
+        else this.addEnemy({ x, y, z }, kind);
+        put++;
       }
-      return true;
+      return put > 0;
     },
     setCrowd: (rate, horde) => {
       this.foes.rate = rate;
@@ -1519,9 +1525,10 @@ export class WorldSim {
     this.due.push({ kind: 'struck', ...fallen(p), pose: { ...pose, pitch: 0, roll: 0 }, vx: u.x * FELLED, vz: u.z * FELLED });
   }
 
-  // NPC n's blow of points at the bystander nearest in its reach, if one is still there: a person of the crowd, a guard
-  private mauled(n: { id: number; pose: Vec3 }, points: number) {
-    const b = this.bystanders.nearest(n.pose.x, n.pose.z, MAUL);
+  // NPC n's blow of points at the bystander of a hostile side nearest in its reach, if one is still there
+  private mauled(n: { id: number; pose: Vec3; kind: EnemyKind | null }, points: number) {
+    if (!n.kind) return;
+    const b = this.bystanders.nearest(n.pose.x, n.pose.z, MAUL, ENEMIES[n.kind].side);
     if (!b?.life) return;
     const at = { x: n.pose.x, y: n.pose.y + EYE, z: n.pose.z }, life = b.life;
     this.hurt(life, 'melee', points, at);

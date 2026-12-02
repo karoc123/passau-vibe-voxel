@@ -8,7 +8,7 @@ import { keep, type Act, type Brain, type Me, type Senses } from '../enemy';
  * Tuning.lookout); a patrol walks its loop's points in turn */
 export type Duty = { kind: 'guard' | 'lookout'; x: number; z: number; h: number } | { kind: 'patrol'; loop: readonly { x: number; z: number }[] };
 
-/** post: on its duty; attack: a player in sight; search: walking to where it last saw them; back: to its post */
+/** post: on its duty (a zombie in sight fired at from where it is); attack: a player in sight; search: walking to where it last saw them; back: to its post */
 type MindState = 'post' | 'attack' | 'search' | 'back';
 
 export interface Mind extends Brain {
@@ -29,6 +29,8 @@ export interface Mind extends Brain {
   burst: number;
   looked: number;
   there: number;
+  /** the zombie it fires at, as it last looked (no player in sight; null: none) */
+  foe: Vec3 | null;
 }
 
 // A player is looked for every LOOK s (a ray a player near costs, each NPC each look). Out of sight LOST s it
@@ -39,7 +41,7 @@ const STROLL = 1.6, RUN = 4;
 
 export function newMind(duty: Duty, now: number, k: NpcTuning, squad: number | null = null): Mind {
   return { kind: 'guard', duty, k, squad, cue: null, state: 'post', target: null, seen: null, seenAt: -Infinity, since: now, leg: 0, ready: Infinity, burst: k.burst,
-    looked: -Infinity, there: -1 };
+    looked: -Infinity, there: -1, foe: null };
 }
 
 
@@ -57,6 +59,17 @@ export function think(m: Mind, me: Me, s: Senses, now: number, rate: number): Ac
         go('attack');
       }
     }
+    // (a player first: a zombie only when it fights none)
+    const f = m.state === 'attack' ? null : s.bystander(m.k.sight);
+    if (f && !m.foe) { m.ready = now + m.k.react; m.burst = m.k.burst; }
+    if (!f) m.foe = null;
+    else if (m.foe) { m.foe.x = f.x; m.foe.y = f.y; m.foe.z = f.z; } else m.foe = { x: f.x, y: f.y, z: f.z };
+  }
+  if (m.state !== 'attack' && m.foe) {
+    // (it stands where it is: a zombie comes to it)
+    const act: Act = { goal: null, speed: RUN, face: Math.atan2(m.foe.x - me.x, m.foe.z - me.z) };
+    fire(m, act, m.foe, now, rate);
+    return act;
   }
   const c = m.cue;
   m.cue = null;
@@ -75,11 +88,7 @@ export function think(m: Mind, me: Me, s: Senses, now: number, rate: number): Ac
       const d = Math.hypot(seen.x - me.x, seen.z - me.z), to = d > ENGAGE ? leashed(m, seen) : null;
       const act: Act = { goal: to && Math.hypot(to.x - me.x, to.z - me.z) > 1 ? to : null, speed: RUN, face: Math.atan2(seen.x - me.x, seen.z - me.z) };
       // (a shot only at a target seen at the last look: none into the wall it went behind)
-      if (now - m.seenAt < LOOK * 1.5 && now >= m.ready) {
-        act.fire = { x: seen.x, y: seen.y, z: seen.z };
-        if (--m.burst > 0) m.ready = now + 1 / rate - 1e-9;
-        else { m.burst = m.k.burst; m.ready = now + m.k.pause; }
-      }
+      if (now - m.seenAt < LOOK * 1.5) fire(m, act, seen, now, rate);
       return act;
     }
     case 'search': {
@@ -101,6 +110,14 @@ export function think(m: Mind, me: Me, s: Senses, now: number, rate: number): Ac
   }
   if (now > m.since && !me.walking) { go('post'); return post(m, me); }
   return { goal: { x: to.x, z: to.z }, speed: RUN };
+}
+
+// a shot of its burst at `at` when it is ready (rate: the weapon's shots a second)
+function fire(m: Mind, act: Act, at: Vec3, now: number, rate: number) {
+  if (now < m.ready) return;
+  act.fire = { x: at.x, y: at.y, z: at.z };
+  if (--m.burst > 0) m.ready = now + 1 / rate - 1e-9;
+  else { m.burst = m.k.burst; m.ready = now + m.k.pause; }
 }
 
 // on its duty: a guard (a lookout) back on its spot and facing its way; a patrol on to its next point when one is

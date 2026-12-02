@@ -3,7 +3,8 @@
 // behind a wall and notices one in sight; it fires the MG and that player's health drops on the host and the page; the
 // player gone behind a building, it searches where it saw them and goes back to its post; a patrol walks its loop;
 // one NPC killed by the MG and one by a grenade lie (drawn so on the page), take no more harm, and are gone later;
-// the debug request puts a guard and a patrol down ahead of the player. Printed: the bytes 10 NPCs in sight cost a
+// the debug request puts a guard and a patrol down ahead of the player; the enemy control puts a guard down at a spot
+// with no camp: it stands its post, fires at a walker in sight and takes a player in sight over it. Printed: the bytes 10 NPCs in sight cost a
 // player (deflated, as over the network), the host's cost with 10 and 50 NPCs, some fighting.
 // usage (in web/): node tools/npc-fight.mjs; prints PASS lines, or FAIL and exit 1
 import zlib from 'node:zlib';
@@ -105,6 +106,30 @@ const made = [...N.all.values()].filter((n) => !before.has(n.id)), aw = sim.play
 check(made.length === 2 && made[0].brain.duty.kind === 'guard' && made[1].brain.duty.kind === 'patrol' && made.every((n) => Math.hypot(n.pose.x - aw.x, n.pose.z - aw.z) < 5)
   && A.c.results('npc').length === 2 && A.c.results('npc').every((r) => r.ok), `the debug request puts a guard and a patrol down ahead of A (${made.map((n) => n.brain.duty.kind)})`);
 for (const n of made) N.all.delete(n.id);
+
+// sides, not camps: the enemy control puts a guard down at a spot, no camp and nobody near; it stands its post there,
+// fires at a walker put down 25 m off in its sight till it falls, and takes A in sight first over another
+const S = { x: 250.5, z: 200.5 }, fresh = () => [...N.all.values()].filter((n) => !before.has(n.id));
+B.c.send({ kind: 'request', request: { kind: 'enemy', enemy: 'guard', at: { ...S, h: 0 } } });
+await tick(60);
+const [lone] = fresh();
+check(lone?.brain.duty.kind === 'guard' && lone.brain.squad === null && lone.brain.state === 'post' && near(lone, S, 0.5) && !lone.goal && B.c.results('enemy').at(-1)?.ok,
+  `the enemy control puts a guard down at a spot with no camp, standing its post (${lone?.brain.state}, squad ${lone?.brain.squad})`);
+B.c.send({ kind: 'request', request: { kind: 'enemy', enemy: 'walker', at: { x: S.x, z: S.z + 25, h: 0 } } });
+await tick(2);
+const walker = fresh().find((n) => n.kind === 'walker');
+t0 = sim.tick;
+for (let i = 0; i < 60 / STEP && walker?.dead === null; i++) await tick();
+// (nothing else there harms it)
+check(!!walker && walker.dead !== null && near(lone, S, 0.5), `it fires at a walker in its sight from its post till it falls (after ${((sim.tick - t0) * STEP).toFixed(1)} s)`);
+B.c.send({ kind: 'request', request: { kind: 'enemy', enemy: 'walker', at: { x: S.x + 20, z: S.z + 20, h: 0 } } });
+await tick(30);
+const busy = lone.brain.foe !== null;
+walk(A, S.x, S.z - 25, 0);
+await tick(15);
+check(busy && lone.brain.state === 'attack' && lone.brain.target === 'a' && lone.brain.foe === null,
+  `fighting a walker, it turns to A once in sight (${lone.brain.state}, target ${lone.brain.target})`);
+for (const n of fresh()) N.all.delete(n.id);
 
 // killed by the MG: A fires at the guard from 25 m (it fires back)
 walk(A, 100.5, 125.5, Math.PI);
