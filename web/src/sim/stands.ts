@@ -18,7 +18,7 @@ import { craftOf } from './crafts';
 
 import { VoxelCollision } from './craft/voxel-collision';
 import { CAR_COLOURS } from './flow';
-import { at } from './path';
+import { at, MITRE } from './path';
 import type { Tuning } from './tuning';
 import type { Road } from './types';
 import { trafficType } from './vehicles';
@@ -244,16 +244,20 @@ export class Stands {
     return true;
   }
 
-  // whether a disc of r m round (x, z) keeps off every carriageway near box: what stands on a road stops the traffic
-  private roadsIn(box: readonly [number, number, number, number]) {
-    const M = ROAD_REACH, cells = new Map<number, number[]>(), pt = { x: 0, y: 0, z: 0 };
-    const key = (x: number, z: number) => Math.floor(x / ROAD_CELL) * 65536 + Math.floor(z / ROAD_CELL);
-    // (each road's box, once: a block samples only the roads that reach it)
-    const B = this.roadBoxes ??= Float64Array.from(this.w.roads.flatMap((e) => {
+  // Road boxes let each block skip distant roads before sampling poses along them.
+  private roadBounds() {
+    return this.roadBoxes ??= Float64Array.from(this.w.roads.flatMap((e) => {
       let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
       for (const q of e.p) { x0 = Math.min(x0, q[0]); z0 = Math.min(z0, q[1]); x1 = Math.max(x1, q[0]); z1 = Math.max(z1, q[1]); }
       return [x0, z0, x1, z1];
     }));
+  }
+
+  // whether a disc of r m round (x, z) keeps off every carriageway near box: what stands on a road stops the traffic
+  private roadsIn(box: readonly [number, number, number, number]) {
+    const M = ROAD_REACH, cells = new Map<number, number[]>(), pt = { x: 0, y: 0, z: 0 };
+    const key = (x: number, z: number) => Math.floor(x / ROAD_CELL) * 65536 + Math.floor(z / ROAD_CELL);
+    const B = this.roadBounds();
     for (let i = 0; i < this.w.roads.length; i++) {
       const e = this.w.roads[i], R = M + 20;
       if (B[4 * i] > box[2] + R || B[4 * i + 1] > box[3] + R || B[4 * i + 2] < box[0] - R || B[4 * i + 3] < box[1] - R) continue;
@@ -421,9 +425,12 @@ export class Stands {
 
     // cars: on the verge of the slower roads, level, along the road
     const cars: Cand[] = [], pt = { x: 0, y: 0, z: 0 }, ahead = { x: 0, y: 0, z: 0 };
-    for (const e of this.w.roads) {
+    const B = this.roadBounds();
+    for (let i = 0; i < this.w.roads.length; i++) {
+      const e = this.w.roads[i];
       if (e.v > CAR_ROAD) continue;
-      const off = laneOffset(e, e.lanes - 1) + CAR_VERGE;
+      const off = laneOffset(e, e.lanes - 1) + CAR_VERGE, reach = MITRE * Math.abs(off);
+      if (B[4 * i] > x1 + reach || B[4 * i + 1] > z1 + reach || B[4 * i + 2] < x0 - reach || B[4 * i + 3] < z0 - reach) continue;
       for (let s = CAR_EVERY / 2; s < e.L - CAR_EVERY / 2; s += CAR_EVERY) {
         at(e, s, off, pt);
         if (pt.x < x0 || pt.y < z0 || pt.x >= x1 || pt.y >= z1) continue;

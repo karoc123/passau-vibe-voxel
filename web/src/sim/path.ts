@@ -52,7 +52,7 @@ export function prepPath<T extends PathData>(e: T): T & Path {
 }
 
 // the mitre at a sharp corner at most this many times the offset (a turn of up to 120 degrees mitred in full)
-const MITRE = 2;
+export const MITRE = 2;
 
 // The point at arc length s (extended straight beyond either end), off metres to the right. Off the line it is on the
 // offset path that joins the segments' offsets at their corners mitred: from point to point the offset swings from one
