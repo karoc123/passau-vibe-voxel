@@ -40,6 +40,9 @@ const BUDGET = { cars: 700, peds: 800, bikes: 80 };
 // every viewer. PARKED_MAX bounds them all for the host's tick (eight for each of sixteen players spread out); over
 // it the fullest cell gives up its oldest, in sight or not.
 const PARKED = 8, PARKED_MAX = 128;
+// people scared (a zombie near, a blow): they run (m/s; on a bike) away from it for PANIC s, over a red light too; one
+// put down off a motorbike stands on the nearest footway within OFF_BIKE m
+const RUN = 5.2, RUN_BIKE = 7.5, PANIC = 8, OFF_BIKE = 30;
 // Player edits (core/live-edits.ts, told by edited()): the paths' heights are baked (scripts/traffic.py), so only
 // where the city was edited is the ground under a person looked at (Ground.support): more than HOLE m under their
 // path's height and they fall (dropped: drawn falling, view/life.ts). The cars there are bodies (life-phys.ts): theirs fall.
@@ -206,6 +209,9 @@ export class Traffic {
   private readonly sF = pt();
   private readonly sC = pt();
   private readonly pA = pt();
+  private readonly pB = pt();
+  // the people running scared: till when, and their pace before
+  private readonly panic = new Map<Person, { until: number; v: number }>();
 
   /** activeR: the radius (m) of each player's circle */
   constructor(data: TrafficData, private readonly seed = DEFAULT_SEED, readonly activeR = ACTIVE_R) {
@@ -609,6 +615,7 @@ export class Traffic {
     this.snapshot();
     if (this.editBoxes.length) this.dropOverHoles();
     this.stepCars(dt);
+    if (this.panic.size) this.calm();
     this.stepPeople(dt);
     this.stepRiders(dt);
     this.trains.tick(this.t, hour);
@@ -1103,7 +1110,8 @@ export class Traffic {
     let left = over.reduce((a, o) => a + Math.max(0, o), 0);
     for (let i = list.length - 1; i >= 0 && left > 0; i--) {
       const p = list[i], f = this.pedOwner[p.e];
-      if (this.held.person.has(p.id) || f < 0 || over[f] <= 0) continue;
+      // (one running scared is in play: kept)
+      if (this.held.person.has(p.id) || this.panic.has(p) || f < 0 || over[f] <= 0) continue;
       this.personPoint(p, 0, P);
       if (this.far(P.x, P.y, P.z, PED_POP_R)) { gone.add(p); over[f]--; left--; }
     }
@@ -1176,7 +1184,50 @@ export class Traffic {
     const list = p.bike ? this.riders : this.people, i = list.indexOf(p);
     if (i < 0 || this.held.person.has(p.id)) return false;
     list.splice(i, 1);
+    this.panic.delete(p);
     return true;
+  }
+
+  /** the person (on foot or on a bike) by id, or undefined: not in the crowd */
+  person(id: number) { return this.people.find((q) => q.id === id) ?? this.riders.find((q) => q.id === id); }
+
+  /** p scared by something at (x, z): running away from it along their way for a while */
+  scare(p: Person, x: number, z: number) {
+    const was = this.panic.get(p);
+    this.panic.set(p, { until: this.t + PANIC, v: was?.v ?? p.v });
+    p.v = Math.max(was?.v ?? p.v, p.bike ? RUN_BIKE : RUN);
+    p.wait = false;
+    const a = this.personPoint(p, 0, this.pA, true), b = this.personPoint(p, 0.5, this.pB, true);
+    if ((b.x - x) ** 2 + (b.y - z) ** 2 < (a.x - x) ** 2 + (a.y - z) ** 2) p.dir *= -1;
+  }
+
+  /** a person in a shirt of col put down on the footway nearest (x, z), running from there (off a motorbike taken);
+   * false: no footway near */
+  putDown(x: number, z: number, col: string) {
+    let best = -1, bs = 0, bd = OFF_BIKE * OFF_BIKE;
+    for (const r of this.regions) for (const ei of r.pedAct) {
+      const e = this.peds[ei];
+      for (let i = 0; i + 1 < e.p.length; i++) {
+        const [ax, az] = e.p[i], [bx, bz] = e.p[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+        const u = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
+        const d = (ax + u * dx - x) ** 2 + (az + u * dz - z) ** 2;
+        if (d < bd) { bd = d; best = ei; bs = e.cum[i] + u * (e.cum[i + 1] - e.cum[i]); }
+      }
+    }
+    if (best < 0) return false;
+    const p: Person = { kind: 'person', id: this.personSeq++, e: best, dir: 1, s: bs, v: 1.3, lat: 0.6, ph: 0, wait: false, col };
+    this.people.push(p);
+    this.scare(p, x, z);
+    return true;
+  }
+
+  // the scared back at their pace once it is over (or gone from the crowd); till then not waiting at a red light
+  private calm() {
+    for (const [p, P] of this.panic) {
+      if (this.t < P.until && (p.bike ? this.riders : this.people).includes(p)) { p.wait = false; continue; }
+      p.v = P.v;
+      this.panic.delete(p);
+    }
   }
 
   // ------------------------------------------------------------------ following

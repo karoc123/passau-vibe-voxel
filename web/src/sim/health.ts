@@ -6,8 +6,8 @@ import { byCraft } from './crafts';
 import { tough, type Toughness } from './toughness';
 
 /** what has health: a player wherever they are (on foot, at a wheel, along for the ride), a car, a craft, an NPC (by
- * its avatar's id) */
-export type Life = { kind: 'player'; id: PlayerId } | { kind: 'car' | 'craft'; id: number } | { kind: 'npc'; id: number };
+ * its avatar's id), a person of the crowd */
+export type Life = { kind: 'player'; id: PlayerId } | { kind: 'car' | 'craft'; id: number } | { kind: 'npc'; id: number } | { kind: 'person'; id: number };
 export const lifeKey = (l: Life) => `${l.kind}:${l.id}`;
 
 /** perMs: points per m/s a crash or a fall is past its safe speed; downMs: how long a player at 0 is down before they
@@ -15,6 +15,7 @@ export const lifeKey = (l: Life) => `${l.kind}:${l.id}`;
 export interface HealthTuning {
   readonly player: Toughness;
   readonly npc: Toughness;
+  readonly person: Toughness;
   readonly car: Readonly<Record<VehicleId, Toughness>>;
   readonly craft: Readonly<Record<CraftType, Toughness>>;
   readonly perMs: number;
@@ -33,6 +34,8 @@ export const HEALTH: HealthTuning = frozen({
   player: tough(100, 1, 1, 1, 0, 9),
   // (as tough as a player: ten MG hits, a grenade at its feet)
   npc: tough(100, 1, 1, 1, 0, 9),
+  // (a passer-by: two of a walker's blows, four MG hits)
+  person: tough(40, 1, 1, 1, 0, 9),
   car: frozen({
     car: tough(150, 0.4, 1, 1, 0.25, 11), city: tough(125, 0.4, 1, 1, 0.25, 11), coupe: tough(130, 0.4, 1, 1, 0.25, 11),
     classic: tough(145, 0.4, 1, 1, 0.25, 11), van: tough(180, 0.4, 1, 1, 0.25, 11),

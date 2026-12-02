@@ -1,5 +1,6 @@
 // What every zombie does, whatever its kind: it wanders, goes after a player it sees or hears, and strikes when in
-// reach after drawing back its blow (a windup to see coming and step away from). Never ranged: a roof out of its
+// reach after drawing back its blow (a windup to see coming and step away from). With no player to go after it goes
+// for a person of the crowd or a guard near (they run, so mostly the slow are caught, or those it meets). Never ranged: a roof out of its
 // reach is a refuge (but from a climber). A kind's package gives its numbers and what it does besides (a scream, a
 // fuse, climbing). No three.js, no DOM (tools/core-deps.mjs).
 import type { EnemyKind } from '../contract/ids';
@@ -40,11 +41,15 @@ export interface ZombieMind extends Brain {
   screamAt: number;
   fuseAt: number;
   stunned: number;
+  /** the bystander it goes for, as it last looked (no player in sight) */
+  prey: { x: number; y: number; z: number } | null;
 }
 
 // m it sees and hears a player within; reach of a blow across and up; m/s it wanders at; m round it the crowd wakes
 // when it notices a player
 const SIGHT = 45, HEAR = 90, REACH = 1.6, REACH_Y = 1.8, WANDER = 1.1, RALLY = 12;
+// m it goes for a bystander within (one further off has run before it comes)
+const PREY = 12;
 // a look every LOOK s (LOOK_FAR when its target is far or it has none: each look a ray); out of sight LOST s it
 // searches where it last saw them, looks round there SEARCH s; past LEASH m it gives up. A crouching player is seen
 // within LOW m only, lost after LOST_LOW s, given up past LEASH_LOW m: sneaking past a crowd works, outrunning it too
@@ -52,7 +57,7 @@ const LOOK = 0.2, LOOK_FAR = 0.6, FAR = 45, LOST = 3, SEARCH = 4, LEASH = 55, LO
 
 // (one act for all: read by the host before the next mind thinks)
 const ACT: Act = { speed: 0 };
-const CLEAR: Act = { goal: undefined, speed: 0, direct: undefined, goalY: undefined, face: undefined, fire: undefined, strike: undefined, warn: undefined,
+const CLEAR: Act = { goal: undefined, speed: 0, direct: undefined, goalY: undefined, face: undefined, fire: undefined, strike: undefined, maul: undefined, warn: undefined,
   alarm: undefined, call: undefined, burst: undefined };
 const GOAL = { x: 0, z: 0 };
 
@@ -66,11 +71,12 @@ export function zombie(z: ZombieSpec): EnemySpec<ZombieMind> {
     blow: z.blow,
     burst: z.fuse,
     rally: RALLY,
+    hunts: true,
     mind: (now, rnd) => ({
       kind: z.kind, cue: null, target: null, seen: null, seenAt: -Infinity, state: 'wander', inSight: false,
       // (their first looks spread over the ticks: not all of a horde's rays in one)
       lookAt: now + rnd() * LOOK, lookEvery: LOOK, there: -1, wanderAt: now + rnd() * 3, blowAt: -1, ready: now,
-      screamAt: now + rnd() * 2, fuseAt: -1, stunned: -Infinity,
+      screamAt: now + rnd() * 2, fuseAt: -1, stunned: -Infinity, prey: null,
     }),
     sight: () => SIGHT,
     low: LOW,
@@ -91,7 +97,10 @@ export function zombie(z: ZombieSpec): EnemySpec<ZombieMind> {
         if (!at) { const n = s.nearest(); if (n) { m.target = n.player; at = n.at; } }
         m.inSight = !!at;
         if (at) { keep(m, at); m.seenAt = now; m.state = 'chase'; }
-        m.lookEvery = !m.seen || (m.seen.x - me.x) ** 2 + (m.seen.z - me.z) ** 2 > FAR * FAR ? LOOK_FAR : LOOK;
+        const b = at ? null : s.bystander(PREY);
+        if (!b) m.prey = null;
+        else if (m.prey) { m.prey.x = b.x; m.prey.y = b.y; m.prey.z = b.z; } else m.prey = { x: b.x, y: b.y, z: b.z };
+        m.lookEvery = m.prey || (m.seen && (m.seen.x - me.x) ** 2 + (m.seen.z - me.z) ** 2 <= FAR * FAR) ? LOOK : LOOK_FAR;
         m.lookAt = now + m.lookEvery;
       }
       if (wandering && m.state === 'chase') act.alarm = true;
@@ -134,6 +143,19 @@ export function zombie(z: ZombieSpec): EnemySpec<ZombieMind> {
         if (m.there < 0) m.there = now;
         if (now - m.there <= SEARCH) { act.face = Math.atan2(seen.x - me.x, seen.z - me.z) + Math.sin((now - m.there) * 1.5) * 1.2; return act; }
         Object.assign(m, { target: null, seen: null, state: 'wander' });
+      }
+      const p = m.prey;
+      if (p && m.state === 'wander') {
+        const d = Math.hypot(p.x - me.x, p.z - me.z), face = Math.atan2(p.x - me.x, p.z - me.z);
+        if (d <= REACH && Math.abs(p.y - (me.y + CHEST)) <= REACH_Y) {
+          if (m.blowAt < 0 && now >= m.ready) m.blowAt = now + z.windup;
+          if (m.blowAt >= 0 && now >= m.blowAt) { act.maul = true; m.blowAt = -1; m.ready = now + z.pause; }
+          act.goal = null; act.face = face; act.warn = m.blowAt >= 0 || !!act.maul;
+          return act;
+        }
+        if (m.blowAt >= 0 && d > REACH * 1.15) m.blowAt = -1;
+        act.goal = to(p.x, p.z); act.face = face; act.direct = true; act.warn = m.blowAt >= 0;
+        return act;
       }
       return wander(m, me, now, rnd, act);
     },

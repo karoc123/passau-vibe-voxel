@@ -7,7 +7,8 @@
 // world's height or not at all. A parked camper is reached from off its nose by its real length, a motorbike not from
 // as far. Then on the real data (when there): the same as the helicopter's for a car of the traffic, its seat taken
 // with the road physics, and the car left parked with the walker beside it; a car rolling slowly and one going at
-// the street's speed each got into from beside it, going on under its new driver.
+// the street's speed each got into from beside it, going on under its new driver; a motorbike of the traffic taken, its
+// rider put off on the footway beside it, running.
 // usage (in web/): node tools/board.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
@@ -47,7 +48,7 @@ const { fromBox } = await imp('src/sim/walk-bounds.ts');
 const { craftBox, carShape } = await imp('src/sim/solids.ts');
 const { CEILING } = await imp('src/sim/craft/voxel-collision.ts');
 const { SPAWN_HEIGHT } = await imp('src/sim/craft/craft-collision.ts');
-const { VEHICLES } = await imp('src/sim/vehicles.ts');
+const { PALETTE, VEHICLES } = await imp('src/sim/vehicles.ts');
 
 // the scenario on one vehicle: ref, its footprint now (box()), the seat's role; wait: ticks for a seat's answer
 async function scenario(what, host, P, ref, role, box, wait = 2) {
@@ -186,11 +187,11 @@ else {
   await scenario('car', host, P, ref, 'driver', box, 30);
 
   // (beside one moving, 1 m off its side as the host has it; the walk and the seat asked together)
-  const beside = async (name, moving) => {
+  const beside = async (name, moving, kind = (c) => !c.bus) => {
     const runner = P.add(name);
     walk(runner, spot.x + 30, 0, spot.y);
     await P.tick(3);
-    const pick = () => T.cars.find((c) => !c.bus && moving(c.v));
+    const pick = () => T.cars.find((c) => kind(c) && moving(c.v));
     for (let i = 0; i < 300 && !pick(); i++) await P.tick(1);
     const car = pick();
     if (!car) return { car: null, v: 0, r: [], runner };
@@ -212,6 +213,15 @@ else {
   const riders = new Set(T.riders.map((p) => p.id)), tall = (b) => (riders.has(b.entity.id) ? RIDER_TOP : BODY_HEAD);
   check(crowd.length > 0 && crowd.every((b) => b.ht === tall(b)),
     `the crowd's ${crowd.length} bodies as tall as the figure (${BODY_HEAD.toFixed(3)} m, a rider's head ${RIDER_TOP.toFixed(3)} m)`);
+  // a motorbike of the traffic taken: its rider off it, a person on the footway beside it running
+  const bike = await beside('biker', () => true, (c) => c.vt === 'moto');
+  // (no shirt of the crowd's is the rider's jacket)
+  const off = () => T.people.find((q) => q.col === PALETTE.jacket);
+  if (bike.car) {
+    const p = host.sim.entities.pose({ kind: 'car', id: bike.car.id }), q = off(), at = q && T.personPoint(q, 0, { x: 0, y: 0, z: 0 });
+    check(bike.r.some((r) => r.ok) && !!q && q.v >= 5 && Math.hypot(at.x - p.x, at.y - p.z) < 40,
+      `a motorbike of the traffic taken: its rider on the footway beside it (${at ? Math.hypot(at.x - p.x, at.y - p.z).toFixed(1) : '-'} m), running at ${q?.v.toFixed(1)} m/s (${JSON.stringify(bike.r)})`);
+  } else console.log('SKIP board moto: no motorbike in the traffic near');
   host.dispose();
 }
 

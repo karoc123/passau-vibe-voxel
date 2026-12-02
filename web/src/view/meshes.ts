@@ -165,7 +165,8 @@ export class LifeMeshes {
     for (const id of VEHICLE_IDS) this.vehicles[id] = vehicleMeshes(closed(VEHICLES[id].model), MAX_CARS, mats);
     const pane = std({ color: PALETTE.glass, roughness: 0.15, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });
     for (const id of VEHICLE_IDS) {
-      const { parts, panes } = opened(VEHICLES[id].model);
+      // (open: a player sits in it, or it is out of the traffic; its rider of the traffic's is not)
+      const t = VEHICLES[id], { parts, panes } = opened(t.model.filter((p) => !t.rider?.includes(p)));
       const glass = panes.length ? merge(...panes.map(paneBox)) : new THREE.BufferGeometry();
       this.open[id] = { ...vehicleMeshes(parts, OPEN_CARS, mats), pane: instanced(glass, pane, OPEN_CARS) };
     }

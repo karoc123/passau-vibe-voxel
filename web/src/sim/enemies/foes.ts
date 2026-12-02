@@ -23,6 +23,10 @@ export interface FoesWorld {
   fire(n: Npc<Brain>, eyes: Vec3, dir: Vec3): void;
   /** a blow of points by NPC n at player */
   strike(n: Npc<Brain>, player: PlayerId, points: number): void;
+  /** the nearest within r m of (x, z) of the others a hunter goes for, where it aims at them; null: none */
+  bystander(x: number, z: number, r: number): Vec3 | null;
+  /** a blow of points by NPC n at the bystander nearest in its reach (none there now: it misses) */
+  maul(n: Npc<Brain>, points: number): void;
   /** a blast at `at` (an NPC's: one that burst) */
   burst(at: Vec3, b: Burst): void;
   /** the camp whose squad has noticed a player */
@@ -88,6 +92,7 @@ export class Foes {
           return q && this.w.clear(E, q.at, sight(q)) ? this.copy(q.at) : null;
         },
         low: (player) => !!prey.find((r) => r.player === player)?.low,
+        bystander: (r) => this.w.bystander(me.x, me.z, r),
       };
       this.act(n, m, spec.think(m, { x: me.x, y: me.y, z: me.z, walking: n.goal !== null }, senses, now, this.rnd));
     }
@@ -120,6 +125,7 @@ export class Foes {
       this.w.fire(n, eyes, spec.aim(m, eyes, act.fire, this.rnd));
     }
     if (act.strike && spec.blow) this.w.strike(n, act.strike, spec.blow);
+    if (act.maul && spec.blow) this.w.maul(n, spec.blow);
   }
 
   // the crowd's enemies within r m of at with no target of their own told where m saw its target
