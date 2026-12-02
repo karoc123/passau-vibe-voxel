@@ -34,12 +34,13 @@ import type { WaterColumns } from './river';
 import { applyNow as applyEdit, crater, freed, inSpans, type SpansOp, type WorldOp } from '../core/world-edits';
 import { PIECE_G } from '../core/support';
 import { EditKeeper, Presence } from './edit-keeper';
-import { DEFAULT_SEED, STEP, Traffic, type Focus, type Ground, type WallBox } from './traffic';
+import { DEFAULT_SEED, fallen, STEP, Traffic, type Focus, type Ground, type WallBox } from './traffic';
+import { Bystanders } from './bystanders';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import type { TrafficData } from './types';
 import { Entities } from './entities';
 import { inArc, mountOf, mountPoint, SEATS, seatsAfter } from './seats';
-import { vehicleOf, VEHICLES } from './vehicles';
+import { PALETTE, vehicleOf, VEHICLES } from './vehicles';
 import { Stands } from './stands';
 import type { Craft, CraftWorld } from './craft/craft-core';
 import { makeCore, type CoreOf } from './crafts';
@@ -209,6 +210,8 @@ export class WorldSim {
   readonly loot: Loot;
   /** the NPCs on foot (sim/npcs.ts), drawn as avatars */
   readonly npcs = new Npcs<Brain>();
+  // the people of the crowd and the guards, as the zombies go for them
+  private readonly bystanders = new Bystanders(() => this.traffic, this.npcs);
   /** the enemies on foot: their minds, what they are told, the crowd round the players (sim/enemies/) */
   readonly foes: Foes = new Foes({
     npcs: this.npcs,
@@ -220,6 +223,8 @@ export class WorldSim {
       if (g && n.trigger.pull(g, this.clock)) this.shoot(`npc${n.id}`, { kind: 'avatar', id: n.id }, g, eyes, dir);
     },
     strike: (n, player, points) => this.struck(n, player, points),
+    bystander: (x, z, r) => this.bystanders.nearest(x, z, r)?.at ?? null,
+    maul: (n, points) => this.mauled(n, points),
     burst: (at, b) => {
       // (drawn as a grenade's: no projectile of its own to end)
       this.due.push({ kind: 'blast', weapon: 'launcher', player: 'world', projectile: -1, at: { x: at.x, y: at.y, z: at.z }, r: b.crater });
@@ -547,7 +552,7 @@ export class WorldSim {
     for (const P of this.players.values()) if (P.walk?.on) this.carryOn(P.walk);
     this.lap?.('traffic');
     this.foes.crowdTick(now, this.playerSpots());
-    if (this.npcs.all.size) { this.foes.think(this.clock); this.stepNpcs(foci); }
+    if (this.npcs.all.size) { this.bystanders.tick(); this.foes.think(this.clock); this.stepNpcs(foci); }
     this.lap?.('npcs');
     this.landBlows();
     this.runOver();
@@ -975,7 +980,7 @@ export class WorldSim {
   private hurtByHit(by: PlayerId, from: Vec3, damage: Weapon['damage'], hit: EntityRef, share = 1) {
     const life = damage && this.lifeOf(hit);
     if (!life || !damage) return;
-    this.hurt(life, damage.kind, damage.points * share);
+    this.hurt(life, damage.kind, damage.points * share, from);
     // An NPC hit from outside its view still turns toward its attacker.
     if (life.kind === 'npc' && this.players.has(by)) this.foes.hit(life.id, from, by);
   }
@@ -1219,9 +1224,11 @@ export class WorldSim {
       if (warm) phys.warmTerrain(warm).catch(() => {});
       this.leaveSeat(player);
       // (the tank goes with the car, not the drive: a car parked and taken again is not refilled)
-      const car = this.carById(id);
+      const car = this.carById(id), rider = !!car && !car.detachedPose && !!vehicleOf(car).rider;
       if (car) car.tank ??= new Tank(this.tuning.fuel.car);
       if (!phys.takeWheel(this.traffic, player, id, cmd.choice)) return false;
+      // (a motorbike of the traffic's: its rider off it, on the footway beside, running)
+      if (rider && at) this.traffic.putDown(at.x, at.z, PALETTE.jacket);
       this.sit(player, seat);
     } else {
       this.leaveSeat(player);
@@ -1437,13 +1444,13 @@ export class WorldSim {
   /** whether a car or craft is a wreck (its health at 0: its driver's or pilot's input no more taken) */
   wrecked(e: EntityRef) { return this.wrecks.has(lifeKey(e as Life)); }
 
-  // the life an entity is (an avatar: its walker), or null: none (a person of the crowd)
+  // the life an entity is (an avatar: its walker), or null: none
   private lifeOf(e: EntityRef): Life | null {
     if (e.kind === 'avatar') {
       const p = this.avatars.get(e.id);
       return p !== undefined ? { kind: 'player', id: p } : this.npcs.all.has(e.id) ? { kind: 'npc', id: e.id } : null;
     }
-    return e.kind === 'person' ? null : { kind: e.kind, id: e.id };
+    return { kind: e.kind, id: e.id };
   }
 
   // life's type's toughness (Tuning.health), or null: not in the world
@@ -1455,12 +1462,14 @@ export class WorldSim {
       return n?.dead === null ? (n.kind ? ENEMIES[n.kind].toughness : H.npc) : null;
     }
     if (life.kind === 'car') { const c = this.carById(life.id); return c ? H.car[vehicleOf(c).id] : null; }
+    if (life.kind === 'person') return this.traffic.person(life.id) ? H.person : null;
     const c = this.crafts.get(life.id);
     return c ? H.craft[c.type] : null;
   }
 
-  // points of a kind off life; at 0 a vehicle is wrecked, a player down (one down takes no more)
-  private hurt(life: Life, kind: DamageKind, points: number) {
+  // points of a kind off life (from: where it came from, if known); at 0 a vehicle is wrecked, a player down (one down
+  // takes no more), a person of the crowd falls; one hurt runs from it
+  private hurt(life: Life, kind: DamageKind, points: number, from?: Vec3) {
     if (life.kind === 'player' && this.lives.down.has(life.id)) return;
     const t = this.toughness(life), d = t ? points * t.take[kind] : 0;
     if (!t || !(d > 0)) return;
@@ -1475,6 +1484,7 @@ export class WorldSim {
         if (e?.kind === life.kind && e.id === life.id) this.hurt({ kind: 'player', id: p }, kind, share);
       }
     }
+    if (life.kind === 'person') { this.personHurt(life.id, hp, from); return; }
     if (was > 0 && hp === 0) {
       if (life.kind === 'player') this.goDown(life.id);
       else if (life.kind === 'npc') {
@@ -1484,6 +1494,28 @@ export class WorldSim {
       }
       else this.wreck(life);
     }
+  }
+
+  // person id hurt down to hp by something from `from`: they run from it, or at 0 fall (shoved away from it) and leave
+  // the crowd
+  private personHurt(id: number, hp: number, from?: Vec3) {
+    const T = this.traffic, p = T.person(id);
+    if (!p) return;
+    if (hp > 0) { if (from) T.scare(p, from.x, from.z); return; }
+    const pose = this.entities.pose({ kind: 'person', id });
+    this.lives.heal(lifeKey({ kind: 'person', id }));
+    if (!pose || !T.removePerson(p)) return;
+    const u = from ? away(from, pose) : { x: 0, z: 0 };
+    this.due.push({ kind: 'struck', ...fallen(p), pose: { ...pose, pitch: 0, roll: 0 }, vx: u.x * FELLED, vz: u.z * FELLED });
+  }
+
+  // NPC n's blow of points at the bystander nearest in its reach, if one is still there: a person of the crowd, a guard
+  private mauled(n: { id: number; pose: Vec3 }, points: number) {
+    const b = this.bystanders.nearest(n.pose.x, n.pose.z, MAUL);
+    if (!b?.life) return;
+    const at = { x: n.pose.x, y: n.pose.y + EYE, z: n.pose.z }, life = b.life;
+    this.hurt(life, 'melee', points, at);
+    this.due.push({ kind: 'impact', entity: life.kind === 'npc' ? { kind: 'avatar', id: life.id } : { kind: 'person', id: life.id }, by: { kind: 'avatar', id: n.id }, speed: points, at });
   }
 
   // a crash or a fall at speed (m/s) into life: harmless up to its type's safe speed
@@ -1502,7 +1534,7 @@ export class WorldSim {
       const s = Math.sin(b.h), c = Math.cos(b.h), px = at.x - b.x, pz = at.z - b.z;
       const du = Math.max(0, Math.abs(px * s + pz * c) - b.l), dv = Math.max(0, Math.abs(px * c - pz * s) - b.r);
       const d = Math.hypot(du, dv, Math.max(0, b.y - at.y, at.y - b.y - b.ht));
-      if (d < R) this.hurt(life, damage.kind, damage.points * (1 - d / R));
+      if (d < R) this.hurt(life, damage.kind, damage.points * (1 - d / R), at);
     }
   }
 
@@ -1975,10 +2007,13 @@ const FALL_QUIET = 6, FALL_PACE = 3, GRAVITY = 9.81;
 const FORGET_TICKS = 30;
 // m ahead of the player an NPC asked for is put down; the half side of its patrol's square
 const NPC_AHEAD = 4, NPC_LOOP = 8;
-// s a body knocked back is stunned (no blow of its own); m/s a vehicle runs an enemy over at
 // the crowd's enemies that stop a vessel ahead, within m of half its look ahead
 const CROWD_STOPS = 3, CROWD_AHEAD = 3.5;
+// s a body knocked back is stunned (no blow of its own); m/s a vehicle runs an enemy over at
 const STUN = 0.35, RUN_OVER = 4;
+// m a zombie's blow at a bystander reaches (a little past its own reach: it drew back at where they were); m/s a
+// person felled is shoved at
+const MAUL = 1.9, FELLED = 2;
 // the unit vector across from `from` to p (none apart: along +z)
 const away = (from: { x: number; z: number }, p: { x: number; z: number }) => {
   const dx = p.x - from.x, dz = p.z - from.z, l = Math.hypot(dx, dz);

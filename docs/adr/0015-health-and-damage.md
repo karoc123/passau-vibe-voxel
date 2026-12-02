@@ -1,12 +1,12 @@
 # 0015 One health model, decided by the host
 
-Status: accepted (2026-11-27; a crash's wreck 2026-11-29 and free bumps 2026-11-30, the owner's). The first game building
+Status: accepted (2026-11-27; a crash's wreck 2026-11-29, free bumps 2026-11-30, the crowd 2026-12-02, the owner's). The first game building
 block; builds on [ADR 0008](0008-server-vision.md).
 
 ## Decision
 
 - Health belongs to a life: a player (wherever they are, so it survives getting in and out of vehicles), a car, a
-  craft; an NPC will be one more kind of life. Every type's numbers are data in the tuning: max, a factor per damage
+  craft, an NPC, a person of the crowd (one hurt runs from what hurt it; at 0 it falls and leaves the crowd). Every type's numbers are data in the tuning: max, a factor per damage
   kind (bullet, blast, crash, fall), the share of a vehicle's damage that reaches those in it, the speed a crash or a
   fall is taken at without harm. A weapon says what it does in its own package.
 - The host alone decides harm, from what it has itself: a shot's ray, a blast's reach, the road physics' contacts of a

@@ -633,7 +633,10 @@ Zombies (Debug: their rate and horde chance; `?zombies=`) come round each player
 when far. Walkers shamble, sprinters run, screamers wake those near, brutes take a lot, bombers burst near you, climbers
 come up walls. Each draws its blow back before it lands (its arms up, a bomber glowing): step away and it misses. A
 close weapon is drawn back too before its blow lands, knocks a zombie back and cancels its blow; a car at speed runs
-them over. Shots are heard far, a blow a few metres; they are drawn as red dots on the maps.
+them over. Shots are heard far, a blow a few metres; they are drawn as red dots on the maps. With no player in sight a
+zombie goes for the passers-by and a camp's guards near it: people run from a zombie a few metres off, and two blows
+fell one. A passer-by is hurt by shots and blasts too, and runs. Taking a motorbike out of the traffic puts its rider
+off on the footway beside it, running.
 The katana sweeps enemies ahead at normal pace. Sprint toward a target to make a faster forward strike.
 The pump shotgun fires a spread of pellets that loses much of its effect at distance. The foregrip cycles after each shot.
 The crossbow fires a quiet bolt with a visible curved flight. Aim ahead of moving targets.

@@ -52,11 +52,11 @@ only); meadows and roofs are never smoothed; the world ticks at 30 Hz.
 
 ## The zombies branch taken over, step by step (owner 2026-12-01)
 
-Steps 1–4 landed (sim base, world controls, equipment, enemy packages with crouching, injury, windup and knockback).
-- Step 5, the gamemaster through the controls (`gamemaster.md`): the director (kinds weighted by escalation), waves
+Steps 1–4 and 6 landed (sim base, world controls, equipment, enemy packages with crouching, injury, windup and
+knockback; the zombies' bystanders).
+- Step 5, a plan of its own (owner 2026-12-02): the gamemaster through the controls (`gamemaster.md`): the director (kinds weighted by escalation), waves
   (bells, sirens), the outbreak's timer and escalation (crowd thinned, street lights out by sector), decoys (a flare
   burning, a car's horn, a car alarm when a parked car is shot).
-- Step 6: zombies attack pedestrians and guards, pedestrians flee them, a motorbike's rider falls off (a visible rider).
 
 ## Now: the server (target-architecture.md, owner 2026-11-26)
 

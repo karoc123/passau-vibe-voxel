@@ -80,6 +80,8 @@ export interface VehicleType {
   chase: { back: number; up: number }; // m from the vehicle pose at normal zoom
   paint?: string; // its own colour (a bus's yellow), else the traffic car's
   model: Part[];
+  /** the parts of model that are a rider of the traffic's (gone from a vehicle a player took, or out of the traffic) */
+  rider?: readonly Part[];
   /** blue lights its driver switches on and off with its siren: the lamps, flashing in turn, and their parts in model */
   signal?: Signal;
 }
@@ -113,6 +115,14 @@ export const busBuild = (len: number): CarBuild => ({
 const TRACTOR_FRONT_R = 0.39, TRACTOR_REAR_R = 0.79;
 const POLICE_SIGNAL = signal([0.27, 0.12, 0.26, -0.39, 1.77, 0.32], [0.27, 0.12, 0.26, 0.39, 1.77, 0.32]);
 const FIRE_SIGNAL = signal([0.34, 0.14, 0.28, -0.62, 2.76, 2.95], [0.34, 0.14, 0.28, 0.62, 2.76, 2.95]);
+
+// a motorbike's rider of the traffic: legs along the tank, torso leaning on the bars, arms to the grips, a helmet in the
+// bike's colour; its hips kept on the saddle and its hands on the grips, so a smaller one sits further forward
+const MOTO_RIDER = seated({ y: 0.84, z: 0.43 }, [
+  [0.38, 0.2, 0.62, 0, 0.84, -0.12, 'jeans'], [0.12, 0.42, 0.18, -0.21, 0.42, 0.06, 'jeans'], [0.12, 0.42, 0.18, 0.21, 0.42, 0.06, 'jeans'],
+  [0.44, 0.56, 0.3, 0, 1.0, -0.22, 'jacket'], [0.1, 0.1, 0.62, -0.25, 1.24, 0.12, 'jacket'], [0.1, 0.1, 0.62, 0.25, 1.24, 0.12, 'jacket'],
+  [0.3, 0.3, 0.32, 0, 1.56, -0.12, 'paint'], [0.26, 0.1, 0.06, 0, 1.64, 0.05, 'glass'],
+]);
 
 export const VEHICLES: Record<VehicleId, VehicleType> = {
   // the traffic's car, as the player's has always driven (its numbers are tools/rapier-car.mjs's: keep them)
@@ -382,14 +392,9 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       [0.06, 0.62, 0.06, -0.1, 0.32, 0.66, 'steel'], [0.06, 0.62, 0.06, 0.1, 0.32, 0.66, 'steel'],
       [0.4, 0.32, 0.22, 0, 0.78, 0.6, 'paint'], [0.72, 0.05, 0.05, 0, 1.0, 0.46, 'trim'],
       [0.18, 0.12, 0.06, 0, 0.86, 0.72, 'head'], [0.16, 0.08, 0.06, 0, 0.78, -0.93, 'tail'],
-      // the rider: legs along the tank, torso leaning on the bars, arms to the grips, a helmet in the bike's colour; its
-      // hips kept on the saddle and its hands on the grips, so a smaller one sits further forward
-      ...seated({ y: 0.84, z: 0.43 }, [
-        [0.38, 0.2, 0.62, 0, 0.84, -0.12, 'jeans'], [0.12, 0.42, 0.18, -0.21, 0.42, 0.06, 'jeans'], [0.12, 0.42, 0.18, 0.21, 0.42, 0.06, 'jeans'],
-        [0.44, 0.56, 0.3, 0, 1.0, -0.22, 'jacket'], [0.1, 0.1, 0.62, -0.25, 1.24, 0.12, 'jacket'], [0.1, 0.1, 0.62, 0.25, 1.24, 0.12, 'jacket'],
-        [0.3, 0.3, 0.32, 0, 1.56, -0.12, 'paint'], [0.26, 0.1, 0.06, 0, 1.64, 0.05, 'glass'],
-      ]),
+      ...MOTO_RIDER,
     ],
+    rider: MOTO_RIDER,
   },
 };
 export const VEHICLE_IDS = Object.keys(VEHICLES) as VehicleId[];

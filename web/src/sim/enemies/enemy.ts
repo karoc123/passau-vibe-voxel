@@ -15,6 +15,9 @@ export interface Senses {
   sees(player: PlayerId): Vec3 | null;
   /** whether player crouches (seen only near, lost sooner) */
   low(player: PlayerId): boolean;
+  /** the nearest within r m of the others a hunter goes for (a person of the crowd, a guard), where it aims at them;
+   * null: none */
+  bystander(r: number): Vec3 | null;
 }
 
 /** where the enemy is: its feet, and whether it still walks to a goal (false: arrived, or given up) */
@@ -22,7 +25,7 @@ export interface Me { x: number; y: number; z: number; walking: boolean }
 
 /** what the mind wants this tick: walk to goal (null: stand; undefined: as before) at speed (m/s), straight at it
  * (direct: a target in sight) and up to its floor goalY (a climber); face h while standing; fire its weapon at a
- * point; strike the player in reach; warn: about to do something to see coming; alarm: it has just noticed a player
+ * point; strike the player in reach; maul: the bystander in reach (Senses.bystander); warn: about to do something to see coming; alarm: it has just noticed a player
  * (its squad or the crowd near told); call: wakes the enemies within this many m (a scream); burst: blows up */
 export interface Act {
   goal?: { x: number; z: number } | null;
@@ -32,6 +35,7 @@ export interface Act {
   face?: number;
   fire?: Vec3;
   strike?: PlayerId;
+  maul?: boolean;
   warn?: boolean;
   alarm?: boolean;
   call?: number;
@@ -68,6 +72,8 @@ export interface EnemySpec<M extends Brain = Brain> {
   readonly burst?: Burst;
   /** m round it within which the others of the crowd are woken when it notices a player (none: its squad is) */
   readonly rally?: number;
+  /** it goes for the people of the crowd and the guards too, and they run from it (a zombie) */
+  readonly hunts?: boolean;
   /** a new mind at clock now (a kind put down anywhere: the crowd's; one with a post makes its own) */
   mind?(now: number, rnd: () => number): M;
   /** the unit direction its weapon fires in from `from` at `to` (strayed by its own spread) */

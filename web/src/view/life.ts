@@ -141,9 +141,10 @@ export class StreetLife {
     for (const e of events) {
       const d = e.kind === 'dropped' && this.drawnPeople.get(e.person);
       if (d) this.addFallen(e.col, e.bike, d, d.h, 0, 1, 0, 0);
-      // (a body hit is seen on the body: an avatar flinches and flashes, both bleed)
+      // (a body hit is seen on the body: an avatar flinches and flashes, both bleed; an enemy's blow too)
       if (e.kind === 'shot' && e.hit && e.hit !== 'world') this.struck(e.hit, e.at, e.to);
       else if (e.kind === 'swing') for (const h of e.hits) this.struck(h, e.at);
+      else if (e.kind === 'impact' && e.by?.kind === 'avatar') this.struck(e.entity, e.at);
     }
     for (const e of events) {
       if (e.kind !== 'struck') continue;
@@ -280,7 +281,7 @@ export class StreetLife {
     const draw = (c: Car, d: Drawn, lean = 0) => {
       const p = B?.pose(c, a, d);
       if (p && p !== d) { d.x = p.x; d.y = p.y; d.z = p.z; d.h = p.h; d.pitch = p.pitch; d.roll = p.roll; }
-      const t = vehicleOf(c), open = this.opened.has(c.id) && no[t.id] < OPEN_CARS;
+      const t = vehicleOf(c), open = (this.opened.has(c.id) || (!!t.rider && !!c.detachedPose)) && no[t.id] < OPEN_CARS;
       const V = open ? M.open[t.id] : M.vehicles[t.id], i = open ? no[t.id]++ : n[t.id]++;
       m.compose(pos.set(d.x, d.y, d.z), q.setFromEuler(eu.set(-(d.pitch ?? 0), d.h ?? 0, (d.roll ?? 0) + lean)), sc.set(1, 1, c.len / t.len));
       V.body.setMatrixAt(i, m); V.dark.setMatrixAt(i, m); V.head.setMatrixAt(i, m); V.tail.setMatrixAt(i, m);

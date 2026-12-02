@@ -105,6 +105,8 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Enemy kind**: what an enemy NPC is, a package each: the **guard** (a camp's, with a gun) or a **zombie** kind
   (walker, sprinter, screamer, brute, bomber, climber). The zombies are the **crowd's enemies**: put down round the
   players at the world's **zombie rate**, a group now and then a **horde**. Not "monster", not "mob".
+- **Bystander**: what a zombie goes for besides the players: a person of the crowd or a camp's guard. A person near
+  a zombie, or hurt, runs (panics) for a while.
 - **Windup**: the time a blow is drawn back before it lands, an enemy's or a close weapon's; shown as a **warning**.
   **Knock**: how far a blow throws a body back. Not "telegraph", not "swing delay".
 - **Mount**: a weapon fixed to a seat of a vehicle's type, in its data: the point a shot leaves from, its **swing**
