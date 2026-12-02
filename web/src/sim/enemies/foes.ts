@@ -76,12 +76,16 @@ export class Foes {
       const spec = enemyOf(m), me = n.pose, far = spec.sight(m), E = this.eyes;
       const sight = (q: { low: boolean }) => q.low ? Math.min(far, spec.low ?? far) : far;
       E.x = me.x; E.y = me.y + EYE; E.z = me.z;
+      // A mind may try its target and then look for the nearest player from the same spot.
+      let checked: (typeof prey)[number] | undefined, visible = false;
       const senses: Senses = {
         nearest: () => {
           let best: PlayerId | null = null, bd = Infinity;
           for (const q of prey) {
             const d = Math.hypot(q.at.x - me.x, q.at.z - me.z);
-            if (d < bd && d <= sight(q) && this.w.clear(E, q.at, sight(q))) { bd = d; best = q.player; this.copy(q.at); }
+            if (d >= bd || d > sight(q)) continue;
+            if (q === checked ? !visible : !this.w.clear(E, q.at, sight(q))) continue;
+            bd = d; best = q.player; this.copy(q.at);
           }
           if (!best) return null;
           this.nearest.player = best;
@@ -89,7 +93,9 @@ export class Foes {
         },
         sees: (player) => {
           const q = prey.find((r) => r.player === player);
-          return q && this.w.clear(E, q.at, sight(q)) ? this.copy(q.at) : null;
+          checked = q;
+          visible = !!q && this.w.clear(E, q.at, sight(q));
+          return q && visible ? this.copy(q.at) : null;
         },
         low: (player) => !!prey.find((r) => r.player === player)?.low,
         bystander: (r) => this.w.bystander(me.x, me.z, r),

@@ -5,6 +5,7 @@ import { MAX_BIKES, MAX_CARS, MAX_PEOPLE } from '../sim/contract/agents';
 import { PALETTE, VEHICLE_IDS, VEHICLES, type Part } from '../sim/vehicles';
 import type { VehicleId } from '../sim/contract/ids';
 import { FIGURE_SCALE } from '../sim/figure';
+import { uploadAttributePrefix } from '../util';
 export { MAX_BIKES, MAX_PEOPLE };
 
 function box(w: number, h: number, l: number, x: number, y: number, z: number, hex?: number) {
@@ -56,12 +57,13 @@ function vehicleMeshes(model: readonly Part[], n: number, mats: { body: THREE.Ma
     return gs.length ? merge(...gs) : new THREE.BufferGeometry();
   };
   const fixed = (c: string) => c !== 'paint' && c !== 'head' && c !== 'tail';
-  return {
-    body: instanced(parts((c) => c === 'paint', false), mats.body, n, { shadow: true, color: true }),
-    dark: instanced(parts(fixed, true), mats.dark, n, { shadow: true }),
-    head: instanced(parts((c) => c === 'head', false), mats.head, n),
-    tail: instanced(parts((c) => c === 'tail', false), mats.tail, n, { color: true }),
-  };
+  const body = instanced(parts((c) => c === 'paint', false), mats.body, n, { shadow: true, color: true });
+  const dark = instanced(parts(fixed, true), mats.dark, n, { shadow: true });
+  const head = instanced(parts((c) => c === 'head', false), mats.head, n);
+  const tail = instanced(parts((c) => c === 'tail', false), mats.tail, n, { color: true });
+  // Every part follows the same transform. Sharing the attribute also shares its GPU buffer.
+  dark.instanceMatrix = head.instanceMatrix = tail.instanceMatrix = body.instanceMatrix;
+  return { body, dark, head, tail };
 }
 
 // A car a seated player is drawn in (sim/seats.ts) has its cabin opened, so that who sits in it shows. All the others
@@ -168,7 +170,9 @@ export class LifeMeshes {
       // (open: a player sits in it, or it is out of the traffic; its rider of the traffic's is not)
       const t = VEHICLES[id], { parts, panes } = opened(t.model.filter((p) => !t.rider?.includes(p)));
       const glass = panes.length ? merge(...panes.map(paneBox)) : new THREE.BufferGeometry();
-      this.open[id] = { ...vehicleMeshes(parts, OPEN_CARS, mats), pane: instanced(glass, pane, OPEN_CARS) };
+      const V = vehicleMeshes(parts, OPEN_CARS, mats), window = instanced(glass, pane, OPEN_CARS);
+      window.instanceMatrix = V.body.instanceMatrix;
+      this.open[id] = { ...V, pane: window };
     }
     ({ body: this.body, dark: this.dark, head: this.head, tail: this.tail } = this.vehicles.car);
     const P = MAX_PEOPLE + MAX_BIKES;
@@ -177,6 +181,7 @@ export class LifeMeshes {
     this.legs = instanced(merge(box(0.18, 0.85, 0.22, -0.1, 0, 0, 0x2b3240), box(0.18, 0.85, 0.22, 0.1, 0, 0, 0x2b3240),
       box(0.3, 0.3, 0.28, 0, 1.45, 0, 0xe0b48f), box(0.32, 0.1, 0.32, 0, 1.72, 0, 0x3a2a20)).scale(S, S, S), std({ vertexColors: true, roughness: 0.9, metalness: 0 }), P);
     this.torso = instanced(box(0.46, 0.62, 0.3, 0, 0.85, 0).scale(S, S, S), std({ color: 0xffffff, roughness: 0.9, metalness: 0 }), P, { color: true });
+    this.torso.instanceMatrix = this.legs.instanceMatrix;
     this.legs.castShadow = this.torso.castShadow = true;
     const wheelB = (z: number) => box(0.07, 0.68, 0.68, 0, 0, z, 0x1a1a1a);
     this.bike = instanced(merge(wheelB(-0.55), wheelB(0.55), box(0.06, 0.07, 1.05, 0, 0.62, 0, 0x8c8f93), box(0.06, 0.5, 0.06, 0, 0.3, -0.18, 0x8c8f93),
@@ -204,16 +209,12 @@ export class LifeMeshes {
 
 // the instances drawn; only those are uploaded (not the whole MAX_* buffer), and nothing when there are none
 export function setCount(n: number, ...meshes: THREE.InstancedMesh[]) {
+  const matrix = meshes[0]?.instanceMatrix;
+  if (n && matrix) uploadAttributePrefix(matrix, n);
   for (const m of meshes) {
     m.count = n;
     if (n === 0) continue; // (a range of 0 would upload the whole array: WebGL's bufferSubData takes length 0 as "to the end")
-    upload(m.instanceMatrix, n);
-    if (m.instanceColor) upload(m.instanceColor, n);
+    if (m.instanceMatrix !== matrix) uploadAttributePrefix(m.instanceMatrix, n);
+    if (m.instanceColor) uploadAttributePrefix(m.instanceColor, n);
   }
-}
-
-function upload(a: THREE.BufferAttribute, n: number) {
-  a.clearUpdateRanges(); // (still pending if the mesh was not drawn since: this one covers all that is drawn)
-  a.addUpdateRange(0, n * a.itemSize);
-  a.needsUpdate = true;
 }

@@ -129,7 +129,6 @@ export class StreetLife {
       this.group.add(this.boats.group);
     }
     this.viewer = { x: viewer.x, z: viewer.z, y: viewer.y };
-    this.avatars.viewer = this.viewer;
     this.viewOn = !!camera;
     if (camera) {
       camera.updateMatrixWorld();
@@ -284,8 +283,7 @@ export class StreetLife {
       const t = vehicleOf(c), open = (this.opened.has(c.id) || (!!t.rider && !!c.detachedPose)) && no[t.id] < OPEN_CARS;
       const V = open ? M.open[t.id] : M.vehicles[t.id], i = open ? no[t.id]++ : n[t.id]++;
       m.compose(pos.set(d.x, d.y, d.z), q.setFromEuler(eu.set(-(d.pitch ?? 0), d.h ?? 0, (d.roll ?? 0) + lean)), sc.set(1, 1, c.len / t.len));
-      V.body.setMatrixAt(i, m); V.dark.setMatrixAt(i, m); V.head.setMatrixAt(i, m); V.tail.setMatrixAt(i, m);
-      if (open) M.open[t.id].pane.setMatrixAt(i, m);
+      V.body.setMatrixAt(i, m);
       V.body.setColorAt(i, this.col(c.col));
       V.tail.setColorAt(i, tail.copy(c.brake ? tailOn : tailOff).multiplyScalar(c.brake ? 1 : 0.4 + 1.2 * night));
     };
@@ -317,7 +315,7 @@ export class StreetLife {
       if (n[t.id] >= MAX_CARS) return;
       const i = n[t.id]++;
       m.compose(pos.set(p.x, p.y, p.z), q.setFromEuler(eu.set(-p.pitch, p.h, 0)), sc.set(1, 1, len / t.len));
-      V.body.setMatrixAt(i, m); V.dark.setMatrixAt(i, m); V.head.setMatrixAt(i, m); V.tail.setMatrixAt(i, m);
+      V.body.setMatrixAt(i, m);
       V.body.setColorAt(i, this.col(f.col));
       V.tail.setColorAt(i, tail.copy(tailOff).multiplyScalar(0.4 + 1.2 * night));
     }, this.viewOn ? this.inView : undefined);
@@ -336,15 +334,15 @@ export class StreetLife {
     const A = pt(), B = pt(), pos = new THREE.Vector3(), k = 1 - Math.exp(-dt * 10), T = this.traffic;
     this.people.forEach((p, i) => {
       let bob = 0;
-      // (where the mirror reckons them now)
+      // The point ahead gives the heading. Only the feet need the surface height.
       T.personPoint(p, 0, A);
-      T.personPoint(p, 0.5, B);
+      T.personPoint(p, 0.5, B, true);
       const r = this.follow(p.id, A, Math.atan2(B.x - A.x, B.y - A.y), 6, k);
       if (!p.wait) bob = Math.sin(p.ph / S);
       pos.set(r.x, r.y, r.z);
       pos.y += BOB * Math.abs(bob);
       m.compose(pos, q.setFromAxisAngle(up, r.h), one);
-      M.legs.setMatrixAt(i, m); M.torso.setMatrixAt(i, m);
+      M.legs.setMatrixAt(i, m);
       M.torso.setColorAt(i, this.col(p.col));
     });
     return this.people.length;
@@ -357,14 +355,14 @@ export class StreetLife {
     const one = new THREE.Vector3(1, 1, 1), T = this.traffic;
     this.riders.forEach((p, i) => {
       T.personPoint(p, 0, A);
-      T.personPoint(p, 1, B);
+      T.personPoint(p, 1, B, true);
       const r = this.follow(p.id, A, Math.atan2(B.x - A.x, B.y - A.y), 8, k);
       q.setFromAxisAngle(up, r.h);
       pos.set(r.x, r.y, r.z);
       M.bike.setMatrixAt(i, m.compose(pos, q, one));
       pos.y += RIDE_UP;
       m.compose(pos, q, sit);
-      M.legs.setMatrixAt(i0 + i, m); M.torso.setMatrixAt(i0 + i, m);
+      M.legs.setMatrixAt(i0 + i, m);
       M.torso.setColorAt(i0 + i, this.col(p.col));
     });
     setCount(this.riders.length, M.bike);
@@ -494,7 +492,7 @@ export class StreetLife {
       pos.copy(f.at);
       pos.y += Math.sin(Math.PI * k) * 0.3 + LIE * Math.sin(a);
       m.compose(pos, q, one);
-      M.legs.setMatrixAt(i0 + i, m); M.torso.setMatrixAt(i0 + i, m);
+      M.legs.setMatrixAt(i0 + i, m);
       M.torso.setColorAt(i0 + i, f.col);
       if (f.bikeAt && this.riders.length + bikes < MAX_BIKES) {
         // (on its side: about its own length)
@@ -527,7 +525,7 @@ export class StreetLife {
     q.setFromAxisAngle(up, f.h).premultiply(tip);
     const feet = axis.set(0, -MID, 0).applyQuaternion(tip).add(at);
     m.compose(feet, q, one);
-    M.legs.setMatrixAt(i, m); M.torso.setMatrixAt(i, m);
+    M.legs.setMatrixAt(i, m);
     M.torso.setColorAt(i, f.col);
     if (f.bikeAt) {
       const step = w.bv * dt;

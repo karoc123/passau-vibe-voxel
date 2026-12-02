@@ -21,6 +21,19 @@ if (ENEMY_KINDS.length > NPC_KIND >> NPC_KIND_SHIFT) throw new Error('ENEMY_KIND
 // it drifted past FAR_DRIFT m or turned FAR_TURN rad (a figure a few pixels tall)
 const TURN = 0.1, FAR_TICKS = 15, FAR_DRIFT = 0.8, FAR_TURN = 0.4;
 
+/** An NPC's sample is the same for every session. Its delivery depends on what that session last got. */
+export function npcSample(id: number, pose: WalkPose, prev: WalkPose): NpcWire {
+  const flags = (pose.moving ? NPC_MOVING : 0) | (pose.swim ? NPC_SWIM : 0) | (pose.down ? NPC_DOWN : 0) | (pose.arm === NPC_ARM ? NPC_ARMED : 0)
+    | (pose.warn ? NPC_WARN : 0) | (pose.enemy ? (ENEMY_KINDS.indexOf(pose.enemy) + 1) << NPC_KIND_SHIFT : 0);
+  return [id, Math.round(pose.x * CM), Math.round(pose.y * CM), Math.round(pose.z * CM), Math.round(pose.h * 1000),
+    Math.round((pose.x - prev.x) / STEP * CM), Math.round((pose.z - prev.z) / STEP * CM), flags];
+}
+
+function headingWithin(a: number, b: number, turn: number) {
+  const delta = (a - b) / 1000;
+  return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) <= turn;
+}
+
 /** v rounded to 1/k (k a power of ten): cm for lengths, cm/s for speeds; -0 as 0 so JSON writes no sign */
 export const round = (v: number, k: number) => Math.round(v * k) / k + 0;
 const CM = 100, MM = 1000;
@@ -60,8 +73,14 @@ const drifts = (h: { s: number; v: number; tick: number }, s: number, v: number,
 /** how far (m; a quaternion's part, rad) a body's pose may move between two ticks and still be at rest, and stray from
  * the rest pose sent before it is sent again: a car's body standing in a queue jitters by a mm or so */
 export const STILL_M = 0.005, STILL_Q = 1e-3;
-const samePose = (a: BodyPose, b: BodyPose) => a.x === b.x && a.y === b.y && a.z === b.z && a.ride === b.ride && a.qx === b.qx
-  && a.qy === b.qy && a.qz === b.qz && a.qw === b.qw && a.lean === b.lean && a.wheelie === b.wheelie;
+// every field, not a list of them: one added to a pose is then sent when it changes (an object in it always is)
+const samePose = <P extends object>(a: P, b: P | undefined) => {
+  if (!b) return false;
+  const p = a as Record<string, unknown>, q = b as Record<string, unknown>;
+  for (const k in p) if (p[k] !== q[k]) return false;
+  for (const k in q) if (p[k] !== q[k]) return false;
+  return true;
+};
 const still = (a: BodyPose, b: BodyPose) => Math.abs(a.x - b.x) <= STILL_M && Math.abs(a.y - b.y) <= STILL_M && Math.abs(a.z - b.z) <= STILL_M
   && Math.abs(a.ride - b.ride) <= STILL_M && Math.abs(a.qx - b.qx) <= STILL_Q && Math.abs(a.qy - b.qy) <= STILL_Q
   && Math.abs(a.qz - b.qz) <= STILL_Q && Math.abs(a.qw - b.qw) <= STILL_Q && Math.abs((a.lean ?? 0) - (b.lean ?? 0)) <= STILL_Q
@@ -76,7 +95,7 @@ export class AgentWire {
   private readonly cars = new Map<number, CarSent>();
   private readonly people = new Map<number, PersonSent>();
   private readonly boats = new Map<number, { gen: number; pose: BoatPose }>();
-  private readonly detached = new Map<number, { gen: number; sent: Record<string, unknown> }>();
+  private readonly detached = new Map<number, { gen: number; sent: CarState & Record<string, unknown> }>();
   private readonly bodies = new Map<number, BodySent>();
   private readonly avatars = new Map<number, { gen: number; player: string; pose: WalkPose; prev: WalkPose }>();
   private readonly crafts = new Map<number, { gen: number; key: string }>();
@@ -93,18 +112,20 @@ export class AgentWire {
    * is: what reads them then is a page's prediction meeting it, and its pose beside its body's was ~1.5 kB/s more */
   detachedCar(c: CarState, tick: number, moving = false): DetachedWire | null {
     const h = this.detached.get(c.id), now = c as unknown as Record<string, unknown>;
-    if (!h) { this.detached.set(c.id, { gen: this.gen, sent: { ...now } }); return c; }
+    if (!h) { this.detached.set(c.id, { gen: this.gen, sent: { ...c } }); return c; }
     h.gen = this.gen;
-    const out: Record<string, unknown> = { id: c.id }, was = h.sent, later = moving && tick % AGENT_TICKS !== 0;
-    let n = 0;
+    const was = h.sent, later = moving && tick % AGENT_TICKS !== 0;
+    let out: Record<string, unknown> | undefined;
     for (const k in now) {
       const v = now[k], w = was[k];
-      if (v === w || (later && UNDER_WAY.has(k)) || (typeof v === 'object' && v && w && JSON.stringify(v) === JSON.stringify(w))) continue;
-      out[k] = v ?? null;
+      if (v === w || (later && UNDER_WAY.has(k))) continue;
+      if (k === 'detachedPose') {
+        if (c.detachedPose && samePose(c.detachedPose, was.detachedPose)) continue;
+      } else if (typeof v === 'object' && v && w && JSON.stringify(v) === JSON.stringify(w)) continue;
+      (out ??= { id: c.id })[k] = v ?? null;
       was[k] = v;
-      n++;
     }
-    return n ? out as DetachedWire : null;
+    return out ? out as DetachedWire : null;
   }
 
   /** a craft as sent (key: its state's string), or null when unchanged */
@@ -183,20 +204,21 @@ export class AgentWire {
   /** an NPC at tick (pose, and prev the tick before: its velocity), or null while the client's reckoning of the
    * sample sent before holds: within DRIFT, turned less than TURN rad, doing the same. Far (past the page's close
    * look), only every FAR_TICKS-th tick, by FAR_DRIFT. One standing is not sent at all */
-  npc(id: number, pose: WalkPose, prev: WalkPose, tick: number, far: boolean): NpcWire | null {
-    const flags = (pose.moving ? NPC_MOVING : 0) | (pose.swim ? NPC_SWIM : 0) | (pose.down ? NPC_DOWN : 0) | (pose.arm === NPC_ARM ? NPC_ARMED : 0)
-      | (pose.warn ? NPC_WARN : 0) | (pose.enemy ? (ENEMY_KINDS.indexOf(pose.enemy) + 1) << NPC_KIND_SHIFT : 0);
-    const w: NpcWire = [id, Math.round(pose.x * CM), Math.round(pose.y * CM), Math.round(pose.z * CM), Math.round(pose.h * 1000),
-      Math.round((pose.x - prev.x) / STEP * CM), Math.round((pose.z - prev.z) / STEP * CM), flags];
-    const h = this.npcs.get(id);
-    if (h && h.w[7] === flags) {
+  npc(w: NpcWire, tick: number, far: boolean): NpcWire | null {
+    const id = w[0], h = this.npcs.get(id);
+    if (h && h.w[7] === w[7]) {
       h.gen = this.gen;
-      const o = h.w, dt = (tick - h.tick) * STEP, err = (Math.hypot(o[1] + o[5] * dt - w[1], o[3] + o[6] * dt - w[3]) + Math.abs(o[2] - w[2])) / CM;
-      const dh = Math.abs(Math.atan2(Math.sin((w[4] - o[4]) / 1000), Math.cos((w[4] - o[4]) / 1000))), dv = Math.hypot(w[5] - o[5], w[6] - o[6]) / CM;
-      // (each on its own tick of the round, by its id: a crowd's samples spread over the ticks, not all in one)
+      // Spread the samples by id, so a whole crowd need not be sent together.
       const t = tick + id;
-      if (far ? t % FAR_TICKS !== 0 || (err <= FAR_DRIFT && dh <= FAR_TURN)
-        : err + dv * STEP <= URGENT && (t % AGENT_TICKS !== 0 || (err + dv * AHEAD <= DRIFT && dh <= TURN))) return null;
+      if (far && t % FAR_TICKS !== 0) return null;
+      const o = h.w, dt = (tick - h.tick) * STEP;
+      const err = (Math.hypot(o[1] + o[5] * dt - w[1], o[3] + o[6] * dt - w[3]) + Math.abs(o[2] - w[2])) / CM;
+      if (far) {
+        if (err <= FAR_DRIFT && headingWithin(w[4], o[4], FAR_TURN)) return null;
+      } else {
+        const dv = Math.hypot(w[5] - o[5], w[6] - o[6]) / CM;
+        if (err + dv * STEP <= URGENT && (t % AGENT_TICKS !== 0 || (err + dv * AHEAD <= DRIFT && headingWithin(w[4], o[4], TURN)))) return null;
+      }
     }
     this.npcs.set(id, { gen: this.gen, w, tick });
     return w;
@@ -480,7 +502,10 @@ export function wireBody(d: BodyDraw): BodyDraw {
 /** a craft's core state (save()'s) as sent: every number to 1e-4 (0.1 mm, 1e-4 rad). The client's prediction blends
  * the difference out (under its 1e-4 it is none), and the digits past it cannot deflate: a helicopter's whole core
  * every tick was ~5 kB/s */
-export const wireCore = <T>(s: T): T => JSON.parse(JSON.stringify(s), (_, v) => typeof v === 'number' ? round(v, 1e4) : v) as T;
+export function wireCore<T>(s: T): { core: T; json: string } {
+  const json = JSON.stringify(s, (_, v) => typeof v === 'number' ? round(v, 1e4) : v);
+  return { core: JSON.parse(json) as T, json };
+}
 
 /** a driven car's body as sent to its driver: to the mm (and mm/s, 1e-4 rad), what a car has not (a bike's lean, the
  * water) left out. The page takes it within a cm as its own (client/predict-car.ts); sent to 1e-4 every tick, its

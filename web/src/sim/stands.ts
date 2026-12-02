@@ -18,7 +18,7 @@ import { craftOf } from './crafts';
 
 import { VoxelCollision } from './craft/voxel-collision';
 import { CAR_COLOURS } from './flow';
-import { at } from './path';
+import { at, MITRE } from './path';
 import type { Tuning } from './tuning';
 import type { Road } from './types';
 import { trafficType } from './vehicles';
@@ -33,7 +33,10 @@ const FLOAT_H = { floatplane: craftOf('floatplane').tuning.law.FLOAT_H, fighter:
 interface Column { ground: number; top: number; water: number }
 /** the columns a finder may read: null where it may not (off the map, outside what it was given); throws NOT_IN where
  * a node is not in yet */
-interface Columns { at(x: number, z: number): Column | null }
+interface Columns {
+  at(x: number, z: number): Column | null;
+  openWater(x: number, z: number): boolean | null;
+}
 const NOT_IN = new Error('stands: a node not in');
 
 // a column is open where nothing but grass stands on its ground (m); level within LEVEL m of the middle; the room's
@@ -55,12 +58,24 @@ function landingRoom(c: Columns, x: number, z: number, r: number): number | null
 
 /** the columns of a craft's collision within box [x0, z0, x1, z1) */
 function collisionColumns(col: VoxelCollision, box: readonly [number, number, number, number]): Columns {
+  const contains = (x: number, z: number) =>
+    x >= box[0] && z >= box[1] && x < box[2] && z < box[3] && col.built.at(Math.floor(x), Math.floor(z));
   return {
     at(x, z) {
-      if (x < box[0] || z < box[1] || x >= box[2] || z >= box[3] || !col.built.at(Math.floor(x), Math.floor(z))) return null;
+      if (!contains(x, z)) return null;
       const s = col.surface(x, z), w = s && col.waterColumn(x, z, -1e9, -1e9);
       if (!s || !w) throw NOT_IN;
       return { ground: s.ground, top: s.top, water: w.water };
+    },
+    openWater(x, z) {
+      if (!contains(x, z)) return null;
+      const w = col.waterColumn(x, z, -1e9, -1e9);
+      if (!w) throw NOT_IN;
+      if (w.water < 0) return false;
+      const s = col.surface(x, z);
+      if (!s) throw NOT_IN;
+      // A quay wall or pier can stand in the water and block a boat's launch.
+      return s.top <= w.water + OPEN;
     },
   };
 }
@@ -244,16 +259,20 @@ export class Stands {
     return true;
   }
 
-  // whether a disc of r m round (x, z) keeps off every carriageway near box: what stands on a road stops the traffic
-  private roadsIn(box: readonly [number, number, number, number]) {
-    const M = ROAD_REACH, cells = new Map<number, number[]>(), pt = { x: 0, y: 0, z: 0 };
-    const key = (x: number, z: number) => Math.floor(x / ROAD_CELL) * 65536 + Math.floor(z / ROAD_CELL);
-    // (each road's box, once: a block samples only the roads that reach it)
-    const B = this.roadBoxes ??= Float64Array.from(this.w.roads.flatMap((e) => {
+  // Road boxes let each block skip distant roads before sampling poses along them.
+  private roadBounds() {
+    return this.roadBoxes ??= Float64Array.from(this.w.roads.flatMap((e) => {
       let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
       for (const q of e.p) { x0 = Math.min(x0, q[0]); z0 = Math.min(z0, q[1]); x1 = Math.max(x1, q[0]); z1 = Math.max(z1, q[1]); }
       return [x0, z0, x1, z1];
     }));
+  }
+
+  // whether a disc of r m round (x, z) keeps off every carriageway near box: what stands on a road stops the traffic
+  private roadsIn(box: readonly [number, number, number, number]) {
+    const M = ROAD_REACH, cells = new Map<number, number[]>(), pt = { x: 0, y: 0, z: 0 };
+    const key = (x: number, z: number) => Math.floor(x / ROAD_CELL) * 65536 + Math.floor(z / ROAD_CELL);
+    const B = this.roadBounds();
     for (let i = 0; i < this.w.roads.length; i++) {
       const e = this.w.roads[i], R = M + 20;
       if (B[4 * i] > box[2] + R || B[4 * i + 1] > box[3] + R || B[4 * i + 2] < box[0] - R || B[4 * i + 3] < box[1] - R) continue;
@@ -300,9 +319,8 @@ export class Stands {
     const dirs = Array.from({ length: 8 }, (_, k) => k * Math.PI / 4);
     let near: ReturnType<Stands['roadsIn']> | null = null;
     const offRoad = (x: number, z: number, r: number) => (near ??= this.roadsIn(box))(x, z, r);
-    // open water: none with a quay wall or a pier standing in it (a boat put beside one faced into it)
-    const wet = (x: number, z: number) => { const q = C.at(x, z); return !!q && q.water >= 0 && q.top <= q.water + OPEN; };
-    const dry = (x: number, z: number) => C.at(x, z) !== null && !wet(x, z);
+    const wet = C.openWater;
+    const dry = (x: number, z: number) => wet(x, z) === false;
     // The craft's height: what its own probes rest on, swept down from over the ground found. The columns' tops are
     // the sloped caps as drawn, up to a metre under the voxels' the craft collides with; set down at a cap, its skids
     // stood inside the voxels and every sweep out of them met them at once (it could not lift off). null: no room.
@@ -421,9 +439,12 @@ export class Stands {
 
     // cars: on the verge of the slower roads, level, along the road
     const cars: Cand[] = [], pt = { x: 0, y: 0, z: 0 }, ahead = { x: 0, y: 0, z: 0 };
-    for (const e of this.w.roads) {
+    const B = this.roadBounds();
+    for (let i = 0; i < this.w.roads.length; i++) {
+      const e = this.w.roads[i];
       if (e.v > CAR_ROAD) continue;
-      const off = laneOffset(e, e.lanes - 1) + CAR_VERGE;
+      const off = laneOffset(e, e.lanes - 1) + CAR_VERGE, reach = MITRE * Math.abs(off);
+      if (B[4 * i] > x1 + reach || B[4 * i + 1] > z1 + reach || B[4 * i + 2] < x0 - reach || B[4 * i + 3] < z0 - reach) continue;
       for (let s = CAR_EVERY / 2; s < e.L - CAR_EVERY / 2; s += CAR_EVERY) {
         at(e, s, off, pt);
         if (pt.x < x0 || pt.y < z0 || pt.x >= x1 || pt.y >= z1) continue;

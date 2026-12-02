@@ -3,6 +3,7 @@ import type { Meta } from './core/meta';
 import { CUT_T } from './daylight';
 import { CHUNK, chunkTexture, fetchChunk, gridQuads, type TerrainChunk } from './terrain';
 import { TILE_N as T } from './core/tile-data';
+import { uploadAttributePrefix } from './util';
 
 // The ground beyond the view distance (settings.ts dist): the bare terrain (scripts/terrain.py, data/terrain/far{k}),
 // no buildings, under the fog -- at the distance the fog is full (daylight.ts), so what it shows is the land's outline
@@ -16,8 +17,9 @@ import { TILE_N as T } from './core/tile-data';
 // always there (one covers the map, or up to the level of 64 m the map's chunks: see terrain.py); a chunk of a finer
 // level k is fetched while the camera is within NEAR * its side of it (or a tile in it is covered), and once it is
 // in, its coarser parent's piece over it is not drawn. Only while the far ground is on (a view distance set); what is
-// held follows the camera, not the map's area. Level 0 alone carries the tiles' mask (64 bits a piece, a uniform).
+// held follows the camera, not the map's area. Level 0 uses the tile mask to skip covered quads.
 const STEP = 16, Q = 64, NEAR = 0.25, KEEP = 1.5;
+const TILE_QUADS = T / STEP;
 // past the view distance the far ground's fog thins again, from full at the distance to FAR_T of the way up its ramp
 // (smoothstep(0.7): 0.78 of the fog) at FAR_OUT times it
 const FAR_T = 0.7, FAR_OUT = 1.6;
@@ -29,7 +31,33 @@ interface Chunk {
   tex?: THREE.DataTexture;
   bytes: number;
 }
-interface Piece { mesh: THREE.Mesh; mask: Uint32Array; origin: THREE.Vector2 }
+interface Piece {
+  mesh: THREE.Mesh; mask: Uint32Array; origin: THREE.Vector2; cols: number;
+  fullIndex?: Uint16Array;
+}
+
+function maskPiece(p: Piece, lo: number, hi: number) {
+  if (p.mask[0] === lo && p.mask[1] === hi) return;
+  p.mask[0] = lo;
+  p.mask[1] = hi;
+  const g = p.mesh.geometry, index = g.index!, dst = index.array as Uint16Array;
+  const src = p.fullIndex ??= dst.slice();
+  let end = 0;
+  if (lo === 0 && hi === 0) {
+    dst.set(src);
+    end = src.length;
+  } else {
+    for (let i = 0; i < src.length; i += 6) {
+      // Each quad lies in one tile. Its first vertex is the corner with the lowest x and z.
+      const a = src[i], x = a % p.cols, y = (a - x) / p.cols;
+      const tile = Math.floor(y / TILE_QUADS) * 8 + Math.floor(x / TILE_QUADS);
+      if (((tile < 32 ? lo : hi) >>> (tile & 31)) & 1) continue;
+      for (let j = 0; j < 6; j++) dst[end++] = src[i + j];
+    }
+  }
+  g.setDrawRange(0, end);
+  if (end) uploadAttributePrefix(index, end);
+}
 
 export class FarGround {
   readonly group = new THREE.Group();
@@ -88,9 +116,11 @@ export class FarGround {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      g.setIndex(new THREE.BufferAttribute(idx.subarray(0, n), 1));
+      const index = new THREE.BufferAttribute(idx.subarray(0, n), 1);
+      if (c.k === 0) index.setUsage(THREE.DynamicDrawUsage);
+      g.setIndex(index);
       g.computeVertexNormals();
-      const p: Piece = { mesh: null!, mask: new Uint32Array(2), origin: new THREE.Vector2(X0 + c0 * s, Z0 + r0 * s) };
+      const p: Piece = { mesh: null!, mask: new Uint32Array(2), origin: new THREE.Vector2(X0 + c0 * s, Z0 + r0 * s), cols: nc };
       const m = p.mesh = new THREE.Mesh(g, this.material(tex, p));
       m.matrixAutoUpdate = false;
       m.name = 'farground';
@@ -120,8 +150,8 @@ export class FarGround {
       if (!sh.vertexShader.includes('#include <fog_vertex>') || !THREE.ShaderChunk.fog_vertex.includes(CUT_T)) throw new Error('three: lambert without fog_vertex');
       sh.vertexShader = sh.vertexShader.replace('#include <fog_vertex>', THREE.ShaderChunk.fog_vertex
         .replace(CUT_T, `min( ${CUT_T}, 1.0 - ${(1 - FAR_T).toFixed(3)} * smoothstep( fogCut.y, fogCut.y * ${FAR_OUT.toFixed(2)}, fogM ) )`));
-      // the pixel's place on the map from its view-space position (Lambert's vViewPosition): no varying of its own;
-      // its tile's bit in the piece's mask
+      // Keep the pixel mask at tile boundaries, where a remaining quad can still touch a covered tile.
+      // Lambert's view-space position gives the pixel's tile without another varying.
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform uvec2 uFarMask; uniform vec2 uFarOrigin;')
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -195,9 +225,10 @@ export class FarGround {
         if (c.k === 0) {
           // drawn while some tile of it within the map is not covered
           const pk = this.pieceAt(c, px, py), b = this.bits.get(pk), tx0 = (c.cx * 4 + px) * 8, ty0 = (c.cy * 4 + py) * 8;
-          p.mask[0] = b?.[0] ?? 0; p.mask[1] = b?.[1] ?? 0;
+          const lo = b?.[0] ?? 0, hi = b?.[1] ?? 0;
           const tiles = Math.max(0, Math.min(8, this.nx - tx0)) * Math.max(0, Math.min(8, this.ny - ty0));
-          p.mesh.visible = popcount(p.mask[0]) + popcount(p.mask[1]) < tiles;
+          p.mesh.visible = popcount(lo) + popcount(hi) < tiles;
+          if (p.mesh.visible) maskPiece(p, lo, hi);
         } else {
           // drawn while the finer chunk over it is not in
           p.mesh.visible = !this.chunks.get(`${c.k - 1}/${c.cx * 4 + px}_${c.cy * 4 + py}`)?.ready;

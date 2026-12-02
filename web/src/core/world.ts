@@ -101,28 +101,26 @@ export class World {
   // sink), where that lies within the block's top metres; a ship's height does not jump when its node is replaced
   waterColumn(x: number, r: number): { water: number } | null {
     const c = this.column(x, r);
-    if (!c) return null;
-    const [n, i] = c, R = n.runs, g = n.ground[i];
-    let water = -1;
-    for (let k = n.off[i]; k < n.off[i + 1]; k++) {
-      const hi = (R[k * 3] + R[k * 3 + 1]) * n.s;
-      if (this.wet[R[k * 3 + 2]] && hi >= g) water = Math.max(water, hi);
-    }
-    return { water: n.s > 1 && water >= 0 && g > water - n.s ? g : water };
+    return c ? { water: this.topWater(c[0], c[1]) } : null;
   }
 
-  /** Water surface height at (x, r), or null if dry or not loaded (zero-allocation). */
+  /** Water surface height at (x, r), or null if dry or not loaded. */
   waterLevel(x: number, r: number): number | null {
     const c = this.column(x, r);
     if (!c) return null;
-    const [n, i] = c, R = n.runs, g = n.ground[i];
-    let water = -1;
-    for (let k = n.off[i]; k < n.off[i + 1]; k++) {
-      const hi = (R[k * 3] + R[k * 3 + 1]) * n.s;
-      if (this.wet[R[k * 3 + 2]] && hi >= g) water = Math.max(water, hi);
-    }
-    const w = n.s > 1 && water >= 0 && g > water - n.s ? g : water;
+    const w = this.topWater(c[0], c[1]);
     return w >= 0 ? w : null;
+  }
+
+  private topWater(n: ColumnData, i: number): number {
+    const R = n.runs, g = n.ground[i], s = n.s;
+    // Runs are ordered by height. Water below the ground cannot reach the surface.
+    for (let k = n.off[i + 1] - 1, start = n.off[i]; k >= start; k--) {
+      const hi = (R[k * 3] + R[k * 3 + 1]) * s;
+      if (hi < g) break;
+      if (this.wet[R[k * 3 + 2]]) return s > 1 && g > hi - s ? g : hi;
+    }
+    return -1;
   }
 
   /** Whether the tile column at (x, r) is loaded. */
