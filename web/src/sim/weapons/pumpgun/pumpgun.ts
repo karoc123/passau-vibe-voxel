@@ -1,7 +1,7 @@
 import { clamp } from '../../../core/num';
 import type { Vec3 } from '../../../core/vec';
 import type { EntityRef } from '../../contract/ids';
-import { aimDir, trace, type Weapon } from '../weapon';
+import { aimDir, fewBodies, trace, type Weapon } from '../weapon';
 
 export const PUMP_CYCLE = 0.90;
 export const PUMP_RANGE = 45;
@@ -36,7 +36,7 @@ export const pumpgun: Weapon = {
     const pad = 8 + SPREAD * PUMP_RANGE;
     const bodies = [...world.bodies([Math.min(from.x, endX) - pad, Math.min(from.z, endZ) - pad,
       Math.max(from.x, endX) + pad, Math.max(from.z, endZ) + pad])];
-    const hitWorld = { voxels: world.voxels, bodies: () => bodies };
+    const hitWorld = fewBodies(world.voxels, bodies);
     const impacts = new Map<string, { entity: EntityRef; share: number }>();
     const stops = pumpDirections(h, pitch).map((pellet) => {
       if (world.voxels?.ready && !world.voxels.ready(from, pellet, PUMP_RANGE)) return -1;

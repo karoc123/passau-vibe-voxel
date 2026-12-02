@@ -282,11 +282,10 @@ check(beforeTurn === rowSize && horde.length === rowSize + hordeSize && horde.ev
 clearAll(); heal('a');
 const wk2 = N.all.get(sim.addEnemy({ x: 350.5, y: G, z: 150.5 }, 'walker')), br = N.all.get(sim.addEnemy({ x: 352.0, y: G, z: 150.5 }, 'brute'));
 await tick(2);
-const shotWorld = sim.shotWorld.bind(sim), speedOf = sim.speedOf.bind(sim);
-sim.shotWorld = (own) => ({ ...shotWorld(own), *bodies() { yield { entity: { kind: 'car', id: 999 }, x: 351.2, y: G, z: 150.5, h: 0, r: 1, l: 2.2, ht: 1.5 }; } });
-sim.speedOf = () => 25;
+const runOver = sim.runOver.bind(sim);
+sim.runOver = () => { runOver(); sim.runInto({ entity: { kind: 'car', id: 999 }, x: 351.2, y: G, z: 150.5, h: 0, r: 1, l: 2.2, ht: 1.5 }, 25); };
 await tick(1);
-delete sim.shotWorld; delete sim.speedOf;
+delete sim.runOver;
 const brHp = sim.lives.hp(`npc:${br.id}`);
 check(wk2.dead !== null && br.dead === null && brHp > 200, `a car at 90 km/h runs a walker over (${wk2.dead !== null ? 'dead' : 'alive'}), a brute hardly (${brHp?.toFixed(0)} of 280)`);
 

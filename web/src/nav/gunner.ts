@@ -5,7 +5,7 @@ import { BODY_HEAD, BODY_R } from '../sim/figure';
 import { inArc } from '../sim/seats';
 import type { Mount } from '../sim/seat-spec';
 import { REACH } from '../sim/weapons';
-import { trace, type Body, type VoxelRay } from '../sim/weapons/weapon';
+import { fewBodies, trace, type Body, type VoxelRay } from '../sim/weapons/weapon';
 
 // The gunner's page sends the point under its crosshair, not only a direction: it sees its vehicle a ping late, and the
 // host aims from the mount where it has it now (sim/world-sim.ts aim).
@@ -14,17 +14,13 @@ import { trace, type Body, type VoxelRay } from '../sim/weapons/weapon';
  * player's or an NPC's: at a flat angle the ground behind one is far off, and a line to it from where the host has the
  * mount would pass it by), else REACH m out */
 export function aimPoint(sim: SimClient, voxels: VoxelRay | null, from: Vec3, dir: Vec3, range = REACH): Vec3 {
-  const T = sim.traffic, alpha = sim.time.alpha, p: Pose = { x: 0, y: 0, z: 0, h: 0 };
-  return trace({
-    voxels,
-    *bodies(): Generator<Body> {
-      for (const a of T.avatars) {
-        if (a.pose.down) continue;
-        T.avatarPose(a, alpha, p);
-        yield { entity: { kind: 'avatar', id: a.id }, x: p.x, y: p.y, z: p.z, h: p.h, r: BODY_R, l: BODY_R, ht: BODY_HEAD };
-      }
-    },
-  }, from, dir, range).to;
+  const T = sim.traffic, alpha = sim.time.alpha, p: Pose = { x: 0, y: 0, z: 0, h: 0 }, bodies: Body[] = [];
+  for (const a of T.avatars) {
+    if (a.pose.down) continue;
+    T.avatarPose(a, alpha, p);
+    bodies.push({ entity: { kind: 'avatar', id: a.id }, x: p.x, y: p.y, z: p.z, h: p.h, r: BODY_R, l: BODY_R, ht: BODY_HEAD });
+  }
+  return trace(fewBodies(voxels, bodies), from, dir, range).to;
 }
 
 /** a gunner's aim, held in the world (the vehicle turning under it leaves it on its target) until the mount's swing

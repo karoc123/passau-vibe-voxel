@@ -1,6 +1,6 @@
 import type { SwingStyle } from '../contract/events';
 import type { EntityRef, WeaponId } from '../contract/ids';
-import { aimDir, trace, type Fan, type Swing, type Weapon } from './weapon';
+import { aimDir, fewBodies, trace, type Fan, type Swing, type Weapon } from './weapon';
 
 /** a close weapon: a wide sweep, and a narrow lunge when the player sprints into it (no dash: always the sweep); its
  * windup (s), knock (m) and how far its blow is heard (m) */
@@ -26,7 +26,7 @@ export function melee(spec: MeleeSpec): Weapon {
       const near = reach + 6;
       const bodies = [...world.bodies([at.x - near, at.z - near, at.x + near, at.z + near])].filter((b) =>
         Math.hypot(b.x - at.x, b.z - at.z) <= reach + Math.hypot(b.r, b.l) && b.y <= at.y + reach && b.y + b.ht >= at.y - reach);
-      const hitWorld = { voxels: world.voxels, bodies: () => bodies };
+      const hitWorld = fewBodies(world.voxels, bodies);
       const seen = new Map<string, EntityRef>();
       let front: EntityRef | null = null, closest = Infinity;
       for (let i = 0; i <= rays; i++) {

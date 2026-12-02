@@ -1,5 +1,6 @@
 // The host decides shots, from the player's eyes as it has them (a page's word for where it stands is not trusted),
 // so the weapons stand on the world's voxels and bodies here, not on a page's.
+import { segDist2 } from '../../core/cell-hash';
 import type { Vec3 } from '../../core/vec';
 import type { EntityRef, WeaponId } from '../contract/ids';
 import type { SwingStyle } from '../contract/events';
@@ -22,12 +23,21 @@ export interface Body { entity: EntityRef; x: number; y: number; z: number; h: n
 /** a box on the map (x, z): [x0, z0, x1, z1] */
 export type MapBox = readonly [number, number, number, number];
 
-/** what a weapon fires into: the voxels and the bodies (the shooter's own left out); near: at least those whose foot
- * is in the box (without one, all) */
-export interface ShotWorld { voxels: VoxelRay | null; bodies(near?: MapBox): Iterable<Body> }
+/** what a weapon fires into: the voxels and the bodies (the shooter's own left out). bodies: at least those whose foot
+ * is in the box; along: at least those whose reach (reachOf) meets the segment (ax, az)-(bx, bz) on the map, to fn */
+export interface ShotWorld {
+  voxels: VoxelRay | null;
+  bodies(near: MapBox): Iterable<Body>;
+  along(ax: number, az: number, bx: number, bz: number, fn: (b: Body) => void): void;
+}
 
-// the farthest a body's box reaches from its foot on the map (a bus's half length), with a metre to spare
-const BODY_REACH = 7;
+/** how far on the map from its foot a ray may meet body b: its box's longer half, with a metre to spare */
+export const reachOf = (b: Pick<Body, 'r' | 'l'>) => Math.max(b.r, b.l) + 1;
+
+/** a shot world of a few bodies, each one asked every time */
+export function fewBodies(voxels: VoxelRay | null, bodies: readonly Body[]): ShotWorld {
+  return { voxels, bodies: () => bodies, along: (_ax, _az, _bx, _bz, fn) => { for (const b of bodies) fn(b); } };
+}
 
 /** what a shot did: from at to to, what stopped it (null: nothing within its range) */
 export interface Shot { kind: 'ray'; at: Vec3; to: Vec3; hit: EntityRef | 'world' | null }
@@ -103,23 +113,16 @@ export function aimDir(h: number, pitch: number): Vec3 {
 /** a ray from o along unit d through world, up to max m: where it stops and what stopped it */
 export function trace(world: ShotWorld, o: Vec3, d: Vec3, max: number): Shot {
   let t = Math.min(max, world.voxels?.raycast(o, d, max) ?? Infinity), hit: Shot['hit'] = t < max ? 'world' : null;
-  // (a body is tested only when its foot is near the ray's track on the map: the crowd is thousands)
-  const ex = o.x + d.x * t, ez = o.z + d.z * t, m = BODY_REACH;
-  // (the crowd's poses read the ground's voxels: only those near the track are asked for, or a shot loads the map)
-  for (const b of world.bodies([Math.min(o.x, ex) - m, Math.min(o.z, ez) - m, Math.max(o.x, ex) + m, Math.max(o.z, ez) + m])) {
-    const reach = Math.max(b.r, b.l) + 1;
-    if (segDist2(o.x, o.z, ex, ez, b.x, b.z) > reach * reach) continue;
+  // (only the bodies near the ray's track on the map: the crowd is thousands, and their poses read the ground's voxels,
+  // so asking them all would load the map)
+  const ex = o.x + d.x * t, ez = o.z + d.z * t;
+  world.along(o.x, o.z, ex, ez, (b) => {
+    const reach = reachOf(b);
+    if (segDist2(o.x, o.z, ex, ez, b.x, b.z) > reach * reach) return;
     const tb = boxHit(o, d, b);
     if (tb < t) { t = tb; hit = { kind: b.entity.kind, id: b.entity.id }; }
-  }
+  });
   return { kind: 'ray', at: { ...o }, to: { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t }, hit };
-}
-
-// the squared distance on the map from (px, pz) to the segment (ax, az)-(bx, bz)
-function segDist2(ax: number, az: number, bx: number, bz: number, px: number, pz: number) {
-  const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
-  const k = L > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L)) : 0;
-  return (ax + dx * k - px) ** 2 + (az + dz * k - pz) ** 2;
 }
 
 /** the distance along unit d from o into body b (Infinity: it misses; 0: o is inside) */

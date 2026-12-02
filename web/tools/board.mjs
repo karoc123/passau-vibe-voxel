@@ -209,7 +209,7 @@ else {
     `a car going ${fast.v.toFixed(1)} m/s (faster than a run) got into from beside it, going on at ${fast.car?.v.toFixed(1)} m/s under its new driver (${JSON.stringify(fast.r)})`);
   // the crowd as a shot meets it: a passer-by's and a rider's box as tall as the figure drawn (sim/figure.ts)
   const { BODY_HEAD, RIDER_TOP } = await imp('src/sim/figure.ts');
-  const crowd = [...host.sim.shotWorld({ kind: 'car', id: -1 }).bodies()].filter((b) => b.entity.kind === 'person');
+  const crowd = [...host.sim.shotWorld({ kind: 'car', id: -1 }).bodies([-1e6, -1e6, 1e6, 1e6])].filter((b) => b.entity.kind === 'person');
   const riders = new Set(T.riders.map((p) => p.id)), tall = (b) => (riders.has(b.entity.id) ? RIDER_TOP : BODY_HEAD);
   check(crowd.length > 0 && crowd.every((b) => b.ht === tall(b)),
     `the crowd's ${crowd.length} bodies as tall as the figure (${BODY_HEAD.toFixed(3)} m, a rider's head ${RIDER_TOP.toFixed(3)} m)`);

@@ -37,7 +37,7 @@ import { EditKeeper, Presence } from './edit-keeper';
 import { DEFAULT_SEED, fallen, STEP, Traffic, type Focus, type Ground, type WallBox } from './traffic';
 import { Bystanders } from './bystanders';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
-import type { TrafficData } from './types';
+import type { Car, TrafficData } from './types';
 import { Entities } from './entities';
 import { inArc, mountOf, mountPoint, SEATS, seatsAfter } from './seats';
 import { PALETTE, vehicleOf, VEHICLES } from './vehicles';
@@ -64,7 +64,7 @@ import { REACH, weaponById } from './weapons';
 import { INJURED, Kit } from './kit';
 import { Loot } from './loot';
 import { Npcs } from './npcs';
-import { BODY_HEAD, BODY_R, CHEST, EYE, RIDER_TOP } from './figure';
+import { BODY_HEAD, CHEST, EYE } from './figure';
 import { aimFrom, ENEMIES, newMind, type Duty } from './enemies';
 import type { Brain } from './enemies/enemy';
 import { Foes } from './enemies/foes';
@@ -72,6 +72,7 @@ import type { EnemyKind } from './contract/ids';
 import { Camps } from './camps';
 import { Built } from '../core/built';
 import { CellHash } from '../core/cell-hash';
+import { BodyTable, carBody, craftBody, footBody, personBody } from './body-table';
 import type { World } from '../core/world';
 import { newPilot, think as fly, type Pilot } from './pilot-mind';
 import type { Vec3 } from '../core/vec';
@@ -83,7 +84,7 @@ import type { Shape } from './shape';
 import { besideSolids, bodyClear, carried, carShape, COACH_SHAPE, craftSolids, headroom, lightSolids, meetShapes, meetSolids, onRoof, overlap, pushOut, roofSpot, roofUnder, solidAt, vesselShape, WALKER_R, WALKER_STEP, type Solid, type Walls } from './solids';
 import { WRECK_COL, type BoatPose } from './contract/agents';
 import { stepProjectile } from './weapons/projectile';
-import { aimDir, Trigger, type Body, type MapBox, type Projectile, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
+import { aimDir, Trigger, type Body, type Projectile, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
 
 /** the parts of an update, in order (WorldSim.lap) */
 export const TICK_PARTS = ['frame', 'commands', 'settle', 'shots', 'walks', 'voxels', 'keeper', 'stands', 'enemies', 'crafts', 'traffic', 'npcs', 'harm', 'events'] as const;
@@ -210,6 +211,8 @@ export class WorldSim {
   readonly loot: Loot;
   /** the NPCs on foot (sim/npcs.ts), drawn as avatars */
   readonly npcs = new Npcs<Brain>();
+  // the bodies shots, blasts and crushes meet, by place
+  private readonly table: BodyTable;
   // the people of the crowd and the guards, as the zombies go for them
   private readonly bystanders = new Bystanders(() => this.traffic, this.npcs);
   /** the enemies on foot: their minds, what they are told, the crowd round the players (sim/enemies/) */
@@ -326,6 +329,12 @@ export class WorldSim {
     this.campPlaces = opts.camps ?? [];
     this.edits = !!opts.edits;
     this.traffic = new Traffic(data, opts.seed ?? DEFAULT_SEED, opts.activeR);
+    this.table = new BodyTable(this.traffic, this.npcs, {
+      players: (fn) => {
+        for (const [id, by] of this.avatars) { const w = this.players.get(by)?.walk?.pose; if (w) fn(footBody(id, w)); }
+      },
+      crafts: (fn) => { for (const c of this.crafts.values()) if (c.placed) fn(craftBody(c.id, c.type, c.core.pose)); },
+    });
     this.seed = (opts.seed ?? DEFAULT_SEED) >>> 0;
     this.tuning = opts.tuning ?? DEFAULT_TUNING;
     // (every enemy fires the MG: one that saw or fired further than it reaches would fire shots that end in the air)
@@ -783,7 +792,7 @@ export class WorldSim {
   // the bodies a spans op's voxels hold, as `holds` says of each one's middle
   private inSpans(op: SpansOp, holds: (hit: ReturnType<typeof inSpans>, x: number, y: number, z: number) => boolean) {
     const hit = inSpans(op), out: EntityRef[] = [];
-    for (const b of this.shotWorld({ kind: 'person', id: -1 }).bodies(hit.box)) if (holds(hit, b.x, b.y + 0.5, b.z)) out.push(b.entity);
+    this.table.within(NOBODY, hit.box, (b) => { if (holds(hit, b.x, b.y + 0.5, b.z)) out.push(b.entity); });
     return out;
   }
 
@@ -856,34 +865,40 @@ export class WorldSim {
   // aside, once a vehicle and enemy a second (a car rolling over one is one hit, not one a tick)
   private runOver() {
     if (!this.npcs.all.size) return;
-    const none: EntityRef = { kind: 'avatar', id: -1 };
-    for (const b of this.shotWorld(none).bodies()) {
-      const e = b.entity;
-      if (e.kind !== 'car' && e.kind !== 'craft') continue;
-      const v = this.speedOf(e);
-      if (v < RUN_OVER) continue;
-      const s = Math.sin(b.h), c = Math.cos(b.h);
-      this.npcs.near(b.x, b.z, Math.hypot(b.l, b.r) + 0.5, (n) => {
-        const px = n.pose.x - b.x, pz = n.pose.z - b.z, along = px * s + pz * c, across = px * c - pz * s;
-        if (Math.abs(along) > b.l + 0.4 || Math.abs(across) > b.r + 0.4 || n.pose.y > b.y + b.ht || n.pose.y + 1.8 < b.y) return;
-        const key = `${e.kind}${e.id}:${n.id}`;
-        if ((this.runs.get(key) ?? -Infinity) > this.clock) return;
-        this.runs.set(key, this.clock + 1);
-        this.crash({ kind: 'npc', id: n.id }, 'crash', v);
-        // (thrown to the side it was on)
-        const side = across >= 0 ? 1 : -1;
-        this.npcs.shove(n.id, c * side, -s * side, Math.min(2, v * 0.15), this.walkSolids(n.pose.x, n.pose.z));
-        this.foes.stun(n.id, this.clock + STUN * 2);
-      });
+    const T = this.traffic, at = { x: 0, y: 0, z: 0, h: 0, pitch: 0 };
+    for (const list of [T.cars, T.detachedCars]) for (const c of list) {
+      const v = this.speedOf({ kind: 'car', id: c.id }, c);
+      if (v >= RUN_OVER) this.runInto(carBody(T, c, at), v);
+    }
+    for (const c of this.crafts.values()) {
+      const e: EntityRef = { kind: 'craft', id: c.id }, v = c.placed ? this.speedOf(e) : 0;
+      if (v >= RUN_OVER) this.runInto(craftBody(c.id, c.type, c.core.pose), v);
     }
     if (this.tick % FORGET_TICKS === 0) for (const [k, t] of this.runs) if (t <= this.clock) this.runs.delete(k);
   }
 
-  // m/s a vehicle goes (a car a player drives: as its physics has it)
-  private speedOf(e: EntityRef) {
+  // the enemies on foot vehicle b, going v m/s, runs into
+  private runInto(b: Body, v: number) {
+    const e = b.entity, s = Math.sin(b.h), c = Math.cos(b.h);
+    this.npcs.near(b.x, b.z, Math.hypot(b.l, b.r) + 0.5, (n) => {
+      const px = n.pose.x - b.x, pz = n.pose.z - b.z, along = px * s + pz * c, across = px * c - pz * s;
+      if (Math.abs(along) > b.l + 0.4 || Math.abs(across) > b.r + 0.4 || n.pose.y > b.y + b.ht || n.pose.y + 1.8 < b.y) return;
+      const key = `${e.kind}${e.id}:${n.id}`;
+      if ((this.runs.get(key) ?? -Infinity) > this.clock) return;
+      this.runs.set(key, this.clock + 1);
+      this.crash({ kind: 'npc', id: n.id }, 'crash', v);
+      // (thrown to the side it was on)
+      const side = across >= 0 ? 1 : -1;
+      this.npcs.shove(n.id, c * side, -s * side, Math.min(2, v * 0.15), this.walkSolids(n.pose.x, n.pose.z));
+      this.foes.stun(n.id, this.clock + STUN * 2);
+    });
+  }
+
+  // m/s a vehicle goes (a car a player drives: as its physics has it); car: e's, when the caller has it
+  private speedOf(e: EntityRef, car?: Car) {
     if (e.kind === 'craft') { const v = this.crafts.get(e.id)?.core.velocity; return v ? Math.hypot(v.x, v.y, v.z) : 0; }
     for (const [p, P] of this.players) if (P.seat?.role === 'driver' && P.seat.entity.id === e.id) return Math.abs(this.driverSnapshot(p)?.kmh ?? 0) / 3.6;
-    return Math.abs(this.carById(e.id)?.v ?? 0);
+    return Math.abs((car ?? this.carById(e.id))?.v ?? 0);
   }
 
   // the body on foot hit (an NPC, a player walking) knocked d m back, away from `from`, never into a wall; an NPC
@@ -1097,51 +1112,26 @@ export class WorldSim {
 
   // entity's footprint as a shot meets it, or null: not in the world
   private boxOf(entity: EntityRef): Body | null {
-    const none: EntityRef = { kind: entity.kind === 'avatar' ? 'car' : 'avatar', id: -1 };
-    for (const b of this.shotWorld(none).bodies()) if (b.entity.kind === entity.kind && b.entity.id === entity.id) return { ...b };
-    return null;
+    const T = this.traffic, { id } = entity;
+    switch (entity.kind) {
+      case 'car': { const c = this.carById(id); return c ? carBody(T, c, { x: 0, y: 0, z: 0, h: 0, pitch: 0 }) : null; }
+      case 'person': { const p = T.person(id); return p ? personBody(T, p) : null; }
+      case 'avatar': {
+        const by = this.avatars.get(id), w = by === undefined ? undefined : this.players.get(by)?.walk?.pose, n = this.npcs.all.get(id);
+        return w ? footBody(id, w) : n && n.dead === null ? footBody(id, n.pose) : null;
+      }
+      case 'craft': { const c = this.crafts.get(id); return c?.placed ? craftBody(id, c.type, c.core.pose) : null; }
+      default: return null;
+    }
   }
 
   // the voxels and the bodies a shot of the player on `own` meets (their own body left out)
   private shotWorld(own: EntityRef): ShotWorld {
-    const T = this.traffic, sim = this;
+    const table = this.table;
     return {
       voxels: this.voxels,
-      *bodies(near?: MapBox): Generator<Body> {
-        const at = { x: 0, y: 0, z: 0, h: 0, pitch: 0 }, pt = { x: 0, y: 0, z: 0 };
-        const mine = (kind: EntityRef['kind'], id: number) => own.kind === kind && own.id === id;
-        const out = (x: number, z: number) => !!near && (x < near[0] || z < near[1] || x > near[2] || z > near[3]);
-        for (const list of [T.cars, T.detachedCars]) for (const c of list) {
-          if (mine('car', c.id)) continue;
-          const d = c.detachedPose;
-          // (where it is on the map first: its height reads the ground's voxels)
-          if (d) Object.assign(at, d); else T.carPose(c, c.s, c.off, at, true);
-          if (out(at.x, at.z)) continue;
-          if (!d) T.carPose(c, c.s, c.off, at);
-          const s = carShape(c);
-          yield { entity: { kind: 'car', id: c.id }, x: at.x, y: at.y, z: at.z, h: at.h, r: s.hx, l: s.hz, ht: s.top };
-        }
-        for (const list of [T.people, T.riders]) for (const p of list) {
-          if (mine('person', p.id)) continue;
-          if (out(T.personPoint(p, 0, pt, true).x, pt.y)) continue;
-          const q = T.personPoint(p, 0, pt);
-          // (personPoint: x, z on the map as x, y; the height as z)
-          yield { entity: { kind: 'person', id: p.id }, x: q.x, y: q.z, z: q.y, h: 0, r: BODY_R, l: p.bike ? 0.9 : BODY_R, ht: p.bike ? RIDER_TOP : BODY_HEAD };
-        }
-        for (const [id, by] of sim.avatars) {
-          const w = sim.players.get(by)?.walk?.pose;
-          if (w && !mine('avatar', id)) yield { entity: { kind: 'avatar', id }, x: w.x, y: w.y, z: w.z, h: w.h, r: BODY_R, l: BODY_R, ht: BODY_HEAD };
-        }
-        // (a dead NPC is no body: shots and blasts pass over it)
-        for (const [id, n] of sim.npcs.all) {
-          const w = n.pose;
-          if (n.dead === null && !mine('avatar', id) && !out(w.x, w.z)) yield { entity: { kind: 'avatar', id }, x: w.x, y: w.y, z: w.z, h: w.h, r: BODY_R, l: BODY_R, ht: BODY_HEAD };
-        }
-        for (const c of sim.crafts.values()) {
-          const p = c.core.pose;
-          if (c.placed && !mine('craft', c.id)) yield { entity: { kind: 'craft', id: c.id }, ...craftBox(c.type, p) };
-        }
-      },
+      bodies(near) { const out: Body[] = []; table.within(own, near, (b) => { out.push(b); }); return out; },
+      along(ax, az, bx, bz, fn) { table.along(own, ax, az, bx, bz, fn); },
     };
   }
 
@@ -1538,14 +1528,14 @@ export class WorldSim {
   private blast(at: { x: number; y: number; z: number }, damage: NonNullable<Weapon['damage']>) {
     const R = damage.reach ?? 0, m = R + BODY_FAR;
     if (!(R > 0)) return;
-    for (const b of this.shotWorld({ kind: 'person', id: -1 }).bodies([at.x - m, at.z - m, at.x + m, at.z + m])) {
+    this.table.within(NOBODY, [at.x - m, at.z - m, at.x + m, at.z + m], (b) => {
       const life = this.lifeOf(b.entity);
-      if (!life) continue;
+      if (!life) return;
       const s = Math.sin(b.h), c = Math.cos(b.h), px = at.x - b.x, pz = at.z - b.z;
       const du = Math.max(0, Math.abs(px * s + pz * c) - b.l), dv = Math.max(0, Math.abs(px * c - pz * s) - b.r);
       const d = Math.hypot(du, dv, Math.max(0, b.y - at.y, at.y - b.y - b.ht));
       if (d < R) this.hurt(life, damage.kind, damage.points * (1 - d / R), at);
-    }
+    });
   }
 
   // a vehicle at 0 a wreck: its controls let go, nobody takes them again; a car of
@@ -1696,8 +1686,7 @@ export class WorldSim {
       const s = this.inWorld(p);
       if (!s) continue;
       if (s.role === 'walker') { if (P.walk) prey.push({ player: p, at: { x: P.walk.pose.x, y: P.walk.pose.y + CHEST, z: P.walk.pose.z }, low: !!P.walk.pose.crouch }); continue; }
-      const e = s.entity, c = e.kind === 'craft' ? this.crafts.get(e.id) : null;
-      const b = c ? (c.placed ? craftBox(c.type, c.core.pose) : null) : this.boxOf(e);
+      const b = this.boxOf(s.entity);
       if (b) prey.push({ player: p, at: { x: b.x, y: b.y + b.ht / 2, z: b.z }, low: false });
     }
     return prey;
@@ -2028,6 +2017,8 @@ const NPC_AHEAD = 4, NPC_LOOP = 8;
 const CROWD_STOPS = 3, CROWD_AHEAD = 3.5;
 // s a body knocked back is stunned (no blow of its own); m/s a vehicle runs an enemy over at
 const STUN = 0.35, RUN_OVER = 4;
+// (a blast's, a crush's: nobody's own body left out)
+const NOBODY: EntityRef = { kind: 'person', id: -1 };
 // m a zombie's blow at a bystander reaches (a little past its own reach: it drew back at where they were); m/s a
 // person felled is shoved at
 const MAUL = 1.9, FELLED = 2;
