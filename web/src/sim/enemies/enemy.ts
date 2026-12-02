@@ -56,7 +56,7 @@ export interface Brain {
   cue: { at: Vec3; player: PlayerId | null } | null;
   target: PlayerId | null;
   seen: Vec3 | null;
-  /** the camp whose squad it is in (none: no squad) */
+  /** the spawner whose squad it is in (none: no squad) */
   readonly squad?: number | null;
 }
 

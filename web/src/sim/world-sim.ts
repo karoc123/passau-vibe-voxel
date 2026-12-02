@@ -11,7 +11,7 @@
 //             (apply: the one place a seat is taken or left, and the world's voxels are edited: an edit, if the
 //             host was started with edits, core/world-edits.ts applyNow, its nodes held in by the host before);
 //             the crafts made, put down and taken away (addCraft, placeCraft, removeCraft); the controls the
-//             players' requests turn (sim/controls.ts), applied with the commands; the enemy camps (campPlaces)
+//             players' requests turn (sim/controls.ts), applied with the commands; the spawners (spawnerPlaces)
 //   owns:     the world's time of day (hour, day); each player's view (the active circle round the first player's
 //             focus; several circles are interest management, not yet); the seat table (seat: one seat a player, one player a seat; the driver's car's state is the road
 //             physics', a craft's pilot field follows the table); the walks' last poses (bounded: Tuning.walk);
@@ -59,7 +59,7 @@ import { boundedLine, HOOK, reelTo } from './hook';
 import { craftBox } from './solids';
 import { seatKey } from './seat-reads';
 import { control, type WorldControls } from './controls';
-import type { CampPlace } from './camps';
+import type { SpawnerPlace } from './spawners';
 import { REACH, weaponById } from './weapons';
 import { INJURED, Kit } from './kit';
 import { Loot } from './loot';
@@ -69,7 +69,7 @@ import { aimFrom, ENEMIES, newMind, type Duty } from './enemies';
 import type { Brain } from './enemies/enemy';
 import { Foes } from './enemies/foes';
 import type { EnemyKind } from './contract/ids';
-import { Camps } from './camps';
+import { Spawners } from './spawners';
 import { Built } from '../core/built';
 import { CellHash } from '../core/cell-hash';
 import type { World } from '../core/world';
@@ -232,7 +232,7 @@ export class WorldSim {
       this.foes.loud(this.clock);
       try { this.damaged.push({ player: 'world', op: crater(at.x, at.y + 0.5, at.z, b.crater) }); } catch { /* (no world to edit) */ }
     },
-    alarm: (squad) => this.camps?.alarm(squad, this.clock),
+    alarm: (squad) => this.spawners?.alarm(squad, this.clock),
     floor: (x, z, top) => {
       const w = this.npcs.world, c = w?.waterColumn(x, z);
       if (!w || !c) return undefined;
@@ -243,14 +243,14 @@ export class WorldSim {
     add: (at, kind) => this.addEnemy(at, kind),
   }, () => this.rnd());
   private readonly npcSolids = new CellHash<Solid>(16);
-  /** the enemy camps manned at campPlaces (sim/camps.ts), made on the first tick with places */
-  camps: Camps | null = null;
+  /** the spawners manned at spawnerPlaces (sim/spawners.ts), made on the first tick with places */
+  spawners: Spawners | null = null;
   /** the enemy planes (sim/pilot-mind.ts), by craft id: their pilot's name (an NPC's, never a player's: none of the
    * players' presence, sight or bytes counts it), mind and trigger; 'lost': shot down or crashed, till its wreck goes */
   readonly enemies = new Map<CraftId, { name: PlayerId; mind: Pilot; trigger: Trigger } | 'lost'>();
 
-  /** where the enemy camps are (a control: the camps are made again when it is set to other places; none: []) */
-  campPlaces: readonly CampPlace[];
+  /** where the spawners are (a control: the spawners are made again when it is set to other places; none: []) */
+  spawnerPlaces: readonly SpawnerPlace[];
   // what the players' requests turn
   private readonly controls: WorldControls = {
     craftOf: (player) => this.craftOf(player),
@@ -297,7 +297,7 @@ export class WorldSim {
       for (let i = 0; i < count; i++) {
         // (a few in a cluster, not on one spot)
         const a = this.rnd() * Math.PI * 2, d = i ? 1.5 + this.rnd() * 3 : 0, x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d;
-        const y = !at ? this.ground?.support(x, z, p!.y + 2) ?? p!.y : w?.waterColumn(x, z) ? w.support(x, z, CAMP_TOP) : null;
+        const y = !at ? this.ground?.support(x, z, p!.y + 2) ?? p!.y : w?.waterColumn(x, z) ? w.support(x, z, ABOVE_ROOFS) : null;
         if (y === null) continue;
         if (kind === 'guard') this.addNpc({ x, y, z }, undefined, { kind, x, z, h: c.h });
         else this.addEnemy({ x, y, z }, kind);
@@ -323,13 +323,13 @@ export class WorldSim {
   /** loadPhysics: makes the road physics with the world's tuning (Rapier initialised, its tiles from a cache or a
    * load); crafts: what the crafts' collisions read (without it, addCraft throws); activeR: the radius (m) of the
    * street life's circle round each player; stands: vehicles placed for the taking round the players (needs crafts);
-   * camps: where the enemy camps are (without: none); edits: the players may edit the world's voxels (a tool's);
+   * spawners: where the spawners are (without: none); edits: the players may edit the world's voxels (a tool's);
    * loot: the density of what is found lying about (sim/loot.ts; without: none) */
   constructor(data: TrafficData, private readonly opts: {
     seed?: number; tuning?: Tuning; loadPhysics?: (tuning: Tuning) => Promise<LifePhysics>; crafts?: CraftWorld; activeR?: number; stands?: boolean;
-    camps?: readonly CampPlace[]; edits?: boolean; loot?: number;
+    spawners?: readonly SpawnerPlace[]; edits?: boolean; loot?: number;
   } = {}) {
-    this.campPlaces = opts.camps ?? [];
+    this.spawnerPlaces = opts.spawners ?? [];
     this.edits = !!opts.edits;
     this.traffic = new Traffic(data, opts.seed ?? DEFAULT_SEED, opts.activeR);
     this.seed = (opts.seed ?? DEFAULT_SEED) >>> 0;
@@ -550,7 +550,7 @@ export class WorldSim {
     this.stands?.update(now, foci);
     if (this.loot.density > 0) { this.loot.update(now, foci); this.findLoot(); }
     this.lap?.('stands');
-    this.manCamps(now);
+    this.manSpawners(now);
     if (this.enemies.size) this.pilots();
     this.lap?.('enemies');
     this.stepCrafts();
@@ -1027,27 +1027,27 @@ export class WorldSim {
   }
 
 
-  // the camps at campPlaces manned and let sleep, each player counted once where they are (their body or vehicle,
+  // the spawners at spawnerPlaces manned and let sleep, each player counted once where they are (their body or vehicle,
   // else where they look)
-  private manCamps(now: number) {
-    const places = this.campPlaces;
+  private manSpawners(now: number) {
+    const places = this.spawnerPlaces;
     if (!places?.length) return;
-    if (this.camps?.places !== places) {
+    if (this.spawners?.places !== places) {
       const N = this.npcs;
       for (const [id, n] of N.all) if (n.brain?.squad != null) N.all.delete(id);
-      this.camps = new Camps({
+      this.spawners = new Spawners({
         man: (x, z, duty, squad) => {
           const w = N.world;
           if (!w?.waterColumn(x, z)) return null;
-          return this.addNpc({ x, y: w.support(x, z, CAMP_TOP), z }, undefined, duty, squad);
+          return this.addNpc({ x, y: w.support(x, z, ABOVE_ROOFS), z }, undefined, duty, squad);
         },
         alive: (id) => N.all.get(id)?.dead === null,
         remove: (id) => { N.all.delete(id); },
         fly: (x, z) => this.callPlane({ x, z }),
         plane: (id) => { const e = this.enemies.get(id); return e === undefined ? 'gone' : e === 'lost' ? 'lost' : 'up'; },
-      }, places, this.tuning.camps);
+      }, places, this.tuning.spawners);
     }
-    this.camps.update(now, this.playerSpots());
+    this.spawners.update(now, this.playerSpots());
   }
 
   // where each player is, once: their body or vehicle, else where they look
@@ -1075,7 +1075,7 @@ export class WorldSim {
     for (const P of this.players.values()) if (P.walk && P.seat?.role === 'walker') at.push(P.walk.pose);
     for (const n of this.npcs.all.values()) at.push(n.pose);
     for (const f of this.flying) at.push(f.p.at);
-    if (this.camps) at.push(...this.camps.awake());
+    if (this.spawners) at.push(...this.spawners.awake());
     // (an enemy plane up: round every player it may attack, so its sight and its shots meet their cover)
     if ([...this.enemies.values()].some((e) => e !== 'lost')) for (const q of this.prey()) if (!this.players.get(q.player)?.walk) at.push(q.at);
     V.hold(at, REACH);
@@ -2043,8 +2043,9 @@ const away = (from: { x: number; z: number }, p: { x: number; z: number }) => {
   const dx = p.x - from.x, dz = p.z - from.z, l = Math.hypot(dx, dz);
   return l > 1e-4 ? { x: dx / l, z: dz / l } : { x: 0, z: 1 };
 };
-// m over which a camp's NPC is put down on the highest ground (above any roof the map has)
-const CAMP_TOP = 1e4;
+// m over which an NPC at a place (a spawner's, one put down at a spot) is put down on the highest ground (above any
+// roof the map has)
+const ABOVE_ROOFS = 1e4;
 // m a goal may move before an NPC walking to it finds its way again (a search each time)
 const to = (v: Vec3, k: number) => ({ x: Math.round(v.x * k) / k, y: Math.round(v.y * k) / k, z: Math.round(v.z * k) / k });
 const vesselAt = (b: BoatPose) => solidAt(vesselShape(b), { x: b.x, y: b.y, z: b.z, h: b.heading }, `${b.kind}${b.id}`);

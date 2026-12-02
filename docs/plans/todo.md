@@ -17,21 +17,21 @@ one agent each: `backlog.md` (owner 2026-12-02).
   Perception (sight lines, noise) built in small steps. A helicopter lands anywhere: that stays (owner 2026-11-27).
   Wind and weather noted for later. "Only on foot" needs no block.
   Order (the owner leaves it to us): NPCs on foot (built, ADR 0017, 0018: guard or patrol, sight, MG, search, lives,
-  their samples; enemy camps built, ADR 0022: one at the Oberhaus, hits, hearing, alarms, leash; left: cover,
-  flanking, a field of view, more camps, the numbers tried in play); a fuel tank (built, ADR 0020, with the fuel can; the minutes halved again after play; left: the minutes tried in play); the gunner built (ADR 0019; left: the swing's numbers tried in play), no scout; the grappling hook built (ADR 0029; left: the numbers tried in play); NPCs in vehicles
+  their samples; spawners built, ADR 0022: at the Oberhaus and the Racklau harbour, hits, hearing, alarms, leash; left: cover,
+  flanking, a field of view, more spawners, the numbers tried in play); a fuel tank (built, ADR 0020, with the fuel can; the minutes halved again after play; left: the minutes tried in play); the gunner built (ADR 0019; left: the swing's numbers tried in play), no scout; the grappling hook built (ADR 0029; left: the numbers tried in play); NPCs in vehicles
   only once enemies on foot have been seen and played;
   air defence (owner 2026-11-27): no zones, a gun with a sight line, manned by an NPC, a player may take a gun won,
   it fires at whatever its mount can aim at, a reaction time and tracers warn (concept in the scratchpad's
   konzept-geschuetze-flugabwehr.md; owner: at a chosen place such as the Feste Oberhaus, not spread over the map;
-  first step built, ADR 0023: the Oberhaus camp's lookout fires at players in vehicles; left: its numbers tried in
+  first step built, ADR 0023: the Oberhaus spawner's lookout fires at players in vehicles; left: its numbers tried in
   play, then the gun as a thing, a standing vehicle with a mount and an NPC gunner born on it). The combat plane built
-  for a player (ADR 0021; left: its numbers and the swing tried in play; dogfights later, not ruled out; bombs and rockets not yet). The enemy plane built (ADR 0027: the Oberhaus camp's
+  for a player (ADR 0021; left: its numbers and the swing tried in play; dogfights later, not ruled out; bombs and rockets not yet). The enemy plane built (ADR 0027: the Oberhaus spawner's
   alarm calls one, it passes at every player; left: its numbers and its feel tried in play at the Oberhaus, boarding
   a moored plane at the shore, the pilot bailing out on a paraglider, a lead on moving targets, an NPC on a seat as a
   body of its own). The military helicopter built (ADR 0024: bigger, four seats, two
   door guns, no pilot's gun, no hover hold, a co-op craft, sandbox only; today's helicopter a two-seater; left: its
   numbers, the swing and the drawn tilt against the level mount tried in play, firing from a pass at speed, a place on
-  the map such as the Oberhaus once the camp is cleared, NPC door gunners later). Health and
+  the map such as the Oberhaus once the spawner is cleared, NPC door gunners later). Health and
   damage built (ADR 0015); left of it: the
   numbers tried in play (a hard landing or a drone's bump may wreck too readily). Placed vehicles built as a first draft (ADR 0016; how and where not yet refined with
   the owner, expect changes);

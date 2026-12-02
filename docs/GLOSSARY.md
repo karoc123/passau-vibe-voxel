@@ -102,10 +102,10 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Mind**: an enemy NPC's state machine: **post**, **attack** (a player, on foot or in a vehicle, noticed by a clear
   sight line: fires, follows
   a little), **search** (walks to where it last saw them, looks round), **back** (to its post). Not "AI".
-- **Enemy kind**: what an enemy NPC is, a package each: the **guard** (a camp's, with a gun) or a **zombie** kind
+- **Enemy kind**: what an enemy NPC is, a package each: the **guard** (a spawner's, with a gun) or a **zombie** kind
   (walker, sprinter, screamer, brute, bomber, climber). The zombies are the **crowd's enemies**: put down round the
   players at the world's **zombie rate**, a group now and then a **horde**. Not "monster", not "mob".
-- **Bystander**: what a zombie goes for besides the players: a person of the crowd or a camp's guard. A person near
+- **Bystander**: what a zombie goes for besides the players: a person of the crowd or a spawner's guard. A person near
   a zombie, or hurt, runs (panics) for a while.
 - **Windup**: the time a blow is drawn back before it lands, an enemy's or a close weapon's; shown as a **warning**.
   **Knock**: how far a blow throws a body back. Not "telegraph", not "swing delay".
@@ -118,12 +118,12 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Gunsight**: the combat plane's dot, where its nose points at the MG's range.
 - **Seat switch**: one key (or, on a touch screen, one button: "Change seat") to the next free seat of the own
   vehicle, any with more than one seat: the controls, each gun, the plain seats, round again. The host picks it.
-- **Enemy camp** (code: camp): a chosen place where a **squad** of enemy NPCs keeps watch; **manned** when a player
+- **Spawner**: a chosen place where a **squad** of enemy NPCs keeps watch; **manned** when a player
   comes near (never in front of one), **stood down** once all are far, **cleared** when its squad is dead, **refilled** a
-  while after its first loss. Not "outpost", "base" or "spawner".
-- **Lookout**: an enemy NPC that guards a high place of a camp with numbers of its own (a long sight, a tight
+  while after its first loss. Not "camp", "outpost" or "base".
+- **Lookout**: an enemy NPC that guards a high place of a spawner with numbers of its own (a long sight, a tight
   spread, no leash) and fires at players in vehicles as on foot; air defence's first step. Not "flak" or "sniper".
-- **Enemy plane**: a combat plane flown by an NPC **pilot** with a player's input and trigger; a camp's alarm calls
+- **Enemy plane**: a combat plane flown by an NPC **pilot** with a player's input and trigger; a spawner's alarm calls
   it, it appears and goes out of sight, makes **passes** at a player (turn in, a shallow dive with a few seconds of
   fire, pull out, climb away) with pauses between, and its pilot dies with it. Not "bot", "AI plane" or "bomber".
 - **Leash**: how far an NPC follows or searches from its post. **Alarm**: an NPC that notices a player telling its

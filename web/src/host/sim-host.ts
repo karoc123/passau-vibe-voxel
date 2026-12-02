@@ -19,7 +19,7 @@ import type { WaterColumns } from '../sim/river';
 import { SimServer } from '../sim/server/sim-server';
 import { radii } from '../sim/server/interest';
 import { ACTIVE_R } from '../sim/road-net';
-import { CAMPS, type CampPlace } from '../sim/camps';
+import { SPAWNERS, type SpawnerPlace } from '../sim/spawners';
 import type { Ground } from '../sim/traffic';
 import type { Tuning } from '../sim/tuning';
 import type { VoxelRay } from '../sim/weapons/weapon';
@@ -79,9 +79,9 @@ export interface HostOptions {
   stands?: boolean;
   /** the density of what is found lying about round the players (sim/loot.ts; without: 1, 0 none) */
   loot?: number;
-  /** the enemy camps (?camps=0: none; without: sim/camps.ts CAMPS). A tool that measures goes without, so its numbers stay
+  /** the spawners (?spawners=0: none; without: sim/spawners.ts SPAWNERS). A tool that measures goes without, so its numbers stay
    * comparable */
-  camps?: readonly CampPlace[];
+  spawners?: readonly SpawnerPlace[];
   /** the world's tuning (without: the default; a tool's own numbers, its stands' times shortened) */
   tuning?: Tuning;
 }
@@ -94,7 +94,7 @@ export function hostSim(data: HostData, ports: HostPorts, opts: HostOptions) {
   const { meta } = data, N = meta.tiles.N, cache = ports.tiles, level = meta.tiles.levels.find((l) => l.s === 1)!;
   const sim = new WorldSim(data.traffic, { seed: opts.seed, loadPhysics: (tuning) => loadLifePhysics(meta, tuning, opts.physics, ports),
     crafts: { meta, cache, now: ports.now }, activeR: opts.activeR,
-    stands: opts.stands ?? true, tuning: opts.tuning, camps: opts.camps ?? CAMPS, edits: opts.edits, loot: opts.loot ?? 1 });
+    stands: opts.stands ?? true, tuning: opts.tuning, spawners: opts.spawners ?? SPAWNERS, edits: opts.edits, loot: opts.loot ?? 1 });
   sim.setWorld(opts.world, opts.world, opts.world);
   if (opts.time) sim.setTime(opts.time.hour, opts.time.day);
   // (the world's edits: through the one TileCache; the people over a hole in them fall, the cars near them are bodies;

@@ -3,7 +3,7 @@
 // thread reads its own, the worker the one the page hands it in its init) and the host's clock. A client learns what
 // came of it from its session (the time of day and its player: its snapshots), never sends it.
 //   ?seed=        the traffic's seed (else a new one each start)
-//   ?camps=0      no enemy camps (a tool measuring the host's tick or bytes)
+//   ?spawners=0   no spawners (a tool measuring the host's tick or bytes)
 //   ?loot=        how much lies about to be found (sim/loot.ts: 1 the usual, 0 none)
 //   ?lifephys=0   no traffic bodies near edits (the drive still loads the road physics); ?lpnear=, ?lpmax=: their
 //                 reach and number
@@ -14,7 +14,7 @@
 //   ?every=       a network host sends every Nth tick's snapshot (else every one: host/ws.ts)
 import type { PhysicsOptions } from '../sim/contract/worker';
 import type { TimeOfDay } from '../sim/contract/snapshot';
-import type { CampPlace } from '../sim/camps';
+import type { SpawnerPlace } from '../sim/spawners';
 import { dayOfDate, goldenHour } from '../sim/sun';
 
 export interface HostStart {
@@ -27,8 +27,8 @@ export interface HostStart {
   activeR?: number;
   interest?: number;
   every?: number;
-  /** none: no enemy camps (without: sim/camps.ts CAMPS) */
-  camps?: readonly CampPlace[];
+  /** none: no spawners (without: sim/spawners.ts SPAWNERS) */
+  spawners?: readonly SpawnerPlace[];
   /** the density of what lies about (without: host/sim-host.ts's) */
   loot?: number;
 }
@@ -47,7 +47,7 @@ export function hostStart(query: string | URLSearchParams, now = new Date(), ran
     physics: { bodies: qs.get('lifephys') !== '0', near: n('lpnear'), maxBodies: n('lpmax') },
     time: { day, hour: qs.get('hour') ? +qs.get('hour')! : goldenHour(day, year) },
     activeR: positive(n('active')), interest: positive(n('interest')), every: positive(n('every')),
-    ...(qs.get('camps') === '0' ? { camps: [] } : {}),
+    ...(qs.get('spawners') === '0' ? { spawners: [] } : {}),
     ...(n('loot') !== undefined && n('loot')! >= 0 ? { loot: n('loot') } : {}),
   };
 }

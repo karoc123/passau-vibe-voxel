@@ -12,7 +12,7 @@ import type { PilotTuning } from './tuning';
 type PilotState = 'circle' | 'setup' | 'attack' | 'break' | 'leave';
 
 export interface Pilot {
-  /** the place it guards (its camp's): it attacks only players within its leash of it */
+  /** the place it guards (its spawner's): it attacks only players within its leash of it */
   readonly home: { readonly x: number; readonly z: number };
   readonly k: PilotTuning;
   state: PilotState;

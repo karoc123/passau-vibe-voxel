@@ -28,7 +28,7 @@ export interface WorldControls {
   /** an NPC enemy put down a few metres ahead of the player on foot, a guard, a lookout or on a patrol round there
    * (false: the player is not on foot); pilot: an enemy plane called to where the player is (false: nowhere for it) */
   addNpc(player: PlayerId, duty: 'guard' | 'patrol' | 'lookout' | 'pilot'): boolean;
-  /** count enemies of a kind put down in a cluster at `at` with no camp (a guard: each at its own post there, facing
+  /** count enemies of a kind put down in a cluster at `at` with no spawner (a guard: each at its own post there, facing
    * h), or without it a few metres ahead of the player on foot (false: not on foot, or no ground there) */
   addEnemies(player: PlayerId, kind: EnemyKind, count: number, at?: EnemySpot): boolean;
   /** the crowd of enemies round the players at rate (0: none), a group a horde at the chance horde (without: kept) */

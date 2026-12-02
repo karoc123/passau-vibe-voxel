@@ -4,7 +4,7 @@
 // player gone behind a building, it searches where it saw them and goes back to its post; a patrol walks its loop;
 // one NPC killed by the MG and one by a grenade lie (drawn so on the page), take no more harm, and are gone later;
 // the debug request puts a guard and a patrol down ahead of the player; the enemy control puts a guard down at a spot
-// with no camp: it stands its post, fires at a walker in sight and takes a player in sight over it. Printed: the bytes 10 NPCs in sight cost a
+// with no spawner: it stands its post, fires at a walker in sight and takes a player in sight over it. Printed: the bytes 10 NPCs in sight cost a
 // player (deflated, as over the network), the host's cost with 10 and 50 NPCs, some fighting.
 // usage (in web/): node tools/npc-fight.mjs; prints PASS lines, or FAIL and exit 1
 import zlib from 'node:zlib';
@@ -26,7 +26,7 @@ const boxes = [
   { x0: 120, x1: 126, z0: 110, z1: 140, y0: G, y1: G + 8, mat: 'wall' },
 ];
 const { dir, data } = await synthData({ size: [384, 256], ground: () => G, surface: () => 'earth', boxes });
-const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, camps: [] }, data), sim = host.sim, N = sim.npcs;
+const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, spawners: [] }, data), sim = host.sim, N = sim.npcs;
 const all = [];
 const add = (name) => {
   const link = sessionLink(host.connect(name)), c = new MirrorSimClient(new CloneLink(link), { roads: [], peds: [], ctrls: [] }, null, host.hello);
@@ -107,14 +107,14 @@ check(made.length === 2 && made[0].brain.duty.kind === 'guard' && made[1].brain.
   && A.c.results('npc').length === 2 && A.c.results('npc').every((r) => r.ok), `the debug request puts a guard and a patrol down ahead of A (${made.map((n) => n.brain.duty.kind)})`);
 for (const n of made) N.all.delete(n.id);
 
-// sides, not camps: the enemy control puts a guard down at a spot, no camp and nobody near; it stands its post there,
+// sides, not spawners: the enemy control puts a guard down at a spot, no spawner and nobody near; it stands its post there,
 // fires at a walker put down 25 m off in its sight till it falls, and takes A in sight first over another
 const S = { x: 250.5, z: 200.5 }, fresh = () => [...N.all.values()].filter((n) => !before.has(n.id));
 B.c.send({ kind: 'request', request: { kind: 'enemy', enemy: 'guard', at: { ...S, h: 0 } } });
 await tick(60);
 const [lone] = fresh();
 check(lone?.brain.duty.kind === 'guard' && lone.brain.squad === null && lone.brain.state === 'post' && near(lone, S, 0.5) && !lone.goal && B.c.results('enemy').at(-1)?.ok,
-  `the enemy control puts a guard down at a spot with no camp, standing its post (${lone?.brain.state}, squad ${lone?.brain.squad})`);
+  `the enemy control puts a guard down at a spot with no spawner, standing its post (${lone?.brain.state}, squad ${lone?.brain.squad})`);
 B.c.send({ kind: 'request', request: { kind: 'enemy', enemy: 'walker', at: { x: S.x, z: S.z + 25, h: 0 } } });
 await tick(2);
 const walker = fresh().find((n) => n.kind === 'walker');

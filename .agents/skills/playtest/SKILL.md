@@ -26,9 +26,9 @@ Done when `node tools/playtest.mjs A look` answers with a screenshot path.
 
 Pick one session that gives both players a reason to meet, e.g.:
 
-- A pilots the military helicopter, B rides along at a door gun; fly to the Veste Oberhaus camp and back.
+- A pilots the military helicopter, B rides along at a door gun; fly to the Veste Oberhaus spawner and back.
 - A drives a car of the traffic, B gets in as passenger and switches seats; then both take the speedboat on the Danube.
-- Both on foot: grappling hook, paraglider from the Oberhaus, the enemy camp there.
+- Both on foot: grappling hook, paraglider from the Oberhaus, the spawner there.
 - One fights the other: MG and launcher on foot, then from vehicles.
 
 Spawn both players as subagents at once, so they play at the same time. Each

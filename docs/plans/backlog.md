@@ -97,7 +97,7 @@ Commits stay local.
   - It fires at whatever the mount can aim at, after a reaction time and with tracers.
   - In sandbox, it can also be placed from the garage.
 - **Depends on:** 3.
-- **Where:** `sim/crafts/<new>/`, `sim/camps.ts`, `sim/seat-spec.ts`, `ui/garage.ts`, ADR 0023.
+- **Where:** `sim/crafts/<new>/`, `sim/spawners.ts`, `sim/seat-spec.ts`, `ui/garage.ts`, ADR 0023.
 
 ### 7. Rolling out on an empty tank
 - **Behaviour:** with an empty tank, a car rolls freely with little friction and a long run, faster downhill. Only
@@ -127,13 +127,6 @@ Commits stay local.
   - It aims where the target will be after the rounds' flight time.
 - **Where:** only `sim/pilot-mind.ts`.
 - **If it grows past that file:** stop and report.
-
-### 20. Spawners, and a second one at Racklau harbour
-- **Rename:** "camp" becomes "spawner" everywhere: code, tuning, ADRs (a note in 0022), `GLOSSARY.md` and gates.
-- **Hafen Racklau:**
-  - A second spawner with a few guards, a patrol along the quay and a lookout. No plane.
-  - If Racklau lies outside the map, report it; do not move the spawner elsewhere.
-- **Depends on:** 3.
 
 ### 21. Fire
 - **Behaviour:**

@@ -30,7 +30,7 @@ export interface FoesWorld {
   maul(n: Npc<Brain>, points: number): void;
   /** a blast at `at` (an NPC's: one that burst) */
   burst(at: Vec3, b: Burst): void;
-  /** the camp whose squad has noticed a player */
+  /** the spawner whose squad has noticed a player */
   alarm(squad: number): void;
   /** the dry floor under top at (x, z) with room over it to stand, or undefined: none known, under water, or no room */
   floor(x: number, z: number, top: number): number | undefined;

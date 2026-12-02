@@ -36,7 +36,7 @@ const boxes = [
 ];
 const { dir, data } = await synthData({ size: [512, 384], ground: () => G, surface: () => 'earth', boxes });
 data.traffic.peds = [{ p: [[20, FOOT, G], [500, FOOT, G]], a: 0, b: 1, w: 2 }];
-const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, camps: [], interest: 400 }, data), sim = host.sim, N = sim.npcs;
+const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, spawners: [], interest: 400 }, data), sim = host.sim, N = sim.npcs;
 const all = [];
 const add = (name) => {
   const link = sessionLink(host.connect(name)), c = new MirrorSimClient(new CloneLink(link), { roads: [], peds: data.traffic.peds, ctrls: [] }, null, host.hello);

@@ -45,7 +45,7 @@ export interface ServeOptions {
   dir: string;
   host: string;
   port: number;
-  /** the world's start, as a page's URL gives it to its worker (seed=, camps=0, ...) */
+  /** the world's start, as a page's URL gives it to its worker (seed=, spawners=0, ...) */
   query: string;
   log: (line: string) => void;
   /** the players may edit the world's voxels (a tool's: no page sends an edit) */
