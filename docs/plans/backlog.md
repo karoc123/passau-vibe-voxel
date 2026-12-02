@@ -46,18 +46,6 @@ Commits stay local.
     dropped clearly.
 - **Not:** lag compensation. The table keeps it possible later.
 
-### 26. Zone
-- **Goal:** a building block for extraction and objectives.
-- **Behaviour:**
-  - A host control puts down a marked area, a circle with a colour.
-  - The area is drawn in the world and on the map.
-  - The host reports who is inside.
-  - In sandbox, the orbit menu sets and clears a zone.
-- **Where:** `sim/controls.ts`, `sim/world-sim.ts` or a module of its own, a view and the map in `nav/orbit.ts`.
-- **Done when:** a zone set from the menu shows in the world and on the map, and entering and leaving it is
-  reported.
-- **Not:** extraction rules, a round clock or HUD text.
-
 ### 8. Gates consolidated
 - **Goal:** a typical change under `src/sim/**` runs `gates --changed` in under 3 minutes.
 - **How:**

@@ -58,7 +58,8 @@ export type SimEvent =
   | { tick: number; kind: 'projectileEnd'; weapon: WeaponId; player: PlayerId; projectile: number; at: Vec3; from: Vec3; hit: EntityRef | 'world' | null }
   | { tick: number; kind: 'blast'; weapon: WeaponId; player: PlayerId; projectile: number; at: Vec3; r: number }
   | { tick: number; kind: 'fall'; at: Vec3; col: number; row: number; z: number; drop: number; sinks: boolean }
-  | { tick: number; kind: 'back'; player: PlayerId; to: WalkPose };
+  | { tick: number; kind: 'back'; player: PlayerId; to: WalkPose }
+  | { tick: number; kind: 'zone'; player: PlayerId; inside: boolean };
 
 /** the events kept for readers (ticks: 10 s); a reader further behind misses the older ones */
 export const EVENT_TICKS = 300;

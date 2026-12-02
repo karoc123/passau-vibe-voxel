@@ -5,7 +5,7 @@
 // (tools/core-deps.mjs R5).
 import type { WorldOp } from '../../core/layers';
 import type { BodyWire, BoatsWire, CarState, CarWire, PersonWire } from './agents';
-import type { CommandResult } from './commands';
+import type { CommandResult, Zone } from './commands';
 import type { CraftStates, PowerState } from './crafts';
 import type { SimEvent } from './events';
 import type { CraftId, CraftType, PlayerId, Seat, WeaponId } from './ids';
@@ -147,6 +147,8 @@ export interface Snapshot {
   crafts: CraftState[];
   /** the events of the ticks after the last snapshot's */
   events: SimEvent[];
+  /** the zone, when it changed since the session's last snapshot (null: none now) */
+  zone?: Zone | null;
   /** the names the players chose, all of them (one without none), when they changed since the session's last snapshot */
   names?: [player: PlayerId, name: string][];
   /** the lives whose health changed since the session's last snapshot that it sees (its own player always); left out

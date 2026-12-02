@@ -148,6 +148,7 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
   const kit = sim.kit(player);
   const at = sim.players.get(player)?.walk?.pose ?? sim.players.get(player)?.view?.focus;
   const pickups = wire.pickups(at && sim.loot.density > 0 ? sim.loot.wire(at.x, at.z, PICKUPS_NEAR) : []);
+  const zone = wire.zone(sim.zone.zone);
   return {
     tick: sim.tick, t: T.t, hour: sim.timeOfDay.hour, day: T.day,
     cars, detached, people, riders, gone,
@@ -156,6 +157,7 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     avatars, ...(npcs.length ? { npcs } : {}), drivers, passengers, crafts, events,
     ...(hooks.length ? { hooks } : {}),
     ...(pickups && { pickups }),
+    ...(zone !== undefined && { zone }),
     ...(health.length ? { health } : {}),
     player: wire.player({ id: player, seat: sim.seat(player), driver, results, ack: ack && { ...ack }, ...(kit && { kit }) }),
     edits,

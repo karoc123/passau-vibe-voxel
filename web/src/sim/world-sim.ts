@@ -63,6 +63,7 @@ import type { CampPlace } from './camps';
 import { REACH, weaponById } from './weapons';
 import { INJURED, Kit } from './kit';
 import { Loot } from './loot';
+import { ZoneWatch } from './zone';
 import { Npcs } from './npcs';
 import { BODY_HEAD, BODY_R, CHEST, EYE, RIDER_TOP } from './figure';
 import { aimFrom, ENEMIES, newMind, type Duty } from './enemies';
@@ -208,6 +209,8 @@ export class WorldSim {
   readonly stands: Stands | null = null;
   /** what is found lying about (sim/loot.ts); its density a control */
   readonly loot: Loot;
+  /** the zone a control put down and who is inside it (sim/zone.ts) */
+  readonly zone = new ZoneWatch();
   /** the NPCs on foot (sim/npcs.ts), drawn as avatars */
   readonly npcs = new Npcs<Brain>();
   // the people of the crowd and the guards, as the zombies go for them
@@ -265,6 +268,7 @@ export class WorldSim {
     },
     sit: (player, seat) => this.enterSeat(player, seat) === true,
     setTime: (hour, day) => this.setTime(hour, day),
+    setZone: (zone) => { this.zone.zone = zone; },
     arm: (player, weapon) => {
       const P = this.players.get(player), w = weaponById(weapon);
       if (!P || !w?.kit) return false;
@@ -574,6 +578,7 @@ export class WorldSim {
       T.struck = [];
       T.dropped = [];
     }
+    for (const z of this.zone.update(this.inZone())) fresh.push({ tick: t0 + 1, kind: 'zone', ...z });
     for (const [player, P] of this.players) {
       if (P.seat?.role !== 'driver') continue;
       for (const note of this.phys?.driverNotes(player) ?? []) fresh.push({ tick: note.tick, kind: 'drive', entity: P.seat.entity, note });
@@ -1042,6 +1047,14 @@ export class WorldSim {
       }, places, this.tuning.camps);
     }
     this.camps.update(now, this.playerSpots());
+  }
+
+  // the players in the world (inWorld) and where: their body or vehicle (a zone counts them)
+  private *inZone(): Generator<[PlayerId, { x: number; z: number }]> {
+    for (const p of this.players.keys()) {
+      const s = this.inWorld(p), at = s && this.entities.pose(s.entity);
+      if (at) yield [p, at];
+    }
   }
 
   // where each player is, once: their body or vehicle, else where they look

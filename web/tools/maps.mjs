@@ -4,7 +4,8 @@
 // click on the minimap a quarter of its width right of the middle sets it 280 m east (the minimap reaches 560 m to each
 // edge), the distance at the top says so; the full map dragged, then a click where A's marker went lands on A again,
 // zoomed there by the wheel a click on the waypoint clears it; Backspace clears it too. Each page's minimap and full
-// map draw the other player, labelled, where they are.
+// map draw the other player, labelled, where they are. The zone (sim/zone.ts) put down and cleared from the menu: held by
+// both pages, its wall in A's world, its ring on both full maps, who came in and went out told to the pages.
 // usage (in web/): node tools/maps.mjs [-v] [--headed]; prints PASS/FAIL lines
 import fs from 'node:fs';
 import net from 'node:net';
@@ -171,6 +172,74 @@ await B.keyboard.press('KeyM');
 await B.keyboard.press('Comma');
 await sees(B, 'B', pa, A);
 check(!(await wp(B)), 'the waypoint is the page\'s own: B has none');
+
+// the zone: the menu's Debug puts it down round where the player is and clears it; both pages hold it, A's world draws
+// its wall, both full maps its ring in its colour; who came in and who went out told to every page
+const zoneFrom = async (page, entry) => {
+  // (open already: a craft's page whose mouse lock went with the focus to the other page opens it itself, nav.ts;
+  // opened again, so the zone's tile reads as the zone is now)
+  if (await page.isVisible('#menu')) await resume(page);
+  if (await page.isVisible('#fullmap')) await page.keyboard.press('Comma');
+  await page.click('#menu-button');
+  await page.waitForSelector('#menu:not([hidden])');
+  await page.click('#menu [role=tab]:has-text("Debug")');
+  await page.click(`#menu button:has-text("${entry}")`);
+  await resume(page);
+};
+// (Resume by the keyboard: a click takes the mouse, and a craft's page that loses its lock opens the menu again)
+const resume = async (page) => {
+  await page.focus('#menu .resume');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#menu[hidden]', { state: 'attached' });
+};
+const tickOf = (page) => page.evaluate(() => window.__sim.tick);
+const told = (page, since, player, inside) => page.waitForFunction(({ since, player, inside }) =>
+  window.__sim.eventsSince(since).some((e) => e.kind === 'zone' && e.player === player && e.inside === inside), { since, player, inside }, { timeout: 15000 })
+  .then(() => true, () => false);
+const zoneOf = (page) => page.evaluate(() => window.__sim.zone());
+// the full map's pixel on the zone's ring, west of its middle (east: a player's label there) (null: no zone held)
+const ringPx = async (page) => {
+  if (!(await page.isVisible('#fullmap'))) await page.keyboard.press('Comma');
+  await drawn(page);
+  return page.evaluate(() => {
+    const z = window.__sim.zone(), f = window.__map.full;
+    if (!z) return null;
+    const { sx, sy } = f.toScreen(z.x, z.z), r = Math.max(3, z.r * (f.toScreen(1, 0).sx - f.toScreen(0, 0).sx));
+    const c = document.querySelector('#fullmap .marks'), k = c.width / c.clientWidth;
+    return [...c.getContext('2d').getImageData(Math.round((sx - r) * k), Math.round(sy * k), 1, 1).data];
+  });
+};
+const green = (px) => !!px && px[1] > 160 && px[0] < 120 && px[3] > 120;
+let t0 = await tickOf(B);
+me = await pose(A);
+await zoneFrom(A, 'Zone here');
+await Promise.all([A, B].map((p) => p.waitForFunction(() => window.__sim.zone(), null, { timeout: 15000 }).catch(() => {})));
+const [za, zb] = await Promise.all([zoneOf(A), zoneOf(B)]);
+check(!!za && !!zb && off(za, me) < 3 && off(zb, me) < 3 && za.r === 30 && zb.r === 30, `the menu's Zone here puts a zone down round A (30 m), both pages hold it: ${JSON.stringify([za, zb])}`);
+check(await told(B, t0, pa, true), 'B\'s page is told A came into it');
+await drawn(A);
+const wall = await A.evaluate(() => {
+  const v = window.__map.zone(), z = window.__sim.zone(), p = v?.mesh.geometry.getAttribute('position');
+  if (!v || !p || !z) return null;
+  let lo = Infinity, hi = 0;
+  for (let i = 0; i < p.count; i++) { const d = Math.hypot(p.getX(i) - z.x, p.getZ(i) - z.z); lo = Math.min(lo, d); hi = Math.max(hi, d); }
+  return { shown: v.mesh.visible, n: p.count, lo, hi };
+});
+check(!!wall && wall.shown && wall.n > 24 && Math.abs(wall.lo - 30) < 0.1 && Math.abs(wall.hi - 30) < 0.1, `A's world draws the zone's wall round it at 30 m: ${JSON.stringify(wall)}`);
+const [ra, rb] = [await ringPx(A), await ringPx(B)];
+check(green(ra) && green(rb), `both full maps draw the zone's ring in its colour (rgba ${ra} on A, ${rb} on B)`);
+t0 = await tickOf(B);
+await zoneFrom(B, 'Clear the zone');
+await B.waitForFunction(() => !window.__sim.zone(), null, { timeout: 15000 }).catch(() => {});
+await zoneFrom(B, 'Zone here');
+check((await told(B, t0, pa, false)) && (await told(B, t0, pb, true)), 'cleared and put down round B from B\'s menu: A is told out of it, B into it');
+t0 = await tickOf(B);
+await zoneFrom(B, 'Clear the zone');
+const outB = await told(B, t0, pb, false);
+await Promise.all([A, B].map((p) => p.waitForFunction(() => !window.__sim.zone(), null, { timeout: 15000 }).catch(() => {})));
+await drawn(A);
+const gone = await Promise.all([A, B].map((p) => p.evaluate(() => !window.__sim.zone() && !window.__map.zone().mesh.visible)));
+check(outB && gone.every(Boolean), `the menu's Clear the zone: B is told out of it, neither page holds or draws it (${gone})`);
 
 await browser.close();
 const ok = results.every(Boolean);
