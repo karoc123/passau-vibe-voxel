@@ -97,13 +97,6 @@ Commits stay local.
 - **Depends on:** 3.
 - **Not:** flanking.
 
-### 16. Pickups lie still on the ground
-- **Behaviour:**
-  - Items do not spin. Today `view/loot-view.ts:50` turns them with `rotation.y`.
-  - They lie flat on the voxel surface.
-  - They use the voxel models from the zombies branch: `view/pickups.ts`, commits e55e2614d and c5a9a4f72.
-- **Done when:** existing gates are green.
-
 ### 19. The enemy plane leads its target
 - **Behaviour:**
   - The pilot estimates the target's velocity from the last two points seen.
