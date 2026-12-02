@@ -81,6 +81,43 @@ export class CellHash<T> {
       }
     } finally { this.asking = false; }
   }
+
+  /** each thing whose middle is within its r of the segment (ax, az)-(bx, bz), once, to fn */
+  along(ax: number, az: number, bx: number, bz: number, fn: (t: T) => void) {
+    const meets = (i: number) => segDist2(ax, az, bx, bz, this.x[i], this.z[i]) <= this.r[i] * this.r[i];
+    if (this.asking) {
+      for (let i = 0, n = this.items.length; i < n; i++) if (meets(i)) fn(this.items[i]);
+      return;
+    }
+    const s = this.cell, k = 1 / s, dx = bx - ax, dz = bz - az, ix = dx > 0 ? 1 : -1, iz = dz > 0 ? 1 : -1;
+    let cx = Math.floor(ax * k), cz = Math.floor(az * k);
+    const ex = Math.floor(bx * k), ez = Math.floor(bz * k), q = ++this.query;
+    // (the cells the segment crosses, one to the next: tx, tz its share at which it crosses the next column, row)
+    const stepX = Math.abs(s / dx), stepZ = Math.abs(s / dz);
+    let tx = dx === 0 ? Infinity : (ix > 0 ? (cx + 1) * s - ax : ax - cx * s) / Math.abs(dx);
+    let tz = dz === 0 ? Infinity : (iz > 0 ? (cz + 1) * s - az : az - cz * s) / Math.abs(dz);
+    this.asking = true;
+    try {
+      for (let left = Math.abs(ex - cx) + Math.abs(ez - cz); ; left--) {
+        for (let n = this.head[bucket(cx, cz)]; n !== -1; n = this.next[n]) {
+          const i = this.item[n];
+          if (this.nodeX[n] !== cx || this.nodeZ[n] !== cz || this.seen[i] === q) continue;
+          this.seen[i] = q;
+          if (meets(i)) fn(this.items[i]);
+        }
+        if (left === 0) break;
+        // (a step past the last column or row would leave the segment's cells for good)
+        if (cz === ez || (cx !== ex && tx < tz)) { cx += ix; tx += stepX; } else { cz += iz; tz += stepZ; }
+      }
+    } finally { this.asking = false; }
+  }
+}
+
+/** the squared distance on the map from (px, pz) to the segment (ax, az)-(bx, bz) */
+export function segDist2(ax: number, az: number, bx: number, bz: number, px: number, pz: number) {
+  const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+  const k = L > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L)) : 0;
+  return (ax + dx * k - px) ** 2 + (az + dz * k - pz) ** 2;
 }
 
 const NONE: readonly never[] = Object.freeze([]);

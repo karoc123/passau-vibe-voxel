@@ -10,23 +10,6 @@ Commits stay local.
 
 ## 1. Foundations
 
-### 10. Shot traces through one body table per tick
-- **Goal:** keep the host's tick cheap under sustained fire by 5+ players. Read `shot-traces-research.md` first.
-- **Behaviour:** nothing visible. Hits stay the same.
-- **Where:**
-  - `sim/world-sim.ts`: `ShotWorld.bodies()`, `runOver()`, `prey()` and `boxOf()`.
-  - `sim/weapons/weapon.ts` and `sim/weapons/projectile.ts`.
-  - `core/cell-hash.ts` gets a cell-walking ray query.
-- **How:**
-  - Build one table of bodies (kind, id, position, heading, size) per tick, in an 8 m grid.
-  - Build it on the first query of a tick, so a quiet tick pays nothing.
-  - Traces, projectile steps, blasts, `runOver`, `prey` and `boxOf` all read the table.
-- **Done when:**
-  - A throwaway comparison shows that old and new traces give the same hits over the same rays. Delete it after.
-  - The sustained-fire part of `tools/load.mjs` is measured before and after, and the shots' share of the tick has
-    dropped clearly.
-- **Not:** lag compensation. The table keeps it possible later.
-
 ### 26. Zone
 - **Goal:** a building block for extraction and objectives.
 - **Behaviour:**
