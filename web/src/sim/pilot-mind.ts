@@ -21,8 +21,10 @@ export interface Pilot {
   looked: number;
   seenAt: number;
   target: PlayerId | null;
-  /** where the target was when last seen (the point it aims at) */
+  /** where the target was when last seen, and at the look before if it was seen then too (its velocity: the point it
+   * aims at is led by it) */
   seen: Vec3 | null;
+  before: { at: Vec3; t: number } | null;
   /** setup: turning in now, and the bearing from the target of the point it turns in at (null: not chosen yet);
    * attack: when it first fired (-1: not yet); the side it flies out to, changed each pass */
   turning: boolean;
@@ -55,7 +57,7 @@ export interface PilotAct { input: PlaneInput; fire?: Vec3 }
 const LOOK = 0.3, AIM = 2.5 * Math.PI / 180, DIVE = 0.45, AHEAD = [0, 1, 2, 3.5], SIDE = 0.35, PULL = 1.2, TURN = 60, TRY = 1.2;
 
 export function newPilot(home: { x: number; z: number }, now: number, k: PilotTuning): Pilot {
-  return { home: { x: home.x, z: home.z }, k, state: 'circle', since: now, looked: -Infinity, seenAt: now, target: null, seen: null,
+  return { home: { x: home.x, z: home.z }, k, state: 'circle', since: now, looked: -Infinity, seenAt: now, target: null, seen: null, before: null,
     turning: false, line: null, fired: -1, side: 1, passes: 0 };
 }
 
@@ -72,9 +74,13 @@ export function think(m: Pilot, me: PilotMe, s: PilotSenses, now: number): Pilot
     if (at && !leashed(at)) at = null;
     if (!at && m.state !== 'attack') {
       const n = s.nearest(leashed);
-      if (n) { m.target = n.player; at = n.at; }
+      if (n) { if (n.player !== m.target) m.seen = null; m.target = n.player; at = n.at; }
     }
-    if (at) { m.seen = at; m.seenAt = now; }
+    if (at) {
+      // (two looks in a row only: one seen again after cover may have stopped or turned there)
+      m.before = m.seen && now - m.seenAt < LOOK * 1.5 ? { at: m.seen, t: m.seenAt } : null;
+      m.seen = at; m.seenAt = now;
+    }
   }
   if (m.state !== 'leave' && ((me.fuel !== null && me.fuel < k.fuelLeave) || now - m.seenAt > k.leaveAfter)) go('leave');
   const seen = m.seen, lost = now - m.seenAt;
@@ -109,9 +115,14 @@ export function think(m: Pilot, me: PilotMe, s: PilotSenses, now: number): Pilot
     }
     case 'attack': {
       if (!seen || !to) { go('circle'); return think(m, me, s, now); }
-      const dy = seen.y - me.y, wantP = Math.atan2(dy, to.d), eh = wrap(to.h - me.nose.h), ep = wantP - me.nose.pitch;
+      // (its rounds are rays, there at once: it leads the target only by the age of its sighting, along its velocity
+      // between the last two; at 20 m/s across that is up to 6 m)
+      const b = m.before, t = b ? (now - m.seenAt) / (m.seenAt - b.t) : 0;
+      const at = b ? { x: seen.x + (seen.x - b.at.x) * t, y: seen.y + (seen.y - b.at.y) * t, z: seen.z + (seen.z - b.at.z) * t } : seen;
+      const d = Math.hypot(at.x - me.x, at.z - me.z), h = Math.atan2(at.x - me.x, at.z - me.z);
+      const dy = at.y - me.y, wantP = Math.atan2(dy, d), eh = wrap(h - me.nose.h), ep = wantP - me.nose.pitch;
       // (pulled out: close, its burst fired, the target gone a while, too steep, or the ground before it)
-      const done = to.d < k.breakAt || (m.fired >= 0 && now - m.fired > k.fireFor) || lost > 1 || wantP < -DIVE;
+      const done = d < k.breakAt || (m.fired >= 0 && now - m.fired > k.fireFor) || lost > 1 || wantP < -DIVE;
       const low = ground(me, s, k.attackClear, me.v * PULL) > me.gamma + 0.05;
       if (done || low) {
         // (a line the ground cut short before a shot is not flown again)
@@ -122,9 +133,9 @@ export function think(m: Pilot, me: PilotMe, s: PilotSenses, now: number): Pilot
       }
       const act: PilotAct = { input: { turn: clamp(-eh * 6, -1, 1), pitch: clamp(ep * 8, -1, 1), throttle: 0.8 } };
       // (a shot only at a target seen at the last look: none into the roof it went under)
-      if (to.d <= k.fireFrom && Math.abs(eh) < AIM && Math.abs(ep) < AIM && lost < LOOK * 1.5) {
+      if (d <= k.fireFrom && Math.abs(eh) < AIM && Math.abs(ep) < AIM && lost < LOOK * 1.5) {
         if (m.fired < 0) m.fired = now;
-        act.fire = { x: seen.x, y: seen.y, z: seen.z };
+        act.fire = { x: at.x, y: at.y, z: at.z };
       }
       return act;
     }

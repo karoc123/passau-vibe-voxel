@@ -97,13 +97,6 @@ Commits stay local.
 - **Depends on:** 3.
 - **Not:** flanking.
 
-### 19. The enemy plane leads its target
-- **Behaviour:**
-  - The pilot estimates the target's velocity from the last two points seen.
-  - It aims where the target will be after the rounds' flight time.
-- **Where:** only `sim/pilot-mind.ts`.
-- **If it grows past that file:** stop and report.
-
 ### 21. Fire
 - **Behaviour:**
   - A fire burns at a point, with flames and smoke.

@@ -4,7 +4,8 @@
 // sight and unseen by their page; on a player standing in the open it makes at least three passes in two minutes,
 // pauses between them, and its fire hurts them; the same player in the hut takes no harm. 25 MG hits leave it flying,
 // the 26th makes it a wreck that comes down, stays down and fires no more, and the spawner calls none before its refill;
-// its pilot is no player: the spawner sleeps once the player is far though the plane is near. Fifteen minutes of passes
+// its pilot is no player: the spawner sleeps once the player is far though the plane is near. At a player running
+// across its passes its rounds pass them nearer with its lead than without. Fifteen minutes of passes
 // at a player by the second hill without the plane hitting the ground; on the real data (when there) the Oberhaus's
 // plane hurts a player in the open north of it. Printed: the host's cost a tick and the bytes
 // a player gets of it.
@@ -57,7 +58,10 @@ function world(long = false) {
     take(s);
   };
   const shoot = sim.shoot.bind(sim);
-  sim.shoot = (by, own, w, from, d) => { if (own.kind === 'craft') W.shots.push({ t: sim.tick * STEP, by }); shoot(by, own, w, from, d); };
+  sim.shoot = (by, own, w, from, d) => {
+    if (own.kind === 'craft') W.shots.push({ t: sim.tick * STEP, by, from: { ...from }, d: { ...d }, at: sim.prey().find((q) => q.player === 'a')?.at });
+    shoot(by, own, w, from, d);
+  };
   W.tick = async (n = 1, each) => { for (let i = 0; i < n; i++) { simMs += STEP * 1000; c.update(STEP); host.update(STEP); link.deliver(); await settle(); if (each?.() === false) break; } };
   W.walk = (p, h = 0) => {
     c.send({ kind: 'view', view: { focus: { x: p.x, z: p.z } } });
@@ -160,6 +164,36 @@ W.walk({ x: C.x - 35, z: C.z }, Math.PI / 2);
 await W.tick(30 / STEP);
 check(!W.plane(), `the spawner's alarm after its plane was shot down calls none before its refill`);
 W.host.dispose();
+
+// ---- leading: a player running to and fro across its passes at 12 m/s (at 20 its nose lags the crossing past its
+// aim, firing little), its bursts with the lead and with it taken away (its velocity forgotten after every tick); how
+// far each round passes the player's chest
+async function across(lead) {
+  const R = world(), sim = R.sim;
+  let o = 0, dir = 1;
+  const run = () => {
+    const p = R.plane(), h = p ? p.core.flight.heading : 0;
+    o += dir * 12 * STEP;
+    if (Math.abs(o) > 60) dir = -Math.sign(o);
+    R.walk({ x: S.x + Math.cos(h) * o, z: S.z - Math.sin(h) * o }, 0);
+  };
+  run();
+  await R.tick(30);
+  const id = sim.callPlane(C), pilots = sim.pilots.bind(sim);
+  if (!lead) sim.pilots = () => { pilots(); const e = sim.enemies.get(id); if (e && e !== 'lost') e.mind.before = null; };
+  await R.tick(240 / STEP, run);
+  R.host.dispose();
+  const miss = R.shots.filter((s) => s.at).map(({ from, d, at }) => {
+    const x = at.x - from.x, y = at.y - from.y, z = at.z - from.z;
+    return Math.hypot(y * d.z - z * d.y, z * d.x - x * d.z, x * d.y - y * d.x);
+  }).sort((a, b) => a - b);
+  return { n: miss.length, median: miss[miss.length >> 1] ?? Infinity };
+}
+{
+  const led = await across(true), not = await across(false);
+  check(led.n >= 15 && not.n >= 15 && led.median < not.median * 0.7,
+    `at a player running across its passes at 12 m/s its rounds pass them by ${led.median.toFixed(1)} m (median of ${led.n}) led, ${not.median.toFixed(1)} m (of ${not.n}) without the lead (under 0.7 of it)`);
+}
 
 // ---- the long run: fifteen minutes of passes at a player by the second hill
 {
