@@ -128,11 +128,14 @@ function boxHit(o: Vec3, d: Vec3, b: Body): number {
   const s = Math.sin(b.h), c = Math.cos(b.h), px = o.x - b.x, pz = o.z - b.z;
   const ou = px * s + pz * c, ov = px * c - pz * s, du = d.x * s + d.z * c, dv = d.x * c - d.z * s;
   let t0 = 0, t1 = Infinity;
-  for (const [p, q, lo, hi] of [[ou, du, -b.l, b.l], [ov, dv, -b.r, b.r], [o.y - b.y, d.y, 0, b.ht]]) {
+  for (let axis = 0; axis < 3; axis++) {
+    const p = axis === 0 ? ou : axis === 1 ? ov : o.y - b.y;
+    const q = axis === 0 ? du : axis === 1 ? dv : d.y;
+    const lo = axis === 0 ? -b.l : axis === 1 ? -b.r : 0;
+    const hi = axis === 0 ? b.l : axis === 1 ? b.r : b.ht;
     if (Math.abs(q) < 1e-12) { if (p < lo || p > hi) return Infinity; continue; }
-    let a = (lo - p) / q, e = (hi - p) / q;
-    if (a > e) [a, e] = [e, a];
-    t0 = Math.max(t0, a); t1 = Math.min(t1, e);
+    const a = (lo - p) / q, e = (hi - p) / q;
+    t0 = Math.max(t0, Math.min(a, e)); t1 = Math.min(t1, Math.max(a, e));
     if (t0 > t1) return Infinity;
   }
   return t0;
