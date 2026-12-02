@@ -494,7 +494,10 @@ export function wireBody(d: BodyDraw): BodyDraw {
 /** a craft's core state (save()'s) as sent: every number to 1e-4 (0.1 mm, 1e-4 rad). The client's prediction blends
  * the difference out (under its 1e-4 it is none), and the digits past it cannot deflate: a helicopter's whole core
  * every tick was ~5 kB/s */
-export const wireCore = <T>(s: T): T => JSON.parse(JSON.stringify(s), (_, v) => typeof v === 'number' ? round(v, 1e4) : v) as T;
+export function wireCore<T>(s: T): { core: T; json: string } {
+  const json = JSON.stringify(s, (_, v) => typeof v === 'number' ? round(v, 1e4) : v);
+  return { core: JSON.parse(json) as T, json };
+}
 
 /** a driven car's body as sent to its driver: to the mm (and mm/s, 1e-4 rad), what a car has not (a bike's lean, the
  * water) left out. The page takes it within a cm as its own (client/predict-car.ts); sent to 1e-4 every tick, its

@@ -29,7 +29,7 @@ function craftStates(sim: WorldSim) {
   const m = new Map<number, { state: CraftState; key: string }>();
   for (const c of sim.crafts.values()) {
     if (!c.placed) continue;
-    const core = wireCore(c.core.save()), key = `${c.pilot} ${JSON.stringify(core)}`;
+    const { core, json } = wireCore(c.core.save()), key = `${c.pilot} ${json}`;
     m.set(c.id, { state: { id: c.id, type: c.type, pilot: c.pilot, placed: c.placed, core } as CraftState, key });
   }
   craftsAt.set(sim, C = { tick: sim.tick, m });
