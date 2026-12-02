@@ -3,8 +3,8 @@
 // and a full load's share under drive (the tuning's minutes), a combat plane flown flat out too; a helicopter flown on drains its tank and the page's gauge
 // reads the host's tank all along. A helicopter whose tank runs dry while hovering sinks on the host and as its page
 // predicts it (the copy run ahead loses its power too: no correction pulling it back down a round trip later), and its
-// pilot can still get out. A car driven with the gas held whose tank runs dry rolls out on the host and on the page,
-// its gauge at empty as the host's.
+// pilot can still get out. A car driven with the gas held whose tank runs dry rolls on with little loss, the engine
+// off, on the host and on the page, its gauge at empty as the host's; the brake held stops it and holds it.
 // usage (in web/): node tools/fuel.mjs [--log]; prints PASS lines, or FAIL and exit 1
 import { imp, synthData } from './lib.mjs';
 
@@ -221,10 +221,15 @@ const PARKED = { kind: 'car', e: 0, lane: 0, s: 0, ds: 0, off: 0, dOff: 0, prev:
     if (dry < 0 && !car.tank.power) dry = i;
   }
   const end = kmh(), step = (k) => Math.hypot(drawn[k].x - drawn[k - 1].x, drawn[k].z - drawn[k - 1].z) / FRAME * 3.6;
-  const gauge = client.driver()?.body?.fuel;
+  const gauge = client.driver()?.body?.fuel, after = (300 - dry) * FRAME;
   if (log) console.log('dry', dry, 'top', top, 'end', end, 'drawn', step(dry + 20), step(299));
-  check(dry >= 0 && end < top - 3, `a car driven with the gas held whose tank runs dry rolls out on the host (${top.toFixed(0)} km/h, ${end.toFixed(0)} km/h ${((300 - dry) * FRAME).toFixed(1)} s later)`);
-  check(step(299) < step(dry + 20) - 3 && Math.abs(step(299) - end) < 3 && gauge === 0 && car.tank.level === 0, `and as its page predicts it (drawn going ${step(dry + 20).toFixed(0)} then ${step(299).toFixed(0)} km/h, the host's ${end.toFixed(0)}), its gauge at empty (${gauge}) as the host's (${car.tank.level})`);
+  // (lifted off with power the car loses ~0.9 km/h a second: engine braking)
+  check(dry >= 0 && end < top && (top - end) / after < 0.4, `a car driven with the gas held whose tank runs dry rolls on, the engine off, on the host (${top.toFixed(1)} km/h, ${end.toFixed(1)} km/h ${after.toFixed(1)} s later: ${((top - end) / after).toFixed(2)} km/h a second, under 0.4)`);
+  check(Math.abs(step(299) - end) < 3 && gauge === 0 && car.tank.level === 0, `and as its page predicts it (drawn going ${step(299).toFixed(0)} km/h, the host's ${end.toFixed(0)}), its gauge at empty (${gauge}) as the host's (${car.tank.level})`);
+  const BRAKE = { ...NO, brake: 1 };
+  let stop = -1;
+  for (let i = 0; i < 240; i++) { frame(BRAKE); if (stop < 0 && Math.abs(kmh()) < 0.5) stop = i; }
+  check(stop >= 0 && stop * FRAME < 3 && Math.abs(kmh()) < 0.5, `the brake held stops it in ${(stop * FRAME).toFixed(1)} s, and it stays (${kmh().toFixed(2)} km/h ${((240 - stop) * FRAME).toFixed(1)} s on: no reverse on an empty tank)`);
   server.dispose?.();
 }
 
