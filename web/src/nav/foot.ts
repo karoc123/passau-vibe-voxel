@@ -101,11 +101,11 @@ export class Foot extends Walker<THREE.Vector3> {
     this.pitch = -0.3;
   }
 
-  // the arrows turn, Q/E look, W/S walk, A/D step sideways (Shift runs, not crouching), else the stick; injured: the
+  // the arrows turn, W/S walk, A/D step sideways (Shift runs, not crouching), else the stick; injured: the
   // run slower
   updateWalk(dt: number, stick: Stick, injured = false) {
-    const K = this.keys, { go, side, turn } = footKeys(K), tp = K.axis('tu', 'td');
-    if (turn || tp) this.look(-turn * (K.shift ? 2.6 : 1.8) * dt, tp * dt);
+    const K = this.keys, { go, side, turn } = footKeys(K);
+    if (turn) this.look(-turn * (K.shift ? 2.6 : 1.8) * dt, 0);
     const held = this.followHold(), run = K.shift && !this.crouching;
     this.move(dt, this.solids(this.pos), (run ? RUN * (injured ? RUN_INJURED : 1) : WALK) * (this.crouching ? CROUCHED : 1), (yaw, pace) => {
       if (go || side) return stride(yaw, go, side, pace);

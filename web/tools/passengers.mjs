@@ -130,7 +130,7 @@ const inCabin = (t) => !!t && Math.abs(t.hips.x) < 2 && t.hips.z > -2.6 && t.hip
   && t.top.y - 0.4 > 1.3 && t.top.y - 0.15 < 2.05 && t.legs < -1 && t.label > TOP && !t.onFoot;
 // what a page on foot at pose is offered to get into (nav/board.ts), as its button says
 const offer = (p, pose) => {
-  const b = new Boarding({ sim: p.c, life: null, onFoot: true, mapPose: () => pose }, () => [], () => {}, () => ({}));
+  const b = new Boarding({ sim: p.c, life: null, onFoot: true, mapPose: () => pose, feet: pose, arms: { offer: () => null } }, () => [], () => {}, () => ({}));
   b.update();
   return b.label(false);
 };
@@ -671,16 +671,28 @@ for (const [id, vt, X, type = vt, Z = 200] of [[9003, 'van', 340], [9004, 'campe
     `Change seat goes round the seats with a job and one plain seat of every vehicle type with more than one and back to its controls, a seat another player holds passed over (${bad.join('; ') || tried.join(', ')})`);
 }
 
-// getting out by key (nav/board.ts): X out of any vehicle, E only out of one whose own keys leave it free
+// E is the one key for what is within reach (nav/board.ts): out of every vehicle, the button saying so; on foot the
+// weapon offered taken when it is nearer than the vehicle, else into the vehicle
 {
   const keys = (id) => {
     let outs = 0;
     const b = new Boarding({ sim: null, onFoot: false, craft: { id }, craftView: true, mode: 'craft', getOut: () => ++outs > 0 }, () => [], () => {}, () => null);
-    return { label: b.label(true), e: b.press('KeyE'), eOuts: outs, x: b.press('KeyX'), outs };
+    return { label: b.label(true), e: b.press('KeyE'), outs };
   };
   const shown = ['helicopter', 'hovercraft', 'fpv', 'drive'].map((id) => ({ id, ...keys(id) }));
-  check(shown.every((k) => k.x && k.outs === k.eOuts + 1 && k.label === (k.id === 'drive' ? 'E: get out' : 'X: get out') && k.e === (k.id === 'drive') && k.eOuts === (k.id === 'drive' ? 1 : 0)),
-    `X gets out of the helicopter, the hovercraft, the drone and a car, E only out of the car, the button saying which (${JSON.stringify(shown)})`);
+  check(shown.every((k) => k.e && k.outs === 1 && k.label === 'E: get out'),
+    `E gets out of the helicopter, the hovercraft, the drone and a car, the button saying so (${JSON.stringify(shown)})`);
+  const afoot = (weaponAt, carAt) => {
+    let took = 0, asked = 0;
+    const sim = { results: () => [], send: (m) => { if (m.kind === 'enterSeat') asked++; } };
+    const nav = { sim, onFoot: true, feet: { x: 0, z: 0 }, arms: { offer: () => ({ weapon: { name: 'Katana' }, dist: weaponAt }), take: () => { took++; } } };
+    const b = new Boarding(nav, () => [], () => {}, () => null);
+    b.target = { ref: { kind: 'car', id: 1 }, role: 'driver', label: 'car', dist: carAt };
+    return { label: b.label(true), e: b.press('KeyE'), took, asked };
+  };
+  const near = afoot(1, 2), far = afoot(1.5, 0.5);
+  check(near.label === 'E: take Katana' && near.took === 1 && near.asked === 0 && far.label === 'E: get in car' && far.took === 0 && far.asked === 1,
+    `on foot E takes a weapon offered nearer than a car and gets into a car nearer than the weapon, the button saying which (${JSON.stringify({ near, far })})`);
 }
 
 host.dispose();

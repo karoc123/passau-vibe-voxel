@@ -9,10 +9,10 @@ export interface Rect { x0: number; x1: number; y0: number; y1: number }
 export interface Help { id: string; title?: string; keys: string; touch: string }
 
 export const MAP_HELP: Help = { id: 'map',
-  keys: 'Drag: move · Right button drag: turn and tilt · Wheel: zoom · W/A/S/D move · Q/E tilt · Click a person or a car: follow it · / search · F: into the nearest empty craft',
+  keys: 'Drag: move · Right button drag: turn and tilt · Wheel: zoom · W/A/S/D move · Click a person or a car: follow it · / search · F: into the nearest empty craft',
   touch: 'One finger drags the map, two turn and zoom it. Tap a person or a car to follow it.' };
 export const WALK_HELP: Help = { id: 'walk',
-  keys: 'W/S walk · A/D step sideways · Mouse: look · Shift run (on the ground) · Space jump · Left button: attack · Right button: grappling hook (walls and vehicles) · 1/2/3: weapon slots · R reload · B bandage · C (or Ctrl held) crouch · G take the weapon offered · E get in · X in the air: open the paraglider · Q/E look up and down',
+  keys: 'W/S walk · A/D step sideways · Mouse: look · Shift run (on the ground) · Space jump · Left button: attack · Q grappling hook (walls and vehicles) · E take the weapon offered, get in · 1/2/3: weapon slots · R reload · B bandage · C (or Ctrl held) crouch · X in the air: open the paraglider',
   touch: 'Left thumb: drag to walk, far to run. Right thumb: drag to look, tap to fire, hold to keep firing. Tap the weapon\'s name for the next one. The hook buttons over the thumbs: grappling hook. ⤓ over Jump: crouch. In the air, Open paraglider.' };
 const WHO: Record<string, string> = { person: 'Following a pedestrian', car: 'Following a car', bus: 'Following a bus', moto: 'Following a motorbike' };
 /** following what: the ride's label (person, car, bus, moto) */
@@ -23,12 +23,20 @@ export const rideHelp = (what: string): Help => ({ id: 'ride', title: WHO[what] 
 export function withSeatSwitch(h: Help): Help {
   // (asked every frame: the last one kept)
   if (switched?.of === h.keys) return switched.help;
-  const keys = h.keys.split(' · '), out = keys.findIndex((k) => /^X /.test(k));
+  const keys = h.keys.split(' · '), out = keys.findIndex((k) => /^E (get )?out/.test(k));
   keys.splice(out < 0 ? keys.length : out, 0, 'C: change seat');
   switched = { of: h.keys, help: { ...h, keys: keys.join(' · '), touch: `${h.touch} Change seat goes to the next free seat.` } };
   return switched.help;
 }
 let switched: { of: string; help: Help } | null = null;
+
+// The keys are read by their place on the keyboard (KeyboardEvent.code), so a help's {KeyZ} is named by the letter
+// printed there (Y on a German keyboard). Until the layout is known, or without the Keyboard API (Firefox, Safari),
+// the US letter.
+const printed = new Map<string, string>();
+(navigator as Navigator & { keyboard?: { getLayoutMap?(): Promise<Map<string, string>> } }).keyboard?.getLayoutMap?.()
+  .then((m) => m.forEach((v, k) => printed.set(k, v.toUpperCase()))).catch(() => { /* the US letters */ });
+const printedKeys = (keys: string) => keys.replace(/\{Key(\w)\}/g, (_, l: string) => printed.get(`Key${l}`) ?? l);
 
 // the keys every situation has, after its own
 const EVERYWHERE = 'M minimap · , full map · N labels · Esc menu';
@@ -71,10 +79,10 @@ export function makeHelp(box: HTMLElement, current: () => Help) {
   return {
     /** each frame: the situation's help where it shows */
     update(now: number) {
-      const h = current(), brief = !all && on && now - since < STRIP_MS, key = `${h.id}|${h.title}|${h.keys}|${all}|${brief}`;
+      const h = current(), text = printedKeys(h.keys), brief = !all && on && now - since < STRIP_MS, key = `${h.id}|${h.title}|${text}|${all}|${brief}`;
       if (key === shown) return;
       shown = key;
-      const keys = h.keys.split(' · '), title = h.title ? `<b>${h.title}</b>` : '';
+      const keys = text.split(' · '), title = h.title ? `<b>${h.title}</b>` : '';
       strip.dataset.situation = inMenu.dataset.situation = h.id;
       strip.hidden = touch || !(all || brief);
       strip.className = all ? 'all' : '';

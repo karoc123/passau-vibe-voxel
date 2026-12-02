@@ -120,6 +120,6 @@ export const show: CraftShow<'jet'> = {
   name: 'Jet',
   icon: 'plane',
   chase: { back: 17, up: 3.5, look: 40, lag: 5, rollLag: 4, fov: (v) => clamp(60 + (v - 50) * 0.2, 60, 78) },
-  help: ['A/D roll · W/S nose down/up (hold S for a loop) · let go: it holds its path · Space/Shift throttle up and down (top 15 %: afterburner) · X out (high up: under a paraglider) · T last safe point',
+  help: ['A/D roll · W/S nose down/up (hold S for a loop) · let go: it holds its path · Space/Shift throttle up and down (top 15 %: afterburner) · E out (high up: under a paraglider) · T last safe point',
     'Left thumb: sideways to roll, up/down for the nose; let go and it holds its path. Right slider: throttle.'],
 };

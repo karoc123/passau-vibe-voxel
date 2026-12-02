@@ -33,7 +33,7 @@ export const show: CraftShow<'paraglider'> = {
   name: 'Paraglider',
   icon: 'plane',
   chase: { back: 13, up: 3.5, look: 3, drop: GLIDER_HEIGHT },
-  help: ['A/D steer · W dive · S brake (flare to land) · right mouse button: grappling hook at the middle of the view (again: let go) · X fold it away (falling: X opens it again)',
+  help: ['A/D steer · W dive · S brake (flare to land) · Q grappling hook at the middle of the view (again: let go) · E fold it away (falling: X opens it again)',
     'Left stick: turn, dive and brake. The hook buttons over the thumbs: grappling hook at the middle of the view (again: let go). Fold paraglider: a free fall; falling, Open paraglider.'],
 };
 

@@ -61,8 +61,5 @@ body[data-mode=plane] { --tx: calc(10px + var(--sr) + 56px + 12px); }
 /* crouching, over Jump (under the hook) */
 #crouch-button { right: calc(var(--tx) + (var(--c1) - var(--c2)) / 2); bottom: calc(var(--ty) + var(--c1) + 10px); width: var(--c2); height: var(--c2); }
 #crouch-button[aria-pressed=true] { background: rgba(255,255,255,.28); border-color: #fff; }
-#take-button { display: none; position: fixed; left: 50%; bottom: calc(100px + var(--sb)); transform: translateX(-50%); z-index: 4; padding: 8px 16px;
   border: 1px solid rgba(255,255,255,.55); border-radius: 18px; background: rgba(16,17,20,.55); color: #fff;
   font: 600 14px Inter, system-ui, sans-serif; touch-action: none; -webkit-user-select: none; user-select: none; }
-#take-button:active { background: rgba(255,255,255,.28); border-color: #fff; }
-@media (pointer: coarse) { body[data-mode=walk]:not(.noui) #take-button:not([hidden]) { display: block; } }

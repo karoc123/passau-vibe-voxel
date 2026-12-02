@@ -57,11 +57,11 @@ export class OrbitInput {
     this.host.flyTo({ pos: pos.toArray(), target: hit.p.toArray() });
   }
 
-  // the nose moves, the camera stays (A/D, Q/E). Above level too: OrbitControls' tilt limit follows the keys, so it
+  // the nose moves, the camera stays (A/D). Looking above level, OrbitControls' tilt limit follows the view, so it
   // never swings the camera to get the focus back below it; clamp() restores it once you look down again.
-  private turnInPlace(dyaw: number, dpitch: number) {
+  private turnInPlace(dyaw: number) {
     const d = this.dir(), len = d.length() || 1;
-    const yaw = Math.atan2(d.x, d.z) + dyaw, pitch = clamp(Math.asin(clamp(d.y / len, -1, 1)) + dpitch, -1.5, 1.2);
+    const yaw = Math.atan2(d.x, d.z) + dyaw, pitch = clamp(Math.asin(clamp(d.y / len, -1, 1)), -1.5, 1.2);
     this.controls.maxPolarAngle = Math.max(TILT, Math.PI / 2 + pitch + 0.02);
     const c = this.camera.position;
     this.controls.target.set(c.x + len * Math.sin(yaw) * Math.cos(pitch), c.y + len * Math.sin(pitch), c.z + len * Math.cos(yaw) * Math.cos(pitch));
@@ -85,10 +85,10 @@ export class OrbitInput {
     this.controls.target.copy(c).addScaledVector(d, len);
   }
 
-  // A/D/Q/E turn in place; W/S fly along the view, faster higher up; reaching the street lands you on it
+  // A/D turn in place; W/S fly along the view, faster higher up; reaching the street lands you on it
   update(dt: number) {
-    const K = this.keys, tr = K.turn(), tp = K.axis('tu', 'td');
-    if (tr || tp) { this.turnInPlace(-tr * (K.shift ? 2.4 : 1.2) * dt, tp * 0.8 * dt); this.turned = true; }
+    const K = this.keys, tr = K.turn();
+    if (tr) { this.turnInPlace(-tr * (K.shift ? 2.4 : 1.2) * dt); this.turned = true; }
     const go = K.axis('f', 'b'), w = this.host.world();
     if (!go || !w) return;
     const cam = this.camera.position, len0 = this.dir().length(), look = this.dir().normalize();

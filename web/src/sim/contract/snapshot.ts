@@ -99,7 +99,8 @@ export interface KitWire {
   held: [WeaponId | null, WeaponId | null, WeaponId | null];
   rounds: [id: WeaponId, left: number, reserve: number, reloading?: 1][];
   bandages?: number;
-  bandaging?: 1;
+  /** a bandage being put on: the s it takes (the time it has left would change the reads every tick) */
+  bandaging?: number;
   injured?: 1;
 }
 

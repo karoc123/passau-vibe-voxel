@@ -483,7 +483,7 @@ or press a controller button so its axes appear under **Controller setup**.
    when level. Centred attitude sticks hold the current orientation. Set camera tilt before arming.
 
 **T** resets to the launch point, **Enter** arms the last input source again and **Esc** opens the menu (its **Back to orbit mode** returns to the map). The keyboard
-option uses W/S for pitch, Q/E for roll, A/D for yaw and R/F to raise or cut throttle. It starts at hover throttle.
+option uses W/S for pitch, Z/V for roll (Y/V on a German keyboard), A/D for yaw and R/F to raise or cut throttle. It starts at hover throttle.
 
 The flight uses independent 1 m collision data for terrain, structures and trees across the whole 9,344 × 3,456 m model.
 A swept drone volume catches thin voxels even at speed. Hard impacts deflect and spin the drone briefly while it
@@ -579,17 +579,17 @@ core as the floatplane's, `AEROBATIC` flight law), the model `web/src/view/craft
 
 ## Paraglider, hovercraft and helicopter
 
-- **X** is the paraglider's one key (or the button that says so). In the air on foot (a jump, a fall, while the
-  grappling hook reels you: the line is let go), X opens a paraglider over you, flying on with the speed you had. Out of a helicopter, plane or jet
-  high in the air, as pilot or passenger, X leaves you under one; the empty aircraft flies on unpiloted. Where none
-  opens (too low, a wall or roof in its way, the drone) X leaves you beside the vehicle at its height, falling from
-  there. Under it X folds it away: you fall, and X opens it again.
+- **X** opens a paraglider (or the button that says so): in the air on foot (a jump, a fall, while the grappling
+  hook reels you: the line is let go) it opens over you, flying on with the speed you had. Getting out (**E**) of a
+  helicopter, plane or jet high in the air, as pilot or passenger, leaves you under one; the empty aircraft flies on
+  unpiloted. Where none opens (too low, a wall or roof in its way, the drone) you are beside the vehicle at its
+  height, falling from there. Under it E folds it away: you fall, and X opens it again.
   Steer with A/D, W is the speed bar, S brakes (flare before touching down). Hands up it glides about 8:1 at 40 km/h.
   Land on dry ground to continue on foot.
 - Choose **Hovercraft** among the menu's **Vehicles** to start near the view on land or water. W thrust, S brakes then backs,
   A/D steer. It keeps its momentum and drifts through turns; approach low banks and ramps to cross between land and water.
 - Choose **Helicopter** among the menu's **Vehicles** to start on clear land near the view. Space climbs, Shift descends,
-  W/S tilt the nose to fly forward and back, A/D turn and Q/E slide sideways. It gathers speed over a few seconds
+  W/S tilt the nose to fly forward and back, A/D turn and Z/V (Y/V on a German keyboard) slide sideways. It gathers speed over a few seconds
   (up to 160 km/h) and settles into a hover when the stick is let go; on its skids it stays put until Space lifts it.
 
 The left touch or gamepad stick steers and controls forward/back motion. On the helicopter, the right touch or
@@ -600,15 +600,15 @@ cars' scale) one package per craft in `web/src/view/crafts/<type>/`. **Esc**, th
 ## Walking
 
 Choose **Walk here** in the menu to start on foot, in first person, at the current view or beside the vehicle you're
-following. W/S walk, A/D step sideways, the left/right arrows turn, Q/E look up and down, Shift runs and Space jumps (in the air you keep the speed you took off with and only steer: Shift does nothing there);
+following. W/S walk, A/D step sideways, the left/right arrows turn, Shift runs and Space jumps (in the air you keep the speed you took off with and only steer: Shift does nothing there);
 the mouse looks around (a click takes it back after a tab switch). On touch screens the left thumb walks, the right
 thumb looks. Wheel and pinch zoom in orbit mode only. **Esc** releases the mouse and opens the menu; its **Back to orbit mode** returns to the map. Cars, train coaches, other players
 on foot and the crafts standing about (hovercraft, helicopter, boat) are solid: you walk round them, and a car driven
 into you shoves you along. The crowd is not: you pass through people.
 
 Walk up to a car or a craft standing about and press **E** (or the button) to get in; a car may be moving,
-however fast (it keeps its speed). E or the button gets out again onto foot beside it; **X** does too, in anything
-(in the helicopter, hovercraft and drone, whose own keys use E, X is the key). Beside a
+however fast (it keeps its speed). E is the one key for what is within reach: it or the button gets out again onto
+foot beside it, in anything. Beside a
 car or craft another player drives or flies the prompt is **ride along**: a free seat (a hovercraft has 20, a
 helicopter 3, a car up to 3, a bus 30) where the driver's or pilot's steering carries you. Drag looks around,
 **V** (on a touch screen the eye button) swaps the chase view and the seat's, **E** gets out beside it. If the pilot gets out you stay aboard (the
@@ -620,14 +620,14 @@ crossbow), **2** a close weapon (katana, crowbar, bat or fire axe; bare fists wh
 (the flare gun: a flare that burns where it lands; the fuel can: poured into the vehicle in front of you, a share of a
 tank a pour). The wheel cycles through the slots that hold something. A new player has bare hands and finds the rest
 lying along the footways: walking over it takes what is of use (a weapon for an empty slot, rounds for a weapon held,
-bandages); a weapon whose slot holds another is offered, **G** swaps them. The host's `?loot=` sets how much lies
+bandages); a weapon whose slot holds another is offered, **E** swaps them (if it is nearer than a vehicle to get into). The host's `?loot=` sets how much lies
 about (1 the usual, 0 none). The orbit menu's Debug, Try a weapon, puts one in its slot, its rounds without end. Every weapon that fires has a magazine and the rounds
 carried besides: an empty magazine reloads on its own from them, **R** reloads before. The slots at the bottom show
 the rounds in the magazine and those carried. **B** puts on a bandage (when carried and hurt): standing still for 3 s
 gives 40 health back; walking off or a hit undoes it, the bandage kept. **C** (or Ctrl held; on a touch screen ⤓ over
 Jump) crouches: slower, and the zombies see you only within 22 m and lose you sooner. A zombie's blow that leaves you
 under half your health injures you: you run slower until a bandage is done. On a touch screen ↻ reloads and ✚ puts on a
-bandage beside Jump while they would do something; a weapon to take is a button over Get in.
+bandage beside Jump while they would do something; a weapon to take is the button that also gets in.
 
 Zombies (Debug: their rate and horde chance; `?zombies=`) come round each player on the footways out of sight and go
 when far. Walkers shamble, sprinters run, screamers wake those near, brutes take a lot, bombers burst near you, climbers
@@ -638,7 +638,7 @@ The katana sweeps enemies ahead at normal pace. Sprint toward a target to make a
 The pump shotgun fires a spread of pellets that loses much of its effect at distance. The foregrip cycles after each shot.
 The crossbow fires a quiet bolt with a visible curved flight. Aim ahead of moving targets.
 The left button attacks (held: the MG about 10 shots a second, the launcher one grenade each 1.5 s),
-the right button fires the grappling hook at what you look at (up to 80 m: you
+**Q** fires the grappling hook at what you look at (up to 80 m: you
 are reeled there; a vehicle, moving or not, holds it too and you are put on its roof, riding along; at nothing the
 line flies out and comes back; again at the sky or jump to let go; under the paraglider the same). On a touch screen the right thumb fires: a tap is one shot, held still it fires on
 (and may then drag to sweep), a drag only looks, at a mounted gun as on foot; a tap on the weapon name at the bottom takes the next slot and the buttons over

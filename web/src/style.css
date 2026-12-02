@@ -285,7 +285,7 @@ body.gun-stop #arms .crosshair { mix-blend-mode: normal; opacity: .5; filter: gr
   pointer-events: none; font: 600 12px Inter, system-ui, sans-serif; color: #fff; }
 #arms .slots span { padding: 3px 8px; border-radius: 4px; background: rgba(16,17,20,.45); opacity: .6; }
 #arms .slots span.on { opacity: 1; background: rgba(16,17,20,.7); outline: 1px solid rgba(255,255,255,.7); }
-#arms .slots span.offer, #arms .slots span.bandages { opacity: .9; }
+#arms .slots span.bandages { opacity: .9; background: linear-gradient(90deg, rgba(90,200,120,.55) var(--done, 0%), rgba(16,17,20,.45) 0); }
 #arms .slots span.injured { opacity: 1; color: #ff6a5a; }
 #arms .slots span.crouch { opacity: .9; }
 /* on a touch screen the weapon in hand alone, a tap on it for the next (no button of its own by the thumb); the

@@ -101,6 +101,6 @@ export const show: CraftShow<'floatplane'> = {
   name: 'Plane',
   icon: 'plane',
   chase: { back: 14, up: 4, look: 30, lag: 4, rollLag: 3, fov: (v) => clamp(56 + (v - 25) * 0.33, 56, 74) },
-  help: ['A/D turn · W/S nose down/up · Space/Shift throttle up and down · X out (high up: under a paraglider) · T last safe point',
+  help: ['A/D turn · W/S nose down/up · Space/Shift throttle up and down · E out (high up: under a paraglider) · T last safe point',
     'Left thumb: sideways to turn, up/down for the nose. Right slider: throttle.'],
 };

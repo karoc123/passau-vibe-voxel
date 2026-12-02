@@ -1,7 +1,6 @@
 import type { CraftView } from '../client/sim-client';
 import type { CommandResult } from '../sim/contract/commands';
 import type { EntityRef, Role, Seat } from '../sim/contract/ids';
-import { CRAFT_TYPES, craftOf } from '../sim/crafts';
 import { SEATS, seatsAfter, vehicleSeats } from '../sim/seats';
 import { carShape, craftBox } from '../sim/solids';
 import { vehicleOf } from '../sim/vehicles';
@@ -16,11 +15,10 @@ import type { Nav } from './nav';
 // more than offered here), a craft left in the world, or a free seat beside another player at the wheel or the
 // controls (riding along: passenger.ts). The seat is asked of the host from foot first (it checks the reach from where it has the
 // walker, and that the seat is free); only once it is taken does the vehicle's shell take over, asking again for the
-// seat it now holds (a no-op). E gets in, and gets out of a vehicle onto foot beside it (Nav.getOut) where its own
-// keys leave E free; X gets out of any (the one key no vehicle's own keys have, so a craft flying on E is left too).
-// X is the paraglider's one key as well (owner 2026-11-28: no second key to mix up): in the air on foot (a jump, a
-// fall, on the hook's line) it opens one,
-// under it folds it away, and out of an aircraft high up is under one (Nav.getOut).
+// seat it now holds (a no-op). E is the one key for what is within reach (owner 2026-12-02): on foot it takes the
+// weapon offered or gets in, whichever is nearer; in any vehicle it gets out onto foot beside it (Nav.getOut; out of
+// an aircraft high up: under a paraglider), so no vehicle's own keys have E. Under the paraglider E folds it away; X
+// only opens one in the air on foot (a jump, a fall, on the hook's line).
 // C changes seats in any vehicle with more than one, to the next free one in its seats' order (sim/seats.ts: the
 // controls, then each gun, then the plain seats, round again), so one player alone can man the controls and a gun; on
 // a touch screen a button does (touch/buttons.ts), shown only while there is a seat to change to. The host picks the
@@ -28,15 +26,13 @@ import type { Nav } from './nav';
 
 // m from its sides: a step inside the host's Tuning.walk.board, so a walk the host has not yet taken is no refusal
 const REACH = 3;
-// the shells whose own keys have E (fpv.ts, special-craft.ts: every special craft's)
-const E_TAKEN = new Set<string>(['fpv', ...CRAFT_TYPES.filter((t) => craftOf(t).family === 'special')]);
 // (one is got into only where the host placed it, before its flight)
 const NOT_BOARDED = 'paraglider';
-/** the keys that get in (E) and out (E where free, X anywhere; X: the paraglider opened and folded away) */
+/** the keys: E for what is within reach, X the paraglider opened */
 export type BoardKey = 'KeyE' | 'KeyX';
 
-/** what is within reach: its entity, the seat's role, what to call it, and what its shell takes over from */
-export interface Target { ref: EntityRef; role: Role; label: string; picked?: Picked; craft?: CraftView }
+/** what is within reach: its entity, the seat's role, what to call it, how far (m), and what its shell takes over from */
+export interface Target { ref: EntityRef; role: Role; label: string; dist: number; picked?: Picked; craft?: CraftView }
 
 export class Boarding {
   /** what E gets into now (on foot), or null */
@@ -48,7 +44,7 @@ export class Boarding {
 
   constructor(private readonly nav: Nav, private readonly shells: () => readonly PlayerCraft[], private readonly say: (s: string) => void,
     private readonly passenger: () => PassengerMode | null) {
-    // (before Nav's own: on foot E is also a look key, and a craft's keys must not see the E that left it)
+    // (before the shells' own: one switched on by E must not see the same E)
     addEventListener('keydown', (e) => {
       if (e.code === 'KeyC' && gameKey(e) && !e.repeat && this.changeSeat()) { e.preventDefault(); return; }
       if ((e.code !== 'KeyE' && e.code !== 'KeyX') || !gameKey(e) || e.repeat || !this.press(e.code)) return;
@@ -60,20 +56,23 @@ export class Boarding {
   /** what the button says, or null: hidden. key: on a keyboard */
   label(key: boolean) {
     const t = this.target, along = t?.role === 'passenger';
-    const nav = this.nav;
+    const nav = this.nav, E = key ? 'E: ' : '';
     if (nav.onFoot) {
-      return t ? `${key ? 'E: ' : ''}${along ? (key ? 'ride' : 'Ride') + ' along in' : (key ? 'get' : 'Get') + ' in'} ${t.label}` : this.pending ? 'Getting in…'
+      const w = this.offered();
+      if (w) return `${E}${key ? 'take' : 'Take'} ${w.name}`;
+      return t ? `${E}${along ? (key ? 'ride' : 'Ride') + ' along in' : (key ? 'get' : 'Get') + ' in'} ${t.label}` : this.pending ? 'Getting in…'
         : nav.canOpen ? (key ? 'X: open paraglider' : 'Open paraglider') : null;
     }
-    if (nav.craft && nav.craft === nav.wing) return key ? 'X: fold paraglider' : 'Fold paraglider';
-    return !this.canGetOut() ? null : !key ? 'Get out' : this.canGetOut('KeyE') ? 'E: get out' : 'X: get out';
+    if (nav.craft && nav.craft === nav.wing) return `${E}${key ? 'fold' : 'Fold'} paraglider`;
+    return this.canGetOut() ? `${E}${key ? 'get' : 'Get'} out` : null;
   }
 
   /** a key or (none) the button: in (on foot: E), or out; false: neither */
   press(key?: BoardKey) {
     const nav = this.nav, sim = nav.sim;
-    if (!nav.onFoot) return this.canGetOut(key) && nav.getOut();
+    if (!nav.onFoot) return key !== 'KeyX' && this.canGetOut() && nav.getOut();
     const t = this.target;
+    if (key !== 'KeyX' && this.offered()) { nav.arms.take(); return true; }
     // (the button gets in where there is something to get into, as E)
     if (key === 'KeyX' || (!key && !t)) return nav.openWing();
     if (!t || !sim || this.pending) return false;
@@ -127,9 +126,14 @@ export class Boarding {
     return seatsAfter(vehicleSeats(e.kind, type), s).some((q) => q.role === 'passenger' ? !taken.has(q.index) : !controls);
   }
 
-  private canGetOut(key?: BoardKey) {
-    const c = this.nav.craft;
-    return !!c && (this.nav.craftView || this.nav.mode === 'ride') && !(key === 'KeyE' && E_TAKEN.has(c.id));
+  private canGetOut() {
+    return !!this.nav.craft && (this.nav.craftView || this.nav.mode === 'ride');
+  }
+
+  // the weapon E takes: one offered nearer than what E would get into
+  private offered() {
+    const o = this.nav.arms.offer(this.nav.feet);
+    return o && o.dist <= (this.target?.dist ?? Infinity) ? o.weapon : null;
   }
 
   // the seat taken: the vehicle's shell takes over (Nav off foot without leaving the body: the host moved the player
@@ -174,11 +178,11 @@ export class Boarding {
     const nav = this.nav, sim = nav.sim, life = nav.life, me = nav.mapPose();
     if (!sim) return null;
     let best: Target | null = null, bs = Infinity;
-    const consider = (box: Box, t: Target) => {
+    const consider = (box: Box, t: Omit<Target, 'dist'>) => {
       const d = fromBox(me, box);
       if (d > REACH || Math.abs(me.y - box.y) > REACH) return;
       const look = Math.atan2(box.x - me.x, box.z - me.z) - me.h, s = d + 2 * (1 - Math.cos(look));
-      if (s < bs) { bs = s; best = t; }
+      if (s < bs) { bs = s; best = { ...t, dist: d }; }
     };
     const driven = new Map(sim.drivers()), aboard = new Map<string, number>();
     for (const [kind, id] of sim.passengers()) aboard.set(`${kind} ${id}`, (aboard.get(`${kind} ${id}`) ?? 0) + 1);

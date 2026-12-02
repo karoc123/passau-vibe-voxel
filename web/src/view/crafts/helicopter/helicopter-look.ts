@@ -42,7 +42,7 @@ export const show: CraftShow<'helicopter'> = {
   icon: 'helicopter',
   // (its framing scales with its model, so it fills the view as at 1x)
   chase: { back: 17 * S, up: 6 * S, look: 1.2 * S, drop: 0 },
-  help: ['W/S nose down and up (forward, back) · A/D turn · Q/E sideways · Space climb · Shift descend · let go: it hovers · X get out (high up: under a paraglider)',
+  help: ['W/S nose down and up (forward, back) · A/D turn · {KeyZ}/{KeyV} sideways · Space climb · Shift descend · let go: it hovers · E get out (high up: under a paraglider)',
     'Left stick: forward, back and turn. Right stick: up/down to climb and descend, sideways to slide.'],
 };
 

@@ -2,12 +2,11 @@ import { el } from '../util';
 import type { KitWire } from '../sim/contract/snapshot';
 import { weaponIn } from '../sim/weapons';
 import type { Rounds } from '../nav/arms';
-import type { Weapon } from '../sim/weapons/weapon';
 
 const NOTHING: KitWire['held'] = [null, null, null];
 
-/** on foot: the crosshair, the three slots (the one in hand marked, with its rounds), the bandages carried, being
- * injured and crouching; next: a
+/** on foot: the crosshair, the three slots (the one in hand marked, with its rounds), the bandages carried (one being
+ * put on: filling up), being injured and crouching; next: a
  * tap on them (a touch screen shows the one in hand alone and has no other switch) */
 export function makeArmsHud(next: () => void) {
   const box = el('div', '');
@@ -15,12 +14,13 @@ export function makeArmsHud(next: () => void) {
   el('div', 'crosshair', '', box);
   const slots = el('div', 'slots', '', box);
   const cells = [1, 2, 3].map(() => el('span', '', '', slots));
-  const bandages = el('span', 'bandages', '', slots), offer = el('span', 'offer', '', slots);
+  const bandages = el('span', 'bandages', '', slots);
   const injured = el('span', 'injured', 'Injured', slots), low = el('span', 'crouch', 'Crouching', slots);
   slots.addEventListener('click', next);
-  let shown = '';
+  // (the host says only that a bandage is being put on: its time counted here from when that was first seen)
+  let shown = '', wrapFrom = 0;
   return {
-    set(kit: KitWire | null, slot: number, rounds: Rounds | null, offered: Weapon | null = null, crouching = false) {
+    set(kit: KitWire | null, slot: number, rounds: Rounds | null, crouching = false) {
       const held = kit?.held ?? NOTHING;
       const texts = cells.map((_, i) => {
         const w = weaponIn(held, i + 1), label = `${i + 1} ${w?.name ?? '–'}`;
@@ -28,8 +28,11 @@ export function makeArmsHud(next: () => void) {
         return `${label} · ${rounds.reloading ? 'Reloading…' : `${rounds.left}/${rounds.reserve < 0 ? '∞' : rounds.reserve}`}`;
       });
       const wrap = kit?.bandaging ? 'B Bandaging…' : kit?.bandages ? `B Bandage ×${kit.bandages}` : '';
-      const take = offered ? `G take ${offered.name}` : '';
-      const key = `${slot}|${texts.join('|')}|${wrap}|${take}|${kit?.injured}|${crouching}`;
+      const takes = kit?.bandaging ?? 0;
+      if (!takes) wrapFrom = 0;
+      else if (!wrapFrom) wrapFrom = performance.now();
+      const done = takes ? Math.min(100, Math.round((performance.now() - wrapFrom) / (takes * 10))) : 0;
+      const key = `${slot}|${texts.join('|')}|${wrap}|${done}|${kit?.injured}|${crouching}`;
       if (key === shown) return;
       shown = key;
       cells.forEach((cell, i) => {
@@ -38,8 +41,7 @@ export function makeArmsHud(next: () => void) {
       });
       bandages.textContent = wrap;
       bandages.hidden = !wrap;
-      offer.textContent = take;
-      offer.hidden = !take;
+      bandages.style.setProperty('--done', `${done}%`);
       injured.hidden = !kit?.injured;
       low.hidden = !crouching;
     },
