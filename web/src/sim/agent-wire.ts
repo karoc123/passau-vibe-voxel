@@ -89,7 +89,7 @@ export class AgentWire {
   private readonly cars = new Map<number, CarSent>();
   private readonly people = new Map<number, PersonSent>();
   private readonly boats = new Map<number, { gen: number; pose: BoatPose }>();
-  private readonly detached = new Map<number, { gen: number; sent: Record<string, unknown> }>();
+  private readonly detached = new Map<number, { gen: number; sent: CarState & Record<string, unknown> }>();
   private readonly bodies = new Map<number, BodySent>();
   private readonly avatars = new Map<number, { gen: number; player: string; pose: WalkPose; prev: WalkPose }>();
   private readonly crafts = new Map<number, { gen: number; key: string }>();
@@ -106,18 +106,20 @@ export class AgentWire {
    * is: what reads them then is a page's prediction meeting it, and its pose beside its body's was ~1.5 kB/s more */
   detachedCar(c: CarState, tick: number, moving = false): DetachedWire | null {
     const h = this.detached.get(c.id), now = c as unknown as Record<string, unknown>;
-    if (!h) { this.detached.set(c.id, { gen: this.gen, sent: { ...now } }); return c; }
+    if (!h) { this.detached.set(c.id, { gen: this.gen, sent: { ...c } }); return c; }
     h.gen = this.gen;
-    const out: Record<string, unknown> = { id: c.id }, was = h.sent, later = moving && tick % AGENT_TICKS !== 0;
-    let n = 0;
+    const was = h.sent, later = moving && tick % AGENT_TICKS !== 0;
+    let out: Record<string, unknown> | undefined;
     for (const k in now) {
       const v = now[k], w = was[k];
-      if (v === w || (later && UNDER_WAY.has(k)) || (typeof v === 'object' && v && w && JSON.stringify(v) === JSON.stringify(w))) continue;
-      out[k] = v ?? null;
+      if (v === w || (later && UNDER_WAY.has(k))) continue;
+      if (k === 'detachedPose') {
+        if (c.detachedPose && sameRoadPose(c.detachedPose, was.detachedPose)) continue;
+      } else if (typeof v === 'object' && v && w && JSON.stringify(v) === JSON.stringify(w)) continue;
+      (out ??= { id: c.id })[k] = v ?? null;
       was[k] = v;
-      n++;
     }
-    return n ? out as DetachedWire : null;
+    return out ? out as DetachedWire : null;
   }
 
   /** a craft as sent (key: its state's string), or null when unchanged */
@@ -452,6 +454,8 @@ const npcPose = (w: NpcWire, ticks: number): WalkPose => {
     ...(kind ? { enemy: kind } : {}), ...(f & NPC_WARN ? { warn: true } : {}) };
 };
 
+const sameRoadPose = (a: RoadPose, b: RoadPose | undefined) => b && a.x === b.x && a.y === b.y && a.z === b.z
+  && a.h === b.h && a.pitch === b.pitch && a.roll === b.roll;
 // what of a car out of the traffic changes as it goes (sent less often while its body is drawn)
 const UNDER_WAY = new Set(['detachedPose', 'v', 'brake', 's', 'ds', 'off', 'dOff', 'wait']);
 
