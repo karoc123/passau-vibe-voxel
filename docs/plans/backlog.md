@@ -75,10 +75,6 @@ Commits stay local.
 
 The owner allows rebuilds for these entries.
 
-### 11. The Inn railway bridge's truss
-- **Behaviour:** the Wels–Passau line's Inn bridge near Ingling (ways 131994367, 131994370) gets its through truss.
-  The deck is already right.
-
 ### 13. Road faults in `voxelize.py`
 - **Fix:**
   - deck ends metres off the road;

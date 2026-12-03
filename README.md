@@ -288,7 +288,7 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
 One JSON file per object, so that many agents can each refine one building or street (the `/verfeinern` skill,
 `.agents/skills/verfeinern/SKILL.md`, linked from `.claude/skills/` for Claude Code) and their branches merge without conflicts:
 `scripts/overrides/building/<way id>.json` (`r<id>.json` for a relation; an outline or a `building:part`) and
-`scripts/overrides/street/<way id>.json` (a highway way). A file says *what* to build as parameters, never voxels, so
+`scripts/overrides/street/<way id>.json` (a highway or railway way). A file says *what* to build as parameters, never voxels, so
 it is rebuilt from the data on every build, in any region cover and on a larger map. The format, its keys and its
 CLI are documented in `scripts/overrides.py`; the parts in `scripts/parts.py` (`uv run python scripts/parts.py`
 lists them and their parameters).
@@ -306,7 +306,8 @@ lists them and their parameters).
   traffic and the lamps all see them; `layer` gives a bridge way a deck of its own beside another of the same layer at
   another level), `sidewalk` (paved strips left and right of the carriageway, with a kerb line),
   `trees` and `lamps` every so many metres along a side (added as OSM nodes, ids from 10^15: young trees where the
-  surface model has no crown, lamps with their poles and light).
+  surface model has no crown, lamps with their poles and light); a bridge way's `piers` (its spans) and a through
+  `truss` over one of those spans.
 - **Water** (`scripts/overrides/water/<way id>.json` or `r<relation id>.json`, a `natural=water` area): a `level` of
   its own (m a.s.l.; the polygon then leaves the river bodies whose median level the rest of the water takes), `walls`
   (the face colour of its banks, default concrete; its outline counts as a mapped wall; `false`: natural banks),
