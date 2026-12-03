@@ -180,7 +180,7 @@ B.c.send({ kind: 'request', request: { kind: 'light', x: at.x, z: at.z } });
 B.c.send({ kind: 'request', request: { kind: 'strike', x: at.x + 60, z: at.z } });
 B.c.send({ kind: 'request', request: { kind: 'poison', cloud: { x: at.x, z: at.z, r: 4 } } });
 B.c.send({ kind: 'request', request: { kind: 'transmitter', at: { x: at.x + 5, z: at.z } } });
-const holds = () => ({ fires: B.c.fires().length, strikes: B.c.strikes().length, poison: !!B.c.poison(), transmitter: !!B.c.transmitter() });
+const holds = () => ({ fires: B.c.held('fires').length, strikes: B.c.held('strikes').length, poison: !!B.c.held('poison'), transmitter: !!B.c.held('transmitter') });
 await until(() => Object.values(holds()).every(Boolean));
 const held0 = holds();
 await cut(B);

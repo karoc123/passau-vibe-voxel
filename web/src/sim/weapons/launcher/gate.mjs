@@ -241,7 +241,7 @@ check(models.length >= 2 && models.every((m) => m?.children.length > 0) && new S
     await tick();
     ring.update(STEP);
     const s = (sim.tick - t0) * STEP;
-    if (seen === null && A.c.strikes().length === 1 && B.c.strikes().length === 1 && ring.mesh.visible) seen = s;
+    if (seen === null && A.c.held('strikes').length === 1 && B.c.held('strikes').length === 1 && ring.mesh.visible) seen = s;
     if (s < WARN_S - 0.1 && (blasts().length || opCount() !== ops0 || hpOf('b') !== hb)) early.push(s.toFixed(2));
   }
   const bl = blasts(), first = bl.length ? (bl[0].tick - t0) * STEP : NaN;
@@ -253,7 +253,7 @@ check(models.length >= 2 && models.every((m) => m?.children.length > 0) && new S
   check(bl.length > 0 && dug.length === bl.length && same(A.c) && same(B.c), `each leaves a crater (${dug.length} of ${bl.length}), A and B have them as the host has`);
   check(hpOf('b') < hb && hpOf('a') === ha, `B in the circle is harmed (${hb} -> ${hpOf('b')}${sim.isDown('b') ? ', down' : ''}), A 60 m off not`);
   ring.update(STEP);
-  check(!A.c.strikes().length && !B.c.strikes().length && !ring.mesh.visible, 'the ring is gone from the pages once the last bomb fell');
+  check(!A.c.held('strikes').length && !B.c.held('strikes').length && !ring.mesh.visible, 'the ring is gone from the pages once the last bomb fell');
 }
 
 server.dispose();

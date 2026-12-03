@@ -57,7 +57,7 @@ export class FireView {
   update(dt: number, viewer: THREE.Vector3Like, night: number) {
     const t = this.t += dt, D = this.drawn;
     D.length = 0;
-    for (const [id, x, y, z, on] of this.client.fires()) {
+    for (const [id, x, y, z, on] of this.client.held('fires')) {
       const w = on ? wreckSmoke.where(on) : null, gx = x / 10, gy = y / 10, gz = z / 10;
       // (one on a wreck: where the page draws the wreck, up into it)
       if (w) D.push({ id, x: w.x, y: w.y - 0.6 * w.size, z: w.z, ground: gy, size: w.size, seed: seedOf(id) });

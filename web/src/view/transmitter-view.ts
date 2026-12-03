@@ -38,7 +38,7 @@ export class TransmitterView {
 
   /** the frame at time (s): put where the transmitter is, its lamp as it stands */
   update(time: number) {
-    const t = this.client.transmitter();
+    const t = this.client.held('transmitter');
     if (t !== this.drawn) {
       this.drawn = t;
       this.group.visible = !!t;

@@ -99,6 +99,28 @@ export interface SupplyDrop { id: number; x: number; y: number; z: number; h: nu
 /** an air strike under way (sim/air-strike.ts): its id, its circle's middle on the ground and its radius (dm) */
 export type StrikeWire = [id: number, x: number, y: number, z: number, r: number];
 
+/** what a snapshot carries only when it changed since the session's last (left out: as before): each one's wire form,
+ * what a page holds before any is sent (a new session's wire starts from none sent, so a page coming back starts from
+ * it too), and how the sim judges it changed: by its string (key: a list made anew each tick) or by identity (ref:
+ * its owner replaces it, never changes it in place). Its order is the snapshot's */
+export const SENT_WHEN_CHANGED = {
+  /** the fires near the player */
+  fires: { empty: [] as FireWire[], by: 'key' },
+  /** the air strikes under way near the player */
+  strikes: { empty: [] as StrikeWire[], by: 'key' },
+  /** the zone (sim/zone.ts) */
+  zone: { empty: null as Zone | null, by: 'ref' },
+  /** the supply drops under way (sim/supply-drop.ts) */
+  drops: { empty: [] as SupplyDrop[], by: 'ref' },
+  /** the poison cloud (sim/poison.ts) */
+  poison: { empty: null as Cloud | null, by: 'ref' },
+  /** the transmitter (sim/transmitter.ts) */
+  transmitter: { empty: null as Transmitter | null, by: 'ref' },
+} as const;
+export type SentKey = keyof typeof SENT_WHEN_CHANGED;
+export const SENT_KEYS = Object.keys(SENT_WHEN_CHANGED) as SentKey[];
+export type SentWhenChanged = { [K in SentKey]: (typeof SENT_WHEN_CHANGED)[K]['empty'] };
+
 /** a player's slots, by key 1, 2, 3 */
 export const KIT_SLOTS = ['primary', 'melee', 'utility'] as const;
 export type KitSlot = typeof KIT_SLOTS[number];
@@ -119,7 +141,7 @@ export interface SeenHook extends HookLineSample { player: PlayerId; craft?: Cra
  * bodies and the avatars as what changed for the session since its last snapshot (sim/agent-wire.ts: the client
  * keeps the rest; gone: those it holds no more), the rest whole. Its cars, people, bodies, avatars, crafts and events
  * are those near the session's player only (its own seat's entity always) */
-export interface Snapshot {
+export interface Snapshot extends Partial<SentWhenChanged> {
   /** the tick whose state this is; what moves is drawn between it and the tick before */
   tick: number;
   /** the world clock (the signals: s) */
@@ -155,22 +177,10 @@ export interface Snapshot {
   emptyStands?: number[];
   /** what lies about near the player (sim/loot.ts), sent when it changed ([]: nothing now) */
   pickups?: PickupWire[];
-  /** the fires near the player, sent when they changed ([]: none now) */
-  fires?: FireWire[];
-  /** the air strikes near the player, sent when they changed ([]: none now) */
-  strikes?: StrikeWire[];
   /** the crafts put down, piloted or left, that changed */
   crafts: CraftState[];
   /** the events of the ticks after the last snapshot's */
   events: SimEvent[];
-  /** the zone, when it changed since the session's last snapshot (null: none now) */
-  zone?: Zone | null;
-  /** the supply drops under way, when they changed since the session's last snapshot */
-  drops?: SupplyDrop[];
-  /** the poison cloud, when it changed since the session's last snapshot (null: none now) */
-  poison?: Cloud | null;
-  /** the transmitter, when it changed since the session's last snapshot (null: none now) */
-  transmitter?: Transmitter | null;
   /** the names the players chose, all of them (one without none), when they changed since the session's last snapshot */
   names?: [player: PlayerId, name: string][];
   /** the lives whose health changed since the session's last snapshot that it sees (its own player always); left out

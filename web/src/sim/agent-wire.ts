@@ -10,9 +10,8 @@
 import type { BoatPose, BoatsWire, BoatView, BodyDraw, BodyPose, BodyWire, CarState, CarWire, PersonState, PersonWire, SlimPose } from './contract/agents';
 import { ENEMY_KINDS, type VehicleId } from './contract/ids';
 import type { RoadPose, WalkPose } from './contract/pose';
-import { NPC_ARM, NPC_ARMED, NPC_DOWN, NPC_KIND, NPC_KIND_SHIFT, NPC_MOVING, NPC_SWIM, NPC_WARN, type AvatarState, type PickupWire, type FireWire, type StrikeWire, type AvatarWire, type CarBody, type CraftState, type DetachedWire, type HealthWire,
-  type NpcWire, type PlayerReads, type Snapshot, type SupplyDrop } from './contract/snapshot';
-import type { Cloud, Transmitter, Zone } from './contract/commands';
+import { NPC_ARM, NPC_ARMED, NPC_DOWN, NPC_KIND, NPC_KIND_SHIFT, NPC_MOVING, NPC_SWIM, NPC_WARN, type AvatarState, type PickupWire, type AvatarWire, type CarBody, type CraftState, type DetachedWire, type HealthWire,
+  type NpcWire, type PlayerReads, type Snapshot, SENT_KEYS, SENT_WHEN_CHANGED, type SentKey, type SentWhenChanged } from './contract/snapshot';
 import { PH_RIDE, PH_WALK, STEP } from './road-net';
 
 // (every kind must fit the flags' kind bits)
@@ -128,12 +127,9 @@ export class AgentWire {
   private playerKey = '';
   private emptySent: readonly number[] = [];
   private readonly pickupsSent = new SentByKey();
-  private readonly firesSent = new SentByKey();
-  private readonly strikesSent = new SentByKey();
-  private readonly zoneSent = new SentByRef<Readonly<Zone> | null>(null);
-  private readonly dropsSent = new SentByRef<readonly SupplyDrop[] | null>(null);
-  private readonly cloudSent = new SentByRef<Readonly<Cloud> | null>(null);
-  private readonly transmitterSent = new SentByRef<Readonly<Transmitter> | null>(null);
+  // (by ref: none sent at first, so one the sim holds from its start, as the drops' list, goes once)
+  private readonly sent = Object.fromEntries(SENT_KEYS.map((k) => [k, SENT_WHEN_CHANGED[k].by === 'key'
+    ? new SentByKey() : new SentByRef<unknown>(null)])) as Record<SentKey, SentByKey | SentByRef<unknown>>;
   // the health sent of each life the client holds below its max, by key
   private readonly lives = new Map<string, number>();
 
@@ -183,14 +179,16 @@ export class AgentWire {
     return { ...w, ...(w.p0 !== undefined ? { p0: w.p0 && slim(w.p0) } : {}), p1: w.p1 && slim(w.p1) };
   }
 
-  /** the zone, or undefined when it is the one sent before (the same object: sim/zone.ts replaces it) */
-  zone(z: Readonly<Zone> | null): Zone | null | undefined {
-    return this.zoneSent.changed(z) ? z && { ...z } : undefined;
-  }
-
-  /** the supply drops, or undefined when they are those sent before (the same array: sim/supply-drop.ts replaces it) */
-  drops(all: readonly SupplyDrop[]): SupplyDrop[] | undefined {
-    return this.dropsSent.changed(all) ? all.map((d) => ({ ...d })) : undefined;
+  /** of what is sent when changed (contract/snapshot.ts SENT_WHEN_CHANGED) as the sim has it now, those that changed
+   * since sent, in the table's order; one judged by identity a copy (the snapshot shares nothing with the sim) */
+  changes(now: { [K in SentKey]: Readonly<SentWhenChanged[K]> }): Partial<SentWhenChanged> {
+    const out: Record<string, unknown> = {};
+    for (const k of SENT_KEYS) {
+      const S = this.sent[k], v = now[k];
+      if (S instanceof SentByKey ? S.next(v) === undefined : !S.changed(v)) continue;
+      out[k] = S instanceof SentByKey ? v : Array.isArray(v) ? v.map((x) => ({ ...x })) : v && { ...v };
+    }
+    return out as Partial<SentWhenChanged>;
   }
 
   /** the stands' empty ids (Stands.empty: a new list when they changed), or undefined when they are those sent before */
@@ -200,29 +198,9 @@ export class AgentWire {
     return [...ids];
   }
 
-  /** the poison cloud, or undefined when it is the one sent before (the same object: sim/poison.ts replaces it) */
-  poison(c: Readonly<Cloud> | null): Cloud | null | undefined {
-    return this.cloudSent.changed(c) ? c && { ...c } : undefined;
-  }
-
-  /** the transmitter, or undefined when it is the one sent before (the same object: sim/transmitter.ts replaces it) */
-  transmitter(t: Readonly<Transmitter> | null): Transmitter | null | undefined {
-    return this.transmitterSent.changed(t) ? t && { ...t } : undefined;
-  }
-
   /** what lies about near the session's player, or undefined when it is what was sent before */
   pickups(list: PickupWire[]): PickupWire[] | undefined {
     return this.pickupsSent.next(list);
-  }
-
-  /** the fires near the session's player, or undefined when they are what was sent before */
-  fires(list: FireWire[]): FireWire[] | undefined {
-    return this.firesSent.next(list);
-  }
-
-  /** the air strikes near the session's player, or undefined when they are what was sent before */
-  strikes(list: StrikeWire[]): StrikeWire[] | undefined {
-    return this.strikesSent.next(list);
   }
 
   /** the session's player's reads, or undefined when they are those sent before and it has no results */

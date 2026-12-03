@@ -138,7 +138,7 @@ try {
   P.c.send({ kind: 'request', request: { kind: 'light', x: spot.x, z: spot.z } });
   await tick(4);
   const lit = [...host.sim.fires.all.values()][0];
-  check(lit && Math.abs(lit.y - G) < 0.01 && O.c.fires().length === 1 && P.c.fires().length === 1 && drawn() > 0,
+  check(lit && Math.abs(lit.y - G) < 0.01 && O.c.held('fires').length === 1 && P.c.held('fires').length === 1 && drawn() > 0,
     `a fire lit by the host control burns on the ground where asked, both pages hold it, its flames drawn (${fires.flames.count})`);
   const spray = (at) => {
     P.c.send({ kind: 'fire', slot: 0, h: 0, pitch: 0, to: at });
@@ -151,7 +151,7 @@ try {
     if (!host.sim.fires.all.size) out = (i + 1) * STEP;
   }
   await tick(4);
-  check(out !== null && out > OUT_S - 0.5 && out < OUT_S + 1 && O.c.fires().length === 0 && drawn() === 0,
+  check(out !== null && out > OUT_S - 0.5 && out < OUT_S + 1 && O.c.held('fires').length === 0 && drawn() === 0,
     `the stream on it puts it out in a few seconds (${out?.toFixed(2)} s), gone from the pages and drawn no more`);
 } finally { host.dispose(); }
 process.exitCode = checks.every(Boolean) ? 0 : 1;

@@ -34,7 +34,7 @@ export function makeWorldMenu(box: HTMLElement, sim: () => SimClient | null, nav
   };
 
   const first = el('div', 'menu-pair', '', box);
-  const zone = toggle(first, ['Zone here', 'Clear the zone'], (s) => !!s.zone(), (put) => {
+  const zone = toggle(first, ['Zone here', 'Clear the zone'], (s) => !!s.held('zone'), (put) => {
     const p = nav.mapPose();
     send({ kind: 'zone', zone: put ? { x: p.x, z: p.z, r: ZONE_R, color: ZONE_COLOR } : null });
     toast(put ? `Zone put down here, ${ZONE_R} m round` : 'Zone cleared');
@@ -45,7 +45,7 @@ export function makeWorldMenu(box: HTMLElement, sim: () => SimClient | null, nav
     send({ kind: 'supplyDrop', x: p.x, z: p.z });
     toast('Supply plane called: a crate comes down here');
   });
-  const transmitter = toggle(first, ['Transmitter', 'No transmitter'], (s) => !!s.transmitter(), (put) => {
+  const transmitter = toggle(first, ['Transmitter', 'No transmitter'], (s) => !!s.held('transmitter'), (put) => {
     send({ kind: 'transmitter', at: put ? ahead(TRANSMITTER_AHEAD) : null });
     toast(put ? 'Transmitter put down: E starts it, it sends while someone stays near, and it draws the zombies' : 'Transmitter cleared');
   });
@@ -59,7 +59,7 @@ export function makeWorldMenu(box: HTMLElement, sim: () => SimClient | null, nav
     send({ kind: 'strike', ...ahead(STRIKE_AHEAD) });
     toast(`Air strike called: the bombs fall in the red ring in ${WARN_S} s`);
   });
-  const poison = toggle(second, ['Poison here', 'Clear poison'], (s) => !!s.poison(), (put) => {
+  const poison = toggle(second, ['Poison here', 'Clear poison'], (s) => !!s.held('poison'), (put) => {
     const p = nav.mapPose();
     send({ kind: 'poison', cloud: put ? { x: p.x, z: p.z, r: POISON_R } : null });
     toast(put ? `Poison cloud put down here, ${POISON_R} m round: health drains slowly in it` : 'Poison cloud cleared');

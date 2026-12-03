@@ -34,7 +34,7 @@ export class StrikeView {
   update(dt: number) {
     this.t += dt;
     this.mat.opacity = 0.55 + 0.45 * Math.cos(this.t * PULSE_HZ * 2 * Math.PI);
-    const s = this.client.strikes();
+    const s = this.client.held('strikes');
     if (s === this.drawn && (this.whole || ++this.frames % 30)) return;
     this.drawn = s;
     this.mesh.visible = s.length > 0;

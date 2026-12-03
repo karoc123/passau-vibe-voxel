@@ -684,7 +684,7 @@ for (const [id, vt, X, type = vt, Z = 200] of [[9003, 'van', 340], [9004, 'campe
     `E gets out of the helicopter, the hovercraft, the drone and a car, the button saying so (${JSON.stringify(shown)})`);
   const afoot = (weaponAt, carAt) => {
     let took = 0, asked = 0;
-    const sim = { results: () => [], transmitter: () => null, send: (m) => { if (m.kind === 'enterSeat') asked++; } };
+    const sim = { results: () => [], held: () => null, send: (m) => { if (m.kind === 'enterSeat') asked++; } };
     const nav = { sim, onFoot: true, feet: { x: 0, z: 0 }, arms: { offer: () => ({ weapon: { name: 'Katana' }, dist: weaponAt }), take: () => { took++; } } };
     const b = new Boarding(nav, () => [], () => {}, () => null);
     b.target = { ref: { kind: 'car', id: 1 }, role: 'driver', label: 'car', dist: carAt };

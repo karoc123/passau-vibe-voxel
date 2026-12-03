@@ -392,7 +392,7 @@ clearAll(); heal('a');
 // waits while A is away, sending again once A is back. A's page holds it as it stands and draws it there, its area's
 // wall round it (view/transmitter-view.ts)
 {
-  const TX = { x: 400, z: 200 }, held = () => A.c.transmitter();
+  const TX = { x: 400, z: 200 }, held = () => A.c.held('transmitter');
   walk(A, TX.x, TX.z - 20);
   await tick(3);
   A.c.send({ kind: 'request', request: { kind: 'transmitter', at: TX } });

@@ -175,13 +175,13 @@ export class Boarding {
 
   // the transmitter E starts: one not yet started within reach on foot
   private transmitterHere() {
-    const t = this.nav.sim?.transmitter(), me = t && this.nav.mapPose();
+    const t = this.nav.sim?.held('transmitter'), me = t && this.nav.mapPose();
     return !!me && !t.started && Math.hypot(t.x - me.x, t.z - me.z) <= START_TRANSMITTER && Math.abs(t.y - me.y) <= START_TRANSMITTER;
   }
 
   // how far the transmitter has sent, while the player is in its area once it is started; null: not
   private sending() {
-    const t = this.nav.sim?.transmitter(), me = t?.started && this.nav.mapPose();
+    const t = this.nav.sim?.held('transmitter'), me = t?.started && this.nav.mapPose();
     if (!me || Math.hypot(t.x - me.x, t.z - me.z) > t.r) return null;
     return t.done >= 100 ? 'Transmission sent' : `Transmitting… ${t.done} %`;
   }

@@ -50,7 +50,7 @@ export class SupplyDropView {
   }
 
   update() {
-    const all = this.client.drops(), T = this.client.time, ticks = T.tick - 1 + T.alpha;
+    const all = this.client.held('drops'), T = this.client.time, ticks = T.tick - 1 + T.alpha;
     for (const [id, s] of this.shown) if (!all.some((d) => d.id === id)) { this.group.remove(s.plane, s.crate); this.shown.delete(id); }
     for (const d of all) {
       let s = this.shown.get(d.id);

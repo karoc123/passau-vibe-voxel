@@ -32,8 +32,8 @@ import type { CraftEventOf } from '../sim/contract/crafts';
 import type { CraftId, CraftType, PlayerId, Role, Seat } from '../sim/contract/ids';
 import type { FrameTime } from '../sim/contract/inputs';
 import { EVENT_TICKS, type DriveNote, type SimEvent } from '../sim/contract/events';
-import type { Ack, AvatarState, DriverSnapshot, EditNote, FireWire, StrikeWire, KitWire, PickupWire, PlayerReads, SeenHook, Snapshot, SupplyDrop, TimeOfDay } from '../sim/contract/snapshot';
-import type { Cloud, Transmitter, Zone } from '../sim/contract/commands';
+import { SENT_KEYS, SENT_WHEN_CHANGED, type Ack, type AvatarState, type DriverSnapshot, type EditNote, type KitWire, type PickupWire, type PlayerReads, type SeenHook, type SentKey,
+  type SentWhenChanged, type Snapshot, type TimeOfDay } from '../sim/contract/snapshot';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import type { BodyDraw, BoatView, CarState, Person, PersonState } from '../sim/contract/agents';
 import { AgentRead, reckon, type Sampled } from '../sim/agent-wire';
@@ -99,18 +99,9 @@ export interface SimClient {
   pickups(): readonly PickupWire[];
   /** the ids of the stands (stands.json) the host has nothing at: used and not yet refilled */
   emptyStands(): ReadonlySet<number>;
-  /** the fires near the player (dm; another array when they changed) */
-  fires(): readonly FireWire[];
-  /** the air strikes under way near the player (dm; another array when they changed) */
-  strikes(): readonly StrikeWire[];
-  /** the zone (sim/zone.ts; another object when it changed), or null: none */
-  zone(): Zone | null;
-  /** the supply drops under way (sim/supply-drop.ts) */
-  drops(): readonly SupplyDrop[];
-  /** the poison cloud (sim/poison.ts; another object when it changed), or null: none */
-  poison(): Cloud | null;
-  /** the transmitter (sim/transmitter.ts; another object when it changed), or null: none */
-  transmitter(): Transmitter | null;
+  /** what is sent when changed (contract/snapshot.ts SENT_WHEN_CHANGED: the fires and air strikes near the player in
+   * dm, the zone, the supply drops, the poison cloud, the transmitter) as last sent: another object when it changed */
+  held<K extends SentKey>(k: K): Readonly<SentWhenChanged[K]>;
   /** the flags the players put on the map, a player's last one each, held FLAG_S from when it was put (another array
    * when they changed) */
   flags(): readonly Flag[];
@@ -245,6 +236,9 @@ export interface Flag { player: PlayerId; x: number; z: number; end: number }
 const FLAG_S = 30;
 const FLAG_TICKS = Math.round(FLAG_S / STEP);
 
+// what a page holds of what is sent when changed before any is sent
+const sentNone = () => Object.fromEntries(SENT_KEYS.map((k) => [k, SENT_WHEN_CHANGED[k].empty])) as unknown as { [K in SentKey]: Readonly<SentWhenChanged[K]> };
+
 /** the sim reached through snapshots (a worker's; a tool's own session): the page draws a copy of the traffic
  * (TrafficMirror) and of the crafts at its render clock; it holds its session's player's reads from the newest
  * snapshot (player: the snapshots name it) */
@@ -262,12 +256,7 @@ export class MirrorSimClient implements SimClient {
   // what lies about near the player, as last sent
   private lying: readonly PickupWire[] = [];
   private emptied: ReadonlySet<number> = new Set();
-  private burning: readonly FireWire[] = [];
-  private striking: readonly StrikeWire[] = [];
-  private marked: Zone | null = null;
-  private dropping: readonly SupplyDrop[] = [];
-  private cloud: Cloud | null = null;
-  private sender: Transmitter | null = null;
+  private sent = sentNone();
   private readonly flagsHeld = new Map<PlayerId, Flag>();
   private flagList: readonly Flag[] = [];
   private dt = 0;
@@ -353,8 +342,7 @@ export class MirrorSimClient implements SimClient {
     this.lives.clear();
     this.lying = [];
     this.emptied = new Set();
-    this.marked = null;
-    this.dropping = [];
+    this.sent = sentNone();
     this.drawn = null;
     this.buffer.length = 0;
     this.at = null;
@@ -480,12 +468,7 @@ export class MirrorSimClient implements SimClient {
     const s = this.last = { ...w, player: w.player ?? { ...held!, results: [] } };
     if (w.pickups) this.lying = w.pickups;
     if (w.emptyStands) this.emptied = new Set(w.emptyStands);
-    if (w.fires) this.burning = w.fires;
-    if (w.strikes) this.striking = w.strikes;
-    if (w.zone !== undefined) this.marked = w.zone;
-    if (w.drops) this.dropping = w.drops;
-    if (w.poison !== undefined) this.cloud = w.poison;
-    if (w.transmitter !== undefined) this.sender = w.transmitter;
+    for (const k of SENT_KEYS) if (w[k] !== undefined) (this.sent as Record<SentKey, unknown>)[k] = w[k];
     const B = this.buffer;
     // (a snapshot of a tick already held is the newer word on it)
     if (B.length && B[B.length - 1].tick >= s.tick) B.pop();
@@ -593,12 +576,7 @@ export class MirrorSimClient implements SimClient {
   kit() { return this.last?.player.kit ?? null; }
   pickups() { return this.lying; }
   emptyStands() { return this.emptied; }
-  fires() { return this.burning; }
-  strikes() { return this.striking; }
-  zone() { return this.marked; }
-  drops() { return this.dropping; }
-  poison() { return this.cloud; }
-  transmitter() { return this.sender; }
+  held<K extends SentKey>(k: K) { return this.sent[k]; }
   flags() { return this.flagList; }
   ack() { return this.last?.player.ack ?? null; }
   driver() { return this.last?.player.driver ?? null; }

@@ -154,11 +154,11 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
   const kit = sim.kit(player);
   const at = sim.players.get(player)?.walk?.pose ?? sim.players.get(player)?.view?.focus;
   const pickups = wire.pickups(at ? sim.loot.wire(at.x, at.z, PICKUPS_NEAR) : []);
-  const zone = wire.zone(sim.zone.zone), drops = wire.drops(sim.drops.all);
   const emptyStands = sim.stands && wire.emptyStands(sim.stands.empty());
-  const poison = wire.poison(sim.poison.cloud), transmitter = wire.transmitter(sim.transmitter.t);
-  const fires = wire.fires(at ? sim.fires.wire(at.x, at.z, FIRES_NEAR) : []);
-  const strikes = wire.strikes(at ? sim.strikes.wire(at.x, at.z, FIRES_NEAR) : []);
+  const changed = wire.changes({
+    fires: at ? sim.fires.wire(at.x, at.z, FIRES_NEAR) : [], strikes: at ? sim.strikes.wire(at.x, at.z, FIRES_NEAR) : [],
+    zone: sim.zone.zone, drops: sim.drops.all, poison: sim.poison.cloud, transmitter: sim.transmitter.t,
+  });
   return {
     tick: sim.tick, t: T.t, hour: sim.timeOfDay.hour, day: T.day,
     cars, detached, people, riders, gone,
@@ -168,12 +168,7 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     ...(hooks.length ? { hooks } : {}),
     ...(pickups && { pickups }),
     ...(emptyStands && { emptyStands }),
-    ...(fires && { fires }),
-    ...(strikes && { strikes }),
-    ...(zone !== undefined && { zone }),
-    ...(drops && { drops }),
-    ...(poison !== undefined && { poison }),
-    ...(transmitter !== undefined && { transmitter }),
+    ...changed,
     ...(health.length ? { health } : {}),
     player: wire.player({ id: player, seat: sim.seat(player), driver, results, ack: ack && { ...ack }, ...(kit && { kit }) }),
     edits,

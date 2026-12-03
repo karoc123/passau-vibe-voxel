@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { SimClient } from '../client/sim-client';
 import { CLOUD_H } from '../sim/contract/commands';
+import type { SentWhenChanged } from '../sim/contract/snapshot';
 
 const COLOR = 0x8fbf3a; // a sickly yellow-green
 // its thickness at the floor and at its top (it thins upwards, so its edge against the sky is no hard line)
@@ -12,7 +13,7 @@ const NIGHT = 0.25;
 export class PoisonView {
   readonly mesh: THREE.Mesh;
   private readonly mat: THREE.MeshBasicMaterial;
-  private drawn: ReturnType<SimClient['poison']> = null;
+  private drawn: SentWhenChanged['poison'] = null;
 
   constructor(scene: THREE.Scene, private readonly client: SimClient) {
     // (a unit sphere's upper half, its alpha by height; scaled to the cloud. No depth written: what is in it shows
@@ -29,7 +30,7 @@ export class PoisonView {
 
   /** the frame: the dome put where the cloud is (night 0..1) */
   update(night: number) {
-    const c = this.client.poison();
+    const c = this.client.held('poison');
     this.mat.color.setScalar(1 - (1 - NIGHT) * night);
     if (c === this.drawn) return;
     this.drawn = c;

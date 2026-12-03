@@ -497,7 +497,7 @@ async function boot() {
     put: (x: number, z: number) => sim?.send({ kind: 'flag', x, z }),
     label: playerLabel,
   };
-  const mapView = new MapData(meta), marks = { pose: nav.mapPose, waypoint, others: otherPlayers, zone: () => sim?.zone() ?? null, flags };
+  const mapView = new MapData(meta), marks = { pose: nav.mapPose, waypoint, others: otherPlayers, zone: () => sim?.held('zone') ?? null, flags };
   const full = fullmap = new FullMap(mapView, marks);
   minimap = new Minimap(mapView, marks, () => full.open());
   hook('__map', { minimap, full, waypoint, labels, zone: () => zoneView });
@@ -549,7 +549,7 @@ async function boot() {
     life = nav.life = new StreetLife(scene, client);
     nav.arms.view = weapons = new WeaponsView(scene, client);
     loot = new LootView(scene, client);
-    zoneView = new ZoneView(scene, () => client.zone(), () => world);
+    zoneView = new ZoneView(scene, () => client.held('zone'), () => world);
     strikeView = new StrikeView(scene, client, () => world);
     fireView = new FireView(scene, client);
     poisonView = new PoisonView(scene, client);

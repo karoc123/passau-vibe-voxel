@@ -105,7 +105,7 @@ const pilotHp = hp(P.c, 'player:p');
 check(pilotHp > 0 && pilotHp < 100 && !sim.isDown('p'), `its pilot is hurt, not killed (${pilotHp})`);
 const wreckFire = [...sim.fires.all.values()].find((f) => f.on?.kind === 'craft' && f.on.id === heli.id);
 check(wreckFire && Math.hypot(wreckFire.x - heli.core.pose.x, wreckFire.z - heli.core.pose.z) < 0.01
-  && [A, P].every((p) => p.c.fires().some((w) => w[4] === craft)), 'the wreck burns: a fire on it, both pages hold it');
+  && [A, P].every((p) => p.c.held('fires').some((w) => w[4] === craft)), 'the wreck burns: a fire on it, both pages hold it');
 for (let i = 0; i < 30; i++) { P.c.send({ kind: 'seatInput', role: 'pilot', input: { turn: 0, drive: 0, lift: 1, side: 0 } }); await tick(); }
 check(heli.core.pose.y <= y0 + 0.01, `the wreck's pilot's climb is not taken (${y0.toFixed(2)} -> ${heli.core.pose.y.toFixed(2)})`);
 P.c.send({ kind: 'leaveSeat', pose: { x: 140, y: G, z: 104, h: 0, moving: false } });
@@ -251,7 +251,7 @@ check(Math.abs(took - wantBurn) <= FIRE_POINTS / 2 && sim.lives.hp('player:a') =
   const lost = 100 - (sim.lives.hp('player:b') ?? 100), wantGas = Math.floor((sim.tick - gassed) * STEP + 1) * CLOUD_POINTS;
   const cloudView = new PoisonView(new THREE.Scene(), A.c);
   cloudView.update(0);
-  const held = [A, B].map((p) => p.c.poison()), m = cloudView.mesh;
+  const held = [A, B].map((p) => p.c.held('poison')), m = cloudView.mesh;
   check(Math.abs(lost - wantGas) <= CLOUD_POINTS && sim.lives.hp('player:a') === undefined && hp(B.c, 'player:b') === 100 - lost
     && held.every((c) => c?.x === 81 && c.r === 4 && c.y === G) && m.visible && m.position.x === 81 && m.position.y === G && m.scale.x === 4,
     `in the poison cloud for ${((sim.tick - gassed) * STEP).toFixed(1)} s one loses ${lost} (~${wantGas}), one outside nothing; both pages hold it (${JSON.stringify(held[1])}), drawn over its floor`);
@@ -260,7 +260,7 @@ check(Math.abs(took - wantBurn) <= FIRE_POINTS / 2 && sim.lives.hp('player:a') =
   const left = sim.lives.hp('player:b');
   await tick(Math.round(2 / STEP));
   cloudView.update(0);
-  check([A, B].every((p) => p.c.poison() === null) && !m.visible && sim.lives.hp('player:b') === left,
+  check([A, B].every((p) => p.c.held('poison') === null) && !m.visible && sim.lives.hp('player:b') === left,
     `cleared: the pages hold no cloud, none drawn, no more lost (${100 - left})`);
 }
 
@@ -288,8 +288,8 @@ check(Math.abs(took - wantBurn) <= FIRE_POINTS / 2 && sim.lives.hp('player:a') =
   check(after.every((h) => h === char), `the wreck is drawn charred (${new Set(after).size} paint, ${after.length} parts)`);
   check(wreckSmoke.mesh.count > 0 && wreckSmoke.mesh.visible, `smoke rises over it (${wreckSmoke.mesh.count} puffs)`);
   // (the fire B stood in burns too: one fire's flames on the wreck, a glow under each)
-  const each = fires.flames.count / A.c.fires().length;
-  check(A.c.fires().length === 2 && onWreck.filter(Boolean).length === each && fires.patches.count === 2,
+  const each = fires.flames.count / A.c.held('fires').length;
+  check(A.c.held('fires').length === 2 && onWreck.filter(Boolean).length === each && fires.patches.count === 2,
     `its fire's flames drawn on it (${onWreck.filter(Boolean).length} of ${onWreck.length}: ${each} a fire), a glow under each fire`);
   look.draw({ ...c, wreck: false }, frame);
   wreckSmoke.update(0.016, { x: 0, y: 0, z: 0 });

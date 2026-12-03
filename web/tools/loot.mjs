@@ -148,7 +148,7 @@ for (let s = 0; s < 90; s += 0.5) {
 }
 const overhead = seen.filter((q) => q.plane).map((q) => Math.hypot(q.plane.x - SX, q.plane.z - SZ));
 const high = seen.filter((q) => q.plane).every((q) => q.plane.y > 100);
-check(B.drops().length === 1 && overhead.length > 10 && Math.min(...overhead) < 40 && Math.max(...overhead) > 300 && high,
+check(B.held('drops').length === 1 && overhead.length > 10 && Math.min(...overhead) < 40 && Math.max(...overhead) > 300 && high,
   `the request calls a supply plane: it flies in high (over 100 m) from ${Math.max(...overhead).toFixed(0)} m off and passes ${Math.min(...overhead).toFixed(0)} m from the spot`);
 const hanging = seen.filter((q) => q.crate && q.chute), fall = hanging.slice(1).map((q, i) => (hanging[i].crate.y - q.crate.y) / 0.5);
 const fell = hanging.length ? hanging[0].crate.y - hanging.at(-1).crate.y : 0;
