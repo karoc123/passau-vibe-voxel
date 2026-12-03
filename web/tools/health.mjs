@@ -3,7 +3,8 @@
 // health and a helicopter's (its pilot takes a share), and the pages see it; quiet ticks send no health at all; two
 // grenades wreck the helicopter (its pilot hurt, not killed; the pilot's climb no more taken; its seat refused once
 // left); a player shot to 0 is down (a crawl), then back at full health where they crawled to, told by the event, or
-// sooner at low health by another holding E beside them for long enough; a fall of 20 m on foot hurts, one of 2 m does not;
+// sooner at low health by another holding E beside them for long enough, one down in a vehicle put out beside it
+// first; a fall of 20 m on foot hurts, one of 2 m does not;
 // a fire and the poison cloud harm those in them. The pages see the wreck as one (CraftView.wreck) and draw
 // it so (view/crafts/wreck.ts): charred, its rotors still, smoke over it, one draw call more for any number of wrecks.
 // usage (in web/): node tools/health.mjs; prints PASS lines, or FAIL and exit 1
@@ -162,6 +163,48 @@ check(early, 'A holding E beside B for 1.5 s and letting go leaves B down');
 check(upAt && Math.abs(upAt - due) <= 2 && upAt - downAt < downTicks && hp(B.c, 'player:b') === HEALTH.revive.hp && hp(A.c, 'player:b') === HEALTH.revive.hp
   && up && Math.hypot(up.to.x - lay.x, up.to.z - lay.z) < 0.5,
   `A holding E beside B for ${HEALTH.revive.ms / 1000} s brings B back (after ${((upAt - held) * STEP).toFixed(2)} s) where B lay, at ${hp(B.c, 'player:b')} on B's page and ${hp(A.c, 'player:b')} on A's`);
+
+// B down at a helicopter's controls with P beside on its passenger's seat: put out beside it on the ground, down as on
+// foot (A's E held 3 s brings B back at 25), P kept in its seat, the controls left free; one down at the controls of
+// one 30 m up put on the ground under it
+{
+  const toFoot = async (p, x, z) => { if (p.c.seat()?.role !== 'walker') { p.c.send({ kind: 'leaveSeat' }); await tick(2); } walk(p, x, z); await tick(3); };
+  const fly = async (y) => {
+    sim.lives.heal('player:b');
+    await toFoot(B, 60, 140);
+    B.c.send({ kind: 'request', request: { kind: 'craft', type: 'helicopter', spot: { x: 60, y, z: 140, h: 0 } } });
+    await tick(5);
+    return sim.crafts.get(sim.seat('b')?.entity.id);
+  };
+  const h2 = await fly(G + SPAWN_HEIGHT.helicopter), hb = craftBox('helicopter', h2.core.pose);
+  await toFoot(P, 60 + hb.r + 1, 140);
+  P.c.send({ kind: 'enterSeat', entity: { kind: 'craft', id: h2.id }, role: 'passenger' });
+  await tick(3);
+  const since = sim.tick;
+  // (the points of any harm that reaches one in a seat: a share of a hit on the vehicle, a blast, a fire)
+  sim.hurt({ kind: 'player', id: 'b' }, 'bullet', 1000);
+  await tick(3);
+  const w = bPose(), out = B.c.eventsSince(since).find((e) => e.kind === 'back' && e.player === 'b'), off = Math.hypot(w.x - hb.x, w.z - hb.z);
+  const kept = P.c.seat()?.role === 'passenger' && P.c.seat()?.entity.id === h2.id;
+  walk(A, w.x + 1.5, w.z);
+  await tick(3);
+  const upAt = sim.tick;
+  A.c.send({ kind: 'revive', held: true });
+  await tick(Math.round(HEALTH.revive.ms / 1000 / STEP) + 3);
+  A.c.send({ kind: 'revive', held: false });
+  check(out && B.c.seat()?.role === 'walker' && off > hb.r && off < hb.l + 3 && Math.abs(w.y - G) < 0.3 && kept && h2.pilot === null
+    && !sim.isDown('b') && hp(B.c, 'player:b') === HEALTH.revive.hp && B.c.eventsSince(upAt).some((e) => e.kind === 'back' && e.player === 'b'),
+    `B down at a helicopter's controls is put out on foot ${off.toFixed(1)} m from its middle (told: ${!!out}), the controls free, P kept on its seat (${kept}), and A's E held ${HEALTH.revive.ms / 1000} s brings B back at ${hp(B.c, 'player:b')}`);
+  await toFoot(P, 40, 140);
+  const h3 = await fly(G + 30), y3 = h3?.core.pose.y ?? NaN;
+  sim.hurt({ kind: 'player', id: 'b' }, 'bullet', 1000);
+  await tick(3);
+  const w3 = bPose();
+  check(y3 > G + 20 && sim.isDown('b') && B.c.seat()?.role === 'walker' && Math.abs(w3.y - G) < 0.3 && Math.hypot(w3.x - h3.core.pose.x, w3.z - h3.core.pose.z) < 8,
+    `B down at the controls of a helicopter ${(y3 - G).toFixed(0)} m up is put on the ground under it (feet at ${(w3.y - G).toFixed(2)}), down`);
+  await tick(Math.ceil(HEALTH.downMs / 1000 / STEP) + 2);
+}
+
 // (whole again for the falls)
 sim.lives.heal('player:b');
 

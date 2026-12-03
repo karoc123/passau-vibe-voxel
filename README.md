@@ -629,8 +629,9 @@ carried besides: an empty magazine reloads on its own from them, **R** reloads b
 the rounds in the magazine and those carried. **B** puts on a bandage (when carried and hurt): standing still for 3 s
 gives 40 health back; walking off or a hit undoes it, the bandage kept. **C** (or Ctrl held; on a touch screen ⤓ over
 Jump) crouches: slower, and the zombies see you only within 22 m and lose you sooner. A zombie's blow that leaves you
-under half your health injures you: you run slower until a bandage is done. At 0 you are down for 30 s: you crawl, and
-get up at full health when the time is over. Another player beside you holding **E** (the button, held, on a touch
+under half your health injures you: you run slower until a bandage is done. At 0 you are down for 30 s (in a vehicle, put out
+beside it first: on the ground under it from one in the air, swimming in water): you crawl, and get up at full health
+when the time is over. Another player beside you holding **E** (the button, held, on a touch
 screen) for 3 s brings you back sooner, at 25. **Back to orbit mode** takes you out of the
 world, also while down: nothing there harms you any more, and Walk here puts you back on foot at full health, your
 weapons and rounds kept. On a touch screen ↻ reloads and ✚ puts on a

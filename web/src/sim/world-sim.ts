@@ -1687,7 +1687,7 @@ export class WorldSim {
     const u = { x: Math.sin(at.h), z: Math.cos(at.h) }, off = b.hz + WALKER_R + 0.2, far = Math.min(THROWN_FAR, speed * THROWN_S);
     for (const [p, P] of [...this.players]) {
       const e = P.seat?.entity;
-      if (e?.kind !== 'car' || e.id !== id || this.lives.down.has(p)) continue;
+      if (e?.kind !== 'car' || e.id !== id) continue;
       const to = { x: b.x + u.x * off, z: b.z + u.z * off };
       let land: WalkPose | null = null;
       if (!W) land = this.landed({ x: to.x + u.x * far, y: b.y, z: to.z + u.z * far }, at.h);
@@ -1749,7 +1749,7 @@ export class WorldSim {
   // A craft has crashed (its crash took its last health, or its own law ended its flight: a plane's): a wreck where
   // it is whatever health it had left, and once it lies still those in it are put on foot beside it, in the water
   // swimming (the owner's, 2026-11-29: a plane put back in the air at a safe pose took its pilot somewhere they had
-  // not flown to). One down stays in it: they come back as anyone down does
+  // not flown to)
   private crashed(c: CraftState, still: boolean) {
     const life = { kind: 'craft' as const, id: c.id }, t = this.toughness(life);
     if (!c.down) {
@@ -1758,16 +1758,41 @@ export class WorldSim {
     }
     if (c.down !== 'settling' || !still) return;
     c.down = 'left';
-    const taken: { x: number; z: number }[] = [], boxes = craftSolids(c.type, c.core.pose), b = craftBox(c.type, c.core.pose);
-    // (a type with no shape among the solid things: the box a shot meets it by)
-    if (!boxes.length) boxes.push({ x: b.x, y: b.y, z: b.z, h: b.h, hx: b.r, hz: b.l, top: b.ht });
+    const taken: { x: number; z: number }[] = [], boxes = this.vehicleSolids({ kind: 'craft', id: c.id });
     for (const [p, P] of [...this.players]) {
       const e = P.seat?.entity;
-      if (e?.kind !== 'craft' || e.id !== c.id || this.lives.down.has(p)) continue;
+      if (e?.kind !== 'craft' || e.id !== c.id) continue;
       const at = this.beside(boxes, c.core.pose.h, taken);
       this.leaveSeat(p);
       if (this.walk(p, at)) this.due.push({ kind: 'back', player: p, to: { ...this.players.get(p)!.walk!.pose } });
     }
+  }
+
+  // the solid boxes of vehicle e where it is now, the first its body (a craft's type with no shape among the solid
+  // things: the box a shot meets it by); none: not in the world
+  private vehicleSolids(e: EntityRef): Solid[] {
+    if (e.kind === 'car') { const c = this.carById(e.id), at = this.entities.pose(e); return c && at ? [solidAt(carShape(c), at)] : []; }
+    const c = e.kind === 'craft' ? this.crafts.get(e.id) : undefined;
+    if (!c) return [];
+    const boxes = craftSolids(c.type, c.core.pose), b = craftBox(c.type, c.core.pose);
+    if (!boxes.length) boxes.push({ x: b.x, y: b.y, z: b.z, h: b.h, hx: b.r, hz: b.l, top: b.ht });
+    return boxes;
+  }
+
+  // A player going down in a vehicle put out of it onto foot beside it, there to be down as one on foot is: crawling,
+  // revived by another (the owner's, 2026-12-03: one down in a seat was out of reach of a revive). The other seats keep
+  // theirs; a driver's or pilot's seat is left as getting out leaves it. Beside it on what is under that spot, afloat
+  // where that is water: out of one in the air too, as a rider thrown off lands (the page puts a walker on what is
+  // under it anyway, and one down takes no harm, a fall's neither)
+  private putOut(player: PlayerId) {
+    const s = this.seat(player), at = s && s.role !== 'walker' ? this.entities.pose(s.entity) : null;
+    const boxes = at ? this.vehicleSolids(s!.entity) : [];
+    if (!at || !boxes.length) return;
+    const taken: { x: number; z: number }[] = [], b = boxes[0];
+    for (const P of this.players.values()) if (P.seat?.role === 'walker' && P.walk && Math.hypot(P.walk.pose.x - b.x, P.walk.pose.z - b.z) < 30) taken.push(P.walk.pose);
+    const by = this.beside(boxes, at.h, taken), under = by.swim ? undefined : this.ground?.support(by.x, by.z, by.y + WALKER_STEP);
+    const to = under !== undefined && under < by.y ? this.landed({ x: by.x, y: under, z: by.z }, at.h) : by;
+    if (this.walk(player, to)) this.due.push({ kind: 'back', player, to: { ...this.players.get(player)!.walk!.pose } });
   }
 
   // a spot on foot beside a thing lying still (its boxes, the first its body), clear of it, of the voxels and of the
@@ -1786,8 +1811,10 @@ export class WorldSim {
     return water >= at.y - 0.5 ? { x: at.x, y: water - FLOAT, z: at.z, h, moving: false, swim: true } : { x: at.x, y: at.y, z: at.z, h, moving: false };
   }
 
-  // a player down: their controls let go (as a connection lost), back after Tuning.health.downMs
+  // a player down: out of a vehicle first (putOut), their controls let go (as a connection lost), back after
+  // Tuning.health.downMs
   private goDown(player: PlayerId) {
+    this.putOut(player);
     this.lives.down.set(player, this.clock + this.tuning.health.downMs / 1000);
     this.apply({ player, cmd: { kind: 'handsOff' } });
   }
