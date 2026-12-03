@@ -3572,14 +3572,16 @@ def bridges(ctx):
     _on = deck & (_rl > 0) & np.isin(deck_col, [C["ballast"], C["trambed"]])  # rails lie on a track bed, a tram's too
     deck_col[_on] = _rl[_on]
     note("rail decks: ballast fill", int(_fill.sum()), "rail cells", int(_on.sum()))
+    # the slab's lowest voxel under each deck cell (-1: no deck), the tunnels' and the build's checks' too
+    deck_lo = np.where(deck, ground.deck_underside(zt_, g, GCTX.corridor_clear), -1)
     rr, cc = np.nonzero(deck)
     if len(rr):
         zt_ = zt_[rr, cc]
-        for dz in (1, 2):
-            vol[zt_ - dz, rr, cc] = C["deck"]
+        vol[deck_lo[rr, cc], rr, cc] = C["deck"]
         vol[zt_ - 1, rr, cc] = deck_col[rr, cc]
-    note("bridge deck cells:", int(deck.sum()))
-    vars(ctx).update(bridge_area=bridge_area, deck=deck, deck_abs=deck_abs, deck_col=deck_col, deck_h=deck_h,
+    note("bridge deck cells:", int(deck.sum()), "; one voxel thick over a way under them:",
+         int((deck_lo[rr, cc] == zt_ - 1).sum()) if len(rr) else 0)
+    vars(ctx).update(bridge_area=bridge_area, deck=deck, deck_abs=deck_abs, deck_col=deck_col, deck_h=deck_h, deck_lo=deck_lo,
                      deck_lay=deck_lay, deck_own=deck_own, g=g, is_road=is_road, water_=water_)
 
 
@@ -3982,7 +3984,7 @@ def landmarks_tunnels(ctx):
     for f in feats:
         if f["tags"].get("building") in ROOFY or f["tags"].get("building:part") == "roof":
             bkind[f["rr"], f["cc"]] = 2
-    deck_lo = np.where(ctx.deck, np.round(ctx.deck_abs - BASE).astype(np.int32) - 2, -1)
+    deck_lo = ctx.deck_lo
     bore_plan, bore_ids = tunnels.plan(osm, g, deck_lo, bmask)  # roads and paths through the hills (the B 12 under the Georgsberg): bored below
     rail_bed = np.zeros((D, W), bool)
     for _shape, _ in rail_beds:
@@ -4262,7 +4264,7 @@ def qa_lists(ctx):
             continue
         _gl = g[_rc[:, 0], _rc[:, 1]]
         _clear = ground.T["ub_clear"][_kind]
-        _deck_lo = np.where(deck[_rc[:, 0], _rc[:, 1]], np.round(deck_abs[_rc[:, 0], _rc[:, 1]] - BASE).astype(int) - 2, 10 ** 6)
+        _deck_lo = np.where(deck[_rc[:, 0], _rc[:, 1]], ctx.deck_lo[_rc[:, 0], _rc[:, 1]], 10 ** 6)
         _blk = np.zeros(len(_rc), bool)
         for _k in range(_clear):
             _z = _gl + _k
@@ -4321,7 +4323,7 @@ def qa_lists(ctx):
         _za, _zb = (tunnels._portal_level(g, *p_) for p_ in (_l.coords[0], _l.coords[-1]))
         _fl = np.where(_fl >= 0, _fl, np.minimum(_gr, tunnels._floor(_za, _zb, np.arange(1.0, _l.length - 0.99, 1.0)[:len(_rc)], _l.length, _gr)))
         _clear = tunnels.CLEAR[ground.bed(_t)[0]]
-        _deck_lo = np.where(deck[_rc[:, 0], _rc[:, 1]], np.round(deck_abs[_rc[:, 0], _rc[:, 1]] - BASE).astype(int) - 2, 10 ** 6)
+        _deck_lo = np.where(deck[_rc[:, 0], _rc[:, 1]], ctx.deck_lo[_rc[:, 0], _rc[:, 1]], 10 ** 6)
         _room = np.full(len(_rc), _clear)
         for _k in range(_clear - 1, -1, -1):
             _z = _fl + _k
