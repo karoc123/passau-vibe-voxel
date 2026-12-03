@@ -75,20 +75,48 @@ try {
     const gl = T.renderer.getContext();
     // the pixel in the middle; null in a frame the page did not draw (the canvas already handed on: all zero)
     const read = () => { const px = new Uint8Array(4); gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return px[3] ? [px[0], px[1], px[2]] : null; };
-    // ... once two drawn frames running show the same (the first after a change can still be the one before it)
+    // ... once two frames drawn after the change, one after the other, show the same (the first after a change can
+    // still be the one before it; a frame the page did not draw is no frame)
+    const info = T.renderer.info.render;
     const settled = async () => {
-      let last = null;
-      for (let k = 0; k < 40; k++) { await frames(2, 30); const now = read(); if (now && last && now.every((v, i) => v === last[i])) return now; last = now ?? last; }
+      let last = null, drawn = info.frame;
+      for (let k = 0; k < 80; k++) {
+        await frames(2, 30);
+        if (info.frame === drawn) continue;
+        drawn = info.frame;
+        const now = read();
+        if (now && last && now.every((v, i) => v === last[i])) return now;
+        last = now ?? last;
+      }
       return last;
+    };
+    // ... and again a few frames on (on a loaded machine one paint's roof read once as the ground beside the bus,
+    // [29, 45, 55] for a silver): the pixel the page keeps showing
+    const steady = async () => {
+      let a = await settled();
+      for (let k = 0; k < 8; k++) {
+        await frames(3, 100);
+        const b = await settled();
+        if (a && b && a.every((v, i) => Math.abs(v - b[i]) <= 3)) return b;
+        a = b;
+      }
+      return a;
     };
     const paint = (c) => { body.setColorAt(0, new Col(c)); body.instanceColor.needsUpdate = true; };
     const out = { spot, sunUp: sun.y, one: Object.values(M.vehicles).concat(Object.values(M.open)).every((v) => v.body.material === body.material), views: {} };
     for (const [name, [aim, dir]] of Object.entries(views)) for (const d of [NEAR, FAR]) {
       T.controls.target.copy(aim); cam.position.copy(aim).addScaledVector(dir, d); cam.zoom = d / NEAR; cam.updateProjectionMatrix(); cam.lookAt(aim);
       paint('#ff00ff');
+      // (the view resting a while, as the shadow map's refit waits for; then until the city is in for it and the
+      // shadow map drawn: under a loaded machine's GPU the parts and tiles took longer than any fixed wait)
       await frames(4, 700);
-      const px = { magenta: await settled() };
-      for (const c of PAINTS) { paint(c); px[c] = await settled(); }
+      for (let k = 0; k < 1500; k++) {
+        const c = T.city();
+        if (c?.complete && c?.settled && window.__streamer?.idle && !T.daylight.job) break;
+        await frames(1, 0);
+      }
+      const px = { magenta: await steady() };
+      for (const c of PAINTS) { paint(c); px[c] = await steady(); }
       out.views[`${name} ${d}`] = px;
     }
     return out;

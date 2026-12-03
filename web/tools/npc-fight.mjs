@@ -9,7 +9,7 @@
 // player (deflated, as over the network), the host's cost with 10 and 50 NPCs, some fighting.
 // usage (in web/): node tools/npc-fight.mjs; prints PASS lines, or FAIL and exit 1
 import zlib from 'node:zlib';
-import { imp, sessionLink, synthData } from './lib.mjs';
+import { cpuMs, imp, sessionLink, synthData } from './lib.mjs';
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
@@ -237,8 +237,8 @@ const cost = async (n) => {
   await tick(60);
   const minds = sim.foes.think.bind(sim.foes), step = N.tick.bind(N);
   let ms = 0;
-  sim.foes.think = (now) => { const t = performance.now(); minds(now); ms += performance.now() - t; };
-  N.tick = (...a) => { const t = performance.now(); step(...a); ms += performance.now() - t; };
+  sim.foes.think = (now) => { const t = cpuMs(); minds(now); ms += cpuMs() - t; };
+  N.tick = (...a) => { const t = cpuMs(); step(...a); ms += cpuMs() - t; };
   const T = 150;
   await tick(T);
   delete sim.foes.think; delete N.tick;

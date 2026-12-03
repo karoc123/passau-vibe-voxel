@@ -7,7 +7,7 @@
 // a fire and the poison cloud harm those in them. The pages see the wreck as one (CraftView.wreck) and draw
 // it so (view/crafts/wreck.ts): charred, its rotors still, smoke over it, one draw call more for any number of wrecks.
 // usage (in web/): node tools/health.mjs; prints PASS lines, or FAIL and exit 1
-import { imp, sessionLink, synthData } from './lib.mjs';
+import { cpuMs, imp, sessionLink, synthData } from './lib.mjs';
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
@@ -269,12 +269,12 @@ check(Math.abs(took - wantBurn) <= FIRE_POINTS / 2 && sim.lives.hp('player:a') =
   scene.add(wreckSmoke.mesh);
   const calls = () => { let n = 0; scene.traverseVisible((o) => { if (o.isMesh && (!o.isInstancedMesh || o.count > 0)) n++; }); return n; };
   const run = (wreck) => {
-    const t0 = performance.now();
+    const t0 = cpuMs();
     for (let f = 0; f < 200; f++) {
       looks.forEach((l, i) => l.draw({ ...c, id: 1000 + i, wreck }, frame));
       wreckSmoke.update(0.016, { x: 0, y: 0, z: 0 });
     }
-    return [calls(), (performance.now() - t0) / 200];
+    return [calls(), (cpuMs() - t0) / 200];
   };
   run(true); run(false);
   const [whole, wholeMs] = run(false), [wrecks, wrecksMs] = run(true);

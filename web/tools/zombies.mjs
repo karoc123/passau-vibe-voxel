@@ -13,7 +13,7 @@
 // does the transmitter while it sends, and it sends only while a player is near it. 300
 // of them cost the host under a few ms a tick.
 // usage (in web/): node tools/zombies.mjs; prints PASS lines, or FAIL and exit 1
-import { imp, sessionLink, synthData } from './lib.mjs';
+import { cpuMs, imp, sessionLink, synthData } from './lib.mjs';
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
@@ -436,8 +436,8 @@ for (let i = 0; i < 300; i++) sim.addEnemy({ x: 20 + (i % 30) * 15, y: G, z: 120
 await tick(30);
 const step = N.tick.bind(N), think = sim.foes.think.bind(sim.foes);
 let ms = 0, ticks = 0;
-N.tick = (...a) => { const t = performance.now(); step(...a); ms += performance.now() - t; };
-sim.foes.think = (now) => { const t = performance.now(); think(now); ms += performance.now() - t; ticks++; };
+N.tick = (...a) => { const t = cpuMs(); step(...a); ms += cpuMs() - t; };
+sim.foes.think = (now) => { const t = cpuMs(); think(now); ms += cpuMs() - t; ticks++; };
 await tick(90);
 delete N.tick; delete sim.foes.think;
 const per = ms / Math.max(1, ticks);

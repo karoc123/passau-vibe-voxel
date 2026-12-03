@@ -31,6 +31,11 @@ export function sessionLink(session) {
 // needs between ticks for them to come in, as on its clock
 export const wallTick = () => new Promise((r) => setTimeout(r, 1000 / 30));
 
+// the process's CPU time (ms): what a gate's mean cost a tick is judged by, as the wall time is the scheduler's too on
+// a machine running other gates. (Not the thread's: here it counts in the kernel's 4 ms ticks; and not for a gate
+// with worker threads, whose work it holds too)
+export const cpuMs = () => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; };
+
 // fetch() of .../data/tiles/<p> reads <dir>/tiles/<p> (404 if it is not there), anything else as before
 export function serveTiles(dir) {
   const realFetch = globalThis.fetch;

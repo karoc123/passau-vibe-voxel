@@ -13,7 +13,7 @@
 // it: the gun stands high, the host holds the voxels between, its gunner fires, the helicopter loses health. Printed:
 // what a pass costs, the long sight's cost a tick.
 // usage (in web/): node tools/lookout.mjs; prints PASS lines, or FAIL and exit 1
-import { imp, sessionLink, synthData } from './lib.mjs';
+import { cpuMs, imp, sessionLink, synthData } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
 
 const { nodeHost, readHostData } = await imp('src/host/node.ts');
@@ -74,7 +74,7 @@ const pass = async (side, kill = false) => {
   if (kill && n) P.sim.npcs.kill(n.id);
   const h0 = P.hp(), m0 = P.me(), minds = P.sim.foes.think.bind(P.sim.foes), shoot = P.sim.shoot.bind(P.sim);
   let ms = 0, ticks = 0, shots = 0, hits = 0, back = false;
-  P.sim.foes.think = (now) => { const t = performance.now(); minds(now); ms += performance.now() - t; ticks++; };
+  P.sim.foes.think = (now) => { const t = cpuMs(); minds(now); ms += cpuMs() - t; ticks++; };
   P.sim.shoot = (by, ...a) => { if (String(by).startsWith('npc')) shots++; shoot(by, ...a); };
   const hurt = P.sim.hurt.bind(P.sim);
   P.sim.hurt = (life, kind, pts) => { if (life.kind === 'craft' && kind === 'bullet') hits++; hurt(life, kind, pts); };
@@ -196,7 +196,7 @@ if (hasData()) {
   const ready = !!dv && sim.voxels.ready(eyes, { x: dv.x / len, y: dv.y / len, z: dv.z / len }, len);
   const h0 = P.hp(), aim = sim.aimGuns.bind(sim);
   let ms = 0, ticks = 0;
-  sim.aimGuns = () => { const t = performance.now(); aim(); ms += performance.now() - t; ticks++; };
+  sim.aimGuns = () => { const t = cpuMs(); aim(); ms += cpuMs() - t; ticks++; };
   await P.tick(15 / STEP);
   delete sim.aimGuns;
   console.log(`Oberhaus: the gun stands at ${gun?.core.pose.y.toFixed(0)} m (the courtyard ~94), the helicopter ${len.toFixed(0)} m off at ${craft.y.toFixed(0)} m; its gunner ${(ms / ticks * 1000).toFixed(0)} us a tick`);

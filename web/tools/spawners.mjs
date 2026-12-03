@@ -9,7 +9,7 @@
 // and the bytes a player gets with a squad fighting.
 // usage (in web/): node tools/spawners.mjs; prints PASS lines, or FAIL and exit 1
 import zlib from 'node:zlib';
-import { imp, sessionLink, synthData } from './lib.mjs';
+import { cpuMs, imp, sessionLink, synthData } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
 
 const { nodeHost, readHostData } = await imp('src/host/node.ts');
@@ -116,7 +116,7 @@ walk(B, F.x - 40, F.z, Math.PI / 2);
 await tick(30);
 const minds = sim.foes.think.bind(sim.foes), step = N.tick.bind(N), spawners = sim.manSpawners.bind(sim);
 let ms = 0;
-const timed = (f) => (...a) => { const t = performance.now(); f(...a); ms += performance.now() - t; };
+const timed = (f) => (...a) => { const t = cpuMs(); f(...a); ms += cpuMs() - t; };
 sim.foes.think = timed(minds); N.tick = timed(step); sim.manSpawners = timed(spawners);
 B.keep = true;
 const SECS = 10, T = SECS / STEP;

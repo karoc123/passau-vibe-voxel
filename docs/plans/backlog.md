@@ -8,23 +8,6 @@ Every entry follows AGENTS.md. Run `gates --changed` before a merge. Add a new g
 guard the change. A check added to an existing gate is preferred. The owner does not want everything tested.
 Commits stay local.
 
-## 1. Foundations
-
-### 8. Gates consolidated
-- **Goal:** a typical change under `src/sim/**` runs `gates --changed` in under 3 minutes.
-- **How:**
-  - Merge gates that guard the same thing.
-  - Narrow their `paths`.
-  - Delete gates that no longer guard anything a player would notice.
-  - The agent decides on its own and does not present a list first.
-  - `paint` fails under `-j 8` (twice out of three runs), though it passes alone. Make it wait for a state, not a
-    time.
-- **Where:** `web/tools/gates.mjs` and the gates in `web/tools/` and `src/**/gate.mjs`.
-- **Done when:**
-  - The 3-minute target is measured.
-  - `gate-coverage` is green.
-  - `paint` passes 10 runs in a row at `-j 8`.
-
 ## 4. Pipeline, one after another (each rebuilds the map)
 
 The owner allows rebuilds for these entries.

@@ -208,6 +208,12 @@ const putB = await putTick(pb);
 const onB = await flagOn(B, pb), offB = onB ? Math.hypot(onB.sx - clickB.sx, onB.sy - clickB.sy) : Infinity;
 check(heldB.every(Boolean) && offB < 1.5 && !(await wp(B)), `a tap held on B's full map puts B's flag where pressed (${offB.toFixed(1)} px off), both pages hold it (${heldB}), no waypoint on B`);
 const [fa, fb] = await Promise.all([flagsOf(A), flagsOf(B)]);
+// (each page's flags as its snapshots leave them, sampled with their tick from now on: when a flag goes is judged by
+// the tick of the snapshot that took it, not by when a loaded machine's poll came)
+await Promise.all([A, B].map((p) => p.evaluate(() => {
+  const log = (window.__flagLog = []);
+  setInterval(() => { const t = window.__sim.tick; if (log.at(-1)?.t !== t) log.push({ t, held: window.__sim.flags().map((f) => f.player) }); }, 50);
+})));
 check(fa.length === 2 && fb.length === 2 && fa.every((f) => fb.some((g) => g.player === f.player && off(f, g) < 0.01)), `both pages hold the same two flags: ${JSON.stringify(fa)}`);
 // the flag's cloth (right of and above its foot) in yellow on a map's canvas
 const clothOn = (page, sel, at) => page.evaluate(({ sel, at }) => {
@@ -299,23 +305,20 @@ const gone = await Promise.all([A, B].map((p) => p.evaluate(() => !window.__sim.
 check(outB && gone.every(Boolean), `the menu's Clear the zone: B is told out of it, neither page holds or draws it (${gone})`);
 
 
-// 30 s after A's flag was put, A's is gone from both pages and their full maps, B's (put a second or more later) is
-// still held; 30 s after B's, B's is gone too
-const flagGone = async (who, end) => {
-  await Promise.all([A, B].map((p) => p.waitForFunction((end) => window.__sim.tick >= end, end, { timeout: 60000 }).catch(() => {})));
-  await Promise.all([A, B].map(async (p) => { if (!(await p.isVisible('#fullmap'))) await p.keyboard.press('Comma'); await drawn(p); }));
-  const f = fa.find((f) => f.player === who) ?? { x: NaN, z: NaN }, out = [];
-  for (const page of [A, B]) {
-    const at = await page.evaluate(({ x, z }) => window.__map.full.toScreen(x, z), f);
-    out.push({ held: (await flagsOf(page)).map((g) => g.player), px: (await clothOn(page, '#fullmap .marks', at)).slice(0, 3) });
-  }
-  return out;
-};
-let left = await flagGone(pa, putA + 30 * 30 + 2);
-check(putB - putA >= 15 && left.every((g) => !g.held.includes(pa) && g.held.includes(pb) && !yellow(g.px)),
-  `30 s after A's flag was put (tick ${putA}), neither page holds or draws it, B's (tick ${putB}) still held: ${JSON.stringify(left)}`);
-left = await flagGone(pb, putB + 30 * 30 + 2);
-check(left.every((g) => g.held.length === 0 && !yellow(g.px)), `30 s after B's, no flag held or drawn: ${JSON.stringify(left)}`);
+// 30 s after A's flag was put, A's is gone from both pages, B's (put a second or more later) still held; 30 s after
+// B's, B's is gone too, and neither is drawn
+const endA = putA + 30 * 30, endB = putB + 30 * 30;
+await Promise.all([A, B].map((p) => p.waitForFunction((end) => window.__sim.tick >= end, endB + 2, { timeout: 120000 }).catch(() => {})));
+const logs = await Promise.all([A, B].map((p) => p.evaluate(() => window.__flagLog)));
+const wrong = (who, end) => logs.flatMap((log, i) => log.filter((s) => s.held.includes(who) !== s.t < end).map((s) => `${'AB'[i]} at ${s.t}: ${s.held}`));
+const between = logs.map((log) => log.filter((s) => s.t >= endA && s.t < endB).length);
+const late = logs.map((log) => log.filter((s) => s.t >= endB).length);
+check(putB - putA >= 15 && !wrong(pa, endA).length && between.every((n) => n > 0) && late.every((n) => n > 0),
+  `A's flag (tick ${putA}) held by both pages until 30 s after it was put, gone from then on, B's (tick ${putB}) still held then (${between} ticks seen between): ${JSON.stringify(wrong(pa, endA).slice(0, 4))}`);
+await Promise.all([A, B].map(async (p) => { if (!(await p.isVisible('#fullmap'))) await p.keyboard.press('Comma'); await drawn(p); }));
+const cloth = [];
+for (const page of [A, B]) for (const f of fa) cloth.push((await clothOn(page, '#fullmap .marks', await page.evaluate(({ x, z }) => window.__map.full.toScreen(x, z), f))).slice(0, 3));
+check(!wrong(pb, endB).length && !cloth.some(yellow), `30 s after B's, no flag held or drawn: ${JSON.stringify(wrong(pb, endB).slice(0, 4))}, rgb ${cloth.join(' | ')}`);
 
 await browser.close();
 const ok = results.every(Boolean);

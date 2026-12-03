@@ -5,7 +5,7 @@
 // round after finding its way again, never falling in. A player near sees it walk (an avatar). Printed: what the walk
 // costs per NPC and tick, what a search (the grid and A*) costs, the bytes a walking NPC adds to a snapshot.
 // usage (in web/): node tools/npc-walk.mjs; prints PASS lines, or FAIL and exit 1
-import { imp, sessionLink, synthData } from './lib.mjs';
+import { cpuMs, imp, sessionLink, synthData } from './lib.mjs';
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
@@ -108,7 +108,7 @@ N.goTo(id, null);
 for (let i = 0; i < 10; i++) await tick();
 const s0 = searches.length, search0 = searches.reduce((a, b) => a + b.ms, 0), tick0 = N.tick.bind(N);
 let tickMs = 0, nTicks = 0;
-N.tick = (...a) => { const t = performance.now(); tick0(...a); tickMs += performance.now() - t; nTicks++; };
+N.tick = (...a) => { const t = cpuMs(); tick0(...a); tickMs += cpuMs() - t; nTicks++; };
 for (let i = 0; i < 150; i++) await tick();
 const searchIn = searches.slice(s0).reduce((a, b) => a + b.ms, 0), walking = [...N.all.values()].filter((n) => n.pose.moving).length;
 const walkUs = (tickMs - searchIn) / nTicks / N.all.size * 1000;

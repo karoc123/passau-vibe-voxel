@@ -18,7 +18,7 @@
 //   - the touch buttons shown are the situation's, none on the desktop but Get in/out; the help is the situation's:
 //     the strip's keys on the desktop and the menu's Help, the keys or what the thumbs do; Esc is
 //     the menu's key in every one; H lists all the keys and the strip again.
-// usage (in web/): node tools/layout.mjs [-v] [--headed] [--only NAME,NAME]; prints PASS/FAIL lines
+// usage (in web/): node tools/layout.mjs [-v] [--headed] [--only NAME,NAME] [--kind touch|desktop]; prints PASS/FAIL lines
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -30,6 +30,7 @@ import { dataDir, web } from './data-dir.mjs';
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP layout: no ${dataDir}/meta.json`); process.exit(0); }
 const verbose = process.argv.includes('-v'), headed = process.argv.includes('--headed');
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
+const kinds = process.argv.includes('--kind') ? [process.argv[process.argv.indexOf('--kind') + 1]] : ['touch', 'desktop'];
 const { chromium } = createRequire(path.join(web, 'package.json'))('playwright-core');
 const log = (...a) => { if (verbose) console.log(' ', ...a); };
 const results = [];
@@ -349,13 +350,23 @@ const weaponOnFoot = (weapon, slot, label) => async (P, touch) => {
   } else await P.keyboard.press(`Digit${slot}`);
   return T(P, (label) => new RegExp(label).test(document.querySelector('#arms .slots .on')?.textContent ?? ''), label, 3000);
 };
+// (the shots counted when Reloading first shows, by an observer of the slot: a loaded page's polls came after the
+// reload, the seventh shot in)
 const revolverReloads = async (P) => {
-  const cdp = await P.context().newCDPSession(P), t0 = await P.evaluate(() => window.__sim.tick);
+  const cdp = await P.context().newCDPSession(P);
+  await P.evaluate(() => {
+    const since = window.__sim.tick, shots = () => window.__sim.eventsSince(since).filter((e) => e.kind === 'shot' && e.player === window.__sim.player && e.weapon === 'revolver').length;
+    window.__reloadAt = undefined;
+    const o = new MutationObserver(() => {
+      if (/^1 Revolver.*Reloading/.test(document.querySelector('#arms .slots .on')?.textContent ?? '')) { window.__reloadAt = shots(); o.disconnect(); }
+    });
+    o.observe(document.querySelector('#arms .slots'), { subtree: true, childList: true, characterData: true, attributes: true });
+  });
   try {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 420, y: 170 }] });
-    const reloading = await T(P, (since) => /^1 Revolver.*Reloading/.test(document.querySelector('#arms .slots .on')?.textContent ?? '') &&
-      window.__sim.eventsSince(since).filter((e) => e.kind === 'shot' && e.player === window.__sim.player && e.weapon === 'revolver').length === 6, t0, 8000);
-    return reloading ? null : 'a held touch did not fire six revolver shots and show Reloading';
+    await T(P, () => window.__reloadAt !== undefined, null, 30000);
+    const at = await P.evaluate(() => window.__reloadAt);
+    return at === 6 ? null : `a held touch did not fire six revolver shots and show Reloading (${at ?? 'no Reloading'} shots then)`;
   } finally {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await cdp.detach();
@@ -486,10 +497,22 @@ async function run(kind) {
       const wrong = await S.thumb(P).catch((e) => e.message);
       if (wrong) bad.push(wrong);
     }
+    // (the strip shows for the page's first minutes, which a loaded machine's run outlasts: H twice brings it back,
+    // as a player would)
+    if (reached && !touch && S.help) {
+      await P.keyboard.press('KeyH'); await P.keyboard.press('KeyH');
+      await T(P, () => !document.querySelector('#help').hidden && !document.querySelector('#help').classList.contains('all'), null, 5000);
+    }
+    // the buttons and the help the situation's: they follow the page's state a frame or more later (a magazine's
+    // rounds from the host's kit), so measured again until they are or 10 s have passed
+    const want = S.touch && (touch ? S.touch : S.touch.filter((b) => b === '#board-button'));
+    const [on, keys, thumbs] = S.help ?? [];
+    const helpOk = (m) => !(S.help && !touch && (!m.help?.shown || m.help.on !== on || !keys.test(m.help.text) || !/Esc menu/.test(m.help.text)));
     for (const [size, w, h] of reached ? sizes : []) {
       await P.setViewportSize({ width: w, height: h });
       await frames(P, 4);
-      const m = await measure(S.scope);
+      let m = await measure(S.scope);
+      for (const t0 = performance.now(); ((want && !same(want, m.touch)) || !helpOk(m)) && performance.now() - t0 < 10000; ) { await frames(P, 4); m = await measure(S.scope); }
       log(`${kind} ${S.name} at ${size}: ${m.n} controls, touch buttons ${m.touch.join(' ') || 'none'}, health ${JSON.stringify(m.health)}, help ${JSON.stringify(m.help)}`);
       bad.push(...m.issues.map((i) => `${size}: ${i}`));
       // the health's bars: the player's own in play, the tank's where there is one, each big enough to read and
@@ -501,11 +524,9 @@ async function run(kind) {
           bad.push(`${size}: the health's bars to be seen are ${JSON.stringify(m.health)}, not ${want.join(', ') || 'none'}`);
       }
       // (on the desktop none of the thumbs' buttons, but Get in/out, which a click presses too)
-      const want = S.touch && (touch ? S.touch : S.touch.filter((b) => b === '#board-button'));
       if (want && !same(want, m.touch)) bad.push(`${size}: the touch buttons shown are ${m.touch.join(' ') || 'none'}, not ${want.join(' ') || 'none'}`);
       // the strip on the desktop: the situation's first keys
-      const [on, keys, thumbs] = S.help ?? [];
-      if (S.help && !touch && (!m.help?.shown || m.help.on !== on || !keys.test(m.help.text) || !/Esc menu/.test(m.help.text)))
+      if (!helpOk(m))
         bad.push(`${size}: the help's strip is ${JSON.stringify(m.help)}, not the one of '${on}' (${keys}, Esc menu)`);
       if (S.scope) continue;
       // ☰ by a real tap, the menu's own controls, Resume by a real tap
@@ -552,7 +573,7 @@ async function run(kind) {
   }
   await ctx.close();
 }
-await Promise.all([run('touch'), run('desktop')]);
+await Promise.all(kinds.map(run));
 await browser.close();
 const ok = results.every(Boolean);
 console.log(`${ok ? 'PASS' : 'FAIL'} layout: ${results.filter(Boolean).length}/${results.length}`);
