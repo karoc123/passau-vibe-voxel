@@ -123,6 +123,3 @@ The owner allows rebuilds for these entries.
     values.
   - Credit the source in the override's `note`.
 - **Not:** Google Street View, whose terms forbid content made from it, also by eye.
-
-## 5. Small
-
