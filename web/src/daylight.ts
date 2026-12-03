@@ -100,6 +100,25 @@ function shadowTarget(size: number) {
   return t;
 }
 
+// three's GGX prefilter of the sky's environment loops a fixed 256 samples: ANGLE's D3D compiler unrolls that, folds
+// each sample's direction to constants and warns (X4122) at the sums 1 - t1² - t2², which differ from 1 by less than a
+// double holds. Its first and last sample from a uniform keep it a loop (with only the bound from one it still peels
+// the first samples off and folds those): the same samples and sums, taken per pixel
+const GGX_LOOP = 'for(uint i = 0u; i < uint(GGX_SAMPLES); i++) {';
+function loopGGX(pmrem: THREE.PMREMGenerator) {
+  const p = pmrem as unknown as { _allocateTargets(): THREE.WebGLRenderTarget; _ggxMaterial: THREE.ShaderMaterial | null };
+  const alloc = p._allocateTargets.bind(p);
+  p._allocateTargets = () => {
+    const t = alloc(), m = p._ggxMaterial;
+    if (m && !('uGgx' in m.uniforms)) {
+      if (!m.fragmentShader.includes(GGX_LOOP)) throw new Error('PMREM: GGX shader changed');
+      m.fragmentShader = m.fragmentShader.replace(GGX_LOOP, 'for(uint i = uGgx.x; i < uGgx.y; i++) {').replace('void main()', 'uniform uvec2 uGgx;\nvoid main()');
+      m.uniforms.uGgx = { value: [0, m.defines.GGX_SAMPLES] };
+    }
+    return t;
+  };
+}
+
 export class Daylight {
   hour = 0;
   exposure = 1.15;
@@ -204,6 +223,7 @@ export class Daylight {
       } finally { camera.layers.mask = mask; }
     };
     this.pmrem = new THREE.PMREMGenerator(renderer);
+    loopGGX(this.pmrem);
   }
 
   // the first object the shadow pass meets: it shows each map only its own casters, and the main pass shows them all again
