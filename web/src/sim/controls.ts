@@ -48,6 +48,8 @@ export interface WorldControls {
   /** the poison cloud put down round map x, z with radius r on the floor there, the one before gone (null: cleared;
    * false: none could be) */
   poison(player: PlayerId, cloud: { x: number; z: number; r: number } | null): boolean;
+  /** the transmitter put down at map x, z on the floor there, the one before gone (null: cleared; false: none could be) */
+  transmitter(player: PlayerId, at: { x: number; z: number } | null): boolean;
 }
 
 /** a player's request turned on w: true, done; false, it could not be (no craft flown, not on foot, ...) */
@@ -91,6 +93,11 @@ export function control(w: WorldControls, player: PlayerId, r: ControlRequest): 
       const c = r.cloud;
       if (c && ![c.x, c.z, c.r].every(Number.isFinite)) return false;
       return w.poison(player, c && { x: c.x, z: c.z, r: Math.max(LEAST_ZONE_R, Math.min(MOST_ZONE_R, c.r)) });
+    }
+    case 'transmitter': {
+      const a = r.at;
+      if (a && ![a.x, a.z].every(Number.isFinite)) return false;
+      return w.transmitter(player, a && { x: a.x, z: a.z });
     }
   }
 }

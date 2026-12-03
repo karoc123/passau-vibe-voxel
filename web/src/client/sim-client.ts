@@ -33,7 +33,7 @@ import type { CraftId, CraftType, PlayerId, Role, Seat } from '../sim/contract/i
 import type { FrameTime } from '../sim/contract/inputs';
 import { EVENT_TICKS, type DriveNote, type SimEvent } from '../sim/contract/events';
 import type { Ack, AvatarState, DriverSnapshot, EditNote, FireWire, StrikeWire, KitWire, PickupWire, PlayerReads, SeenHook, Snapshot, SupplyDrop, TimeOfDay } from '../sim/contract/snapshot';
-import type { Cloud, Zone } from '../sim/contract/commands';
+import type { Cloud, Transmitter, Zone } from '../sim/contract/commands';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import type { BodyDraw, BoatView, CarState, Person, PersonState } from '../sim/contract/agents';
 import { AgentRead, reckon, type Sampled } from '../sim/agent-wire';
@@ -109,6 +109,8 @@ export interface SimClient {
   drops(): readonly SupplyDrop[];
   /** the poison cloud (sim/poison.ts; another object when it changed), or null: none */
   poison(): Cloud | null;
+  /** the transmitter (sim/transmitter.ts; another object when it changed), or null: none */
+  transmitter(): Transmitter | null;
   /** the flags the players put on the map, a player's last one each, held FLAG_S from when it was put (another array
    * when they changed) */
   flags(): readonly Flag[];
@@ -265,6 +267,7 @@ export class MirrorSimClient implements SimClient {
   private marked: Zone | null = null;
   private dropping: readonly SupplyDrop[] = [];
   private cloud: Cloud | null = null;
+  private sender: Transmitter | null = null;
   private readonly flagsHeld = new Map<PlayerId, Flag>();
   private flagList: readonly Flag[] = [];
   private dt = 0;
@@ -482,6 +485,7 @@ export class MirrorSimClient implements SimClient {
     if (w.zone !== undefined) this.marked = w.zone;
     if (w.drops) this.dropping = w.drops;
     if (w.poison !== undefined) this.cloud = w.poison;
+    if (w.transmitter !== undefined) this.sender = w.transmitter;
     const B = this.buffer;
     // (a snapshot of a tick already held is the newer word on it)
     if (B.length && B[B.length - 1].tick >= s.tick) B.pop();
@@ -594,6 +598,7 @@ export class MirrorSimClient implements SimClient {
   zone() { return this.marked; }
   drops() { return this.dropping; }
   poison() { return this.cloud; }
+  transmitter() { return this.sender; }
   flags() { return this.flagList; }
   ack() { return this.last?.player.ack ?? null; }
   driver() { return this.last?.player.driver ?? null; }

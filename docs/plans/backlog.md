@@ -25,16 +25,6 @@ Commits stay local.
   - `gate-coverage` is green.
   - `paint` passes 10 runs in a row at `-j 8`.
 
-## 2. Game, in parallel
-
-### 27. Transmitter
-- **Behaviour:**
-  - An object started with E.
-  - Its progress runs while a player is near and pauses when everyone leaves.
-  - It is loud: it draws zombies, as the decoys do (`Foes.lure`).
-  - A host control and a sandbox menu entry.
-- **Depends on:** 26 (its area).
-
 ## 4. Pipeline, one after another (each rebuilds the map)
 
 The owner allows rebuilds for these entries.
