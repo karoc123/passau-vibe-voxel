@@ -8,7 +8,7 @@ import { FIELDS_GLSL, fieldUniforms } from './fields';
 import { FLOODLIT, floodCapsules, LIT_N } from './lamplight';
 import { MAT, GROUND, ROAD_GROUND, groundClass, interiorPalette } from './core/materials';
 import { BLOCK } from './core/built';
-import { LOOK } from './look';
+import { GROUND_ALPHA, LOOK } from './look';
 
 // what mirrors marks itself in the scene's alpha at up to this (post.ts Reflections)
 export const REFL_MAX = 0.4;
@@ -886,7 +886,8 @@ export function makeVoxelMaterial(uniforms: VoxelUniforms, { far = false } = {})
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gEmissive;')
       // a staircase wall or roof tells the screen-space AO to go easy on it (post.ts)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-        if ((vWallAng > 0.5 && vert && m != ${MAT.LEAF}) || vRoof > 0.5) gl_FragColor.a = 0.5;
+        if ((vWallAng > 0.5 && vert && m != ${MAT.LEAF}) || vRoof > 0.5) gl_FragColor.a = 0.5;${LOOK?.edges ? `
+        else if (lkGroundOut > 0.5) gl_FragColor.a = ${GROUND_ALPHA.toFixed(2)};` : ''}
         // and what mirrors tells the reflections how much (post.ts Reflections)
         if (gRefl > 0.004) gl_FragColor.a = ${REFL_MAX.toFixed(2)} * gRefl;`)
       // the clouds' shadows (clouds.ts) dim the sun's light alone, not the sky's: one bilinear lookup. Iris Xe, 1400 x 900,
