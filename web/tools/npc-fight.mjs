@@ -5,7 +5,8 @@
 // one NPC killed by the MG and one by a grenade lie (drawn so on the page), take no more harm, and are gone later;
 // the debug request puts a guard and a patrol down ahead of the player; the enemy control puts a guard down at a spot
 // with no spawner: it stands its post, fires at a walker in sight and takes a player in sight over it; a guard does not
-// notice a player behind it and does one ahead; hit, it goes behind a low wall near and fires over it. Printed: the bytes 10 NPCs in sight cost a
+// notice a player behind it and does one ahead; hit, it goes behind a low wall near and fires over it; a lone guard
+// holds straight ahead of a player, of three one goes round to the side while the first holds. Printed: the bytes 10 NPCs in sight cost a
 // player (deflated, as over the network), the host's cost with 10 and 50 NPCs, some fighting.
 // usage (in web/): node tools/npc-fight.mjs; prints PASS lines, or FAIL and exit 1
 import zlib from 'node:zlib';
@@ -159,6 +160,29 @@ const over = shotsBy(A, wid, t2);
 check(aimed.length >= 5 && walled === aimed.length && over.length >= 6 && over.some((e) => e.hit?.kind === 'avatar') && Math.hypot(w.pose.x - W.x, w.pose.z - W.z) === moved,
   `A's shots at its chest meet the wall (${walled} of ${aimed.length}); it stays and fires at A over it (${over.length} shots in 3 s, ${over.filter((e) => e.hit?.kind === 'avatar').length} hits)`);
 N.all.delete(wid);
+
+// flanking: a lone guard 18 m off A in the open (within its 20) holds where it is, straight ahead of A; two more joining it, one goes
+// round to A's side within 15 s while the first holds and fires
+const F = { x: 35.5, z: 175.5 }, P = { x: F.x, z: F.z + 18 }, bearing = (n) => Math.atan2(n.pose.x - P.x, n.pose.z - P.z);
+const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+walk(A, P.x, P.z, Math.PI);
+const first = N.all.get(sim.addNpc({ x: F.x, y: G, z: F.z }, undefined, { kind: 'guard', x: F.x, z: F.z, h: 0 })), b0 = bearing(first);
+let strayed = 0;
+for (let i = 0; i < 8 / STEP; i++) { sim.lives.heal('player:a'); await tick(); strayed = Math.max(strayed, apart(bearing(first), b0), Math.hypot(first.pose.x - F.x, first.pose.z - F.z)); }
+check(first.brain.state === 'attack' && strayed < 0.2, `a lone guard fighting A holds straight ahead of A, as before (strayed ${strayed.toFixed(2)} rad/m in 8 s)`);
+const mates = [-5, 5].map((dx) => N.all.get(sim.addNpc({ x: F.x + dx, y: G, z: F.z }, undefined, { kind: 'guard', x: F.x + dx, z: F.z, h: 0 })));
+const tf = sim.tick;
+let wide = null;
+for (let i = 0; i < 15 / STEP && wide === null; i++) {
+  sim.lives.heal('player:a');
+  await tick();
+  if (mates.some((n) => apart(bearing(n), bearing(first)) > Math.PI / 3)) wide = (sim.tick - tf) * STEP;
+}
+await tick(30);
+const held = Math.hypot(first.pose.x - F.x, first.pose.z - F.z), firstShots = shotsBy(A, first.id, tf).length;
+check(wide !== null && held < 1 && firstShots >= 6,
+  `of three guards on A one goes round to A's side in ${wide?.toFixed(1)} s (bearings ${[first, ...mates].map((n) => (bearing(n) * 180 / Math.PI).toFixed(0))}°), the first holds (${held.toFixed(1)} m off its post) and fires (${firstShots} shots)`);
+for (const n of [first, ...mates]) N.all.delete(n.id);
 
 // killed by the MG: A fires at the guard from 25 m (it fires back)
 walk(A, 100.5, 125.5, Math.PI);

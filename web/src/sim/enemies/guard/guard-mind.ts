@@ -1,5 +1,5 @@
-// An NPC's behaviour: one small state machine (owner 2026-11-27: iterative steps, not too much at once). Cover and
-// flanking come later. No three.js, no DOM (tools/core-deps.mjs).
+// An NPC's behaviour: one small state machine (owner 2026-11-27: iterative steps, not too much at once); cover and
+// flanking wrap it (wary.ts, flank.ts). No three.js, no DOM (tools/core-deps.mjs).
 import type { Vec3 } from '../../../core/vec';
 import type { NpcTuning } from '../../tuning';
 import { keep, type Act, type Brain, type Me, type Senses } from '../enemy';
@@ -132,8 +132,8 @@ function post(m: Mind, me: Me): Act {
   return { goal: D.loop[m.leg], speed: STROLL };
 }
 
-// p, or the nearest point to it on the NPC's leash round its post
-function leashed(m: Mind, p: { x: number; z: number }) {
+/** p, or the nearest point to it on the NPC's leash round its post */
+export function leashed(m: Mind, p: { x: number; z: number }) {
   const D = m.duty, L = m.k.leash;
   let ax = 0, az = 0;
   if (D.kind !== 'patrol') { ax = D.x; az = D.z; } else { for (const q of D.loop) { ax += q.x / D.loop.length; az += q.z / D.loop.length; } }

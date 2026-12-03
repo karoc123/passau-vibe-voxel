@@ -3,6 +3,7 @@
 import { HEALTH } from '../../health';
 import { weaponById } from '../../weapons';
 import type { EnemySpec } from '../enemy';
+import { flank } from './flank';
 import { aimFrom, think, type Mind } from './guard-mind';
 import { wary } from './wary';
 
@@ -29,5 +30,6 @@ const PLAIN: EnemySpec<Mind> = {
   stun(m, until) { m.ready = Math.max(m.ready, until); },
 };
 
-// (PLAIN alone: a guard that sees all round and stands in the open)
-export const GUARD = wary(PLAIN);
+// (PLAIN alone: a guard that sees all round, stands in the open and comes straight on; wary outside: under fire its
+// cover wins over a flank)
+export const GUARD = wary(flank(PLAIN));
