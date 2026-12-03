@@ -286,18 +286,23 @@ async function dig() {
   return ctx;
 }
 
-// the focus moved to the moving car with one behind it nearest STREET (within FIND m: the tiles setup decodes reach
-// 400 m): where such a pair is after the warm-up follows from the seeded traffic over the whole network, so it moves
-// whenever the map's roads change (the F11 rebuild left none within 120 m of STREET, the nearest 216 m off; the
-// building-passage rebuild none within 300 m)
-const FIND = 400;
+// the focus moved to the moving car with a moving one behind it nearest STREET (within FIND m, well inside the 400 m
+// of tiles setup decodes: a wreck near their edge was touched by something no car), neither standing in a junction's box: where such a pair is after the warm-up follows from the seeded
+// traffic over the whole network, so it moves whenever the map's roads change (the F11 rebuild left none within 120 m
+// of STREET; the drawn street network's rebuild a queue held for minutes at the double junction 290 m west, every car
+// near it standing). Looked for again every TRY s, up to TRIES times, the sim running on between.
+const FIND = 300, TRY = 2, TRIES = 30;
 // ok(car): a further test the car must pass (block: nothing else where its block will land)
 function refocus(ctx, minV, ok = () => true) {
-  const cands = ctx.T.cars.filter((c) => !c.bus && c.v >= minV && behindOf(ctx, c))
-    .map((c) => { const p = drawn(ctx, c); return { c, p, d: Math.hypot(p.x - STREET.x, p.z - STREET.y) }; })
-    .filter((r) => r.d < FIND && ok(r.c)).sort((a, b) => a.d - b.d);
-  if (cands.length) ctx.focus = { x: Math.round(cands[0].p.x), z: Math.round(cands[0].p.z) };
-  return cands[0]?.c ?? null;
+  const rolling = (c) => !c.bus && c.v >= minV && c.boxNode < 0;
+  for (let k = 0; k < TRIES; k++) {
+    if (k) run(ctx, TRY);
+    const cands = ctx.T.cars.filter((c) => { if (!rolling(c)) return false; const b = behindOf(ctx, c); return b && b.v >= minV / 2 && b.boxNode < 0; })
+      .map((c) => { const p = drawn(ctx, c); return { c, p, d: Math.hypot(p.x - STREET.x, p.z - STREET.y) }; })
+      .filter((r) => r.d < FIND && ok(r.c)).sort((a, b) => a.d - b.d);
+    if (cands.length) { ctx.focus = { x: Math.round(cands[0].p.x), z: Math.round(cands[0].p.z) }; return cands[0].c; }
+  }
+  return null;
 }
 // the block 25 m ahead of car c (7 x 7 m) holds no other car's pose, within 3 m: a car caught as it lands is not what
 // the block check is about (the F11 data's nearest pair had an oncoming car crossing that square)

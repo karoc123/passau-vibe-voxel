@@ -40,10 +40,9 @@ one agent each: `backlog.md` (owner 2026-12-02).
   (carried by the host; the page's run ahead sets it down but does not carry it: corrected each snapshot); the other
   crafts meet a deck as a wall.
 - Roads by algorithm, for any map: measured (`road-drive`); rebuilt 2026-12-03 with the road faults fixed (deck ends,
-  pits, a stray asphalt voxel, kinked deck lanes): bumps 63, edges 75, tilt 425, steep 94, tight 267; with the drawn
-  street network (graded carriageways, class widths) bumps 26, edges 16, tilt 40, steep 77, tight 284 (the narrower
-  class widths nudge some lanes back onto the carriageway: small bends just over 0.5 g). What is left: `roads.md`,
-  "How the main roads drive".
+  pits, a stray asphalt voxel, kinked deck lanes), then with the drawn street network: bumps 26, edges 16, tilt 40,
+  steep 77, tight 284 (narrower class widths nudge lanes: bends just over 0.5 g). What is left: `roads.md`.
+- Traffic gridlock: the double signalled junction at map 6400,2735 (nodes 389/390, a 13.8 m link) locks box-busy for 1.5-4 min at 17:00.
 - Roofs: rule buildings (`scripts/roofs.py`), the owner picked the look `slopes` (2026-11-27), on in the map config
   and in the committed map (rebuilt 2026-11-27); for the owner to look at in the viewer. Not smoothed.
 - 0.5 m blocks: not pursued (owner 2026-11-27: little gain for 3x the cost).
