@@ -8,6 +8,7 @@ import { FIELDS_GLSL, fieldUniforms } from './fields';
 import { FLOODLIT, floodCapsules, LIT_N } from './lamplight';
 import { MAT, GROUND, ROAD_GROUND, groundClass, interiorPalette } from './core/materials';
 import { BLOCK } from './core/built';
+import { LOOK } from './look';
 
 // what mirrors marks itself in the scene's alpha at up to this (post.ts Reflections)
 export const REFL_MAX = 0.4;
@@ -457,7 +458,7 @@ const FRAG_PARS = `
     bool floors = hash12(vec2(b.z * 91.7, 3.1)) < uWinFloors[kind];
     bool lit = floors ? hash12(vec2(fl, b.z * 57.3)) < b.x && hash12(room) < 0.92 : hash12(room) < b.x;
     return lit ? roomLight(hash12(room + 7.1), kind) * (0.55 + 0.35 * hash12(room + 3.3)) : vec3(0.0);
-  }`;
+  }${LOOK?.pars ?? ''}`;
 
 // What the depth pre-pass (makeVoxelPrepassMaterial) has to compute just as SURFACE does: a fragment's cell, its hash,
 // and whether a fountain's jet is off there now (with wa, lvl and vert as in SURFACE)
@@ -696,7 +697,7 @@ const SURFACE = `
   #if !defined(NO_MOVING_SHADOW) && !defined(NO_GROUND_DETAIL)
   vec2 gw = fwidth(vVox.xz); // (out here, where every fragment takes it)
   if ((pa >> 5) > 0 && vN.y > 0.5 && vRoof < 0.5) groundDetail(pa >> 5, vP.xz, gw, col);
-  #endif
+  #endif${LOOK?.surface ?? ''}
   // A carriageway (asphalt or a road's setts by its ground class, the markings on them; on a deck too) keeps one face
   // whatever the season: traffic clears it. Snow and fallen leaves, scattered cell by cell as on a pavement, made every
   // street a patchwork -- 3 m squares of two covers, white on the markings and the paler surfaces, grey slush on the
@@ -893,7 +894,7 @@ export function makeVoxelMaterial(uniforms: VoxelUniforms, { far = false } = {})
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
         #ifndef NO_CLOUD_SHADOW
         { float cs = cloudShade(vVox); reflectedLight.directDiffuse *= cs; reflectedLight.directSpecular *= cs; }
-        #endif`)
+        #endif${LOOK?.lights ?? ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         float aoF = mix(0.55, 1.0, vAO) * (indoor ? uIndoorAmb : 1.0);
         reflectedLight.indirectDiffuse *= aoF; reflectedLight.indirectSpecular *= aoF;`);
