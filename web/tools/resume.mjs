@@ -4,7 +4,8 @@
 // and P's seats still theirs, B refused both. Both back within the grace period: the same players, A at the controls
 // (steering again, still named), P aboard. A cut for longer than it: the seat free, B takes it, A back as a new player
 // on no seat. A's page hidden while flying: hands off, no snapshots, connected; shown, the present at once. P back
-// with a token not the host's: a new player, not aboard.
+// with a token not the host's: a new player, not aboard. B's fire, air strike, poison cloud and transmitter ended while
+// its page was away: back, the page holds none of them.
 // usage (in web/): node tools/resume.mjs [-v]; prints PASS lines, or FAIL and exit 1
 import { imp, synthData } from './lib.mjs';
 
@@ -171,6 +172,29 @@ await cut(P);
 await back(P, 'not-a-token-of-this-host');
 await until(() => P.c.player && P.c.player !== p0);
 check(P.c.player !== p0 && !seat(P.c.player) && seat(p0)?.role === 'passenger', `a wrong token starts fresh (${P.c.player}, not aboard; ${p0} held)`);
+
+// what the wire sends only when it changed, ended while B's page was away: back, B's page holds none of it (a new
+// session's wire starts from none sent, so it sends nothing for what is none now)
+const at = craft().core.pose;
+B.c.send({ kind: 'request', request: { kind: 'light', x: at.x, z: at.z } });
+B.c.send({ kind: 'request', request: { kind: 'strike', x: at.x + 60, z: at.z } });
+B.c.send({ kind: 'request', request: { kind: 'poison', cloud: { x: at.x, z: at.z, r: 4 } } });
+B.c.send({ kind: 'request', request: { kind: 'transmitter', at: { x: at.x + 5, z: at.z } } });
+const holds = () => ({ fires: B.c.fires().length, strikes: B.c.strikes().length, poison: !!B.c.poison(), transmitter: !!B.c.transmitter() });
+await until(() => Object.values(holds()).every(Boolean));
+const held0 = holds();
+await cut(B);
+sim.fires.all.clear();
+sim.strikes.all.clear();
+A.c.send({ kind: 'request', request: { kind: 'poison', cloud: null } });
+A.c.send({ kind: 'request', request: { kind: 'transmitter', at: null } });
+await until(() => !sim.poison.cloud && !sim.transmitter.t);
+await back(B);
+await until(() => sim.tick - B.c.tick <= 2);
+await step(5);
+const held1 = holds();
+check(Object.values(held0).every(Boolean) && !Object.values(held1).some(Boolean),
+  `B away while its fire, air strike, poison cloud and transmitter end: back, its page holds none (before ${JSON.stringify(held0)}, after ${JSON.stringify(held1)})`);
 
 for (const p of all) p.link.close();
 host.close();
