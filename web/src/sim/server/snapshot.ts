@@ -66,7 +66,7 @@ const carState = (c: Car) => ({ id: c.id, e: c.e, lane: c.lane, s: round(c.s, 10
  * session was sent of the cars and people (none: they are sent whole) */
 // what lies about is sent within this many metres of a player (it is found walking over it)
 const PICKUPS_NEAR = 60;
-// fires are sent within this many metres of a player (seen from afar, its smoke further)
+// fires and air strikes are sent within this many metres of a player (seen from afar, its smoke further)
 const FIRES_NEAR = 400;
 
 export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, results: CommandResult[], edits: EditNote[] = [], ack: Ack | null = null,
@@ -156,6 +156,7 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
   const pickups = wire.pickups(at && sim.loot.density > 0 ? sim.loot.wire(at.x, at.z, PICKUPS_NEAR) : []);
   const zone = wire.zone(sim.zone.zone);
   const fires = wire.fires(at ? sim.fires.wire(at.x, at.z, FIRES_NEAR) : []);
+  const strikes = wire.strikes(at ? sim.strikes.wire(at.x, at.z, FIRES_NEAR) : []);
   return {
     tick: sim.tick, t: T.t, hour: sim.timeOfDay.hour, day: T.day,
     cars, detached, people, riders, gone,
@@ -165,6 +166,7 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     ...(hooks.length ? { hooks } : {}),
     ...(pickups && { pickups }),
     ...(fires && { fires }),
+    ...(strikes && { strikes }),
     ...(zone !== undefined && { zone }),
     ...(health.length ? { health } : {}),
     player: wire.player({ id: player, seat: sim.seat(player), driver, results, ack: ack && { ...ack }, ...(kit && { kit }) }),

@@ -102,6 +102,9 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Fire**: a point that burns, flames and smoke, harming whoever stands in it; lit by a host control (in the sandbox
   from the menu's Debug), and every wreck burns. The fire engine's water cannon puts one out in a few seconds; it does
   not spread. Not "blaze"; to **light** one (the control's name: "fire" is a weapon's shot).
+- **Air strike**: a circle marked by a blinking red ring on the ground, then 5 s later bombs bursting in it one after
+  another, each a crater; called by a host control (in the sandbox from the menu's Debug). No plane is drawn. Not
+  "bombardment" or "airstrike".
 - **Flag**: a point a player puts on the full map (a right click or a held tap) for every player to see on both maps
   for 30 s, a player's last one each; nothing in the world. Unlike the **waypoint**, the page's own. Not "ping" (that
   is the round trip) or "marker".
