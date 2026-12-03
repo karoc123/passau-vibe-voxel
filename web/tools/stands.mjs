@@ -1,6 +1,6 @@
 // Placed vehicles (sim/stands.ts), through the real host (host/node.ts nodeHost, a client per player over a CloneLink).
-// On a synthetic world (a flat field, a river with banks, a cliff over it, a rough far end with no room for anything):
-// a player on foot finds a helicopter, speedboat, hovercraft, floatplane, combat plane and paraglider stocked near them, each sent
+// On a synthetic world (a flat field, a river with banks, a cliff over it, a rough far end with no room for anything),
+// its stands found by the host itself (no stands.json): a player on foot finds a helicopter, speedboat, hovercraft, floatplane, combat plane and paraglider stocked near them, each sent
 // once and then not again while it stands; a player 1.35 km off is sent none, and none is stocked near them. The
 // helicopter is boarded, flown off and left: it stays, and its stand refills out of the player's sight; a second
 // player rides along in the speedboat beside its pilot, a third finds its seat taken; the paraglider's pilot is
@@ -8,9 +8,19 @@
 // keeping has run out. On the real data (when there): cars and crafts stocked round the cathedral, off the roads (no
 // car of the traffic stops for one), a car taken from its stand, nothing sent again of what stands; every craft
 // type taken from a stand there and round the Veste Oberhaus moves off it, the ones stocked on land clear of the voxels.
+// The data build's stands (tools/bake-stands.mjs): baked on the synthetic world they are those the host found there;
+// a host given them stocks only near a player, the page (view/stands-view.ts) draws the far ones itself, and a player
+// coming at 45 m/s from 400 m sees the helicopter all the way (its stand drawn, then the real one at the same pose,
+// never neither); taken, its stand is sent empty. On the real data, stands.json of its build: 4 players arriving by
+// the cathedral cost the stands under 1 ms a tick (p99), the page's drawing of them under 0.5 ms a frame (p95).
 // usage (in web/): node tools/stands.mjs [-v]; prints PASS lines, or FAIL and exit 1
-import { imp, sessionLink, synthData } from './lib.mjs';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import * as THREE from 'three';
+import { imp, sessionLink, synthData, wallTick } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
+import { web } from './data-dir.mjs';
 
 const { nodeHost, readHostData } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
@@ -18,12 +28,17 @@ const { STEP } = await imp('src/sim/road-net.ts');
 const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
 const { craftBox, carShape } = await imp('src/sim/solids.ts');
 const { SPAWN_HEIGHT, craftWorld } = await imp('src/sim/craft/craft-collision.ts');
+const { readStands } = await imp('src/sim/stands-file.ts');
+const { hostStart } = await imp('src/host/start.ts');
+const { StandsView } = await imp('src/view/stands-view.ts');
 
 const verbose = process.argv.includes('-v');
 const fail = [], pass = (s) => console.log(`PASS ${s}`), check = (ok, s) => (ok ? pass(s) : fail.push(s));
 const settle = () => new Promise((r) => setImmediate(r));
 const REFILL = 3, UNSEEN = 40, KEEP_S = 5;
-const tuning = { ...DEFAULT_TUNING, stands: { ...DEFAULT_TUNING.stands, refill: REFILL, unseen: UNSEEN }, presence: { ...DEFAULT_TUNING.presence, after: KEEP_S } };
+// (wake: the stocking reach these checks were written for; the default's own is checked with the baked stands)
+const WIDE = { ...DEFAULT_TUNING.stands, wake: 400, keep: 120 };
+const tuning = { ...DEFAULT_TUNING, stands: { ...WIDE, refill: REFILL, unseen: UNSEEN }, presence: { ...DEFAULT_TUNING.presence, after: KEEP_S } };
 
 // a host's players, each a client whose snapshots' crafts are counted (sent: the crafts each carried)
 function players(host, traffic) {
@@ -48,6 +63,13 @@ const walk = (p, x, y, z, h = 0) => {
 // 1 m off the left side of a footprint
 const beside = (b, d = 1) => ({ x: b.x + Math.cos(b.h) * (b.r + d), z: b.z - Math.sin(b.h) * (b.r + d) });
 const sum = (a) => a.reduce((s, n) => s + n, 0);
+const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : 0; };
+// where a stands view draws a craft standing: each instance's place
+const drawnAt = (view) => view.group.children.flatMap((m) => Array.from({ length: m.count }, (_, i) => {
+  const t = new THREE.Matrix4();
+  m.getMatrixAt(i, t);
+  return new THREE.Vector3().setFromMatrixPosition(t);
+}));
 // the craft types a stand stocks, and each one's input to be off (full ahead, climbing)
 const STAND_CRAFTS = ['helicopter', 'boat', 'hovercraft', 'floatplane', 'fighter', 'paraglider'];
 const GO = { helicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, hovercraft: { turn: 0, drive: 1, lift: 0, side: 0 }, paraglider: { turn: 0, drive: 0, lift: 0, side: 0 },
@@ -63,7 +85,8 @@ const GO = { helicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, hovercraft: { 
   const A = P.add('a'), B = P.add('b');
   walk(A, 200, G, 150);
   walk(B, 1950, G, 200);
-  await P.tick(90);
+  // (the host finds a block in slices of a few ms a tick, one block after another)
+  for (let i = 0; i < 40 && !STAND_CRAFTS.every((t) => sim.stands.all().some((s) => s.type === t && s.vehicle !== null)); i++) await P.tick(15);
   const stands = [...sim.stands.all()], stocked = (type) => stands.find((s) => s.type === type && s.vehicle !== null);
   if (verbose) for (const s of stands) console.log(s.type, s.spot.x.toFixed(1), s.spot.z.toFixed(1), s.vehicle);
   const types = STAND_CRAFTS;
@@ -132,12 +155,57 @@ const GO = { helicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, hovercraft: { 
   await P.tick(Math.ceil((KEEP_S + 2) / STEP));
   check(sim.crafts.size === 0, `the used ones are gone once nobody was near for ${KEEP_S} s (${sim.crafts.size} left)`);
   host.dispose();
+
+  // the build's stands: the same as the host found
+  execFileSync(process.execPath, ['tools/bake-stands.mjs', dir], { cwd: web, stdio: verbose ? 'inherit' : 'pipe' });
+  const list = readStands(JSON.parse(fs.readFileSync(path.join(dir, 'stands.json'), 'utf8')), 'synthetic');
+  const same = (a, b) => a.type === b.type && Math.abs(a.spot.x - b.spot.x) < 0.01 && Math.abs(a.spot.z - b.spot.z) < 0.01
+    && Math.abs(a.spot.y - b.spot.y) < 0.02 && Math.abs(a.spot.h - b.spot.h) < 1e-3;
+  const baked = list?.filter((b) => b.spot.x < 768) ?? [];
+  check(!!list && baked.length === stands.length && stands.every((s) => baked.some((b) => same(s, b))),
+    `the build's stands are those the host finds (${baked.length} baked, ${stands.length} found by the host)`);
+
+  // a host given them, with the default reach: real only near a player, the far ones the page's own, no pop between
+  const host2 = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, tuning: { ...tuning, stands: { ...DEFAULT_TUNING.stands, refill: REFILL, unseen: UNSEEN } } });
+  const sim2 = host2.sim, P2 = players(host2, () => ({ roads: [], peds: [], ctrls: [] })), F = P2.add('f');
+  const hst = list.find((s) => s.type === 'helicopter');
+  let fa = { x: hst.spot.x + 400, z: hst.spot.z };
+  walk(F, fa.x, G, fa.z);
+  await P2.tick(30);
+  const view = new StandsView(new THREE.Group(), list, F.c);
+  const proxy = () => { view.update(fa); return drawnAt(view).find((p) => Math.hypot(p.x - hst.spot.x, p.z - hst.spot.z) < 0.05); };
+  const real = () => F.c.crafts().find((c) => c.type === 'helicopter' && Math.hypot(c.core.pose.x - hst.spot.x, c.core.pose.z - hst.spot.z) < 3);
+  // (the page makes one craft type's look a frame: drawn from the first frames on)
+  for (let i = 0; i < 8; i++) proxy();
+  const far = proxy();
+  check(sim2.stands.baked && !real() && !!far && Math.abs(far.y - hst.spot.y) < 0.05,
+    `with the build's stands, a helicopter 400 m off is the page's own, at its stand (${far ? `drawn at ${far.x.toFixed(1)}, ${far.y.toFixed(2)}, ${far.z.toFixed(1)}` : 'not drawn'}; real: ${!!real()})`);
+  let gaps = 0, both = 0, swapAt = null, off = null;
+  for (let d = 400; d > 20; d -= 1.5) {
+    fa = { x: hst.spot.x + d, z: hst.spot.z };
+    walk(F, fa.x, G, fa.z);
+    await P2.tick(1);
+    const p = proxy(), r = real();
+    if (!p && !r) gaps++;
+    if (p && r) both++;
+    if (r && swapAt === null) { swapAt = d; off = Math.hypot(r.core.pose.x - hst.spot.x, r.core.pose.y - hst.spot.y, r.core.pose.z - hst.spot.z); }
+  }
+  check(gaps === 0 && both === 0 && swapAt > 150 && off < 0.02,
+    `coming at 45 m/s from 400 m the helicopter is drawn all the way: its stand, then the real one from ${swapAt?.toFixed(0)} m, ${((off ?? 0) * 100).toFixed(1)} cm from where the stand was drawn (${gaps} ticks drawn neither, ${both} both)`);
+  const hs2 = sim2.stands.all().find((s) => s.id === hst.id), id2 = hs2.vehicle, at2 = beside(craftBox('helicopter', sim2.crafts.get(id2).core.pose));
+  walk(F, at2.x, G, at2.z);
+  await P2.tick(3);
+  F.c.send({ kind: 'enterSeat', entity: { kind: 'craft', id: id2 }, role: 'pilot' });
+  await P2.tick(3);
+  check(F.c.seat()?.entity.id === id2 && F.c.emptyStands().has(hst.id) && !proxy(), `taken, its stand is sent empty and drawn no more (empty: ${[...F.c.emptyStands()].join(', ')})`);
+  host2.dispose();
 }
 
 if (!hasData()) console.log(`SKIP stands on the real data: no ${DATA}meta.json / traffic.json`);
 else {
   const data = readHostData(DATA), raw = structuredClone(data.traffic);
-  const host = nodeHost(DATA, { seed: 3, world: 'tiles', eager: true, physics: { bodies: true } }, { ...data, traffic: structuredClone(raw) }), sim = host.sim;
+  const host = nodeHost(DATA, { seed: 3, world: 'tiles', eager: true, physics: { bodies: true }, tuning: { ...DEFAULT_TUNING, stands: WIDE } },
+    { ...data, traffic: structuredClone(raw) }), sim = host.sim;
   const spot = data.meta.labels.find((l) => l.kind === 'cathedral') ?? { x: 8085, y: 2771 };
   const P = players(host, () => structuredClone(raw)), A = P.add('a');
   walk(A, spot.x, 0, spot.y);
@@ -210,6 +278,40 @@ else {
   }
   check(moved.every((m) => !m.includes('NOT') && !m.includes('none')), `every craft type taken from its stand moves off it in 3 s (${moved.join(', ')})`);
   host.dispose();
+
+  // The cost: 4 players arriving by the cathedral at once on a host as the network's (its node files read off its
+  // thread, ticked on wall time) that has run a while (one player at the Oberhaus: a host's first craft of each type
+  // is its code's first run, a few ms once), the stands' part of each tick; the page's drawing of them for one of them
+  const list = readStands(data.stands, data.meta.world?.buildId);
+  check(!!list, `the data has stands.json of its build (${data.stands ? `of build ${data.stands.buildId}, finder ${data.stands.finder}` : 'none'}: tools/bake-stands.mjs)`);
+  if (list) {
+    const net = nodeHost(DATA, { ...hostStart(''), world: 'tiles', offThread: true, spawners: [] }), ns = net.sim;
+    const N = players(net, () => structuredClone(raw)), W = N.add('w');
+    walk(W, ober.x, 110, ober.y);
+    for (let i = 0; i < 150; i++) { await N.tick(1); await wallTick(); }
+    const ms = [], update = ns.stands.update.bind(ns.stands);
+    ns.stands.update = (...a) => { const t0 = performance.now(); update(...a); ms.push(performance.now() - t0); };
+    const four = [[0, 0], [150, 0], [-150, 100], [0, -150]].map(([dx, dz], i) => {
+      const p = N.add(`n${i}`);
+      walk(p, spot.x + dx, 0, spot.y + dz);
+      return p;
+    });
+    for (let i = 0; i < 300; i++) { await N.tick(1); await wallTick(); }
+    const stocked = ns.stands.all().filter((s) => s.vehicle !== null).length;
+    check(stocked > 0 && pct(ms, 0.99) < 1, `4 players arriving by the cathedral: the stands ${pct(ms, 0.99).toFixed(2)} ms a tick at p99 (mean ${(sum(ms) / ms.length).toFixed(3)}, worst ${Math.max(...ms).toFixed(2)}, ${ms.filter((v) => v > 1).length} of ${ms.length} over 1 ms), ${stocked} of ${list.length} stocked`);
+    const view = new StandsView(new THREE.Group(), list, four[0].c), frame = [];
+    let drawn = 0;
+    for (let i = 0; i < 200; i++) {
+      const t0 = performance.now();
+      view.update({ x: spot.x + 2 * i, z: spot.y });
+      view.cars(() => {});
+      frame.push(performance.now() - t0);
+      drawn = drawnAt(view).length;
+    }
+    const warm = frame.slice(20);
+    check(drawn > 0 && pct(warm, 0.95) < 0.5, `the page draws ${drawn} crafts of the stands round the cathedral in ${pct(warm, 0.95).toFixed(3)} ms a frame at p95 (mean ${(sum(warm) / warm.length).toFixed(3)}; the first frames, making the looks, up to ${Math.max(...frame.slice(0, 20)).toFixed(1)} ms)`);
+    net.dispose();
+  }
 }
 
 if (fail.length) { for (const f of fail) console.log(`FAIL ${f}`); process.exit(1); }

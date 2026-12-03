@@ -33,10 +33,10 @@ one agent each: `backlog.md` (owner 2026-12-02).
   numbers, the swing and the drawn tilt against the level mount tried in play, firing from a pass at speed, a place on
   the map such as the Oberhaus once the spawner is cleared, NPC door gunners later). Health and
   damage built (ADR 0015); left of it: the
-  numbers tried in play (a hard landing or a drone's bump may wreck too readily). Placed vehicles built as a first draft (ADR 0016; how and where not yet refined with
+  numbers tried in play (a hard landing or a drone's bump may wreck too readily). Placed vehicles built as a first draft (ADR 0016, 0039; how and where not yet refined with
   the owner, expect changes);
   left of it: the draw cost of a dozen standing
-  crafts on the phone, the numbers (wake 400 m, refill 300 s) tried in play. A helicopter stands on a vessel's deck
+  crafts on the phone (drawn out to 1.2 km, also on a phone), the numbers (wake 150 m and 3 s ahead, refill 300 s) tried in play. A helicopter stands on a vessel's deck
   (carried by the host; the page's run ahead sets it down but does not carry it: corrected each snapshot); the other
   crafts meet a deck as a wall.
 - Roads by algorithm, for any map: measured (`road-drive`); the caps take holes and verges of the carriageway and
@@ -87,8 +87,7 @@ knockback; the zombies' bystanders).
 - M7–M10: wire compaction, lag compensation for hits (with the first weapon).
 - Host lags, once a dump (`./voxel dump`) points at the host and not at what part: a CPU profile on demand
   (`./voxel profile S`, Node's own inspector, no package); bots that walk, drive and fire against a remote host (the
-  `load` gate's clients, aimed at a URL). Measured with 4 players firing by the cathedral: placed vehicles stocked
-  round players who just came (`stands`) take up to ~25 ms of a tick.
+  `load` gate's clients, aimed at a URL).
 - Gates: 66 fast (~14 min one after another), many guarding `src/sim/**`, so a sim change starts 30+ of them, the
   browser ones the slowest (`ride-along` 150 s). Merge those guarding the same, narrow the paths, drop what no longer
   guards what a player notices.

@@ -33,9 +33,10 @@ export const PRESENCE: PresenceTuning = frozen({ radius: 600, after: 120 });
 /** wake: m from a player within which a stand is stocked; keep: m past wake an untouched vehicle stays; refill: s after
  * its vehicle was used that a stand is stocked again; unseen: m no player may be within for that (a vehicle appearing
  * in front of someone would look like a cheat); giveUp: s a block's nodes may take to come in before it is left bare */
-interface StandTuning { readonly wake: number; readonly keep: number; readonly refill: number; readonly unseen: number; readonly giveUp: number }
-// The wake radius is the cars' send radius (sim/server/interest.ts), so a stand stocked is one a player can be sent.
-const STANDS: StandTuning = frozen({ wake: 400, keep: 120, refill: 300, unseen: 150, giveUp: 20 });
+interface StandTuning { readonly wake: number; readonly ahead: number; readonly keep: number; readonly refill: number; readonly unseen: number; readonly giveUp: number }
+// A stand is stocked within wake m of a player and ahead s of their speed, so a jet meets real vehicles as one on foot
+// does; further off the page draws it from the stands' list (view/stands-view.ts), so a small wake shows no pop.
+const STANDS: StandTuning = frozen({ wake: 150, ahead: 3, keep: 60, refill: 300, unseen: 150, giveUp: 20 });
 
 /** an enemy's own numbers, each NPC's (a lookout's are its own): sight: m within which it notices a player (on foot:
  * their chest; in a vehicle: its body's middle);

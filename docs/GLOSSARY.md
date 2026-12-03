@@ -92,8 +92,9 @@ The words the owner and the code use for the same thing. One name per thing; use
   its seat free). The paraglider and the drone have none. **Power**: what drives a vehicle; a wreck or an empty tank
   cuts it. **Gauge**: the HUD's fuel bar.
 - **Placed vehicle**: a vehicle the host put in the world for anyone to take (not spawned from the sandbox).
-- **Stand**: where a placed vehicle of one class stands, found by the host from the map's voxels and roads; **stocked**
-  while a player is near, empty past that; **used** once its vehicle is taken, moved, harmed or wrecked (the vehicle
+- **Stand**: where a placed vehicle of one class stands, found from the map's voxels and roads by the data build (by
+  the host when the build has none); **stocked** with a real vehicle while a player is near, drawn by the page alone
+  further off; **used** once its vehicle is taken, moved, harmed or wrecked (the vehicle
   then a left one like any other), **refilled** a while later out of sight.
 - **Zone**: a marked area, a circle with a colour, one at a time: put down and cleared by a host control (in the
   sandbox from the menu's Debug), drawn as a wall in the world and a ring on the maps; the host tells when a player in

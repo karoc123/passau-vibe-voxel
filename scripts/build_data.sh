@@ -80,4 +80,6 @@ $S tris -i web/tools/tris.mjs web/src $P/tiles $M -o $P/meta.json \
                                                  # every tile; needs web/node_modules and the tiles' buildings)
 $S lamps -i web/tools/lamps.mjs web/src data/zones.bin data/foliage.bin data/terrain.bin $P/traffic.json $M -o $P/streetlamps.json \
   -- sh -c "cd web && node tools/lamps.mjs"      # streetlamps.json (the lamps along the streets; needs data/zones.bin, data/foliage.bin)
+$S stands -i web/tools/bake-stands.mjs web/src $P/tiles "$P/meta.json#-tiles.tris,tiles.bytes" $P/traffic.json $P/boats.json -o $P/stands.json \
+  -- sh -c "cd web && node tools/bake-stands.mjs"  # stands.json (where vehicles stand for the taking, tied to the build id)
 # web/public/data/windows.json (how many windows are lit, by hour and building type) is not built here: see README.md

@@ -10,7 +10,7 @@ import type { Meta } from './meta';
 export const FORMAT_VERSION = 1;
 
 /** what a host loads, relative to data/ (host/node.ts readHostData, host/sim.worker.ts; tiles/: the node files) */
-export const HOST_FILES = { meta: 'meta.json', traffic: 'traffic.json', boats: 'boats.json', tiles: 'tiles/' } as const;
+export const HOST_FILES = { meta: 'meta.json', traffic: 'traffic.json', boats: 'boats.json', stands: 'stands.json', tiles: 'tiles/' } as const;
 
 /** what a client (the page) loads besides the host's, relative to data/ (main.ts, city.ts and the render modules) */
 export const CLIENT_FILES = {

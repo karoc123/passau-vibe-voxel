@@ -12,6 +12,7 @@ import * as lifePhysics from '../physics/rapier/life-phys';
 import { TileCache } from '../core/tile-cache';
 import { tileWorld } from '../core/tile-world';
 import type { BoatData } from '../sim/boat-traffic';
+import type { StandsFile } from '../sim/stands-file';
 import { unpackTraffic } from '../sim/traffic-pack';
 import type { TrafficData } from '../sim/types';
 import { hostSim, type HostData, type HostOptions, type HostPorts } from './sim-host';
@@ -57,11 +58,12 @@ export const nodePorts = (tiles: TileCache): HostPorts => ({
   physicsLoader: async () => lifePhysics,
 });
 
-/** the world's data in <dir>: meta.json, traffic.json (unpacked), boats.json (null if it is not there) */
+/** the world's data in <dir>: meta.json, traffic.json (unpacked), boats.json and stands.json (null if not there) */
 export function readHostData(dir: string): HostData {
+  const maybe = <T>(p: string) => (fs().existsSync(at(dir, p)) ? json<T>(dir, p) : null);
   return {
     meta: json<Meta>(dir, HOST_FILES.meta), traffic: unpackTraffic(json<TrafficData>(dir, HOST_FILES.traffic)),
-    boats: fs().existsSync(at(dir, HOST_FILES.boats)) ? json<BoatData>(dir, HOST_FILES.boats) : null,
+    boats: maybe<BoatData>(HOST_FILES.boats), stands: maybe<StandsFile>(HOST_FILES.stands),
   };
 }
 

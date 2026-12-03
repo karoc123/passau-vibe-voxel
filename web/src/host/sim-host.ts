@@ -15,6 +15,7 @@ import { frameOf } from '../core/layers';
 import { paletteMask, RULES, semanticTable } from '../core/semantics';
 import { initWorldEdits } from '../core/world-edits';
 import type { BoatData } from '../sim/boat-traffic';
+import { readStands, type StandsFile } from '../sim/stands-file';
 import type { WaterColumns } from '../sim/river';
 import { SimServer } from '../sim/server/sim-server';
 import { radii } from '../sim/server/interest';
@@ -37,6 +38,8 @@ export interface HostData {
   traffic: TrafficData;
   /** the river boats' timetable (boats.json): given at once, or as it comes (the page's fetch: set when it is in) */
   boats?: BoatData | Promise<BoatData> | null;
+  /** the stands the data build found (stands.json; none, or of another build: found as players come near) */
+  stands?: StandsFile | null;
 }
 
 /** the road physics' code (physics/rapier/life-phys.ts: Rapier; the page's own chunk, loaded when first wanted) */
@@ -94,7 +97,7 @@ export function hostSim(data: HostData, ports: HostPorts, opts: HostOptions) {
   const { meta } = data, N = meta.tiles.N, cache = ports.tiles, level = meta.tiles.levels.find((l) => l.s === 1)!;
   const sim = new WorldSim(data.traffic, { seed: opts.seed, loadPhysics: (tuning) => loadLifePhysics(meta, tuning, opts.physics, ports),
     crafts: { meta, cache, now: ports.now }, activeR: opts.activeR,
-    stands: opts.stands ?? true, tuning: opts.tuning, spawners: opts.spawners ?? SPAWNERS, edits: opts.edits, loot: opts.loot ?? 1 });
+    stands: opts.stands ?? true, standSpots: readStands(data.stands, build?.buildId), tuning: opts.tuning, spawners: opts.spawners ?? SPAWNERS, edits: opts.edits, loot: opts.loot ?? 1 });
   sim.setWorld(opts.world, opts.world, opts.world);
   if (opts.time) sim.setTime(opts.time.hour, opts.time.day);
   // (the world's edits: through the one TileCache; the people over a hole in them fall, the cars near them are bodies;

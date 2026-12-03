@@ -38,8 +38,10 @@ const BUDGET = { cars: 700, peds: 800, bikes: 80 };
 // The cars out of the traffic (parked, wrecks: detachCar) kept by place, so parking in one square never takes away
 // another player's car elsewhere: of more than PARKED in one ACTIVE_CELL cell the oldest goes once CAR_POP_R from
 // every viewer. PARKED_MAX bounds them all for the host's tick (eight for each of sixteen players spread out); over
-// it the fullest cell gives up its oldest, in sight or not.
-const PARKED = 8, PARKED_MAX = 128;
+// it the fullest cell gives up its oldest, in sight or not. The stands' cars standing untouched (sim/stands.ts) are
+// apart, under STANDING_MAX (four for each of sixteen players): a stand never takes a player's parked car's room, nor
+// they a stand's.
+const PARKED = 8, PARKED_MAX = 128, STANDING_MAX = 64;
 // people scared (a zombie near, a blow): they run (m/s; on a bike) away from it for PANIC s, over a red light too; one
 // put down off a motorbike stands on the nearest footway within OFF_BIKE m
 const RUN = 5.2, RUN_BIKE = 7.5, PANIC = 8, OFF_BIKE = 30;
@@ -150,6 +152,9 @@ export class Traffic {
   // body: neither looks under itself, so an edit is the one moment it is asked to; kept here until the road physics is
   // in and its colliders round the car are built)
   readonly loose = new Set<Car>();
+  /** the stands' cars standing untouched (parkAgain standing): neither counted nor trimmed as parked ones; one taken
+   * is let go of here and is parked from then on */
+  readonly standing = new Set<Car>();
   people: Person[] = [];
   riders: Person[] = [];
   // the people fallen into a hole and knocked down (by a driven car: life-phys.ts) in the ticks since the world sim
@@ -683,7 +688,7 @@ export class Traffic {
       const t = R.map((r) => Math.min(budget, Math.round(want(r)))), sum = t.reduce((a, b) => a + b, 0);
       return sum > cap ? t.map((n) => Math.floor(n * cap / sum)) : t;
     };
-    const tCars = targets((r) => r.laneKm * 9 * density.cars, BUDGET.cars, MAX_CARS - PARKED_MAX);
+    const tCars = targets((r) => r.laneKm * 9 * density.cars, BUDGET.cars, MAX_CARS - PARKED_MAX - STANDING_MAX);
     const tPeds = targets((r) => r.pedKm * 24 * density.peds, BUDGET.peds, MAX_PEOPLE);
     const tBikes = targets((r) => r.bikeKm * 5 * density.bikes, BUDGET.bikes, MAX_BIKES);
     const n = (r: Region, k: number, target: number) => (r.warm ? 4 * target + 50 : k);
@@ -1251,10 +1256,10 @@ export class Traffic {
   }
 
   /** a car put out of the traffic (parked) at pose, on no road, as a tool or the stands set up a world (id: one of
-   * the caller's, else the traffic's next: the stands keep out of the traffic's ids, which pick its cars' types). null:
-   * PARKED_MAX already out of the traffic */
-  parkAgain(k: Pick<Car, 'len' | 'bus' | 'vt' | 'col'>, pose: RoadPose, id?: number): Car | null {
-    if (this.detachedCars.length >= PARKED_MAX) return null;
+   * the caller's, else the traffic's next: the stands keep out of the traffic's ids, which pick its cars' types;
+   * standing: a stand's). null: PARKED_MAX already out of the traffic (a stand's: STANDING_MAX standing) */
+  parkAgain(k: Pick<Car, 'len' | 'bus' | 'vt' | 'col'>, pose: RoadPose, id?: number, standing = false): Car | null {
+    if (standing ? this.standing.size >= STANDING_MAX : this.detachedCars.length - this.standing.size >= PARKED_MAX) return null;
     const car: Car = {
       kind: 'car', id: id ?? this.idSeq++, e: 0, lane: 0, s: 0, v: 0, len: k.len, bus: k.bus, prev: -1, prevOff: 0, next: -1, v0f: 1, col: k.col,
       off: 0, brake: 0, wait: 0, ghost: 0, ds: 0, dOff: 0, why: 'free', by: null, boxNode: -1, boxFrom: -1, boxTo: -1, boxLane: 0, boxT: 0,
@@ -1262,6 +1267,7 @@ export class Traffic {
     };
     if (k.vt) car.vt = k.vt;
     this.detachedCars.push(car);
+    if (standing) this.standing.add(car);
     return car;
   }
 
@@ -1270,10 +1276,11 @@ export class Traffic {
     const i = this.detachedCars.indexOf(car);
     if (i >= 0) this.detachedCars.splice(i, 1);
     this.loose.delete(car);
+    this.standing.delete(car);
   }
 
   private trimParked() {
-    const D = this.detachedCars;
+    const S = this.standing, D = S.size ? this.detachedCars.filter((c) => !S.has(c)) : this.detachedCars;
     if (D.length <= PARKED) return;
     const canTrim = (c: Car) => !this.held.car.has(c.id) && !this.bodies?.controlled?.(c);
     // (oldest first: D is in the order they left the traffic)
@@ -1288,7 +1295,7 @@ export class Traffic {
       if (!drop && cell.length > PARKED) drop = cell.find((c) => { const p = c.detachedPose!; return canTrim(c) && this.far(p.x, p.z, p.y, CAR_POP_R); });
     }
     if (!drop && D.length > PARKED_MAX) drop = most.find(canTrim) ?? D.find(canTrim);
-    if (drop) { D.splice(D.indexOf(drop), 1); this.loose.delete(drop); }
+    if (drop) { this.detachedCars.splice(this.detachedCars.indexOf(drop), 1); this.loose.delete(drop); }
   }
 
 }

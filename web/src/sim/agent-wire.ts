@@ -104,6 +104,7 @@ export class AgentWire {
   private gen = 0;
   private playerKey = '';
   private pickupsKey = '[]';
+  private emptySent: readonly number[] = [];
   private firesKey = '[]';
   private strikesKey = '[]';
   private zoneSent: Readonly<Zone> | null = null;
@@ -161,6 +162,13 @@ export class AgentWire {
     if (z === this.zoneSent) return undefined;
     this.zoneSent = z;
     return z && { ...z };
+  }
+
+  /** the stands' empty ids (Stands.empty: a new list when they changed), or undefined when they are those sent before */
+  emptyStands(ids: readonly number[]): number[] | undefined {
+    if (ids === this.emptySent || (!ids.length && !this.emptySent.length)) return undefined;
+    this.emptySent = ids;
+    return [...ids];
   }
 
   /** what lies about near the session's player, or undefined when it is what was sent before */

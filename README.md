@@ -181,6 +181,7 @@ ground's stones; the lamps' colours), and `?cam=` is in them. The steps:
 | `world_id.py` | `meta.json` `world`: the build id (a hash over the contents of `tiles/1` and `1f`), the palette's length and hash, origin, base, the project grid (docs/adr/0001-world-layers.md); every build, written only when it changed. `scripts/palette_check.py [REV]` checks the palette registry is append-only against a git revision |
 | `web/tools/tris.mjs` | `meta.json` `tiles.tris`: every tile's triangles per level as the viewer meshes it (its own mesher, run in Node), for the render budget; the viewer needs it (needs the tiles' buildings, `tile_fields.py`). In 8 processes (`--jobs K`), each node meshed again only when its files or the mesher's code changed (`data/cache/tris.json`; `--no-cache`) |
 | `web/tools/lamps.mjs` | `streetlamps.json`: the street lamps placed along the streets in town (`web/src/streetlamps.ts`; needs `data/zones.bin`, `data/foliage.bin`, `data/terrain.bin`, `traffic.json`) |
+| `web/tools/bake-stands.mjs` | `stands.json`: where vehicles stand for the taking, found over every block of the map (`web/src/sim/stand-finder.ts`; tied to `meta.json` `world.buildId`: a host given a stale or no file finds them itself). ~15 s |
 
 **Windows.** The steps after the volume (`tiles.py`'s export in `voxelize.py`, `tiles_lod.py`, `tile_fields.py`,
 `zones.py`, `terrain.py`) work window by window (`scripts/window.py`): a window's core is a rectangle of the grid on
@@ -239,7 +240,7 @@ failure; `-j 2` regions at once by default):
 `--fixture scripts/fixtures/holes.json` has a block left out and one built only in its first rows: run `covers` and
 `windows` on it after a change to what a cover or a window holds (`window.py`, `mapstore.py`).
 
-Not covered: the node steps (`tris.mjs`, `lamps.mjs`) and `climate.py`. `FINALDUMP=1` still makes `voxelize.py`
+Not covered: the node steps (`tris.mjs`, `lamps.mjs`, `bake-stands.mjs`) and `climate.py`. `FINALDUMP=1` still makes `voxelize.py`
 save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
 
 ## How the data is fused (scripts/voxelize.py)
@@ -389,7 +390,7 @@ or a port forward.
 The host keeps what players leave (craters, parked cars, crafts put down) only while it runs: a restart starts the
 world afresh.
 
-`web/tools/` holds the build's Node steps (`tris.mjs`, `lamps.mjs`), the agent checks below (the gates, `shoot.mjs`)
+`web/tools/` holds the build's Node steps (`tris.mjs`, `lamps.mjs`, `bake-stands.mjs`), the agent checks below (the gates, `shoot.mjs`)
 and the benches; `lib.mjs` (`imp`: a web/ module through vite's runner; `serveTiles`: the node files from disk to
 `fetch`), `data-dir.mjs` and `real-city.mjs` are shared helpers, not tools. `web/checks/` holds the check harnesses the
 tools run (synthetic worlds in `world.ts`, results as `check.ts` `Check`); it is type-checked with `src/` but not part of
