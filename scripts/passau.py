@@ -9,10 +9,11 @@ import math
 
 import numpy as np
 
+import veste
 from constants import M_CLASSIC as CLASSIC, M_METAL as METAL, M_ROOF as ROOF, M_TENEMENT, M_WALL, M_WINDOW as WINDOW
 
 # each set piece's reach, rows r0..r1, columns c0..c1 of the project grid (what it reads and writes, with a margin)
-SET_PIECES = dict(dom=(675, 815, 1880, 2085), niederhaus=(495, 605, 2555, 2695), oberhaus=(195, 430, 2260, 2475),
+SET_PIECES = dict(dom=(675, 815, 1880, 2085), niederhaus=(495, 605, 2555, 2695), oberhaus=veste.BOX,
                   poststeg=(810, 950, 968, 1048))
 
 
@@ -635,146 +636,14 @@ def niederhaus(vol, g, pal, note):
     note(f"Veste Niederhaus: {n} cells under clean hipped roofs")
 
 
-def _tidy_buildings(vol, g, box, pal, wall_rgb, min_h=4):
-    """The buildings of LoD2 in box (r0, r1, c0, c1), as the surface model left them, tidied: a roof cell inside a
-    footprint standing 2-5 m over or under the median of its 3 x 3 neighbourhood (a lump, a hole) is brought to that
-    median in its neighbours' tiles, and the walls take one pale render (their own material, so the
-    shader's windows stay) instead of the ortho's grey and beige patches. Returns (cells levelled, columns)."""
-    from scipy import ndimage
-    r0, r1, c0, c1 = box
-    _, B, _ = _lod2_abs(box)
-    sub = vol[:, r0:r1, c0:c1]
-    G = g[r0:r1, c0:c1].astype(int)
-    nzany = sub.any(axis=0)
-    top = sub.shape[0] - 1 - np.argmax(sub[::-1] != 0, axis=0)
-    mats = np.array([e[3] for e in pal.entries])
-    tid = np.take_along_axis(sub, top[None], 0)[0]
-    bmask = (B > 0) & nzany & (top - G >= min_h) & np.isin(mats[tid], (1, 6, 12, 20, 22))
-    H = np.where(bmask, top, np.nan).astype(float)
-    import warnings
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN neighbourhoods off the buildings)
-        med = ndimage.generic_filter(H, np.nanmedian, size=3, mode="constant", cval=np.nan)
-    soft = np.isin(mats, (1, 20, 22))
-    soft_ids = np.nonzero(soft)[0]
-    wall = pal(wall_rgb, 1)
-    inner = ndimage.binary_erosion(bmask)  # (an eave cell is lower than the roof beyond it by right)
-    lev = 0
-    for r, c in zip(*np.nonzero(bmask)):
-        col = sub[:, r, c]
-        h, m = int(top[r, c]), med[r, c]
-        if inner[r, c] and np.isfinite(m) and 2 <= abs(h - m) <= 5:
-            m = int(round(m))
-            # the neighbours' tile at that level
-            nb = [(rr, cc) for rr in range(max(r - 1, 0), min(r + 2, H.shape[0])) for cc in range(max(c - 1, 0), min(c + 2, H.shape[1]))
-                  if bmask[rr, cc] and int(top[rr, cc]) == m]
-            rid = int(tid[nb[0]]) if nb else int(tid[r, c])
-            if h > m:
-                col[m + 1:] = 0
-                col[m] = rid
-            else:
-                col[h:m + 1] = np.where(col[h:m + 1] == 0, rid, col[h:m + 1])
-                col[h] = col[h] if mats[col[h]] == 12 else rid
-                col[m] = rid
-            lev += 1
-        nz = np.nonzero(col[:])[0]
-        t = nz[-1]
-        seg = col[G[r, c]:t]
-        seg[np.isin(seg, soft_ids)] = wall
-    return lev, int(bmask.sum())
+def oberhaus(vol, g, pal, note, osm):
+    """Veste Oberhaus, built by hand over the data (scripts/veste.py: its ranges, towers, walls and sources)."""
+    veste.build(vol, g, pal, osm, _lod2_abs(veste.BOX), note)
 
 
-def _wing_roofs(vol, g, box, pal, wall_rgb, min_cells=80):
-    """The surface model's roofs in box (r0, r1, c0, c1) rebuilt per LoD2 building (a wing) as clean hipped roofs:
-    eaves at the wing's LoD2 eave height all round, the ridge at its top, the roof rising evenly from every wall to the
-    footprint's middle (a distance transform), so every eave line is straight and level (the fitted tops zigzagged a
-    metre or two up and down along the walls, wall tops showing between the tiles). The surface model's walls stand up
-    to 2 m outside LoD2's outline: that rim belongs to the nearest wing (its wall tops were a pale seam round the
-    roofs). Each wing keeps its own roof: tiles in its most common red, sheet metal on the sheet range oberhaus() found. Left
-    as they are: small and thin pieces (walls, sheds) and towers (a roof deeper than 2.2 x the footprint's half-width).
-    Returns (wings, cells)."""
-    from scipy import ndimage
-    r0, r1, c0, c1 = box
-    Z, B, dtm = _lod2_abs(box)
-    sub = vol[:, r0:r1, c0:c1]
-    G = g[r0:r1, c0:c1].astype(int)
-    off = float(np.median((G - dtm)[B > 0])) if (B > 0).any() else 0.0
-    Zi = Z + off
-    mats = np.array([e[3] for e in pal.entries] + [0] * 64)
-    top = sub.shape[0] - 1 - np.argmax(sub[::-1] != 0, axis=0)
-    tid = np.take_along_axis(sub, top[None], 0)[0]
-    bld = sub.any(axis=0) & (top - G >= 4)
-    ids, counts = np.unique(B[(B > 0) & bld], return_counts=True)
-    wall = pal(wall_rgb, 1)
-    sheet = pal((138, 150, 142), ROOF)
-    # the sheet range: the green-grey oberhaus() gave the glare-white tops, and pale greys (140+) beside them; darker
-    # grey lumps on the tiles were shadow
-    rgb = np.array([e[:3] for e in pal.entries] + [(0, 0, 0)] * 64, np.int32)
-    grey = (tid == sheet) | ((mats[tid] == ROOF) & (rgb[tid].min(-1) >= 140) & (rgb[tid].max(-1) - rgb[tid].min(-1) < 30))
-    grey = ndimage.median_filter(grey.astype(np.uint8), 5) > 0
-    wings = []
-    for b in ids[counts >= min_cells]:
-        m = B == b
-        e = ndimage.distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1]
-        edge = m & (e < 1.5)
-        eave, ridge = int(round(np.percentile(Zi[edge], 15))), int(round(np.percentile(Zi[m], 97)))
-        if e.max() < 3.5 or ridge - eave > 2.2 * e.max():
-            continue
-        wings.append(b)
-    L = np.where(np.isin(B, wings), B, 0)
-    dL, (ir, ic) = ndimage.distance_transform_edt(L == 0, return_indices=True)
-    L = np.where((L > 0) | ((B == 0) & bld & (dL <= 2)), L[ir, ic], 0)
-    n = 0
-    for b in wings:
-        m = L == b
-        e = ndimage.distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1]
-        lod = B == b
-        el = ndimage.distance_transform_edt(np.pad(lod, 1))[1:-1, 1:-1]
-        eave = int(round(np.percentile(Zi[lod & (el < 1.5)], 15)))
-        ridge = max(int(round(np.percentile(Zi[lod], 97))), eave + 2)
-        reds = tid[m & (mats[tid] == ROOF) & ~grey & (tid != sheet)]
-        red = int(np.bincount(reds).argmax()) if len(reds) else pal(_hex("#ae7d64"), ROOF)
-        em = e[m].max()
-        rt = eave + np.round((ridge - eave) * (e - 1) / max(em - 1, 1)).astype(int)
-        for r, c in zip(*np.nonzero(m)):
-            col = sub[:, r, c]
-            gz, t = int(G[r, c]), int(rt[r, c])
-            if t <= gz + 2:
-                continue
-            col[max(eave, gz):] = 0
-            seg = col[gz:eave]
-            seg[(seg == 0) | np.isin(mats[seg], (1, 12, 20, 22))] = wall
-            col[max(eave, gz):t + 1] = sheet if grey[r, c] else red
-            n += 1
-    return len(wings), n
-
-
-def oberhaus(vol, g, pal, note):
-    """Veste Oberhaus (DOP20, LoD2): its ranges round the courtyards in one pale render under their red roofs. The
-    surface model gave them grey and beige patches and lumpy roofs with holes."""
-    from aoi import I0
-    dx = I0 - 1980
-    box = (225, 400, 2290 + dx, 2445 + dx)
-    lev, n = _tidy_buildings(vol, g, box, pal, (232, 226, 212))
-    # the sheet-metal roofs (the long range by St. Georg): the ortho's glare made them near white, the walls' own
-    # colour from above; the green-grey they are
-    sheet = pal((138, 150, 142), ROOF)
-    pale = {i for i, e in enumerate(pal.entries) if e[3] == ROOF and min(e[:3]) >= 160 and max(e[:3]) - min(e[:3]) < 24}
-    sub = vol[:, box[0]:box[1], box[2]:box[3]]
-    top = sub.shape[0] - 1 - np.argmax(sub[::-1] != 0, axis=0)
-    for r, c in zip(*np.nonzero(np.isin(np.take_along_axis(sub, top[None], 0)[0], list(pale)))):
-        col = sub[:, r, c]
-        col[top[r, c]] = sheet
-        if top[r, c] > 0 and col[top[r, c] - 1] in pale:
-            col[top[r, c] - 1] = sheet
-    n_w, n_e = _wing_roofs(vol, g, box, pal, (232, 226, 212))
-    note(f"Veste Oberhaus: {n} building columns in one render, {lev} roof lumps and holes levelled; {n_w} wings under "
-         f"clean hipped roofs with level eaves ({n_e} cells)")
-
-
-def _battlements(vol, g, line, wall, h, step):
-    """A curtain wall along `line` (grid coords): `h` m of masonry on the ground, merlons a metre high every other
-    metre along it. Cells where something already stands (a building, a tower) keep it. Returns the cells built."""
+def _curtain(vol, g, line, wall, h, step, cap):
+    """A curtain wall along `line` (grid coords): `h` m of masonry on the ground under a capping course of `cap`.
+    Cells where something already stands (a building, a tower) keep it. Returns the cells built."""
     n, seen = 0, set()
     for k, t in enumerate(np.arange(0, line.length, step)):
         x, y = line.interpolate(t).coords[0]
@@ -786,16 +655,18 @@ def _battlements(vol, g, line, wall, h, step):
         if vol[gz:gz + h + 2, r, c].any():
             continue
         vol[gz:gz + h, r, c] = wall
-        if int(t) % 2 == 0:
-            vol[gz + h, r, c] = wall
+        vol[gz + h, r, c] = cap
         n += 1
     return n
 
 
-def _parapets(vol, g, line, wall, step=0.5, drop=3):
-    """A crenellated parapet on the high side of a retaining wall (a bastion's face): where the ground falls `drop` m or
-    more across the line within 3 m, a metre of wall on its upper edge with merlons every other metre."""
-    n, seen = 0, set()
+def _parapets(vol, g, line, wall, cap, step=0.5, drop=3):
+    """A bastion's or a terrace's retaining wall. The terrain model rounds its face off into a slope of 2-4 m: where
+    the ground falls `drop` m or more across the line within 3 m, the two cells before the top edge stand as stone up
+    to the edge's level (a sheer face, as the photographs show it), a metre of parapet on the outer one under a coping
+    of `cap`; the mapped ways along its foot kept clear. Lower steps get their face in stone (it was the slope's grass
+    and soil). Returns the cells built up."""
+    n, done, faced = 0, set(), set()
     for t in np.arange(0.5, line.length - 0.5, step):
         (x0, y0), (x1, y1) = line.interpolate(t - 0.5).coords[0], line.interpolate(t + 0.5).coords[0]
         L = math.hypot(x1 - x0, y1 - y0) or 1
@@ -808,34 +679,43 @@ def _parapets(vol, g, line, wall, step=0.5, drop=3):
                 prof.append((int(g[r, c]), o, r, c))
         if len(prof) < 7:
             continue
+        for gz, o, r, c in prof:
+            if (r, c) in faced or not (vol.inside(r - 1, c - 1) and vol.inside(r + 1, c + 1)):
+                continue
+            faced.add((r, c))
+            lo = int(min(g[r - 1, c], g[r + 1, c], g[r, c - 1], g[r, c + 1]))
+            if gz - lo >= 2:
+                vol[lo:gz - 1, r, c] = wall
         hi, lo = max(p[0] for p in prof), min(p[0] for p in prof)
         if hi - lo < drop:
             continue
-        side = 1 if prof[-1][0] > prof[0][0] else -1
-        # the first cell from the low side that is up at the top: the parapet stands on the edge
-        for gz, o, r, c in (prof if side > 0 else prof[::-1]):
-            if gz >= hi - 1:
-                break
-        if (r, c) in seen or vol[gz:gz + 3, r, c].any():
-            continue
-        seen.add((r, c))
-        vol[gz, r, c] = wall
-        if int(t) % 2 == 0:
-            vol[gz + 1, r, c] = wall
-        n += 1
+        up = prof if prof[-1][0] > prof[0][0] else prof[::-1]  # from the low side up
+        k = next(i for i, p in enumerate(up) if p[0] >= hi - 1)
+        top = up[k][0]
+        front = [p for p in up[max(k - 2, 0):k]]
+        for i, (gz, o, r, c) in enumerate(front):
+            if (r, c) in done or _on_way(r, c) or gz >= top or vol[gz:top + 2, r, c].any():
+                continue
+            done.add((r, c))
+            vol[gz:top, r, c] = wall
+            if i == 0:
+                vol[top, r, c] = wall
+                vol[top + 1, r, c] = cap
+            n += 1
     return n
 
 
 def fortresses(vol, g, pal, note, osm):
     """Veste Oberhaus and Veste Niederhaus read as a town of white houses on the hill: OSM's walls (barrier=wall, the
     curtain wall down the slope between the two) were not built at all, and the bastions' retaining walls stood bare.
-    Curtain walls 4 m high and parapets on the bastions, both crenellated, in the fortress's pale render."""
+    Curtain walls 4 m high, the bastions' faces and parapets on them, in the grey-brown rubble stone of the
+    photographs under a lighter stone coping (scripts/veste.py: its sources)."""
     from shapely.affinity import translate
     from shapely.geometry import box
     from aoi import C0, I0, R0
     dx = I0 - 1980
     area = box(2150 + dx, 130, 2700 + dx, 600)  # the hill from Oberhaus down to the Niederhaus' point
-    wall = pal(_hex("#d9d1c0"), CLASSIC)
+    wall, cap = pal(*veste.STONE), pal(*veste.STONE_CAP)
     n_w = n_p = 0
     for _, t, line in osm.lines:
         line = translate(line, C0, R0)  # (the region's cells to the project grid's: exact, whole metres)
@@ -848,10 +728,10 @@ def fortresses(vol, g, pal, note, osm):
         if not (t.get("historic") or (y1 < 440 and x1 < 2500 + dx) or (x0 >= 2450 + dx and x1 <= 2600 + dx)):
             continue
         if b in ("wall", "city_wall"):
-            n_w += _battlements(vol, g, line, wall, 4, 0.5)
+            n_w += _curtain(vol, g, line, wall, 4, 0.5, cap)
         elif b == "retaining_wall":
-            n_p += _parapets(vol, g, line, wall)
-    note(f"fortresses: {n_w} cells of curtain wall, {n_p} of parapets on the bastions")
+            n_p += _parapets(vol, g, line, wall, cap)
+    note(f"fortresses: {n_w} cells of curtain wall, {n_p} of the bastions' and terraces' walls built up")
 
 
 def poststeg(vol, g, note):
@@ -938,8 +818,8 @@ def build(vol, g, pal, note, osm=None):
         dom(vol, g, pal, note)
     if here("niederhaus"):
         niederhaus(vol, g, pal, note)
-    if here("oberhaus"):
-        oberhaus(vol, g, pal, note)
+    if here("oberhaus") and osm is not None:
+        oberhaus(vol, g, pal, note, osm)
     if here("poststeg"):
         poststeg(vol, g, note)
     if osm is not None:
