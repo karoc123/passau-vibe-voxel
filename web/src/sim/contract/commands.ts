@@ -54,6 +54,9 @@ export type SimCommand = PlayerCommand;
  *   reload        the weapon in slot (on foot) reloaded from what its player carries, if its magazine is not full
  *   bandage       a bandage put on while the player stands on foot (sim/kit.ts): their health back by some points
  *                after a few seconds; walking off or being hurt in between undoes it, the bandage kept
+ *   revive        E held (held) or let go beside a player down: the host brings back the nearest one down on foot
+ *                 within Tuning.health.revive.reach of where it has this walker once it is held that long, the
+ *                 walker still on foot and in reach (sim/health.ts); let go, moved off or down itself first, it is undone
  *   take          the weapon lying nearest the player on foot (sim/loot.ts) swapped for the one in its slot, that one
  *                 put down where they stand (what is of use is taken by walking over it, unasked)
  *   signal        switch the blue lights and siren of the car at whose wheel the player is, if it has them
@@ -71,6 +74,7 @@ export type PlayerCommand =
   | { kind: 'fire'; slot: number; h: number; pitch: number; to?: { x: number; y: number; z: number } }
   | { kind: 'reload'; slot: number }
   | { kind: 'bandage' }
+  | { kind: 'revive'; held: boolean }
   | { kind: 'take' }
   | { kind: 'signal'; car: number }
   | { kind: 'name'; name: string };

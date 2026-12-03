@@ -204,6 +204,8 @@ export class WorldSim {
   // the vehicles at 0, wrecks ("car:12", "craft:3"); the last place each player stood on the ground
   private readonly wrecks = new Set<string>();
   private readonly safe = new Map<PlayerId, WalkPose>();
+  // the revives under way, by the player holding E: whom they bring back, since when (s of the sim's clock)
+  private readonly revives = new Map<PlayerId, { who: PlayerId; since: number }>();
   // the stands' cars' ids: far past any the traffic reaches, so stocking a car never shifts the traffic's own
   private nextStandCar = STAND_CARS;
   /** the stands of placed vehicles (sim/stands.ts), when the host asked for them */
@@ -686,8 +688,9 @@ export class WorldSim {
         const s = this.seat(p);
         if (s?.role !== cmd.role) break;
         if (cmd.seq !== undefined) taken?.(this.tick + 1);
-        // (one down, or at the wheel of a wreck, steers nothing: handsOff and wreck let go of the controls once)
-        if (this.lives.down.has(p) || (s.role !== 'walker' && this.wrecks.has(lifeKey(s.entity as Life)))) break;
+        // (one down, or at the wheel of a wreck, steers nothing: handsOff and wreck let go of the controls once; one
+        // down on foot crawls, walkPose)
+        if (s.role !== 'walker' && (this.lives.down.has(p) || this.wrecks.has(lifeKey(s.entity as Life)))) break;
         if (cmd.role === 'driver') this.phys?.input(p, cmd.input);
         else if (cmd.role === 'pilot') (this.craftOf(p) as CraftState).input = cmd.input;
         else if (!this.walkPose(p, cmd.input)) this.result(p, cmd.kind, false, 'walker');
@@ -706,6 +709,13 @@ export class WorldSim {
         break;
       }
       case 'take': this.swapLoot(p); break;
+      case 'revive': {
+        const who = cmd.held === true ? this.downNear(p) : null;
+        // (a held E sent again goes on with the one it holds for)
+        if (!who) this.revives.delete(p);
+        else if (this.revives.get(p)?.who !== who) this.revives.set(p, { who, since: this.clock });
+        break;
+      }
       case 'bandage': {
         const P = this.players.get(p), f = this.seat(p)?.role === 'walker' ? P?.walk?.pose : undefined;
         if (P && f && !this.lives.down.has(p) && this.lives.hp(lifeKey({ kind: 'player', id: p })) !== undefined) this.kitOf(P).bandage(this.clock, f);
@@ -1293,9 +1303,10 @@ export class WorldSim {
     const to = a && b ? carried(a, b, W.from) : null, gone = to && this.clear(to.x, to.z, W.from.y + to.dy) ? to : null;
     const from = gone ? { ...W.from, x: gone.x, z: gone.z, y: W.from.y + gone.dy } : W.from;
     // (on the hook's line, a point within its reach of the pose before: the reel's speed any way, a little over)
-    W.hooked = !!reelTo(W.from, hook);
-    const reel = HOOK.speed * 1.2, B = this.tuning.walk;
-    const bound = boundWalk(from, pose, this.clock - W.fromAt, W.hooked ? { ...B, speed: Math.max(B.speed, reel), climb: Math.max(B.climb, reel) } : B), S = W.sent, dt = this.clock - S.at;
+    // (down: a crawl, no line)
+    const down = this.lives.down.has(player), reel = HOOK.speed * 1.2, B = this.tuning.walk;
+    W.hooked = !down && !!reelTo(W.from, hook);
+    const bound = boundWalk(from, pose, this.clock - W.fromAt, down ? { ...B, ...B.crawl } : W.hooked ? { ...B, speed: Math.max(B.speed, reel), climb: Math.max(B.climb, reel) } : B), S = W.sent, dt = this.clock - S.at;
     // Kept out of the solid things as the host has them (a page walking through a parked car is seen beside it, shoots
     // and boards from there); not told: a fair page is only ever in one by the tick or two it sees a moving car late,
     // and its own walk pushes it out in its next frame. A roof within a step is stood on, or being climbed
@@ -1655,9 +1666,12 @@ export class WorldSim {
     if (k) k.injured = false;
   }
 
-  // a player down back at full health, on foot where they last stood; out of a seat held first
-  private comeBack(player: PlayerId) {
+  // a player down back on foot where they last stood (crawled to), at full health or, hp, at that; out of a seat held
+  // first
+  private comeBack(player: PlayerId, hp?: number) {
     this.whole(player);
+    const max = this.tuning.health.player.max;
+    if (hp !== undefined && hp < max) this.lives.take({ kind: 'player', id: player }, max, max - hp);
     const P = this.players.get(player), s = this.seat(player), e = s && this.entities.pose(s.entity);
     if (!s) return;
     const was: WalkPose | null = this.safe.get(player) ?? P?.walk?.pose ?? (e ? { ...e, moving: false } : null);
@@ -1667,8 +1681,24 @@ export class WorldSim {
     if (this.walk(player, at)) this.due.push({ kind: 'back', player, to: { ...this.players.get(player)!.walk!.pose } });
   }
 
-  // the tick's harm the host finds itself (the drivers' contacts, the walkers' falls), the players due back, the
-  // lives of what left the world forgotten
+  // m from reviver on foot (not down) to who, down on foot, within Tuning.health.revive.reach; else Infinity
+  private reviveReach(reviver: PlayerId, who: PlayerId) {
+    const R = this.tuning.health.revive.reach;
+    const a = reviver !== who && this.inWorld(reviver)?.role === 'walker' ? this.players.get(reviver)?.walk?.pose : undefined;
+    const b = this.lives.down.has(who) && this.seat(who)?.role === 'walker' ? this.players.get(who)?.walk?.pose : undefined;
+    const d = a && b && Math.abs(a.y - b.y) <= R ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
+    return d <= R ? d : Infinity;
+  }
+
+  // the player down nearest to reviver within reach (reviveReach), or null
+  private downNear(reviver: PlayerId) {
+    let best: PlayerId | null = null, bd = Infinity;
+    for (const q of this.lives.down.keys()) { const d = this.reviveReach(reviver, q); if (d < bd) { best = q; bd = d; } }
+    return best;
+  }
+
+  // the tick's harm the host finds itself (the drivers' contacts, the walkers' falls), the revives held long enough,
+  // the players due back, the lives of what left the world forgotten
   private harm() {
     for (const [p, P] of this.players) {
       const s = P.seat;
@@ -1679,6 +1709,11 @@ export class WorldSim {
         if (v) this.crash({ kind: 'car', id: s.entity.id }, 'crash', v);
       }
       if (s?.role === 'walker' && P.walk) this.fall(p, P.walk);
+    }
+    const V = this.tuning.health.revive;
+    for (const [p, r] of this.revives) {
+      if (this.reviveReach(p, r.who) === Infinity) this.revives.delete(p);
+      else if (this.clock - r.since >= V.ms / 1000 - 1e-9) { this.revives.delete(p); this.comeBack(r.who, V.hp); }
     }
     for (const [p, at] of this.lives.down) if (at <= this.clock + 1e-9) this.comeBack(p);
     for (const [p, P] of this.players) {
@@ -1708,7 +1743,7 @@ export class WorldSim {
       if (h / (F.ticks * STEP) > FALL_PACE) this.crash({ kind: 'player', id: player }, 'fall', Math.sqrt(2 * GRAVITY * h));
     }
     const p = W.pose, under = this.ground?.support(p.x, p.z, p.y + 0.5);
-    if (!W.fall && !p.swim && !W.on && !this.lives.down.has(player) && (under === undefined || Math.abs(p.y - under) < 0.5)) this.safe.set(player, p);
+    if (!W.fall && !p.swim && !W.on && (under === undefined || Math.abs(p.y - under) < 0.5)) this.safe.set(player, p);
   }
 
   // ------------------------------------------------------------------ the enemies on foot (sim/enemies/)

@@ -93,7 +93,9 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
   for (const [id, owner] of sim.avatars) {
     const w = sim.players.get(owner)?.walk;
     if (!w || (S && !S.sees('avatar', id, w.pose.x, w.pose.z))) continue;
-    const a = wire.avatar({ id, player: owner, pose: w.pose, prev: w.prev });
+    // (down: drawn lying, the host's word only; on both poses, or a still one would differ from its prev each tick)
+    const down = sim.lives.down.has(owner) || undefined;
+    const a = wire.avatar({ id, player: owner, pose: { ...w.pose, down }, prev: { ...w.prev, down } });
     if (a) avatars.push(a);
     if (owner !== player && w.line && !sim.lives.down.has(owner)) hooks.push({ player: owner, ...w.line });
   }

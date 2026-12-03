@@ -2,8 +2,8 @@
 // CloneLink, so commands cross as JSON and snapshots as clones) on a synthetic flat world: an MG hit lowers a player's
 // health and a helicopter's (its pilot takes a share), and the pages see it; quiet ticks send no health at all; two
 // grenades wreck the helicopter (its pilot hurt, not killed; the pilot's climb no more taken; its seat refused once
-// left); a player shot to 0 is down (their walk not taken), then back at full health where they stood, told by the
-// event; a fall of 20 m on foot hurts, one of 2 m does not. The pages see the wreck as one (CraftView.wreck) and draw
+// left); a player shot to 0 is down (a crawl), then back at full health where they crawled to, told by the event, or
+// sooner at low health by another holding E beside them for long enough; a fall of 20 m on foot hurts, one of 2 m does not. The pages see the wreck as one (CraftView.wreck) and draw
 // it so (view/crafts/wreck.ts): charred, its rotors still, smoke over it, one draw call more for any number of wrecks.
 // usage (in web/): node tools/health.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
@@ -106,20 +106,56 @@ await tick(3);
 const r = P.c.results('enterSeat');
 check(P.c.seat()?.role === 'walker' && r.length === 1 && !r[0].ok, `out of the wreck, its pilot's seat is refused (${JSON.stringify(r)})`);
 
-// B shot to 0: down, then back
+// B shot to 0: down; crawling (its walk taken at a crawl, no faster); back on its own at full health after the time
+// down, where it crawled to. Down again: A holding E beside B, let go early, leaves B down; held 3 s, B is back at low
+// health
 walk(A, 100, 100);
 await tick(10);
-const bAt = { ...sim.players.get('b').walk.pose };
-for (let i = 0; i < 30 && !sim.isDown('b'); i++) { fireAt(A, 'mg', 110, G + 1.2, 100); await tick(4); }
+const bPose = () => sim.players.get('b').walk.pose;
+const shootDown = async () => {
+  for (let i = 0; i < 30 && !sim.isDown('b'); i++) { fireAt(A, 'mg', bPose().x, G + 1.2, bPose().z); await tick(4); }
+  return sim.tick;
+};
+let downAt = await shootDown();
 check(sim.isDown('b') && hp(B.c, 'player:b') === 0 && hp(A.c, 'player:b') === 0, `B shot to 0 is down, on both pages (${hp(B.c, 'player:b')})`);
-const since = sim.tick;
-B.c.send({ kind: 'seatInput', role: 'walker', input: { ...bAt, x: bAt.x + 2, moving: true } });
-await tick(3);
-check(Math.abs(sim.players.get('b').walk.pose.x - bAt.x) < 0.01, 'a walk of B down is not taken');
-await tick(Math.ceil(HEALTH.downMs / 1000 / STEP) + 2);
+// (B's page asks for v m/s along x for s seconds; how far the host has B go)
+const crawl = async (v, s) => {
+  const p0 = { ...bPose() };
+  for (let i = 1; i <= Math.round(s / STEP); i++) { B.c.send({ kind: 'seatInput', role: 'walker', input: { ...p0, x: p0.x + v * i * STEP, moving: true } }); await tick(); }
+  return bPose().x - p0.x;
+};
+const C = sim.tuning.walk.crawl, slow = await crawl(C.speed, 1), rush = await crawl(6, 1), most = C.speed + C.slack / STEP;
+check(Math.abs(slow - C.speed) < 0.05 && rush <= most + 0.01 && rush < 3,
+  `B down crawls: ${slow.toFixed(2)} m in 1 s at a crawl taken, ${rush.toFixed(2)} of 6 m asked at a run (at most ${most.toFixed(2)})`);
+const crawled = { ...bPose() }, downTicks = Math.ceil(HEALTH.downMs / 1000 / STEP);
+await tick(downAt + downTicks - 30 - sim.tick);
+const stillDown = sim.isDown('b'), since = sim.tick;
+await tick(32);
 const back = B.c.eventsSince(since).find((e) => e.kind === 'back' && e.player === 'b');
-check(!sim.isDown('b') && hp(B.c, 'player:b') === null && hp(A.c, 'player:b') === null, 'B is back at full health after the time down, on both pages');
-check(back && Math.hypot(back.to.x - bAt.x, back.to.z - bAt.z) < 0.5, `B's page is told where B is back (${JSON.stringify(back?.to)})`);
+check(stillDown && !sim.isDown('b') && hp(B.c, 'player:b') === null && hp(A.c, 'player:b') === null,
+  `B, left alone, is down for ${HEALTH.downMs / 1000} s (still down 1 s before: ${stillDown}), then back at full health, on both pages`);
+check(back && Math.hypot(back.to.x - crawled.x, back.to.z - crawled.z) < 0.5, `B's page is told B is back where it crawled to (${JSON.stringify(back?.to)})`);
+
+downAt = await shootDown();
+walk(A, bPose().x - 1.5, bPose().z);
+await tick(3);
+A.c.send({ kind: 'revive', held: true });
+await tick(Math.round(1.5 / STEP));
+A.c.send({ kind: 'revive', held: false });
+await tick(Math.round(2 / STEP));
+const early = sim.isDown('b') && hp(B.c, 'player:b') === 0;
+const lay = { ...bPose() }, held = sim.tick, due = held + Math.round(HEALTH.revive.ms / 1000 / STEP);
+A.c.send({ kind: 'revive', held: true });
+let upAt = 0;
+for (let i = 0; i < 4 / STEP && !upAt; i++) { await tick(); if (!sim.isDown('b')) upAt = sim.tick; }
+await tick(3);
+const up = B.c.eventsSince(held).find((e) => e.kind === 'back' && e.player === 'b');
+check(early, 'A holding E beside B for 1.5 s and letting go leaves B down');
+check(upAt && Math.abs(upAt - due) <= 2 && upAt - downAt < downTicks && hp(B.c, 'player:b') === HEALTH.revive.hp && hp(A.c, 'player:b') === HEALTH.revive.hp
+  && up && Math.hypot(up.to.x - lay.x, up.to.z - lay.z) < 0.5,
+  `A holding E beside B for ${HEALTH.revive.ms / 1000} s brings B back (after ${((upAt - held) * STEP).toFixed(2)} s) where B lay, at ${hp(B.c, 'player:b')} on B's page and ${hp(A.c, 'player:b')} on A's`);
+// (whole again for the falls)
+sim.lives.heal('player:b');
 
 // falls on foot: 2 m nothing, 20 m hurts
 const fallFrom = async (p, x, h) => {

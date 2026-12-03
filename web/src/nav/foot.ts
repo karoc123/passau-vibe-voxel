@@ -10,11 +10,13 @@ import { roofUnder, type Solid } from '../sim/solids';
 import { HEAD, stride } from '../sim/walk';
 import { HOOK, hookAim, hookFeet, holdAt, type HookHold } from '../sim/hook';
 import { Walker } from '../sim/walker';
+import { WALK_BOUNDS } from '../sim/walk-bounds';
 
 const WALK_FOV = 65;
 // the pace (m/s, the walker's own measure) walking and running; injured, the run at RUN_INJURED of it; crouching, either
-// at CROUCHED of it and the eyes CROUCH_DOWN m lower
-const WALK = 6, RUN = 20, RUN_INJURED = 0.85, CROUCHED = 0.55, CROUCH_DOWN = 0.35;
+// at CROUCHED of it and the eyes CROUCH_DOWN m lower; down, a crawl at the host's bound (WALK_BOUNDS.crawl.speed), the eyes
+// CRAWL_EYES m over the ground
+const WALK = 6, RUN = 20, RUN_INJURED = 0.85, CROUCHED = 0.55, CROUCH_DOWN = 0.35, CRAWL_EYES = 0.4;
 
 /** the keys on foot: W/S forward and back, A/D a step sideways (right +1), the arrows left and right turn (the mouse
  * turns too, but a keyboard alone still can) */
@@ -102,12 +104,13 @@ export class Foot extends Walker<THREE.Vector3> {
   }
 
   // the arrows turn, W/S walk, A/D step sideways (Shift runs, not crouching), else the stick; injured: the
-  // run slower
-  updateWalk(dt: number, stick: Stick, injured = false) {
+  // run slower; down: a crawl
+  updateWalk(dt: number, stick: Stick, injured = false, down = false) {
     const K = this.keys, { go, side, turn } = footKeys(K);
     if (turn) this.look(-turn * (K.shift ? 2.6 : 1.8) * dt, 0);
     const held = this.followHold(), run = K.shift && !this.crouching;
-    this.move(dt, this.solids(this.pos), (run ? RUN * (injured ? RUN_INJURED : 1) : WALK) * (this.crouching ? CROUCHED : 1), (yaw, pace) => {
+    const pace = down ? WALK_BOUNDS.crawl.speed : (run ? RUN * (injured ? RUN_INJURED : 1) : WALK) * (this.crouching ? CROUCHED : 1);
+    this.move(dt, this.solids(this.pos), pace, (yaw, pace) => {
       if (go || side) return stride(yaw, go, side, pace);
       if (!stick) return null;
       const [f, r] = stick;
@@ -116,7 +119,8 @@ export class Foot extends Walker<THREE.Vector3> {
     // (reeled onto its roof and let go there: on it from this frame, or the vehicle drives on from under the feet
     // before the walk has found what it stands on)
     if (held && !this.hook && roofUnder([held], this.pos.x, this.pos.z, this.feet + 0.02)) this.on = held;
-    if (this.crouching) this.pos.y -= CROUCH_DOWN;
+    if (down && !this.swimming) this.pos.y = this.feet + CRAWL_EYES;
+    else if (this.crouching) this.pos.y -= CROUCH_DOWN;
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch, this.yaw + Math.PI, 0, 'YXZ'));
     this.glide.place(this.pos, q, WALK_FOV, false, dt);
     const look = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));

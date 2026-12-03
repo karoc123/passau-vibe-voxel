@@ -55,7 +55,7 @@ const STEP_DOWN = 1.7;
 
 export class Nav {
   mode: Mode = 'orbit';
-  /** the player is down (their health at 0): the walk and the arms held still till the host has them back */
+  /** the player is down (their health at 0): a crawl, the arms held still, till the host has them back */
   held = false;
   /** the craft the player is in (craft.ts): in mode craft, or the car driven in mode ride */
   craft: PlayerCraft | null = null;
@@ -146,7 +146,8 @@ export class Nav {
 
   /** Space on foot (the touch Jump button) */
   jump() {
-    if (this.onFoot) this.foot.jump();
+    // (down: a crawl only)
+    if (this.onFoot && !this.held) this.foot.jump();
   }
 
   /** the grappling hook fired on foot (the right button, the touch button) */
@@ -218,7 +219,7 @@ export class Nav {
       if (this.onFoot && e.code === 'KeyQ' && !e.repeat) { this.hookShot(); e.preventDefault(); return; }
       if (this.onFoot && e.code === 'KeyC' && !e.repeat) { this.foot.crouching = !this.foot.crouching; e.preventDefault(); return; }
       if (this.onFoot && e.code === 'ControlLeft') { this.foot.crouching = true; e.preventDefault(); return; }
-      if (e.code === 'Space' && this.onFoot) { this.foot.jump(); e.preventDefault(); return; }
+      if (e.code === 'Space' && this.onFoot) { this.jump(); e.preventDefault(); return; }
       const k = MoveKeys.of(e.code);
       if (!k) return;
       K.add(k);
@@ -718,7 +719,7 @@ export class Nav {
     if (!this.onFoot && this.body) { this.body = null; this.sim?.send({ kind: 'leaveSeat' }); }
     // (down: the line lets go)
     if (this.held) this.foot.unhook();
-    if (this.onFoot && !this.held) this.foot.updateWalk(dt, this.footTouch.move, !!this.sim?.kit()?.injured);
+    if (this.onFoot) this.foot.updateWalk(dt, this.footTouch.move, !!this.sim?.kit()?.injured, this.held);
     else if (this.onMap) this.orbit.update(dt);
     const hand = this.onFoot && !this.held && (this.foot.hook || this.hookLine.flying) ? this.hand() : null;
     if (!this.craftView) this.hookLine.show(hand, this.foot.hook && this.foot.anchor, dt);

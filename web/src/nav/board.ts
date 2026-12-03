@@ -8,6 +8,7 @@ import { fromBox, type Box } from '../sim/walk-bounds';
 import type { Picked } from '../view/life';
 import type { PlayerCraft } from './craft';
 import type { PassengerMode } from './passenger';
+import { HEALTH } from '../sim/health';
 import { gameKey } from './input';
 import type { Nav } from './nav';
 
@@ -17,7 +18,8 @@ import type { Nav } from './nav';
 // walker, and that the seat is free); only once it is taken does the vehicle's shell take over, asking again for the
 // seat it now holds (a no-op). E is the one key for what is within reach (owner 2026-12-02): on foot it takes the
 // weapon offered or gets in, whichever is nearer; in any vehicle it gets out onto foot beside it (Nav.getOut; out of
-// an aircraft high up: under a paraglider), so no vehicle's own keys have E. Under the paraglider E folds it away; X
+// an aircraft high up: under a paraglider), so no vehicle's own keys have E. Beside another player down, E held
+// revives them before anything else (the host times it and brings them back: sim/health.ts revive). Under the paraglider E folds it away; X
 // only opens one in the air on foot (a jump, a fall, on the hook's line).
 // C changes seats in any vehicle with more than one, to the next free one in its seats' order (sim/seats.ts: the
 // controls, then each gun, then the plain seats, round again), so one player alone can man the controls and a gun; on
@@ -26,6 +28,8 @@ import type { Nav } from './nav';
 
 // m from its sides: a step inside the host's Tuning.walk.board, so a walk the host has not yet taken is no refusal
 const REACH = 3;
+// a player down is offered for a revive a step inside the host's reach, as REACH is
+const REVIVE_REACH = HEALTH.revive.reach - 0.5;
 // (one is got into only where the host placed it, before its flight)
 const NOT_BOARDED = 'paraglider';
 /** the keys: E for what is within reach, X the paraglider opened */
@@ -41,6 +45,9 @@ export class Boarding {
   private pending: { t: Target; at: number } | null = null;
   // the seat switch asked for: the seat it was asked from and when
   private changing: { from: Seat; at: number } | null = null;
+  // the player down E revives now (on foot), and the one E is held for
+  private downed: { player: string; label: string } | null = null;
+  private reviving: { player: string; label: string } | null = null;
 
   constructor(private readonly nav: Nav, private readonly shells: () => readonly PlayerCraft[], private readonly say: (s: string) => void,
     private readonly passenger: () => PassengerMode | null) {
@@ -51,13 +58,20 @@ export class Boarding {
       e.preventDefault();
       e.stopPropagation();
     }, { capture: true });
+    addEventListener('keyup', (e) => { if (e.code === 'KeyE') this.release(); });
+    // (a keyup missed while the window was away)
+    addEventListener('blur', () => this.release());
   }
 
   /** what the button says, or null: hidden. key: on a keyboard */
   label(key: boolean) {
     const t = this.target, along = t?.role === 'passenger';
     const nav = this.nav, E = key ? 'E: ' : '';
+    // (down: a crawl, nothing within reach taken)
+    if (nav.onFoot && nav.held) return null;
     if (nav.onFoot) {
+      if (this.reviving) return `Reviving ${this.reviving.label}…`;
+      if (this.downed) return `${E}${key ? 'hold to revive' : 'Hold to revive'} ${this.downed.label}`;
       const w = this.offered();
       if (w) return `${E}${key ? 'take' : 'Take'} ${w.name}`;
       return t ? `${E}${along ? (key ? 'ride' : 'Ride') + ' along in' : (key ? 'get' : 'Get') + ' in'} ${t.label}` : this.pending ? 'Getting in…'
@@ -71,7 +85,13 @@ export class Boarding {
   press(key?: BoardKey) {
     const nav = this.nav, sim = nav.sim;
     if (!nav.onFoot) return key !== 'KeyX' && this.canGetOut() && nav.getOut();
+    if (nav.held) return false;
     const t = this.target;
+    if (key !== 'KeyX' && this.downed && sim) {
+      sim.send({ kind: 'revive', held: true });
+      this.reviving = this.downed;
+      return true;
+    }
     if (key !== 'KeyX' && this.offered()) { nav.arms.take(); return true; }
     // (the button gets in where there is something to get into, as E)
     if (key === 'KeyX' || (!key && !t)) return nav.openWing();
@@ -81,6 +101,13 @@ export class Boarding {
     this.pending = { t, at: performance.now() };
     this.target = null;
     return true;
+  }
+
+  /** E (or the button) let go: a revive held undone, unless the host has brought them back already */
+  release() {
+    if (!this.reviving) return;
+    this.nav.sim?.send({ kind: 'revive', held: false });
+    this.reviving = null;
   }
 
   /** every frame before Nav's update (main.ts): the answer to the seat asked for, and what is within reach */
@@ -98,6 +125,22 @@ export class Boarding {
       else if (performance.now() - C.at > 3000) this.changing = null;
     }
     this.target = nav.onFoot && !this.pending ? this.find() : null;
+    this.downed = nav.onFoot && !nav.held ? this.findDown() : null;
+    // (back, or out of reach: the host has dropped the revive)
+    if (this.reviving && this.downed?.player !== this.reviving.player) this.reviving = null;
+  }
+
+  // the player down nearest within REVIVE_REACH on foot (their health at 0, as the host tells it), or null
+  private findDown() {
+    const nav = this.nav, sim = nav.sim, me = nav.mapPose();
+    if (!sim) return null;
+    let best: { player: string; label: string } | null = null, bd = REVIVE_REACH;
+    for (const { player, pose } of nav.life?.avatarsDrawn() ?? []) {
+      if (player === sim.player || sim.health(`player:${player}`)?.hp !== 0 || Math.abs(pose.y - me.y) > REVIVE_REACH) continue;
+      const d = Math.hypot(pose.x - me.x, pose.z - me.z);
+      if (d <= bd) { best = { player, label: sim.nameOf(player) || player }; bd = d; }
+    }
+    return best;
   }
 
   /** what the seat switch's button says, or null: hidden (in no vehicle, or no other seat of it free) */

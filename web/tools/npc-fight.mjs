@@ -227,7 +227,7 @@ check(fighting >= 1 && kbs < 3, `10 NPCs in sight, ${fighting} fighting, cost a 
 
 // the host's cost: 10, then 50 NPCs (a fifth fighting D, kept on their feet)
 const heal = sim.harm.bind(sim);
-sim.harm = () => { heal(); sim.lives.heal('player:d'); };
+sim.harm = () => { heal(); sim.lives.heal('player:d'); sim.lives.down.delete('d'); };
 const cost = async (n) => {
   for (const id of [...N.all.keys()]) N.all.delete(id);
   for (let k = 0; k < n; k++) {

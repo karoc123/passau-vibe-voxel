@@ -19,7 +19,7 @@ export interface WalkPose extends Pose { moving: boolean; arm?: WeaponId; swim?:
    * reel's speed while it is, and counts no fall) */
   hook?: { x: number; y: number; z: number };
   line?: HookLineSample;
-  /** lying where it fell (a dead NPC) */
+  /** lying where it fell (a dead NPC, a player down: the host's word) */
   down?: boolean;
   /** an NPC's: what enemy it is (drawn as one), about to do something to see coming (a blow drawn back, a fuse) */
   enemy?: EnemyKind;

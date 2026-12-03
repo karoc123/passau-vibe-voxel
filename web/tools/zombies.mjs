@@ -61,8 +61,8 @@ const walk = (p, x, z, h = 0, y = G) => {
 const hp = (name) => sim.lives.hp(`player:${name}`) ?? 100;
 const zombies = (kind) => [...N.all.values()].filter((n) => n.kind === kind && n.dead === null);
 const clearAll = () => { for (const [id, n] of N.all) if (n.kind !== 'guard') N.all.delete(id); };
-// (healed as one come back: whole, no injury)
-const heal = (name) => { sim.lives.heal(`player:${name}`); sim.kitOf(sim.players.get(name)).injured = false; };
+// (healed as one come back: whole, no injury, not down: a down lasts longer than the scenes between)
+const heal = (name) => { sim.lives.heal(`player:${name}`); sim.lives.down.delete(name); sim.kitOf(sim.players.get(name)).injured = false; };
 
 const A = add('a');
 walk(A, 100.5, 90.5, Math.PI);
