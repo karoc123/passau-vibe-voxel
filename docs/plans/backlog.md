@@ -29,16 +29,9 @@ Commits stay local.
 
 The owner allows rebuilds for these entries.
 
-### 12. Spitalhofstraße 34
-- **How:**
-  - Rebuild the override (`scripts/overrides/building/135267426.json`) from LoD2, the surface model and the
-    orthophoto.
-  - If it is not clearly better than no override, remove the override.
-- **Judging:** the owner judges the look.
-
 ### Last: Spitalhofstraße 34 after an open photo
 - **How:**
-  - Refine the override after a photo from Mapillary (CC-BY-SA) or Wikimedia Commons, translated into the override's
-    values.
+  - Write an override (the building is LoD2's alone now) after a photo from Mapillary (CC-BY-SA) or Wikimedia
+    Commons, translated into the override's values.
   - Credit the source in the override's `note`.
 - **Not:** Google Street View, whose terms forbid content made from it, also by eye.
