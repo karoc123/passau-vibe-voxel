@@ -3627,8 +3627,45 @@ def piers_vehicles(ctx):
     PIER_INSET, PIER_WATER, PIER_CLEAR, PIER_MIN, PIER_REACH = 0.75, 25.0, 1.0, 2, 30.0
     _rail_kinds = ("rail", "tram", "light_rail", "narrow_gauge", "subway")
 
+    deck_top = np.where(deck, np.round(g + deck_h), 0).astype(np.int32)  # the first free voxel over the deck
+
+    def at(x, y):
+        c, r = int(math.floor(x)), int(math.floor(y))
+        return (r, c) if 0 <= r < D and 0 <= c < W else None
+
+    def deck_section(line, dist, layer):
+        """the deck across line at dist: (the point, the way's direction t, its normal n, the first free voxel over
+        the deck there, [metres of deck towards -n, towards +n]), or None where the way has no deck of its layer"""
+        p, q = line.interpolate(max(dist - 1, 0)), line.interpolate(min(dist + 1, line.length))
+        P = line.interpolate(dist)
+        tx, ty = q.x - p.x, q.y - p.y
+        tl = math.hypot(tx, ty)
+        if tl < 1e-6:
+            return None
+        tx, ty = tx / tl, ty / tl
+        nx, ny = -ty, tx
+        ref = None
+        for a in (0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2):
+            rc = at(P.x + nx * a, P.y + ny * a)
+            if rc and deck[rc] and deck_lay[rc] == layer + 1:
+                ref = int(deck_top[rc]); break
+        if ref is None:
+            return None
+        # as far as deck of this level goes, over gaps of up to 6 m (between twin carriageways)
+        ext = [0.0, 0.0]
+        for k, sgn in enumerate((-1, 1)):
+            gap = 0.0
+            for a in np.arange(0.5, PIER_REACH, 0.5):
+                rc = at(P.x + nx * a * sgn, P.y + ny * a * sgn)
+                if rc and deck[rc] and abs(int(deck_top[rc]) - ref) <= 2:
+                    ext[k], gap = a, 0.0
+                else:
+                    gap += 0.5
+                    if gap > 6:
+                        break
+        return P, (tx, ty), (nx, ny), ref, ext
+
     def bridge_piers():
-        deck_top = np.where(deck, np.round(g + deck_h), 0).astype(np.int32)  # the first free voxel over the deck
         wd = ndimage.distance_transform_edt(water_)  # metres from the bank (0 on land)
         clr = np.zeros((D, W), np.uint8)  # ways on the ground (and their margins)
         burn(clr, [(l_.buffer(max(way_width(t_) if t_.get("highway") else 3.8, 2.0) / 2 + PIER_CLEAR), 1)
@@ -3641,42 +3678,15 @@ def piers_vehicles(ctx):
         outlines = [(g_, t_.get("bridge:structure")) for _, _, t_, g_ in osm.areas_with("man_made", ("bridge",))]
         pier = np.zeros((D, W), bool)
 
-        def at(x, y):
-            c, r = int(math.floor(x)), int(math.floor(y))
-            return (r, c) if 0 <= r < D and 0 <= c < W else None
-
         def place(line, dist, layer, span, thick, mapped=False):
             """a pier across the deck at dist along line (mapped: OSM's, wherever it stands); False where none stands"""
-            p, q = line.interpolate(max(dist - 1, 0)), line.interpolate(min(dist + 1, line.length))
-            P = line.interpolate(dist)
-            tx, ty = q.x - p.x, q.y - p.y
-            tl = math.hypot(tx, ty)
-            if tl < 1e-6:
+            sec = deck_section(line, dist, layer)
+            if sec is None:
                 return False
-            tx, ty = tx / tl, ty / tl
-            nx, ny = -ty, tx
-            ref = None
-            for a in (0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2):
-                rc = at(P.x + nx * a, P.y + ny * a)
-                if rc and deck[rc] and deck_lay[rc] == layer + 1:
-                    ref = int(deck_top[rc]); break
+            P, (tx, ty), (nx, ny), ref, ext = sec
             rc = at(P.x, P.y)
-            if ref is None:
-                return False
             if rc is None or (water_[rc] and wd[rc] > PIER_WATER and not mapped):
                 return False
-            # across the deck: as far as deck of this level goes, over gaps of up to 6 m (between twin carriageways)
-            ext = [0.0, 0.0]
-            for k, sgn in enumerate((-1, 1)):
-                gap = 0.0
-                for a in np.arange(0.5, PIER_REACH, 0.5):
-                    rc = at(P.x + nx * a * sgn, P.y + ny * a * sgn)
-                    if rc and deck[rc] and abs(int(deck_top[rc]) - ref) <= 2:
-                        ext[k], gap = a, 0.0
-                    else:
-                        gap += 0.5
-                        if gap > 6:
-                            break
             a0, a1 = -ext[0] + PIER_INSET, ext[1] - PIER_INSET
             if a1 - a0 < 1:
                 a0, a1 = (a0 + a1) / 2 - 0.5, (a0 + a1) / 2 + 0.5
@@ -3743,7 +3753,92 @@ def piers_vehicles(ctx):
         note(f"bridge piers: {n_osm} from OSM, {n_der} derived; {len(rr)} cells, {n_vox} voxels")
         return pier
 
+    def bridge_trusses():
+        # A through truss (a street override's `truss`: one span between the override's piers, its height over the
+        # rails) stands on both edges of the deck of its way's level, so a twin-track bridge's trusses take both
+        # tracks between them. The surface model sees only a truss's top, so the rest is the common riveted rail
+        # truss: parallel chords, a vertical at each panel point (panels about as long as the truss is high), the
+        # diagonals falling towards mid-span, a cross beam and a cross of bracing over the tracks in each panel, a
+        # deeper portal over each end. The sides follow the deck's median edges over the span: its edge cells are
+        # ragged by a cell
+        TRUSS = pal("#788084", M_METAL)
+        leaf = {i for i, e in enumerate(pal.entries) if e[3] == M_LEAF}  # (a crown by the bridge gives way to it)
+        n_tr = n_vox = 0
+        for oid_, t_, l_, hw_ in bridge_ways:
+            o = overrides.streets().get(("way", oid_))
+            if not o or "truss" not in o["data"]:
+                continue
+            s0, s1 = overrides.truss_stretch(l_.length, o["data"])
+            H = int(round(o["data"]["truss"]["height"]))
+            ss = np.arange(s0, s1 + 0.01, 0.5)
+            secs = [deck_section(l_, s, int(layer_of(t_) or 1)) for s in ss]
+            if not any(secs):
+                continue
+            # (half a metre in: a side on the edge's last sample stood a cell off the deck along a slanted way)
+            lo = -float(np.median([x[4][0] for x in secs if x])) + 0.5
+            hi = float(np.median([x[4][1] for x in secs if x])) - 0.5
+            ref = int(np.median([x[3] for x in secs if x]))  # (straight chords over a deck a voxel off here and there)
+
+            def member(p, q):
+                """voxels from p to q, each (metres along the way, across it towards +n, voxels over the rails), joined
+                face to face: one touching the next by an edge or a corner only fell apart into pieces that float
+                (debris.support_floating)"""
+                nonlocal n_vox
+                n = int(math.ceil(max(abs(q[0] - p[0]), abs(q[1] - p[1]), abs(q[2] - p[2])) * 4)) + 1
+                last = None
+                for f in np.linspace(0, 1, n):
+                    s, a, h = (p[i] + (q[i] - p[i]) * f for i in range(3))
+                    k = min(max(int(round((s - s0) / 0.5)), 0), len(secs) - 1)
+                    if secs[k] is None:
+                        last = None
+                        continue
+                    P, (tx, ty), (nx, ny), _, _ = secs[k]
+                    b = s - ss[k]
+                    rc = at(P.x + tx * b + nx * a, P.y + ty * b + ny * a)
+                    if rc is None:
+                        last = None
+                        continue
+                    cur = (ref + int(round(h)),) + rc
+                    path = [cur]
+                    if last is not None:  # (one axis at a time from the last voxel)
+                        path, v = [], list(last)
+                        for ax in range(3):
+                            while v[ax] != cur[ax]:
+                                v[ax] += 1 if cur[ax] > v[ax] else -1
+                                path.append(tuple(v))
+                    for z, r, c in path:
+                        if z < vol.shape[0] and (vol[z, r, c] == 0 or int(vol[z, r, c]) in leaf):
+                            vol[z, r, c] = TRUSS
+                            n_vox += 1
+                    last = cur
+
+            n_p = max(1, int(round((s1 - s0) / H)))
+            sp = [s0 + (s1 - s0) * i / n_p for i in range(n_p + 1)]
+            top = H - 1
+            for a in (lo, hi):
+                member((s0, a, 0), (s1, a, 0))
+                member((s0, a, top - 1), (s1, a, top - 1))
+                member((s0, a, top), (s1, a, top))
+                for s in sp:
+                    member((s, a, 0), (s, a, top))
+                for i in range(n_p):  # (the middle panel of an odd count gets both diagonals)
+                    if 2 * i + 1 <= n_p:
+                        member((sp[i], a, top), (sp[i + 1], a, 0))
+                    if 2 * i + 1 >= n_p:
+                        member((sp[i], a, 0), (sp[i + 1], a, top))
+            for s in sp:
+                member((s, lo, top), (s, hi, top))
+            for s in (s0, s1):
+                for h in (top - 2, top - 1):
+                    member((s, lo, h), (s, hi, h))
+            for i in range(n_p):
+                member((sp[i], lo, top), (sp[i + 1], hi, top))
+                member((sp[i], hi, top), (sp[i + 1], lo, top))
+            n_tr += 1
+        note(f"bridge trusses: {n_tr}, {n_vox} voxels")
+
     bridge_piers()
+    bridge_trusses()
     # bridge pylons (a cable-stayed bridge's mast): compact LiDAR blobs far above the deck inside a bridge
     pyl = (bridge_area > 0) & (nd_max > np.where(deck_h > 0, deck_h, nd_mean) + 45) & ~bmask  # the stays fan out low; only the mast stands this high
     pyl = ndimage.binary_opening(pyl, iterations=2)  # the cable-stay fan is a thin sheet in the LiDAR; the mast is thick

@@ -3,7 +3,7 @@
 objects never touch the same file, and the result is rebuilt from the data every time (any map extent, any cover).
 
     scripts/overrides/building/<id>.json    a building outline or building:part: <id> is the OSM way id, r<id> a relation
-    scripts/overrides/street/<id>.json      a highway way, by its OSM way id
+    scripts/overrides/street/<id>.json      a highway or railway way, by its OSM way id
     scripts/overrides/water/<id>.json       a water area (natural=water, water=*): <id> as for a building
 
 Every file carries `osm`: what it was written against (the element's type and id, a hash of its geometry and of its
@@ -36,6 +36,9 @@ A street file:
                   the way's length (an abutment's few metres more or less), as bridge:support=pier nodes on the way
                   (voxelize.py bridge_piers: across the whole deck, its twin carriageway's too, in the river as well;
                   the way and the ways beside it get no derived piers). For a bridge OSM maps no piers on
+  truss           {span, height}: a through truss over span `span` (0-based, in the order `piers.spans` lists them)
+                  of the piers, `height` m over the deck's top (voxelize.py bridge_trusses: on both edges of the
+                  deck, its twin track's too)
   (left/right as the way is drawn in OSM; offset: metres from the way's centre line, default half the width + 1.5)
 A water file (a lock chamber, a basin: water whose level is its own, not the river's around it):
   level           m a.s.l. of the water surface over the whole polygon (the top water voxel: round(level - base) - 1);
@@ -226,8 +229,8 @@ def _along(d, where, extra=()):
 
 
 def _street(d, where):
-    _keys(d, ("osm", "note", "sources", "width", "lanes", "surface", "layer", "sidewalk", "trees", "lamps", "piers"),
-          where, required=("osm",))
+    _keys(d, ("osm", "note", "sources", "width", "lanes", "surface", "layer", "sidewalk", "trees", "lamps", "piers",
+              "truss"), where, required=("osm",))
     if "layer" in d:
         _num(d["layer"], f"{where}.layer", -5, 5, integer=True)
     if "width" in d:
@@ -265,6 +268,13 @@ def _street(d, where):
             _num(v, f"{where}.piers.spans[{k}]", 3, 500)
         if pi.get("from", "start") not in ("start", "end"):
             raise Invalid(f"{where}.piers.from: start or end")
+    if "truss" in d:
+        tr = d["truss"]
+        _keys(tr, ("span", "height"), f"{where}.truss", required=("span", "height"))
+        if "piers" not in d:
+            raise Invalid(f"{where}.truss: needs `piers` (its span is one of theirs)")
+        _num(tr["span"], f"{where}.truss.span", 0, len(d["piers"]["spans"]) - 1, integer=True)
+        _num(tr["height"], f"{where}.truss.height", 4, 30)
     if "sources" in d and not (isinstance(d["sources"], list) and all(isinstance(s, str) for s in d["sources"])):
         raise Invalid(f"{where}.sources: a list of strings")
 
@@ -409,8 +419,8 @@ def check(elements, timestamp=None, quiet=False):
             t = e.get("tags", {})
             if kind == "building" and not ("building" in t or "building:part" in t):
                 warn.append(f"{name}: OSM {key[0]} {key[1]} is no building (tags {sorted(t)[:6]})")
-            if kind == "street" and "highway" not in t:
-                warn.append(f"{name}: OSM way {key[1]} is no highway (tags {sorted(t)[:6]})")
+            if kind == "street" and not _is_street(t):
+                warn.append(f"{name}: OSM way {key[1]} is no highway or railway (tags {sorted(t)[:6]})")
             if kind == "water":
                 if not _is_water(t):
                     warn.append(f"{name}: OSM {key[0]} {key[1]} is no water area (tags {sorted(t)[:6]})")
@@ -424,6 +434,10 @@ def check(elements, timestamp=None, quiet=False):
     if warn and not quiet:
         print("overrides:\n  " + "\n  ".join(warn))
     return warn
+
+
+def _is_street(t):
+    return "highway" in t or "railway" in t
 
 
 def _is_water(t):
@@ -527,6 +541,15 @@ def pier_stations(length, spec):
         acc += v
         out.append(acc * f)
     return out
+
+
+def truss_stretch(length, d):
+    """metres from the way's first node to the two ends of a street override's `truss` (d: the override)"""
+    st = [0.0] + pier_stations(length, d["piers"]) + [length]
+    k = d["truss"]["span"]
+    if d["piers"].get("from", "start") != "start":
+        k = len(d["piers"]["spans"]) - 1 - k
+    return st[k], st[k + 1]
 
 
 def _piers(e, spec, back):
@@ -856,8 +879,8 @@ def new(kind, ident):
     t = e.get("tags", {})
     if kind == "building" and not ("building" in t or "building:part" in t):
         raise SystemExit(f"OSM {otype} {oid} is no building: {t}")
-    if kind == "street" and "highway" not in t:
-        raise SystemExit(f"OSM way {oid} is no highway: {t}")
+    if kind == "street" and not _is_street(t):
+        raise SystemExit(f"OSM way {oid} is no highway or railway: {t}")
     if kind == "water" and not _is_water(t):
         raise SystemExit(f"OSM {otype} {oid} is no water area: {t}")
     if path.exists():
