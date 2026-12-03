@@ -617,6 +617,12 @@ def patch_elements(elements):
     return elements
 
 
+def streets_with_sidewalks(lines):
+    """[(id, tags, line)] of the ways whose street override draws their sidewalks (sidewalks())"""
+    objs = streets()
+    return [(oid, t, line) for oid, t, line in lines if "sidewalk" in (objs.get(("way", oid)) or {}).get("data", {})]
+
+
 def sidewalks(lines, note=None):
     """[(polygon, surface key or "kerb")] of the street overrides' sidewalks and kerbs, in the region's grid: lines are
     voxelize's osm.lines (id, tags, LineString)"""

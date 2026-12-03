@@ -56,7 +56,7 @@ import trees as treedb
 import tunnels
 import underpass
 import window
-from ways import HW, ROADS, unlit, way_width  # (the widths ways are drawn at: shared with overrides.py)
+from ways import HW, ROADS, SIDEWALK, sidewalk_sides, unlit, way_width  # (the widths ways are drawn at: shared with overrides.py)
 from ways import cells as _way_cells, layer_of, parse_len, underground
 
 if __name__ == "__main__" and not os.environ.get("VOXEL_REGION"):  # the driver: region by region (scripts/regions.py)
@@ -719,6 +719,32 @@ def ground_classes(ctx):
     _sw = [(s_, C["kerb"] if k_ == "kerb" else C[SURF.get(k_, "paving")]) for s_, k_ in overrides.sidewalks(osm.lines, note)]
     burn(gcol, _sw)  # (the street overrides' sidewalks and kerbs, scripts/overrides/street)
     burn(explicit, [(s_, 1) for s_, _ in _sw])
+    # the drawn street network's sidewalks (ways.sidewalk_sides): a strip of paving SIDEWALK wide each side of a town
+    # street, on the ground beside its carriageway that no other way or area paints (the ground passes made it at the
+    # street's level: ground.grade's strip). Cells over half a metre past the strip stay what they were, so the
+    # viewer's drawn kerb and sidewalk (streets.json) lie on paving
+    _own_sw = {o_ for o_, _, _ in overrides.streets_with_sidewalks(osm.lines)}
+    _walk = []
+    for oid, t, line in osm.lines:
+        if oid in _own_sw:
+            continue
+        sides = sidewalk_sides(t)
+        if not any(sides):
+            continue
+        w_ = way_width(t)
+        for on, sgn in zip(sides, (1, -1)):
+            if on:
+                # (y grows south in the grid: the left of the way is a positive offset_curve, as in EPSG:25832 mirrored)
+                mid = line.offset_curve(-sgn * (w_ / 2 + SIDEWALK / 2 + 0.25))
+                if not mid.is_empty:
+                    _walk.append(mid.buffer(SIDEWALK / 2 + 0.25, cap_style="flat"))
+    if _walk:
+        _m = np.zeros((D, W), np.uint8)
+        burn(_m, [(s_, 1) for s_ in _walk])
+        _m = (_m > 0) & (road_mask == 0) & (explicit == 0)
+        gcol[_m] = C["paving"]
+        explicit[_m] = 1
+        note("drawn street network: sidewalk cells", int(_m.sum()))
 
     AH = {"footway": "paving", "pedestrian": "paving", "cycleway": "cycle", "traffic_island": "kerb", "steps": "steps",
           "emergency": "asphalt_l", "yes": "paving", "platform": "platform", "busway": "asphalt", "parking": "parking",
@@ -4232,6 +4258,9 @@ def qa_lists(ctx):
     # gsrc: the ground's surface where it was lifted to the surface model (SAG_SRC: a carriageway on a structure the terrain
     # model left out; m over BASE, NaN elsewhere): the caps take it there instead of the terrain model
     CORE_OUT["gsrc"] = SAG_SRC
+    # rsrc: the made street's levels (ground.grade: a carriageway's profile, level across; the strip and the bank beside
+    # it): the caps' source there, before gsrc and the terrain model
+    CORE_OUT["rsrc"] = GCTX.rsrc
     CORE_OUT["gpass"] = ground.changed_bits(GCTX)  # (data/debug/ground_passes.npz: which ground pass changed each cell)
     # the ways kept open under bridges (ground.under_bridge), checked on the finished volume (check.py verify): along each
     # corridor's centreline, every metre from UB_PAD m before it to UB_PAD m after it, no step of 2 m or more in the

@@ -63,7 +63,9 @@ bg objects $S objects -i $A data/raw/osm.json data/ground.npz -o $P/objects \
   -- python scripts/objects.py           # objects/ (each building's and street's box, for the viewer's ?focus=; needs ground.npz)
 bg windows $S windows -i $A scripts/osm.py data/footprints.npz data/raw/osm.json -o $P/windows.bin \
   -- python scripts/windows.py           # windows.bin (what each building is, for its lit windows; needs footprints.npz)
-bg climate uv run python scripts/climate.py         # climate.json (Open-Meteo, cached in data/raw/climate)
+bg streets $S streets -i $A scripts/osm.py scripts/ways.py data/raw/osm.json -o $P/streets.json \
+  -- python scripts/streets.py           # streets.json (the drawn street network: lines, class widths, sidewalks)
+bg climate uv run python scripts/climate.py        # climate.json (Open-Meteo, cached in data/raw/climate)
 bg phenology $S phenology -i $A scripts/foliage_photos.json scripts/tree_genera.json scripts/alkis_tn.py data/raw/dwd data/raw/tn_09262.zip data/raw/tn_09275.zip \
   data/raw/treespecies_2022.tif data/raw/treespecies_2016.tif data/trees.json data/crowns.npz data/ground.npz -o $P/phenology.json data/foliage.bin \
   -- python scripts/phenology.py         # phenology.json, data/foliage.bin (DWD + iNaturalist, cached in data/raw/dwd; needs trees.json)

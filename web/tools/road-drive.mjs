@@ -55,7 +55,8 @@ async function surface(x, z, lim) {
   return s;
 }
 
-const main = (r) => r.c >= 2 || r.v >= 13;
+const ALL = process.argv.includes('--all');
+const main = (r) => ALL || r.c >= 2 || r.v >= 13;
 const STEP = 0.5, EXT = 8, WB = 1.35, TR = 0.8, SMOOTH = 3;
 // the mean over +-h samples (fewer at the ends)
 const mean = (a, h) => a.map((_, k) => {

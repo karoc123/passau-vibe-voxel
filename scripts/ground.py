@@ -62,7 +62,14 @@ T = dict(
     # grade: a carriageway's line smoothed over gr_med (a median) and gr_mean (a mean) samples a metre apart; its cells
     # moved by gr_max (m) at most
     gr_med=5, gr_mean=9, gr_max=3,
+    # a way's profile bent to meet a carriageway graded before it, faded out over this far (m); the strip beside a
+    # carriageway at its level (m), the bank back to the terrain past it (m), a retaining wall instead where the
+    # terrain stands this far off the street (m)
+    gr_join=20, gr_side=2, gr_bank=4, gr_wall=2.5,
 )
+# the order the carriageways are graded in: at a junction the higher class keeps its level
+GR_RANK = {"motorway": 8, "trunk": 7, "primary": 6, "secondary": 5, "tertiary": 4, "unclassified": 3, "residential": 3,
+           "living_street": 2, "service": 1}
 RAILS = ("rail", "light_rail", "tram", "narrow_gauge", "subway")
 
 
@@ -570,29 +577,40 @@ def under_deck(ctx):
 
 
 def grade(ctx):
-    """A carriageway is one made surface: level across its width, smooth along its line. Drawn at its width along
-    OSM's line it took the terrain model cell by cell -- where the line runs a metre or two beside the road, or the
-    road is narrower than drawn, its outer cells stood on the embankment's slope or in the bank (the B 85 at 627, 550:
-    the outer lane 3 m down the slope in stairs along the road), and a scar or a dent of the model was a pit in the
-    road. Each carriageway on the ground (carriageway_mask's ways) takes its line's profile: the ground under the line
-    every metre (as the passes before left it, to the centimetre where the terrain model over 3 x 3 m rounds to it), a
-    median over gr_med and a mean over gr_mean of them (the windows shrink towards a way's ends, so two ways meet at
-    their node's own level), but none within a metre of a bridge's outline: at a bridge's end the line's last node is
-    over the terrain model under the deck, and as the end's own level it pulled the road's last metres down a metre
-    and more (pits of 0.7 m before the Gaißabrücke, 1366, 430 on the map) -- such samples take their level from the
-    line's samples off it; a cell of its width takes the profile at the nearest point of the nearest line. Left as it
-    is: a cell more than gr_max m off the profile (something the line does not know: a wall the drawn width hangs over,
-    a road beside it on another level), one two lines give levels a metre apart (carriageways crossing or side by side
-    at two levels), one in a building, in a bridge's outline or a corridor under one, within sag_portal m of a
-    tunnel's portal (the mouth of a passage under the street, in the street's drawn width) or at the rivers' level.
-    The voxels only: the caps' source stays the terrain model, a moved cell past it a node relaxed between its
-    neighbours (caps.py)"""
+    """A carriageway is one made surface: level across its width, smooth along its line, and the ground beside it
+    shaped to it. Drawn at its width along OSM's line it took the terrain model cell by cell -- where the line runs a
+    metre or two beside the road, or the road is narrower than drawn, its outer cells stood on the embankment's slope
+    or in the bank (the B 85 at 627, 550: the outer lane 3 m down the slope in stairs along the road), and a scar or a
+    dent of the model was a pit in the road. Each carriageway on the ground (carriageway_mask's ways) takes its line's
+    profile: the ground under the line every metre (as the passes before left it, to the centimetre where the terrain
+    model over 3 x 3 m rounds to it), a median over gr_med and a mean over gr_mean of them (the windows shrink towards
+    a way's ends), but none within a metre of a bridge's outline: at a bridge's end the line's last node is over the
+    terrain model under the deck, and as the end's own level it pulled the road's last metres down a metre and more
+    (pits of 0.7 m before the Gaißabrücke, 1366, 430 on the map) -- such samples take their level from the line's
+    samples off it.
+
+    Junctions: the ways are graded in the order of their class (a main road first, GR_RANK), and a way whose line runs
+    over a carriageway graded before it, at that one's level within a metre, is bent to meet it there, faded out over
+    gr_join m (each way smoothed on its own met the other at a seam a few decimetres high across the junction: a riser
+    under one wheel and a tilt). A cell of its width keeps the level of the first way that took it.
+
+    Left as it is: a cell more than gr_max m off the profile (something the line does not know: a wall the drawn width
+    hangs over, a road beside it on another level), one two lines give levels a metre apart (carriageways crossing or
+    side by side at two levels), one in a building, in a bridge's outline or a corridor under one, within sag_portal m
+    of a tunnel's portal (the mouth of a passage under the street, in the street's drawn width) or at the rivers' level.
+
+    Beside it (gr_side m past its edge: the sidewalk's or the shoulder's strip) the ground takes the nearest graded
+    cell's level, and over gr_bank m past that it runs back to the terrain on a smooth bank; where the terrain stands
+    more than gr_wall m off the street, a retaining wall a metre past the strip instead (the drop or the rise whole,
+    not a steep slope of stairs). Not under a building, a bridge, a railway or another carriageway.
+
+    The made levels are the caps' source there (ctx.rsrc, data/surface.npz rsrc; the voxels: them rounded): what is
+    drawn and driven is the made street, not the terrain model's cross-slope under it."""
     import shapely
     osm, g, D, W = ctx.osm, ctx.g, ctx.D, ctx.W
     # (a way's end takes its node's sample as it is: where the passes set the ground off the terrain model -- a wall's
     # foot snapped to its level -- the model's own height there moved a tunnel's portal a metre)
     h0 = np.where(np.isfinite(ctx.src), ctx.src, np.where(np.abs(g - (ctx.dtm_s - ctx.BASE)) <= 0.5, ctx.dtm_s - ctx.BASE, g))
-    best = np.full((D, W), np.inf)
     bm = bridge_mask(ctx)
     off_bridge = ~ndimage.binary_dilation(bm, np.ones((3, 3), bool))
     to, lo, hi = np.full((D, W), np.nan), np.full((D, W), np.inf), np.full((D, W), -np.inf)
@@ -604,10 +622,16 @@ def grade(ctx):
             out[i] = fn(h[i - k:i + k + 1])
         return out
 
-    for _, t_, l_ in sorted(((o_, t_, l_) for o_, t_, l_ in osm.lines), key=lambda w_: w_[0]):
-        if not (t_.get("highway") in ROADS and t_.get("tunnel") in (None, "no") and t_.get("covered") in (None, "no")
-                and t_.get("bridge") in (None, "no") and layer_of(t_) >= 0 and way_width(t_)) or l_.length < 2:
-            continue
+    def rank(t_):
+        hw_ = t_.get("highway", "")
+        return GR_RANK.get(hw_.replace("_link", ""), 0) * 2 - hw_.endswith("_link")
+
+    ways_ = sorted(((o_, t_, l_) for o_, t_, l_ in osm.lines
+                    if t_.get("highway") in ROADS and t_.get("tunnel") in (None, "no") and t_.get("covered") in (None, "no")
+                    and t_.get("bridge") in (None, "no") and layer_of(t_) >= 0 and way_width(t_) and l_.length >= 2),
+                   key=lambda w_: (-rank(w_[1]), w_[0]))
+    n_bent = 0
+    for _, t_, l_ in ways_:
         rr_, cc_ = ctx.cells_of(l_.buffer(way_width(t_) / 2, cap_style="flat"), fallback=False)
         if not len(rr_):
             continue
@@ -628,12 +652,27 @@ def grade(ctx):
                 hs = np.where(use, hs, np.interp(k_, k_[use], hs[use]))
             h[i0:i1] = smooth(smooth(hs, T["gr_med"], np.median),
                               T["gr_mean"], lambda a_: a_.sum() / len(a_))
+        # where the line runs over a carriageway graded before (a junction), that one's level: the difference there,
+        # faded out along this line over gr_join m (the nearest such sample's)
+        ri_, ci_ = np.clip(q[:, 1].astype(int), 0, D - 1), np.clip(q[:, 0].astype(int), 0, W - 1)
+        other = np.where(inside, to[ri_, ci_], np.nan)
+        with np.errstate(invalid="ignore"):
+            pin = np.isfinite(other) & np.isfinite(h) & (np.abs(other - h) <= 1)
+        if pin.any():
+            k_ = np.flatnonzero(pin)
+            near_ = np.abs(np.arange(n)[:, None] - k_[None, :])
+            j_ = near_.argmin(1)
+            f_ = np.clip(1 - near_[np.arange(n), j_] / T["gr_join"], 0, 1)
+            h = h + (other - h)[k_][j_] * f_ * f_ * (3 - 2 * f_)
+            n_bent += 1
         p = shapely.points(cc_ + 0.5, rr_ + 0.5)
-        d = np.round(shapely.distance(l_, p), 6)
-        v = np.interp(shapely.line_locate_point(l_, p), s[inside], h[inside])
+        good = np.isfinite(h) & inside
+        if good.sum() < 2:
+            continue
+        v = np.interp(shapely.line_locate_point(l_, p), s[good], h[good])
         lo[rr_, cc_], hi[rr_, cc_] = np.minimum(lo[rr_, cc_], v), np.maximum(hi[rr_, cc_], v)
-        k = d < best[rr_, cc_]
-        best[rr_[k], cc_[k]], to[rr_[k], cc_[k]] = d[k], v[k]
+        free = ~np.isfinite(to[rr_, cc_])
+        to[rr_[free], cc_[free]] = v[free]
     keep = np.zeros((D, W), np.uint8)
     ctx.burn(keep, [(a_, 1) for _, _, t_, a_ in osm.areas if t_.get("building") or t_.get("building:part")]
              + [(Point(p_).buffer(T["sag_portal"]), 1) for p_ in sorted(way_ends(
@@ -643,8 +682,33 @@ def grade(ctx):
         ok = np.isfinite(to) & (keep == 0) & ~bm & ~ctx.corridor & (g > riv + 1) & (hi - lo <= 1) \
             & (np.abs(np.round(to) - g) <= T["gr_max"])
     out = np.where(ok, np.round(np.where(ok, to, 0)), g).astype(g.dtype)
-    ctx.note("carriageways graded to their lines' profiles:", int(ok.sum()), "cells, of them moved", int((out != g).sum()),
-             "; left as they are:", int((np.isfinite(to) & ~ok).sum()))
+    rsrc = np.where(ok, to, np.nan)
+    # the strip and the bank beside the carriageways: each cell by the nearest graded cell's level
+    side, bank = T["gr_side"], T["gr_bank"]
+    rails = np.zeros((D, W), np.uint8)
+    ctx.burn(rails, [(l_.buffer(3), 1) for _, t_, l_ in osm.lines if t_.get("railway") in RAILS])
+    if ok.any():
+        dist, (ir, ic) = ndimage.distance_transform_edt(~ok, return_indices=True)
+        e = dist - 0.5  # (m past the carriageway's edge, near enough: from the nearest graded cell's middle)
+        with np.errstate(invalid="ignore"):
+            band = (dist > 0) & (e <= side + bank) & ~np.isfinite(to) & (keep == 0) & ~bm & ~ctx.corridor \
+                & (rails == 0) & (g > riv + 1)
+        pv = to[ir, ic]
+        dz = h0 - pv
+        f = np.clip((e - side) / bank, 0, 1)
+        wall = np.abs(dz) > T["gr_wall"]
+        tgt = np.where(wall, np.where(e <= side + 1, pv, h0), pv + dz * f * f * (3 - 2 * f))
+        with np.errstate(invalid="ignore"):
+            band &= np.isfinite(tgt) & ~(wall & (e > side + 1)) & (np.abs(tgt - h0) <= T["gr_max"])
+        out = np.where(band, np.round(np.where(band, tgt, 0)), out).astype(g.dtype)
+        rsrc = np.where(band, tgt, rsrc)
+    else:
+        band = wall = e = np.zeros((D, W), bool)
+    ctx.rsrc = rsrc.astype(np.float32)
+    ctx.note("carriageways graded to their lines' profiles:", int(ok.sum()), "cells, of them moved",
+             int((out[ok] != g[ok]).sum()), "; left as they are:", int((np.isfinite(to) & ~ok).sum()),
+             "; ways bent to meet a junction:", n_bent, "; beside them shaped:", int(band.sum()), "cells, moved",
+             int((out[band] != g[band]).sum()), "; of them a wall's foot or top:", int((band & wall).sum()))
     return out
 
 
@@ -860,8 +924,37 @@ def _test():
     g0, g = c.g.copy(), grade(c)
     check("a carriageway drawn over an embankment's edge is level across its width, a pit in it gone",
           (g[57:63, 12:148] == 12).all(), np.unique(g[57:63, 12:148]).tolist())
-    check("the slope beside it and the house on its edge stay as they were",
+    check("the embankment's slope beside it (falling further than gr_max) and the house on its edge stay as they were",
           (g[63:] == g0[63:]).all() and (g[60:66, 150:160] == g0[60:66, 150:160]).all())
+    check("... the made level the caps' source on the carriageway, not the terrain model",
+          np.allclose(c.rsrc[57:63, 20:140], 12, atol=0.01) and np.isnan(c.rsrc[63:, 20:140]).all())
+
+    # the same with a drop of 2.8 m beside the road: a strip at its level, then a retaining wall (no bank)
+    dtm = np.where(rows < 64.5, 12.0, 9.2)
+    c = ctx_of(dtm, dtm, np.full((200, 200), 5), lines=[(1, road, LineString([(10, 59.5), (190, 59.5)]))])
+    g0, g = c.g.copy(), grade(c)
+    check("a drop of 2.8 m beside a road: a strip at its level, a retaining wall a metre past it, the ground below kept",
+          (g[63:66, 20:180] == 12).all() and (g[67:, 20:180] == 9).all(), np.unique(g[63:70, 20:180]).tolist())
+
+    # a road on a hillside falling 1.5 m across 8 m beside it: a bank, not a wall; no stair in the strip
+    dtm = 10 + 0.18 * np.clip(rows - 59, -50, 50)
+    c = ctx_of(dtm, dtm, np.full((200, 200), 5), lines=[(1, road, LineString([(10, 59.5), (190, 59.5)]))])
+    g0, g = c.g.copy(), grade(c)
+    st = c.rsrc[56:69, 100]
+    check("a road across a hillside: level, a strip at its level, then a bank back to the hillside that never steps "
+          "back up", np.isfinite(st).all() and (np.diff(st[6:]) >= -1e-6).all() and np.ptp(st[1:9]) < 0.01
+          and abs(st[-1] - dtm[68, 100]) < 0.15, np.round(st, 2).tolist())
+
+    # a side street meeting a main road at a T, on ground falling across the main road
+    dtm = 20 - 0.12 * (np.arange(200, dtype=np.float64)[None, :] * np.ones((200, 1)) - 100)
+    c = ctx_of(dtm, dtm, np.full((200, 200), 5), lines=[
+        (1, {"highway": "secondary"}, LineString([(100.5, 10), (100.5, 190)])),
+        (2, {"highway": "residential"}, LineString([(100.5, 100.5), (170, 100.5)]))])
+    g = grade(c)
+    row = c.rsrc[100, 96:115]
+    check("a side street meets the main road at the main road's level, the main road level across (no seam, no tilt "
+          "across the junction: steps no larger than the side street's own grade)", np.abs(np.diff(row)).max() < 0.2 and np.ptp(c.rsrc[90:110, 97:104]) < 0.01,
+          np.round(row, 2).tolist())
 
     # a road down a slope of 10 % that falls 20 % across it too, in two ways meeting at row 100
     cols = np.arange(200, dtype=np.float64)[None, :] * np.ones((200, 1))

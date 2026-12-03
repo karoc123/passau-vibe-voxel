@@ -16,7 +16,7 @@ export const HOST_FILES = { meta: 'meta.json', traffic: 'traffic.json', boats: '
 export const CLIENT_FILES = {
   climate: 'climate.json', streetlamps: 'streetlamps.json', places: 'places.json', flood: 'flood.json',
   zones: 'zones.json', phenology: 'phenology.json', windows: 'windows.json', windowsBin: 'windows.bin',
-  terrainBin: 'terrain.bin', terrain: 'terrain/', objects: 'objects/',
+  terrainBin: 'terrain.bin', terrain: 'terrain/', objects: 'objects/', streets: 'streets.json',
 } as const;
 
 /** a data file's URL: <file> (a name of HOST_FILES or CLIENT_FILES, with its path under a directory one) under base's
