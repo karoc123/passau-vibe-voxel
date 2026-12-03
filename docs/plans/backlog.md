@@ -43,10 +43,6 @@ The owner allows rebuilds for these entries.
 - **Behaviour:** about 23 000 cells of ponds that ALKIS maps and OSM does not are drawn as water. The data is
   already in.
 
-### 18. The floating strip at -1102,1292
-- **Behaviour:** cells right at an LoD2 edge are no longer raised from the surface model (DOM), so a DOM step one
-  cell off LoD2 cannot stand as a strip 10 m up. The fix covers the whole class, not one spot.
-
 ### 12. Spitalhofstraße 34
 - **How:**
   - Rebuild the override (`scripts/overrides/building/135267426.json`) from LoD2, the surface model and the
