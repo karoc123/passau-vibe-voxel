@@ -2001,7 +2001,7 @@ export class WorldSim {
         const from = { x: at.x + d.x * 0.5, y: at.y + d.y * 0.5, z: at.z + d.z * 0.5 };
         return (!V.ready || V.ready(from, d, R)) && V.raycast(from, d, R) >= R - 0.6;
       };
-      const all = prey, act = fly(e.mind, { x: p.x, y: p.y, z: p.z, h: f.heading, gamma: f.gamma, v: f.v, nose, fuel: core.tank.share }, {
+      const all = prey, act = fly(e.mind, { x: p.x, y: p.y, z: p.z, h: f.heading, gamma: f.gamma, v: f.v, nose, fuel: core.tank.share, bankMax: core.cfg.BANK_MAX, g: core.cfg.G }, {
         nearest: (ok) => {
           let best: { player: PlayerId; at: Vec3 } | null = null, bd = Infinity;
           for (const q of all) {

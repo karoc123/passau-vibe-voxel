@@ -5,7 +5,8 @@
 // pauses between them, and its fire hurts them; the same player in the hut takes no harm. 25 MG hits leave it flying,
 // the 26th makes it a wreck that comes down, stays down and fires no more, and the spawner calls none before its refill;
 // its pilot is no player: the spawner sleeps once the player is far though the plane is near. At a player running
-// across its passes its rounds pass them nearer with its lead than without. Fifteen minutes of passes
+// across its passes its rounds pass them nearer with its lead than without, and its nose keeps on one crossing at 12
+// and 20 m/s, 40 to 90 rounds in its passes in 4 minutes. Fifteen minutes of passes
 // at a player by the second hill without the plane hitting the ground; on the real data (when there) the Oberhaus's
 // plane hurts a player in the open north of it. Printed: the host's cost a tick and the bytes
 // a player gets of it.
@@ -165,15 +166,15 @@ await W.tick(30 / STEP);
 check(!W.plane(), `the spawner's alarm after its plane was shot down calls none before its refill`);
 W.host.dispose();
 
-// ---- leading: a player running to and fro across its passes at 12 m/s (at 20 its nose lags the crossing past its
-// aim, firing little), its bursts with the lead and with it taken away (its velocity forgotten after every tick); how
-// far each round passes the player's chest
-async function across(lead) {
+// ---- leading: a player running to and fro across its passes, its bursts with the lead and with it taken away (its
+// velocity forgotten after every tick); how far each round passes the player's chest. At 20 m/s its nose kept up only
+// with the bearing's rate flown in: steered by the error alone it lagged past its aim, ~5 rounds in 4 minutes
+async function across(lead, speed) {
   const R = world(), sim = R.sim;
   let o = 0, dir = 1;
   const run = () => {
     const p = R.plane(), h = p ? p.core.flight.heading : 0;
-    o += dir * 12 * STEP;
+    o += dir * speed * STEP;
     if (Math.abs(o) > 60) dir = -Math.sign(o);
     R.walk({ x: S.x + Math.cos(h) * o, z: S.z - Math.sin(h) * o }, 0);
   };
@@ -187,12 +188,15 @@ async function across(lead) {
     const x = at.x - from.x, y = at.y - from.y, z = at.z - from.z;
     return Math.hypot(y * d.z - z * d.y, z * d.x - x * d.z, x * d.y - y * d.x);
   }).sort((a, b) => a - b);
-  return { n: miss.length, median: miss[miss.length >> 1] ?? Infinity };
+  return { n: miss.length, median: miss[miss.length >> 1] ?? Infinity, passes: passes(R.shots, 0, Infinity).length };
 }
 {
-  const led = await across(true), not = await across(false);
+  const led = await across(true, 12), not = await across(false, 12), fast = await across(true, 20);
   check(led.n >= 15 && not.n >= 15 && led.median < not.median * 0.7,
     `at a player running across its passes at 12 m/s its rounds pass them by ${led.median.toFixed(1)} m (median of ${led.n}) led, ${not.median.toFixed(1)} m (of ${not.n}) without the lead (under 0.7 of it)`);
+  // (a fair share: about what one standing in the open takes, ~70, in passes, not a stream)
+  check([led, fast].every((r) => r.n >= 40 && r.n <= 90 && r.median < 1.5 && r.passes >= 3),
+    `its nose keeps on a player crossing: at 12 m/s ${led.n} rounds in ${led.passes} passes, at 20 m/s ${fast.n} in ${fast.passes} (40 to 90 in at least 3 passes in 4 minutes), passing them by ${led.median.toFixed(1)} and ${fast.median.toFixed(1)} m (median, under 1.5)`);
 }
 
 // ---- the long run: fifteen minutes of passes at a player by the second hill
