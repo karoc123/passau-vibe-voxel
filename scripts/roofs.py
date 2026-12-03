@@ -15,7 +15,13 @@ from its tags, footprint and survey alone:
 
 Two looks of the same roofs: "slopes" (the voxels the planes rounded, the roof caps draw exactly the planes) and
 "steps" (even voxel steps, a whole metre every 1-4 cells or 1-3 m a cell, no plane: no caps, the voxels lit as voxels).
-Never smoothed: every cell holds a plane's height or a level."""
+Never smoothed: every cell holds a plane's height or a level.
+
+Before any rule, lod2_cells decides per cell whether a roof is LoD2's or the surface model's (on every map).
+
+usage: uv run python scripts/roofs.py --test   (the synthetic checks of lod2_cells)"""
+import sys
+
 import numpy as np
 from scipy import ndimage
 
@@ -41,6 +47,106 @@ MANSARD = (0.35, 2.0)  # a mansard's steep lower part: its share of the half-wid
 PATCH = 10  # cells: a plane patch of fewer is a dormer or a cheek
 LEVEL_SNAP = 1.2  # m: flat decks this close to a larger one's level take it
 TALL = (30.0, 600)  # m over the ground and cells under which a building is a tower
+AGREE = 3.5  # m between LoD2's roof and the surface model within which the two agree
+REACH = 2  # cells: how far the surface model's step between two roofs lies off LoD2's
+
+
+def lod2_cells(top_dsm, lz, cand, tower, crowned):
+    """The cells whose roof LoD2 gives (voxelize.py lod2_roofs), from the surface model's top `top_dsm` and LoD2's
+    roof `lz` (m over the ground) on the building cells `cand`; tower: OSM maps a part taller than LoD2 there; crowned:
+    a crown the laser saw stands over LoD2's roof. Per cell: LoD2's roof within AGREE of the surface model; or off it in
+    a patch of under 30 cells (a chimney, an aerial, a crown over the roof up to 6 m above it; a notch where the samples
+    fell down a wall); or under a crown, whatever its size; or on a strip by LoD2's own step (below). A tower or a spire
+    LoD2 lacks (a big patch above it with no vegetation returns, OSM's heights) keeps the surface model.
+    Returns (use, steps): all of them, and those of the strips by LoD2's own step."""
+    dlt = top_dsm - lz
+    use = cand & (np.abs(dlt) <= AGREE)
+    # (a small tower or turret over the roof -- 6 m and more, or a part OSM maps taller -- is no chimney)
+    for off, cap in ((cand & (dlt > AGREE) & (dlt <= 6) & ~tower, 30), (cand & (dlt < -AGREE), 30)):
+        lab, n = ndimage.label(off)
+        if n:
+            use |= off & np.r_[False, ndimage.sum(off, lab, range(1, n + 1)) < cap][lab]
+    # where LoD2 itself stands as high within REACH, the surface model's height is LoD2's step (between two roofs, by
+    # a taller neighbour), a cell or two off: walls and ledges return as vegetation there too, so a crown is no reason
+    # for LoD2's roof (a church tower's rim), and the step itself is the next rule's
+    lz_near = ndimage.maximum_filter(np.where(np.isfinite(lz), lz, -1e9), size=2 * REACH + 1)
+    beside = lz_near >= top_dsm - AGREE
+    # (a tree over a low house stood as a tower of 20 m with the trunks inside and no wall on its inner side)
+    use |= cand & (dlt > AGREE) & crowned & ~beside
+    # and a sliver of the surface model left among them (1-2 cells, half its ring under the crown: a notch the
+    # laser saw no crown in) is no pillar either: LoD2's roof
+    off = cand & ~use & (dlt > AGREE) & ~beside
+    lab, n = ndimage.label(off, np.ones((3, 3), bool))
+    for i, sl_ in enumerate(ndimage.find_objects(lab)):
+        if sl_ is None or sl_[0].stop - sl_[0].start > 2 or sl_[1].stop - sl_[1].start > 2:
+            continue
+        box = tuple(slice(max(s.start - 1, 0), s.stop + 1) for s in sl_)
+        own = lab[box] == i + 1
+        if own.sum() > 2:
+            continue
+        ring = ndimage.binary_dilation(own, np.ones((3, 3), bool)) & ~own
+        if crowned[box][ring].sum() * 2 >= ring.sum():
+            use[box] |= own
+    # the surface model's step a cell or two off LoD2's stood as a strip on the lower roof at the higher one's height,
+    # 10 m over LoD2 and as long as the step (-1102,1292); the other way round, as a trench along the higher roof's
+    # edge. A patch off LoD2 that lies wholly beside LoD2's own roof at its height is that step: LoD2's roof, however
+    # long. One reaching further (a storey added or taken off since the survey, a tower LoD2 lacks) keeps the surface
+    # model.
+    lz_low = -ndimage.maximum_filter(np.where(np.isfinite(lz), -lz, -1e9), size=2 * REACH + 1)
+    steps = np.zeros_like(use)
+    for off, near in ((cand & ~use & (dlt > AGREE), beside), (cand & ~use & (dlt < -AGREE), lz_low <= top_dsm + AGREE)):
+        lab, n = ndimage.label(off, np.ones((3, 3), bool))
+        if n:
+            steps |= off & np.r_[False, ndimage.minimum(near, lab, range(1, n + 1)) > 0][lab]
+    use |= steps
+    return use, steps
+
+
+def _test():
+    """synthetic: two flat roofs of one building, 7 and 17 m, their step where LoD2 has it or 1-2 cells off in the
+    surface model, both ways round and along both axes; and what must keep the surface model"""
+    fails = []
+
+    def case(name, lz, top, want_lz, tower=None, crowned=None):
+        cand = np.isfinite(lz) & (lz > 2)
+        z = np.zeros(lz.shape, bool)
+        use, _ = lod2_cells(top, lz, cand, z if tower is None else tower, z if crowned is None else crowned)
+        got = np.where(use, lz, top)
+        bad = cand & (np.abs(got - np.where(want_lz, lz, top)) > 0.01)
+        if bad.any():
+            fails.append(f"{name}: {int(bad.sum())} cells wrong, first at {tuple(int(v[0]) for v in np.nonzero(bad))}")
+
+    H, W_ = 60, 40  # (strips longer than a chimney's patch)
+    for axis in (0, 1):
+        for off in (-2, -1, 1, 2):
+            lz = np.full((H, W_), 7.0)
+            lz[:, 20:] = 17.0
+            top = np.full((H, W_), 7.0)
+            top[:, 20 + off:] = 17.0
+            if axis:
+                lz, top = lz.T.copy(), top.T.copy()
+            case(f"step {off:+d} off LoD2's (axis {axis})", lz, top, np.ones(lz.shape, bool))
+    # a step 3 cells off is the surface model's own: a storey LoD2 lacks
+    lz = np.full((H, W_), 7.0)
+    lz[:, 20:] = 17.0
+    top = lz.copy()
+    top[:, 17:20] = 17.0
+    case("a wing 3 cells wider than LoD2's", lz, top, top == lz)
+    # a tower LoD2 lacks beside LoD2's higher part, as high: its cells beyond REACH keep it whole
+    top = lz.copy()
+    top[8:16, 10:20] = 17.0
+    case("a tower LoD2 lacks by its higher part", lz, top, top == lz)
+    # a tower LoD2 lacks on the lower roof, nowhere near the higher part, under a crown it is no tower
+    top = lz.copy()
+    top[8:16, 2:10] = 30.0
+    case("a tower LoD2 lacks on a low roof", lz, top, top == lz)
+    cr = np.zeros(lz.shape, bool)
+    cr[8:16, 2:10] = True
+    case("a crown over a low roof", lz, top, np.ones(lz.shape, bool), crowned=cr)
+    for f in fails:
+        print("FAIL", f)
+    print("roofs.py --test:", "ok" if not fails else f"{len(fails)} failed")
+    return 1 if fails else 0
 
 
 def config():
@@ -505,3 +611,9 @@ def _speckle(rr, cc, top, dtm):
     if len(ir):
         med = np.median(nb[:, ir, ic], 0)
         top[ir + r0, ic + c0] = med - dtm[ir + r0, ic + c0]
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] != ["--test"]:
+        raise SystemExit(__doc__)
+    sys.exit(_test())

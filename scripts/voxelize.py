@@ -1540,11 +1540,8 @@ def buildings(ctx):
         """The roofs of the LoD2 building models (scripts/lod2.py: planes fitted to the laser scan per building -- ridges,
         hips, eaves, flat decks) wherever they agree with the surface model. The DOM20 is matched from aerial images: on a
         pitched roof every 1 m sample is a step of its own, so the old town's roofs were grey terraces and blobs; the
-        planes give each a clean slope up to a straight ridge. Per cell: the LoD2 roof within 3.5 m of the surface model;
-        or off it in a patch of under 30 cells (a chimney, an aerial, a crown over the roof up to 6 m above it; a notch
-        where the samples fell down a wall); or under a crown the laser saw, whatever its size. A tower or a spire LoD2
-        lacks (a big patch above it with no vegetation returns, OSM's heights) and a building LoD2 does not know keep
-        the surface model.
+        planes give each a clean slope up to a straight ridge. Per cell as roofs.lod2_cells decides; a building LoD2
+        does not know, or disagrees with over half its roof, keeps the surface model.
         Returns the cells of pitched roofs (a slope of 0.3 or more) taken from LoD2."""
         if LOD2 is None:
             note("no data/lod2.npz (scripts/lod2.py): roofs from the surface model only")
@@ -1563,35 +1560,9 @@ def buildings(ctx):
         sl = np.where(fill, sl[ir, ic], sl)
         lgx, lgy = np.where(fill, lgx[ir, ic], lgx), np.where(fill, lgy[ir, ic], lgy)
         cand = bmask & np.isfinite(lz) & (lz > 2) & ~(top_dsm > nd_max_b + 1)  # (not where OSM's heights raised it)
-        dlt = top_dsm - lz
-        use = cand & (np.abs(dlt) <= 3.5)
-        # (a small tower or turret over the roof -- 6 m and more, or a part OSM maps taller -- is no chimney)
-        tower = np.nan_to_num(cell_maxh) > lz + 4
-        for off, cap in ((cand & (dlt > 3.5) & (dlt <= 6) & ~tower, 30), (cand & (dlt < -3.5), 30)):
-            lab, n = ndimage.label(off)
-            if n:
-                use |= off & np.r_[False, ndimage.sum(off, lab, range(1, n + 1)) < cap][lab]
-        # a crown over the roof is no tower, whatever its size: LoD2's roof under it (a tree over a low house stood as a
-        # tower of 20 m with the trunks inside and no wall on its inner side). Not where LoD2 itself stands that high
-        # within 2 m: the surface model's step a cell or two off LoD2's, where walls and ledges return as vegetation too
-        # (a church tower's rim, a step between two roofs)
-        lz_near = ndimage.maximum_filter(np.where(np.isfinite(lz), lz, -1e9), size=5)
-        crowned = crowns_over(lz, top_dsm)
-        use |= cand & (dlt > 3.5) & crowned & (lz_near < top_dsm - 3.5)
-        # and a sliver of the surface model left among them (1-2 cells, half its ring under the crown: a notch the
-        # laser saw no crown in) is no pillar either: LoD2's roof (not beside LoD2's own higher part, as above)
-        off = cand & ~use & (dlt > 3.5) & (lz_near < top_dsm - 3.5)
-        lab, n = ndimage.label(off, np.ones((3, 3), bool))
-        for i, sl_ in enumerate(ndimage.find_objects(lab)):
-            if sl_ is None or sl_[0].stop - sl_[0].start > 2 or sl_[1].stop - sl_[1].start > 2:
-                continue
-            box = tuple(slice(max(s.start - 1, 0), s.stop + 1) for s in sl_)
-            own = lab[box] == i + 1
-            if own.sum() > 2:
-                continue
-            ring = ndimage.binary_dilation(own, np.ones((3, 3), bool)) & ~own
-            if crowned[box][ring].sum() * 2 >= ring.sum():
-                use[box] |= own
+        use, steps = roofs.lod2_cells(top_dsm, lz, cand, np.nan_to_num(cell_maxh) > lz + 4, crowns_over(lz, top_dsm))
+        report["counters"]["lod2_steps"] = dict(cells=int(steps[core_slice].sum()))
+        note("cells of the surface model's step a cell or two off LoD2's, LoD2's roof:", int(steps[core_slice].sum()))
         # a building the two disagree on over half its roof (rebuilt since one of them, a courtyard roofed over): all of it
         # from the surface model -- patches of planes among the stepped samples read as rubble
         n_rev = 0

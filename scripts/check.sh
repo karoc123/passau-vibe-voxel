@@ -6,6 +6,7 @@
 #   interiors   scripts/interiors.py --test: the synthetic checks of carving rooms
 #   ground      scripts/ground.py --test: the synthetic checks of the ground under a deck and of a carriageway graded
 #   tunnels     scripts/tunnels.py --test: the synthetic checks of the passages under a junction's deck
+#   roofs       scripts/roofs.py --test: the synthetic checks of where a roof is LoD2's (a step between two roofs)
 #   lanes       scripts/traffic.py --lane-check: the lane spacing the same in traffic.py and web/src/sim/road-net.ts
 #   traffic     scripts/traffic.py --test: the synthetic check of a deck's lanes kept as mapped over a road under it
 #   water       scripts/water_steps.py: no step in the water's top across open water, over the whole map (needs the
@@ -41,6 +42,7 @@ gate overrides uv run python scripts/overrides.py check
 gate interiors uv run python scripts/interiors.py --test
 gate ground uv run python scripts/ground.py --test
 gate tunnels uv run python scripts/tunnels.py --test
+gate roofs uv run python scripts/roofs.py --test
 gate lanes uv run python scripts/traffic.py --lane-check
 gate traffic uv run python scripts/traffic.py --test
 gate water uv run python scripts/water_steps.py --max 0
