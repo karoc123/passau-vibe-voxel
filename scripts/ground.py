@@ -416,13 +416,15 @@ def under_bridge(ctx):
     without the laser, by a gap of ub_gap m under it. A deck under ub_gap m over the way's ground past its ends (the
     way is at the deck's level: on the same embankment), or a way that ends under the deck, keeps its ground; so does
     a layer -1 way (open_cut runs later).
-    ctx.corridors: (id, kind, line, s0, s1) of each, for the build's check (voxelize.py: under_bridge in the report)"""
+    ctx.corridors: (id, kind, line, s0, s1) of each, for the build's check (voxelize.py: under_bridge in the report);
+    ctx.corridor_clear: the vehicle's clearance (m) over each corridor cell, 0 off them (deck_underside)"""
     import shapely
     from shapely.ops import substring
     g, D, W = ctx.g.copy(), ctx.D, ctx.W
     lo, lo3 = ctx.dsm_low(), ctx.dsm_low(3, "median")
     ng = ctx.n_ground
     ctx.corridor = np.zeros((D, W), bool)
+    ctx.corridor_clear = np.zeros((D, W), np.int32)
     ctx.corridors = []
     n_cells = n_low = n_skip = 0
 
@@ -477,12 +479,21 @@ def under_bridge(ctx):
         n_cells += int(mv.sum())
         g[rr_[mv], cc_[mv]] = line[mv]
         ctx.corridor[rr_, cc_] = True
+        ctx.corridor_clear[rr_, cc_] = np.maximum(ctx.corridor_clear[rr_, cc_], T["ub_clear"][kind])
         n_low += int(deck - max(ga, gb) < T["ub_clear"][kind])
         ctx.corridors.append((oid, kind, l_, s0, s1))
     ctx.note("ways under bridges kept open: corridors", len(ctx.corridors), "cells lowered to their line", n_cells,
              "; decks lower than the vehicle's clearance over the line", n_low, "; crossings left (no gap, or the way ends "
              "under the deck)", n_skip)
     return g
+
+
+def deck_underside(zt, g, clear):
+    """The lowest voxel of a deck's slab, two voxels under its top zt (the first free voxel over it), or one where two
+    would leave a way under it (clear: its vehicle's clearance in m, 0 where none passes) less than that over its
+    ground g. The surface model's deck stands as low as it saw it, the slab's lower voxel is ours: it had left 2.5 m
+    over the road under the B 12's deck at 4073, 3226 on the map, and the cars' roof scraped it."""
+    return np.where((clear > 0) & (zt - 2 - g < clear), zt - 1, zt - 2)
 
 
 def bridge_mask(ctx):
@@ -895,6 +906,15 @@ def _test():
     g = under_bridge(c)
     check("a road under a bridge the terrain model kept as ground passes under it at its own level",
           (g[98:104, 90:112] == 8).all() and (g[70, 95:107] == 17).all(), np.unique(g[98:104, 90:112]).tolist())
+
+    # the same road under a deck whose top is 5 m over it: its slab leaves the road's clearance where it can
+    dtm[60:140, 95:107] = 13
+    c = ctx_of(dtm, dtm, np.where(dtm > 8, 0, 5), lines=c.osm.lines)
+    g = under_bridge(c)
+    lo = deck_underside(np.full((200, 200), 13), g, c.corridor_clear)
+    check("a deck over a road under it leaves the road's clearance under its slab, the full slab elsewhere",
+          (lo[98:104, 95:107] - g[98:104, 95:107] >= T["ub_clear"]["road"]).all() and (lo[70, 95:107] == 11).all(),
+          np.unique(lo[98:104, 95:107] - g[98:104, 95:107]).tolist())
     return ok
 
 
