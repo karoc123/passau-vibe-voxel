@@ -292,6 +292,17 @@ function patchN8(n8: N8AOPostPass, transpOn: THREE.IUniform<boolean>, reflOn: TH
   const configure = n8.configureEffectCompositer.bind(n8);
   n8.configureEffectCompositer = (...a) => { configure(...a); patch(); };
   patch();
+  // the denoise's gather reads in a loop with texture2D: ANGLE's D3D compiler keeps it a loop ([loop]), where an
+  // implicit mip level's derivatives are undefined (X3595). Its targets and the blue noise have no mips: the same reads
+  const dn = n8 as unknown as { configureDenoisePass(...a: unknown[]): void; standardDenoiseMaterial: THREE.ShaderMaterial; neuralDenoiseMaterial: THREE.ShaderMaterial | null };
+  const lod0 = () => {
+    for (const m of [dn.standardDenoiseMaterial, dn.neuralDenoiseMaterial]) {
+      if (m) { m.fragmentShader = `#undef texture2D\n#define texture2D(t, c) textureLod(t, c, 0.0)\n${m.fragmentShader}`; m.needsUpdate = true; }
+    }
+  };
+  const denoise = dn.configureDenoisePass.bind(n8);
+  dn.configureDenoisePass = (...a) => { denoise(...a); lod0(); };
+  lod0();
   n8.accumulationQuad.render = () => {};
   const render = n8.render.bind(n8), copy = n8.copyQuad.render.bind(n8.copyQuad), skip = () => {};
   n8.copyQuad.render = skip;
