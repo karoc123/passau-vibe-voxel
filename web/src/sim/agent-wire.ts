@@ -88,6 +88,29 @@ const still = (a: BodyPose, b: BodyPose) => Math.abs(a.x - b.x) <= STILL_M && Ma
   && Math.abs((a.wheelie ?? 0) - (b.wheelie ?? 0)) <= STILL_Q;
 interface BodySent { gen: number; key: string; rest: BodyPose | null; p1: BodyPose | null }
 
+// what a snapshot carries only when it changed, judged by its string: a list made anew each tick
+class SentByKey {
+  private key = '[]';
+  /** list, or undefined when it is what was sent before */
+  next<T>(list: T): T | undefined {
+    const key = JSON.stringify(list);
+    if (key === this.key) return undefined;
+    this.key = key;
+    return list;
+  }
+}
+
+// judged by identity: its owner replaces it when it changes, never changes it in place
+class SentByRef<T> {
+  constructor(private sent: T) {}
+  /** whether v is another than the one sent before (from now on v is the one sent) */
+  changed(v: T) {
+    if (v === this.sent) return false;
+    this.sent = v;
+    return true;
+  }
+}
+
 /** what one session was sent of the traffic's cars and people: car and person give each one's wire form against it
  * at tick, or null when the client's reckoning of it holds (all of it when new to the session); the cars out of the
  * traffic, the bodies and the avatars likewise, null when the client's copy holds; done ends the snapshot: the ones
@@ -103,14 +126,14 @@ export class AgentWire {
   private readonly npcs = new Map<number, { gen: number; w: NpcWire; tick: number }>();
   private gen = 0;
   private playerKey = '';
-  private pickupsKey = '[]';
   private emptySent: readonly number[] = [];
-  private firesKey = '[]';
-  private strikesKey = '[]';
-  private zoneSent: Readonly<Zone> | null = null;
-  private dropsSent: readonly SupplyDrop[] | null = null;
-  private cloudSent: Readonly<Cloud> | null = null;
-  private transmitterSent: Readonly<Transmitter> | null = null;
+  private readonly pickupsSent = new SentByKey();
+  private readonly firesSent = new SentByKey();
+  private readonly strikesSent = new SentByKey();
+  private readonly zoneSent = new SentByRef<Readonly<Zone> | null>(null);
+  private readonly dropsSent = new SentByRef<readonly SupplyDrop[] | null>(null);
+  private readonly cloudSent = new SentByRef<Readonly<Cloud> | null>(null);
+  private readonly transmitterSent = new SentByRef<Readonly<Transmitter> | null>(null);
   // the health sent of each life the client holds below its max, by key
   private readonly lives = new Map<string, number>();
 
@@ -162,16 +185,12 @@ export class AgentWire {
 
   /** the zone, or undefined when it is the one sent before (the same object: sim/zone.ts replaces it) */
   zone(z: Readonly<Zone> | null): Zone | null | undefined {
-    if (z === this.zoneSent) return undefined;
-    this.zoneSent = z;
-    return z && { ...z };
+    return this.zoneSent.changed(z) ? z && { ...z } : undefined;
   }
 
   /** the supply drops, or undefined when they are those sent before (the same array: sim/supply-drop.ts replaces it) */
   drops(all: readonly SupplyDrop[]): SupplyDrop[] | undefined {
-    if (all === this.dropsSent) return undefined;
-    this.dropsSent = all;
-    return all.map((d) => ({ ...d }));
+    return this.dropsSent.changed(all) ? all.map((d) => ({ ...d })) : undefined;
   }
 
   /** the stands' empty ids (Stands.empty: a new list when they changed), or undefined when they are those sent before */
@@ -183,40 +202,27 @@ export class AgentWire {
 
   /** the poison cloud, or undefined when it is the one sent before (the same object: sim/poison.ts replaces it) */
   poison(c: Readonly<Cloud> | null): Cloud | null | undefined {
-    if (c === this.cloudSent) return undefined;
-    this.cloudSent = c;
-    return c && { ...c };
+    return this.cloudSent.changed(c) ? c && { ...c } : undefined;
   }
 
   /** the transmitter, or undefined when it is the one sent before (the same object: sim/transmitter.ts replaces it) */
   transmitter(t: Readonly<Transmitter> | null): Transmitter | null | undefined {
-    if (t === this.transmitterSent) return undefined;
-    this.transmitterSent = t;
-    return t && { ...t };
+    return this.transmitterSent.changed(t) ? t && { ...t } : undefined;
   }
 
   /** what lies about near the session's player, or undefined when it is what was sent before */
   pickups(list: PickupWire[]): PickupWire[] | undefined {
-    const key = JSON.stringify(list);
-    if (key === this.pickupsKey) return undefined;
-    this.pickupsKey = key;
-    return list;
+    return this.pickupsSent.next(list);
   }
 
   /** the fires near the session's player, or undefined when they are what was sent before */
   fires(list: FireWire[]): FireWire[] | undefined {
-    const key = JSON.stringify(list);
-    if (key === this.firesKey) return undefined;
-    this.firesKey = key;
-    return list;
+    return this.firesSent.next(list);
   }
 
   /** the air strikes near the session's player, or undefined when they are what was sent before */
   strikes(list: StrikeWire[]): StrikeWire[] | undefined {
-    const key = JSON.stringify(list);
-    if (key === this.strikesKey) return undefined;
-    this.strikesKey = key;
-    return list;
+    return this.strikesSent.next(list);
   }
 
   /** the session's player's reads, or undefined when they are those sent before and it has no results */
