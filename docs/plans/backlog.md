@@ -28,10 +28,6 @@ A player starts with nothing and finds these as loot (`sim/loot.ts`), or takes t
 6. **Vehicle models of finer blocks: drafts.** A car and the helicopter built of ~12.5 cm blocks, shown beside today's
    for the owner to judge whether detailed models are worth it. An upgrade, not a break in style. Draw cost measured.
 
-## Enemies
-
-7. **Guards flank.** A squad no longer comes only straight on. Inside the guard package only (`sim/enemies/guard`).
-
 ## The map
 
 8. **Veste Niederhaus by hand,** with the kit Veste Oberhaus was built with (`scripts/veste.py`): its ranges by OSM
