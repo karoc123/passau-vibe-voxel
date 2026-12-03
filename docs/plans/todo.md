@@ -49,6 +49,20 @@ one agent each: `backlog.md` (owner 2026-12-02).
 Decided: desktop first, the phone must keep running well (the owner tests on it); the traffic sim is frozen (fixes
 only); meadows and roofs are never smoothed; the world ticks at 30 Hz.
 
+## The map's look (owner 2026-12-03)
+
+Goal: plays well and looks good, Passau recognisable on a meta level; "prettier" means drawn differently, not more
+expensive. Studies on agent branches, not merged, waiting for the owner:
+- Style `?look=a|b|c` (`worktree-agent-a675354ff1391f07b`): the owner picks; the agent's pick B (cel steps, outlines).
+- Veste Oberhaus by hand (`worktree-agent-af7c74e340f347e00`, `scripts/veste.py`): merge, then region 2048_8192
+  rebuilt. Niederhaus next with the same kit; the bridges need a builder of their own.
+- Streets graded and drawn (`worktree-agent-a65f20e1a63034ff1`): map-wide needs a full rebuild and `road-drive`'s
+  budgets set again.
+- Trees as instanced voxel models (`worktree-agent-a052213154dc4281c`, research `docs/plans/trees.md` on it): costs
+  more triangles than today so far; next the budget, per-tile culling, impostors far. A hit tree goes, a stump stays.
+Then: the play places (6-10, proposed, the owner votes); the house kit at the owner's street once the style is
+picked; the quarters' identity after that (not every settlement a highlight).
+
 ## The zombies branch taken over, step by step (owner 2026-12-01)
 
 Steps 1–4 and 6 landed (sim base, world controls, equipment, enemy packages with crouching, injury, windup and
