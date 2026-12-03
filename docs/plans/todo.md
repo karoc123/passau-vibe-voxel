@@ -39,10 +39,9 @@ one agent each: `backlog.md` (owner 2026-12-02).
   crafts on the phone (drawn out to 1.2 km, also on a phone), the numbers (wake 150 m and 3 s ahead, refill 300 s) tried in play. A helicopter stands on a vessel's deck
   (carried by the host; the page's run ahead sets it down but does not carry it: corrected each snapshot); the other
   crafts meet a deck as a wall.
-- Roads by algorithm, for any map: measured (`road-drive`); the caps take holes and verges of the carriageway and
-  slabs over passages under it (rebuilt 2026-11-27: bumps 93 -> 69, edges 113 -> 76, steep 100 -> 99, tight 296,
-  p99 1.97 -> 1.85, p99.9 6.19 -> 4.98 m/s^2). Left, in `voxelize.py`: deck ends metres off the road, pits, asphalt voxels on the ground, kinked fast
-  roads (`roads.md`, "How the main roads drive").
+- Roads by algorithm, for any map: measured (`road-drive`); rebuilt 2026-12-03 with the road faults fixed (deck ends,
+  pits, a stray asphalt voxel, kinked deck lanes): bumps 63, edges 75, tilt 425, steep 94, tight 267. What is left:
+  `roads.md`, "How the main roads drive".
 - Roofs: rule buildings (`scripts/roofs.py`), the owner picked the look `slopes` (2026-11-27), on in the map config
   and in the committed map (rebuilt 2026-11-27); for the owner to look at in the viewer. Not smoothed.
 - 0.5 m blocks: not pursued (owner 2026-11-27: little gain for 3x the cost).
