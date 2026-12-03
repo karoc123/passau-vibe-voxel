@@ -27,13 +27,6 @@ Commits stay local.
 
 ## 2. Game, in parallel
 
-### 24. Supply drop
-- **Behaviour:**
-  - A plane passes over, and a crate falls under a parachute.
-  - Smoke shows where it lands.
-  - It holds good loot (`sim/loot.ts`).
-  - A host control and a sandbox menu entry.
-
 ### 25. Poison cloud
 - **Behaviour:**
   - A visible area where players slowly lose health.

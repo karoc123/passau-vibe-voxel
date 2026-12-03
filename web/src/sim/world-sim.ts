@@ -62,10 +62,11 @@ import { control, type WorldControls } from './controls';
 import type { SpawnerPlace } from './spawners';
 import { REACH, weaponById } from './weapons';
 import { INJURED, Kit } from './kit';
-import { Loot } from './loot';
+import { crateLoad, DROPPED, Loot } from './loot';
 import { ZoneWatch } from './zone';
 import { Fires, inFire } from './fires';
 import { AirStrikes, BOMB } from './air-strike';
+import { SupplyDrops } from './supply-drop';
 import { Npcs } from './npcs';
 import { BODY_HEAD, CHEST, EYE } from './figure';
 import { aimFrom, ENEMIES, newMind, type Duty } from './enemies';
@@ -225,6 +226,8 @@ export class WorldSim {
   readonly fires = new Fires();
   /** the air strikes under way (sim/air-strike.ts) */
   readonly strikes = new AirStrikes();
+  /** the supply drops under way (sim/supply-drop.ts) */
+  readonly drops = new SupplyDrops(DROPPED);
   /** the NPCs on foot (sim/npcs.ts), drawn as avatars */
   readonly npcs = new Npcs<Brain>();
   // the bodies shots, blasts and crushes meet, by place
@@ -290,6 +293,11 @@ export class WorldSim {
     strike: (x, z) => {
       const y = this.ground?.support(x, z, ABOVE_ROOFS);
       return y !== undefined && Number.isFinite(y) && !!this.strikes.call({ x, y, z }, this.clock, this.rnd);
+    },
+    supplyDrop: (x, z) => {
+      // (on the highest floor there, where the ground is loaded: one not loaded would put the crate at nought)
+      const y = this.traffic.water?.waterColumn(x, z, 0, 0) ? this.ground?.support(x, z, ABOVE_ROOFS) : undefined;
+      return y !== undefined && this.drops.call(x, z, y, this.rnd() * Math.PI * 2, this.tick);
     },
     arm: (player, weapon) => {
       const P = this.players.get(player), w = weaponById(weapon);
@@ -581,7 +589,9 @@ export class WorldSim {
     this.dropLeft(now, foci);
     this.lap?.('keeper');
     this.stands?.update(now, foci);
-    if (this.loot.density > 0) { this.loot.update(now, foci); this.findLoot(); }
+    this.landDrops();
+    this.loot.update(now, foci);
+    this.findLoot();
     this.lap?.('stands');
     this.manSpawners(now);
     if (this.enemies.size) this.pilots();
@@ -1114,6 +1124,17 @@ export class WorldSim {
       }, places, this.tuning.spawners);
     }
     this.spawners.update(now, this.playerSpots());
+  }
+
+  // each supply crate come down: its load laid out round it on the floor there, each item put down as a player's
+  private landDrops() {
+    for (const d of this.drops.update(this.tick)) {
+      const load = crateLoad(this.rnd());
+      load.forEach((item, i) => {
+        const a = d.h + (i / load.length) * Math.PI * 2, x = d.x + Math.sin(a) * CRATE_RING, z = d.z + Math.cos(a) * CRATE_RING;
+        this.loot.drop(item, x, this.ground?.support(x, z, d.y + 1.5) ?? d.y, z);
+      });
+    }
   }
 
   // the players in the world (inWorld) and where: their body or vehicle (a zone counts them)
@@ -2275,6 +2296,8 @@ const away = (from: { x: number; z: number }, p: { x: number; z: number }) => {
 // m over which an NPC at a place (a spawner's, one put down at a spot) is put down on the highest ground (above any
 // roof the map has)
 const ABOVE_ROOFS = 1e4;
+// m from a supply crate's middle its load is laid out at: beside it, each item apart from the next
+const CRATE_RING = 1.3;
 // m a goal may move before an NPC walking to it finds its way again (a search each time)
 const to = (v: Vec3, k: number) => ({ x: Math.round(v.x * k) / k, y: Math.round(v.y * k) / k, z: Math.round(v.z * k) / k });
 const vesselAt = (b: BoatPose) => solidAt(vesselShape(b), { x: b.x, y: b.y, z: b.z, h: b.heading }, `${b.kind}${b.id}`);

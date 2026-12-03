@@ -3,7 +3,9 @@
 // same ones each time, a page near them is sent them and draws them (view/loot-view.ts), every kind lying flat and
 // still on its floor; at density 0 none; walked over, a bandage, a weapon for an empty slot and rounds for a weapon
 // held are taken (gone from the host and the page), a weapon whose slot holds another is left, offered, and G swaps
-// it, the old one put down there; a spot emptied fills again only once no player is near.
+// it, the old one put down there; a spot emptied fills again only once no player is near. A supply drop called by a
+// player's request (sim/supply-drop.ts, view/supply-drop-view.ts): its plane passes over the spot, its crate comes down
+// slowly under its canopy onto the floor there, smoke rises off it, its load lies beside it and a player takes it.
 // usage (in web/): node tools/loot.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink } from './lib.mjs';
@@ -17,12 +19,14 @@ const { weaponById } = await imp('src/sim/weapons/index.ts');
 const { Arms } = await imp('src/nav/arms.ts');
 const { LootView } = await imp('src/view/loot-view.ts');
 const { WEAPON_VIEWS } = await imp('src/view/weapons/index.ts');
+const { SupplyDropView } = await imp('src/view/supply-drop-view.ts');
 
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
 const Z = 64, traffic = () => ({ roads: [], peds: [{ p: [[10, Z, 0], [1400, Z, 0]], a: 0, b: 1, w: 2 }], ctrls: [] });
 const sim = new WorldSim(traffic(), { loot: 1 });
-const world = { surface: () => 0, support: () => 0, raycast: () => Infinity };
-sim.setWorld(world, null, world);
+// (dry everywhere: the ground known, where a supply crate may come down)
+const world = { surface: () => 0, support: () => 0, raycast: () => Infinity, waterColumn: () => ({ water: -1 }) };
+sim.setWorld(world, world, world);
 const server = new SimServer(sim, null, { nodes: () => [], ready: async () => () => {} });
 const all = [];
 const add = (name, x, z) => {
@@ -127,5 +131,50 @@ const stillEmpty = !lying().some((s) => s.id === bandage.id);
 at(A, bandage.x + 500);
 tick(4);
 check(stillEmpty && [...sim.loot.near(bandage.x, bandage.z, 0.1)].some((s) => s.id === bandage.id), 'an emptied spot fills again only once no player is near');
+
+// a supply drop called over a spot off the footway by a player with nothing carried, who steps 15 m off it to watch
+const SX = 900, SZ = Z + 40, B = add('b', SX, SZ);
+tick(2);
+B.send({ kind: 'request', request: { kind: 'supplyDrop', x: SX, z: SZ } });
+at(B, SX + 15, SZ);
+const dv = new SupplyDropView(scene, B), seen = [];
+const part = (name) => { const o = dv.group.getObjectByName(name); return o?.visible && o.parent?.visible !== false ? o.getWorldPosition(new THREE.Vector3()) : null; };
+for (let s = 0; s < 90; s += 0.5) {
+  tick(Math.round(0.5 / STEP));
+  dv.update();
+  dv.group.updateMatrixWorld(true);
+  seen.push({ s, plane: part('supply-plane'), crate: part('supply-crate'), chute: part('supply-chute') });
+  if (seen.at(-1).crate && !seen.at(-1).chute) break;
+}
+const overhead = seen.filter((q) => q.plane).map((q) => Math.hypot(q.plane.x - SX, q.plane.z - SZ));
+const high = seen.filter((q) => q.plane).every((q) => q.plane.y > 100);
+check(B.drops().length === 1 && overhead.length > 10 && Math.min(...overhead) < 40 && Math.max(...overhead) > 300 && high,
+  `the request calls a supply plane: it flies in high (over 100 m) from ${Math.max(...overhead).toFixed(0)} m off and passes ${Math.min(...overhead).toFixed(0)} m from the spot`);
+const hanging = seen.filter((q) => q.crate && q.chute), fall = hanging.slice(1).map((q, i) => (hanging[i].crate.y - q.crate.y) / 0.5);
+const fell = hanging.length ? hanging[0].crate.y - hanging.at(-1).crate.y : 0;
+check(fell > 80 && fall.every((v) => v > 1 && v < 10) && hanging.length * 0.5 > 10,
+  `the crate comes down ${fell.toFixed(0)} m under its canopy over ${hanging.length * 0.5} s, 1..10 m/s throughout (${Math.min(...fall).toFixed(1)}..${Math.max(...fall).toFixed(1)})`);
+const lies = seen.at(-1).crate;
+check(!!lies && !seen.at(-1).chute && Math.abs(lies.y) < 0.01 && Math.hypot(lies.x - SX, lies.z - SZ) < 0.1,
+  `it lies on the floor at the spot, its canopy gone: ${lies ? [lies.x - SX, lies.y, lies.z - SZ].map((v) => v.toFixed(2)) : 'no crate'}`);
+// (the view's own smoke: a module imported here apart would be another one)
+const puffs = (wreckSmoke = dv.smoke) => {
+  wreckSmoke.update(0.5, { x: SX, y: 0, z: SZ });
+  const m = new THREE.Matrix4(), p = new THREE.Vector3(), near = [];
+  for (let i = 0; i < wreckSmoke.mesh.count; i++) { wreckSmoke.mesh.getMatrixAt(i, m); p.setFromMatrixPosition(m); if (Math.hypot(p.x - SX, p.z - SZ) < 8) near.push(p.y); }
+  return near;
+};
+for (let i = 0; i < 4; i++) { tick(Math.round(1 / STEP)); dv.update(); }
+const smoke = puffs();
+check(smoke.length >= 5 && Math.max(...smoke) > 8, `smoke rises off it (${smoke.length} puffs over it, up to ${Math.max(0, ...smoke).toFixed(0)} m)`);
+const load = lying().filter((s) => Math.hypot(s.x - SX, s.z - SZ) < 2), strong = load.find((s) => ['mg', 'launcher', 'pumpgun'].includes(s.item));
+check(!!strong && load.length === 5 && load.every((s) => s.y === 0) && load.filter((s) => s.item === `ammo:${strong.item}`).length === 2 &&
+  load.filter((s) => s.item === 'bandage').length === 2 && load.every((s) => B.pickups().some(([id]) => id === s.id)),
+  `its load lies on the floor beside it and is sent to the page: ${load.map((s) => s.item).join(', ')}`);
+for (const s of [strong, ...load.filter((s) => s !== strong)]) if (s) at(B, s.x, s.z);
+tick(2);
+const bk = B.kit();
+check(!!strong && bk?.held[0] === strong.item && bk.bandages === 2 && bk.rounds.find(([id]) => id === strong.item)?.[2] > 0 &&
+  !lying().some((s) => load.includes(s)), `walked over, the player takes the ${strong?.item}, its rounds and the bandages: none left lying`);
 
 if (fail.length) process.exit(1);

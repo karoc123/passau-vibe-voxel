@@ -105,6 +105,9 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Air strike**: a circle marked by a blinking red ring on the ground, then 5 s later bombs bursting in it one after
   another, each a crater; called by a host control (in the sandbox from the menu's Debug). No plane is drawn. Not
   "bombardment" or "airstrike".
+- **Supply drop**: a plane called by a host control (in the sandbox from the menu's Debug) passes high over a spot and
+  drops a **crate** there under a parachute; smoke rises where it lies, its load (a strong weapon, rounds for it,
+  bandages) lies beside it to be taken as any loot. Not "airdrop" or "care package".
 - **Flag**: a point a player puts on the full map (a right click or a held tap) for every player to see on both maps
   for 30 s, a player's last one each; nothing in the world. Unlike the **waypoint**, the page's own. Not "ping" (that
   is the round trip) or "marker".
