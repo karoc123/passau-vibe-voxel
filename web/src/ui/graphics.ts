@@ -15,10 +15,21 @@ export class Graphics {
     const quality = choices('quality', 'Quality', Object.entries(PRESET), box);
     quality.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button');
-      // (the TAA as it is: no preset turns it on or off)
-      if (b) { const { taa: _, ...p } = s.presets[b.dataset.v as Preset]; this.change(p); }
+      // (the TAA and the look as they are: no preset turns them on or off)
+      if (b) { const { taa: _, look: __, ...p } = s.presets[b.dataset.v as Preset]; this.change(p); }
     });
     this.sync.push(() => quality.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === s.preset)));
+
+    // the look is baked into the shaders at load (look.ts): kept at once, then the page loaded afresh
+    const look = choices('look', 'Look', [['0', 'Standard'], ['d', 'Illustrated']], box);
+    look.addEventListener('click', (e) => {
+      const v = (e.target as HTMLElement).closest('button')?.dataset.v;
+      if (v === undefined || (v === 'd') === s.now.look) return;
+      s.set({ look: v === 'd' });
+      s.save();
+      location.reload();
+    });
+    this.sync.push(() => look.querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.dataset.v === 'd') === s.now.look)));
 
     const fold = el('details', 'adv', '<summary>Advanced</summary>', box), adv = el('div', 'adv-grid', '', fold);
     // (unfolded where the menu has the room for all of it: beside its tabs, style.css)

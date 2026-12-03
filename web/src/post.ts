@@ -7,6 +7,7 @@ import { cutFogGlsl, FOG_CUT } from './daylight';
 import { SKY_GLSL, type Sky } from './sky';
 import { REFL_MAX } from './voxelMaterial';
 import { Sharpen, TaaPass } from './taa';
+import { GROUND_ALPHA, LOOK } from './look';
 
 // The miniature look by depth, not by screen band: each pixel blurs by how far its distance is from the focus (what
 // the camera looks at), in ratio, so the whole plane of the subject stays sharp -- a tower's clock as much as its base.
@@ -179,6 +180,46 @@ class Reflections extends Effect {
   }
 }
 
+// The illustrated look's edges (look.ts), from the depth buffer alone: on a plane 1/depth is linear across the screen, so its
+// second difference over a pixel's neighbours is ~0 there and not at a crease or a silhouette; over the first
+// differences it is a measure without units, its sign telling an outer edge (nearer than its neighbours) from an inner
+// one. Ink darkens both, rim lightens the outer. A staircase wall's or roof's 1 m steps (alpha 0.5, voxelMaterial.ts)
+// are creases too, and so are the ground's (GROUND_ALPHA): there only silhouettes count, on the ground only those
+// against what lies well behind (a 1 m step of a slope drew contour lines over every hill). Creases fade out within a
+// few hundred metres (the depth's precision), silhouettes further. In the AO's composite while the AO is on (it still
+// reads the alpha, and the pass is saved), else a pass of its own.
+const EDGES = `uniform float uInk; uniform float uRim;
+float edgeZ(vec2 q) { return -1.0 / getViewZ(textureLod(depthBuffer, q, 0.0).r); }
+void edgeImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
+  outputColor = inputColor;
+  float z = -getViewZ(depth);
+  if (z > cameraFar * 0.9) return;
+  float w0 = 1.0 / z;
+  vec2 dx = vec2(texelSize.x, 0.0), dy = vec2(0.0, texelSize.y);
+  float l = edgeZ(uv - dx), r = edgeZ(uv + dx), d = edgeZ(uv - dy), u = edgeZ(uv + dy);
+  float lx = l + r - 2.0 * w0, ly = d + u - 2.0 * w0;
+  float cx = abs(lx) / (abs(l - w0) + abs(r - w0) + 2e-4 * w0), cy = abs(ly) / (abs(d - w0) + abs(u - w0) + 2e-4 * w0);
+  float lap = cx > cy ? lx : ly, c = max(cx, cy);
+  // a silhouette: off the plane, and a neighbour metres further (more of them further off)
+  float far_ = max(max(1.0 / l, 1.0 / r), max(1.0 / d, 1.0 / u)) - z;
+  float bend = smoothstep(0.35, 0.7, c);
+  bool ground = abs(inputColor.a - ${GROUND_ALPHA.toFixed(2)}) < 0.05, stair = abs(inputColor.a - 0.5) < 0.05;
+  float sil = bend * (ground ? smoothstep(0.12, 0.3, far_ / z) : smoothstep(0.8, 2.0, far_ / (1.0 + 0.008 * z))) * (1.0 - smoothstep(1500.0, 3000.0, z));
+  float crease = ground || stair ? 0.0 : bend * (1.0 - smoothstep(150.0, 400.0, z));
+  float e = max(sil, crease);
+  vec3 col = inputColor.rgb * (1.0 - uInk * e);
+  col *= 1.0 + uRim * crease * (lap < 0.0 ? 1.0 : -0.4);
+  outputColor = vec4(col, inputColor.a);
+}`;
+
+class LookEdges extends Effect {
+  constructor(ink: number, rim: number) {
+    super('LookEdges', `${EDGES}
+void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) { edgeImage(inputColor, uv, depth, outputColor); }`,
+    { attributes: EffectAttribute.DEPTH, uniforms: new Map([['uInk', new THREE.Uniform(ink)], ['uRim', new THREE.Uniform(rim)]]) });
+  }
+}
+
 // Night as the eye sees it (before tone mapping, in linear light): in the dark, colour fades and what is left turns
 // blue (the Purkinje shift), so red roofs under the moon read as dark slate instead of glowing crimson; what is lit --
 // lamps, windows, floodlit stone -- keeps its warmth. A little lift in the shadows keeps the silhouettes readable.
@@ -215,7 +256,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 class FilmGrade extends Effect {
   constructor() { super('FilmGrade', FILM, { uniforms: new Map([['strength', new THREE.Uniform(1)]]) }); }
   get strength() { return this.uniforms.get('strength')!.value as number; }
-  set strength(v: number) { this.uniforms.get('strength')!.value = clamp(v, 0, 2); }
+  set strength(v: number) { this.uniforms.get('strength')!.value = clamp(v, 0, 2) * (LOOK?.post.film ?? 1); }
 }
 
 // n8ao reads the depth buffer, where a wall at an angle to the grid is a staircase (mesher.worker.ts): it darkened the
@@ -266,25 +307,26 @@ const REFL_N8 = `uniform bool uRefl;
 #define depthBuffer sceneDepth
 float getViewZ(float d) { return near * far / ((far - near) * d - far); }
 ${REFL.replace('void mainImage(', 'void reflImage(')}
-#undef inputBuffer
+${LOOK ? `${EDGES}\n` : ''}#undef inputBuffer
 #undef texelSize
 #undef cameraNear
 #undef cameraFar
 #undef depthBuffer
 `;
-function patchN8(n8: N8AOPostPass, transpOn: THREE.IUniform<boolean>, reflOn: THREE.IUniform<boolean>, reflUniforms: Map<string, THREE.Uniform>) {
+function patchN8(n8: N8AOPostPass, transpOn: THREE.IUniform<boolean>, reflOn: THREE.IUniform<boolean>, reflUniforms: Map<string, THREE.Uniform>,
+  edgeUniforms: Record<string, THREE.IUniform>) {
   const patch = () => {
     const m = n8.effectCompositerQuad.material, ao = 'float finalAo = pow(texel.r, intensity);';
     if (![ao, TRANSP, DEPTH, FOG, 'void main()'].every((s) => m.fragmentShader.includes(s)) || !UP.test(m.fragmentShader)) throw new Error('n8ao: composite shader changed');
     m.fragmentShader = m.fragmentShader.replace(ao, `float finalAo = mix(1.0, pow(texel.r, intensity), abs(sceneTexel.a - 0.5) < 0.05 ? ${STAIR_AO.toFixed(2)} : 1.0);`)
       .replaceAll(', sceneTexel.a)', ', 1.0)')
       .replace(TRANSP, 'if (transparencyAware && uTransp) {')
-      .replace(DEPTH, `${DEPTH}\n  if (uRefl) { vec4 rc; reflImage(sceneTexel, vUv, depth, rc); sceneTexel = rc; }`)
+      .replace(DEPTH, `${DEPTH}\n  if (uRefl) { vec4 rc; reflImage(sceneTexel, vUv, depth, rc); sceneTexel = rc; }${LOOK ? '\n  if (uEdge) { vec4 ec; edgeImage(sceneTexel, vUv, depth, ec); sceneTexel = ec; }' : ''}`)
       .replace(UP, UPSAMPLE)
       // the AO fades with the view distance's fog too (daylight.ts), not only with the weather's
       .replace(FOG, 'fogFactor = max(smoothstep( fogNear, fogFar, fogDepth ), cutFog(getWorldPos(depth, vUv)));')
-      .replace('void main()', `uniform bool uTransp;\n${REFL_N8}\nvoid main()`);
-    Object.assign(m.uniforms, { uTransp: transpOn, uRefl: reflOn }, Object.fromEntries(reflUniforms));
+      .replace('void main()', `uniform bool uTransp;${LOOK ? '\nuniform bool uEdge;' : ''}\n${REFL_N8}\nvoid main()`);
+    Object.assign(m.uniforms, { uTransp: transpOn, uRefl: reflOn }, Object.fromEntries(reflUniforms), edgeUniforms);
     // the denoised AO, where the accumulation's copy of it was
     m.uniforms.tDiffuse = { get value() { return n8.writeTargetInternal.texture; }, set value(_: unknown) { /* n8ao's */ } };
     m.needsUpdate = true;
@@ -381,11 +423,16 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
   const reflections = new Reflections(camera, sky);
   const reflPass = new EffectPass(camera, reflections);
   composer.addPass(reflPass);
+  // the illustrated look's edges: their own pass only while the AO's composite, which draws them otherwise, is off
+  const edgePass = LOOK ? new EffectPass(camera, new LookEdges(LOOK.edges.ink, LOOK.edges.rim)) : null;
+  if (edgePass) composer.addPass(edgePass);
+  const edgeOn = new THREE.Uniform(false);
+  const edgeUniforms: Record<string, THREE.IUniform> = LOOK ? { uEdge: edgeOn, uInk: new THREE.Uniform(LOOK.edges.ink), uRim: new THREE.Uniform(LOOK.edges.rim) } : {};
   const n8 = new N8AOPostPass(scene, camera, innerWidth, innerHeight);
   // 8 samples (n8ao's default 16): after its denoising side by side the same, ~0.25 ms cheaper
   Object.assign(n8.configuration, { aoRadius: 6, distanceFalloff: 1.5, intensity: 2.2, halfRes: true, depthAwareUpsampling: true, aoSamples: 8 });
   const transpOn = new THREE.Uniform(true), reflOn = new THREE.Uniform(true);
-  patchN8(n8, transpOn, reflOn, reflections.uniforms);
+  patchN8(n8, transpOn, reflOn, reflections.uniforms, edgeUniforms);
   const render = n8.renderTransparency.bind(n8), frustum = new THREE.Frustum(), m = new THREE.Matrix4();
   n8.renderTransparency = (r) => {
     frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -429,9 +476,9 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
     grade,
     tone,
     film,
-    new HueSaturationEffect({ saturation: 0.12 }),
-    new BrightnessContrastEffect({ brightness: 0, contrast: 0.06 }),
-    new VignetteEffect({ offset: 0.3, darkness: 0.45 }),
+    new HueSaturationEffect({ saturation: LOOK?.post.saturation ?? 0.12 }),
+    new BrightnessContrastEffect({ brightness: LOOK?.post.brightness ?? 0, contrast: LOOK?.post.contrast ?? 0.06 }),
+    new VignetteEffect({ offset: 0.3, darkness: LOOK?.post.vignette ?? 0.45 }),
     smaa);
   composer.addPass(last);
   // with the TAA the last pass reads its resolved frame (at the screen's size) instead of the composer's buffer
@@ -482,6 +529,8 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
     n8.enabled = on.ao;
     reflOn.value = on.ao && on.refl;
     reflPass.enabled = !on.ao && on.refl;
+    edgeOn.value = on.ao;
+    if (edgePass) edgePass.enabled = !on.ao;
     if (c.bloom !== undefined && c.bloom !== bloomOn) {
       bloomOn = c.bloom;
       bloom.blendMode.blendFunction = bloomOn ? BlendFunction.SCREEN : BlendFunction.SKIP;

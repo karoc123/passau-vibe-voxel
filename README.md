@@ -415,6 +415,7 @@ Every query parameter the viewer reads (`web/src/main.ts`, `focus.ts`, `settings
 | `crop=R`, `crop=x0,z0,x1,z1`, `crop=fit` | a tiny scene: only the tiles within R m / that box / round the `focus=` object ("Agent tools") |
 | `date=M-D`, `hour=`, `weather=clear\|cloudy\|rain\|snow` | the day, the hour (decimal) and the weather; the viewer writes them back as they change |
 | `ui=0` | no panels (for screenshots) |
+| `look=d\|0` | the illustrated look (`web/src/look.ts`: ink outlines, soft warm light, the colours a little towards pastels) or the standard one; the menu's Graphics → Look, kept in the browser; it reloads the page (baked into the shaders) |
 | `server=ws://host:port` | join the world of a network host (`tools/wt.sh serve`) instead of playing alone; bare `server`: this page's machine, port 5300. The world's start (`seed`, `date`, `hour`, `lifephys`) is then the host's; no start menu |
 | `play` | alone, without the start menu (the tools, a shared link) |
 | `seed=` | the street life's random seed (default: a new one each load) |

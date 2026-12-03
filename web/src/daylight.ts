@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LOOK } from './look';
 import { Clouds } from './clouds';
 import { Sky } from './sky';
 import { beam, moonAt, sunAt } from './sun';
@@ -456,6 +457,15 @@ export class Daylight {
     this.scene.environmentIntensity = lerp(lerp(0.38 * Math.min(skyRel, 2), 0.9 * smooth(-4, 6, elDeg), cloud), lerp(0.6, 0.5, deep), night);
     const e = lerp(this.exposure, 1, night);
     sun.intensity *= e; hemi.intensity *= e; this.scene.environmentIntensity *= e;
+    const L = LOOK?.light;
+    if (L) {
+      // (by day: the night keeps its own light, a white wall under the moon would glow)
+      sun.intensity *= lerp(1, L.sun, day); hemi.intensity *= lerp(1, L.hemi, day); this.scene.environmentIntensity *= lerp(1, L.env, day);
+      const t = new THREE.Color(L.tint[0]), k = L.tint[1] * day;
+      hemi.color.lerp(t, k); hemi.groundColor.lerp(t.multiplyScalar(0.55), k);
+      sun.shadow.radius *= L.soft;
+      if (this.ao) { this.ao.intensity *= L.ao; this.ao.aoRadius *= L.aoRadius; }
+    }
   }
 
   // The view distance: the fog is full there (from CUT_START of it on), and the city's shadow map covers no more
