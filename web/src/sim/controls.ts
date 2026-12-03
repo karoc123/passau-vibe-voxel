@@ -38,6 +38,8 @@ export interface WorldControls {
   arm(player: PlayerId, weapon: WeaponId): boolean;
   /** the zone put down, the one before gone (null: cleared) */
   setZone(zone: Zone | null): void;
+  /** a fire lit on the floor at map x, z (false: none could be) */
+  light(player: PlayerId, x: number, z: number): boolean;
 }
 
 /** a player's request turned on w: true, done; false, it could not be (no craft flown, not on foot, ...) */
@@ -73,6 +75,7 @@ export function control(w: WorldControls, player: PlayerId, r: ControlRequest): 
       w.setZone({ x: z.x, z: z.z, r: Math.max(LEAST_ZONE_R, Math.min(MOST_ZONE_R, z.r)), color: Math.trunc(z.color) & 0xffffff });
       return true;
     }
+    case 'light': return Number.isFinite(r.x) && Number.isFinite(r.z) && w.light(player, r.x, r.z);
   }
 }
 

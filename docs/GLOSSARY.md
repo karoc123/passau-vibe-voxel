@@ -80,7 +80,7 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Life**: what has health: a player (wherever they are: on foot, at a wheel, along for the ride), a car, a craft,
   an NPC. Not "entity": a player's avatar is an entity, their health stays with the player.
 - **Health**: a life's points, 0 to its type's max; the host's alone, pages are told.
-- **Damage kind**: bullet, blast, crash, fall; each type takes each kind by a factor of its own.
+- **Damage kind**: bullet, blast, fire, crash, fall; each type takes each kind by a factor of its own.
 - **Toughness**: a type's health as data: max, the factor per damage kind, the share passed to those in a vehicle
   (through), the speed a crash or a fall is taken at without harm (safe).
 - **Down**: a player at 0: steers, walks and fires nothing until **back** (full health, on foot where they last
@@ -99,6 +99,9 @@ The words the owner and the code use for the same thing. One name per thing; use
   sandbox from the menu's Debug), drawn as a wall in the world and a ring on the maps; the host tells when a player in
   the world comes **into** it or goes **out of** it. What it is for (extraction, an objective) is a round's rule, not
   the zone's. Not "area", "region" or "trigger".
+- **Fire**: a point that burns, flames and smoke, harming whoever stands in it; lit by a host control (in the sandbox
+  from the menu's Debug), and every wreck burns. The fire engine's water cannon puts one out in a few seconds; it does
+  not spread. Not "blaze"; to **light** one (the control's name: "fire" is a weapon's shot).
 - **Flag**: a point a player puts on the full map (a right click or a held tap) for every player to see on both maps
   for 30 s, a player's last one each; nothing in the world. Unlike the **waypoint**, the page's own. Not "ping" (that
   is the round trip) or "marker".

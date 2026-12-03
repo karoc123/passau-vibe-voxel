@@ -123,7 +123,9 @@ export type Refusal = 'loading' | 'failed' | 'taken' | 'far';
  *                the chance a group of it is a horde (without: kept)
  *   arm          the weapon put in its slot of the player's kit to try it out (the orbit menu's): its rounds have
  *                no end from then on
- *   zone         the zone put down, the one before gone (null: cleared); its radius bounded by the host */
+ *   zone         the zone put down, the one before gone (null: cleared); its radius bounded by the host
+ *   light        a fire lit at map x, z (sim/fires.ts): on the floor under the player's height on foot, else on the
+ *                highest floor there */
 export type ControlRequest =
   | { kind: 'craft'; type: CraftType; spot: CraftSpot }
   | { kind: 'placeCraft'; spot: CraftSpot }
@@ -136,7 +138,8 @@ export type ControlRequest =
   | { kind: 'enemy'; enemy: EnemyKind; count?: number; at?: EnemySpot }
   | { kind: 'crowd'; rate: number; horde?: number }
   | { kind: 'arm'; weapon: WeaponId }
-  | { kind: 'zone'; zone: Zone | null };
+  | { kind: 'zone'; zone: Zone | null }
+  | { kind: 'light'; x: number; z: number };
 
 /** a marked area (sim/zone.ts): the circle of radius r (m) round x, z, drawn in color (0xrrggbb) */
 export interface Zone { x: number; z: number; r: number; color: number }

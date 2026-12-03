@@ -64,6 +64,7 @@ import { REACH, weaponById } from './weapons';
 import { INJURED, Kit } from './kit';
 import { Loot } from './loot';
 import { ZoneWatch } from './zone';
+import { Fires, inFire } from './fires';
 import { Npcs } from './npcs';
 import { BODY_HEAD, CHEST, EYE } from './figure';
 import { aimFrom, ENEMIES, newMind, type Duty } from './enemies';
@@ -218,6 +219,8 @@ export class WorldSim {
   readonly loot: Loot;
   /** the zone a control put down and who is inside it (sim/zone.ts) */
   readonly zone = new ZoneWatch();
+  /** the fires burning (sim/fires.ts) */
+  readonly fires = new Fires();
   /** the NPCs on foot (sim/npcs.ts), drawn as avatars */
   readonly npcs = new Npcs<Brain>();
   // the bodies shots, blasts and crushes meet, by place
@@ -278,6 +281,11 @@ export class WorldSim {
     sit: (player, seat) => this.enterSeat(player, seat) === true,
     setTime: (hour, day) => this.setTime(hour, day),
     setZone: (zone) => { this.zone.zone = zone; },
+    light: (player, x, z) => {
+      const W = this.seat(player)?.role === 'walker' ? this.players.get(player)?.walk : undefined;
+      const top = W ? W.pose.y + 2 : ABOVE_ROOFS, y = this.ground?.support(x, z, top) ?? W?.pose.y;
+      return y !== undefined && Number.isFinite(y) && !!this.fires.light({ x, y, z });
+    },
     arm: (player, weapon) => {
       const P = this.players.get(player), w = weaponById(weapon);
       if (!P || !w?.kit) return false;
@@ -997,6 +1005,7 @@ export class WorldSim {
       case 'ray':
         this.due.push({ kind: 'shot', weapon: w.id, player: by, ...(mounted && { mounted: true }), at: to(shot.at, 100), to: to(shot.to, 100), hit: shot.hit });
         if (shot.hit && shot.hit !== 'world' && w.fills) this.pour(shot.hit, w.fills);
+        if (w.wets) this.fires.wet(shot.to, 1 / w.rate);
         if (!w.damage) return;
         if (shot.hit && shot.hit !== 'world') this.hurtByHit(by, from, w.damage, shot.hit);
         break;
@@ -1640,6 +1649,8 @@ export class WorldSim {
   // the traffic put out of it where it is, charred. Those in it stay: only what reaches them harms them
   private wreck(v: Life & { kind: 'car' | 'craft' }) {
     this.wrecks.add(lifeKey(v));
+    const spot = this.entities.pose(v);
+    if (spot) this.fires.light(spot, v);
     if (v.kind === 'craft') { const c = this.craft(v.id); if (c) c.core.tank.wrecked = true; return; }
     const c = this.carById(v.id), T = this.traffic;
     if (!c) return;
@@ -1757,6 +1768,7 @@ export class WorldSim {
       else if (this.clock - r.since >= V.ms / 1000 - 1e-9) { this.revives.delete(p); this.comeBack(r.who, V.hp); }
     }
     for (const [p, at] of this.lives.down) if (at <= this.clock + 1e-9) this.comeBack(p);
+    if (this.fires.all.size) this.burn();
     for (const [p, P] of this.players) {
       const k = P.kit, d = k?.mend(this.clock, P.seat?.role === 'walker' && P.walk ? P.walk.pose : null);
       if (d) this.lives.mend(lifeKey({ kind: 'player', id: p }), d);
@@ -1767,6 +1779,18 @@ export class WorldSim {
       if (gone) { this.lives.heal(lifeKey(life)); this.wrecks.delete(lifeKey(life)); }
     }
     for (const k of this.wrecks) if (this.lives.hp(k) === undefined) this.wrecks.delete(k);
+  }
+
+  // the fires' check (a few times a second): those on foot (players, NPCs, the crowd) standing in one harmed; a
+  // vehicle over one shields those in it, and a wreck's own fire follows it and goes out with it
+  private burn() {
+    this.fires.burn(this.clock, (on) => (this.wrecks.has(lifeKey(on)) ? this.entities.pose(on) : null), (f, points) => {
+      this.table.within(NOBODY, [f.x - BODY_FAR, f.z - BODY_FAR, f.x + BODY_FAR, f.z + BODY_FAR], (b) => {
+        if (b.entity.kind !== 'avatar' && b.entity.kind !== 'person') return;
+        const life = inFire(f, b) && this.lifeOf(b.entity);
+        if (life) this.hurt(life, 'fire', points, f);
+      });
+    });
   }
 
   // A fall on foot, from the walk's poses (the walk is the page's: its own landing is never its word on harm): a

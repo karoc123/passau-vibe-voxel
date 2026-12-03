@@ -43,6 +43,12 @@ class WreckSmoke {
     c.x = x; c.y = y; c.z = z; c.size = size; c.seen = this.frame;
   }
 
+  /** where the wreck of key is drawn this frame, its size (at's), or null: not drawn (yet) */
+  where(key: string): Readonly<{ x: number; y: number; z: number; size: number }> | null {
+    const c = this.columns.get(key);
+    return c && c.seen === this.frame ? c : null;
+  }
+
   /** once a frame, after the wrecks drawn have been told (at): their columns, the nearest COLUMNS to the viewer */
   update(dt: number, viewer: THREE.Vector3Like) {
     const t = this.t += dt, f = this.frame;

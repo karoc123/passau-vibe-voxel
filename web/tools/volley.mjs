@@ -6,7 +6,8 @@
 // meshes made again (stream.ts), what reads the columns told. First QUIET s with the shooters standing, then FIRE s
 // of fire: the frames (over 50 ms: what a player sees as a hitch), the page's main-thread tasks over 50 ms, its time
 // applying the edits and taking the workers' meshes, the edits' remeshing queue, and where the main thread's time went
-// (a CPU profile of the fire, self time by file).
+// (a CPU profile of the fire, self time by file). Twenty fires (sim/fires.ts) burn round the page all along: their
+// drawing's time a frame (view/fire-view.ts update; the GPU's part, two instanced draws, is not measured here).
 // usage (in web/): node tools/volley.mjs [--shooters 16] [--quiet 10] [--fire 20] [--desktop] [--headed] [-v]
 // The gate (volley, in the full set) guards what a player under fire notices: few frames held up by the edits, none
 // long. Measured 2026-11-27 (4x CPU): a node's edit ~4 ms on the page (its columns ~1.5, the new ones to the mesher
@@ -81,6 +82,12 @@ if (!isMainThread) {
   // the page's spot: on the square beside the cathedral (the label is on its roof)
   const at = { x: dom.x + 30, z: dom.y };
   at.y = ground(at.x, at.z);
+  // twenty fires round the page, 4..12 m off (inside the shooters' ring: none stands in one)
+  const FIRES = 20;
+  for (let i = 0; i < FIRES; i++) {
+    const a = (i / FIRES) * 2 * Math.PI, r = 4 + (i % 3) * 4, x = at.x + Math.cos(a) * r, z = at.z + Math.sin(a) * r;
+    sim.fires.light({ x, y: ground(x, z), z });
+  }
 
   // the page
   browser = await chromium.launch({ channel: 'chrome', headless: !headed, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
@@ -116,7 +123,8 @@ if (!isMainThread) {
   // and taking the workers' meshes, the edits' remesh jobs waiting; the main thread's tasks over 50 ms
   await page.evaluate(() => {
     const S = window.__streamer, C = window.__sim, out = window.__vol = { frames: [], long: [] };
-    const acc = { e: 0, en: 0, r: 0, ops: 0, one: 0 };
+    const acc = { e: 0, en: 0, r: 0, ops: 0, one: 0, f: 0 }, F = window.__fires, f0 = F.update.bind(F);
+    F.update = (...a) => { const t = performance.now(); f0(...a); acc.f += performance.now() - t; out.burning = Math.max(out.burning ?? 0, F.patches.count); };
     const a0 = C.applyEdit.bind(C), r0 = S.onReply.bind(S);
     C.applyEdit = (n) => { const t = performance.now(); try { return a0(n); } finally { const d = performance.now() - t; acc.e += d; acc.en++; acc.ops += n.ops?.length ?? 0; acc.one = Math.max(acc.one, d); } };
     S.onReply = (m, p) => { const t = performance.now(); r0(m, p); acc.r += performance.now() - t; };
@@ -124,8 +132,8 @@ if (!isMainThread) {
     const loop = (now) => {
       let edits = 0;
       for (const n of S.nodes.values()) if (n.editJob) edits++;
-      out.frames.push([now, acc.e, acc.en, acc.r, edits, window.__fire ? 1 : 0, acc.ops, acc.one]);
-      acc.e = acc.en = acc.r = acc.ops = acc.one = 0;
+      out.frames.push([now, acc.e, acc.en, acc.r, edits, window.__fire ? 1 : 0, acc.ops, acc.one, acc.f]);
+      acc.e = acc.en = acc.r = acc.ops = acc.one = acc.f = 0;
       if (!window.__volStop) requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -188,6 +196,8 @@ if (!isMainThread) {
     };
   };
   const quiet = phase(0), fire = phase(1);
+  const burn = res.frames.slice(1).map((r) => r[8]), burnMean = burn.reduce((a, b) => a + b, 0) / burn.length;
+  console.log(`the ${FIRES} fires drawn: ${burnMean.toFixed(3)} ms a frame on average, p99 ${q(burn, 0.99).toFixed(2)}, max ${Math.max(...burn).toFixed(2)} (${burn.length} frames)`);
   if (verbose) {
     const F = res.frames.filter((r) => r[5] === 1), ops = F.reduce((a, r) => a + r[6], 0), notes = F.reduce((a, r) => a + r[2], 0);
     console.log(`  ${notes} notes, ${ops} ops; the 8 frames with the most edit work: ${[...F].sort((a, b) => b[1] - a[1]).slice(0, 8).map((r) => `${r[1].toFixed(0)} ms (${r[2]} notes, ${r[6]} ops, longest ${r[7].toFixed(0)})`).join(', ')}`);
@@ -205,6 +215,8 @@ if (!isMainThread) {
     [`the volley landed by the page (${fire.edits} edits applied)`, fire.edits >= SHOOTERS * FIRE / 1.5 / 4],
     [`frames over 50 ms with the edits' work over half: at most 6 a minute (${fire.byEdits.toFixed(0)})`, fire.byEdits <= 6],
     [`the edits' work in no frame over 100 ms (applying ${fire.editMax.toFixed(0)}, meshes taken ${fire.replyMax.toFixed(0)})`, fire.editMax + fire.replyMax <= 100],
+    [`the page draws the ${FIRES} fires round it (${res.burning})`, res.burning === FIRES],
+    [`the fires' drawing under 1 ms a frame (${burnMean.toFixed(3)} on average, p99 ${q(burn, 0.99).toFixed(2)})`, burnMean < 1 && q(burn, 0.99) < 2],
     [`no page errors (${errors.length}${errors.length ? `: ${errors.slice(0, 3).join('; ')}` : ''})`, errors.length === 0],
   ];
   for (const [name, ok] of checks) console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);

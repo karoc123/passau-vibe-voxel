@@ -95,6 +95,8 @@ export interface Weapon {
   range: number;
   /** the share of a full tank it pours into a vehicle it hits (the fuel can) */
   fills?: number;
+  /** a shot of it wets the fires where it ends, by its share of a second (the water cannon: sim/fires.ts) */
+  wets?: true;
   /** a shot of it that came down burns there for s s, the zombies within lure m going to it (the flare gun) */
   burns?: { readonly s: number; readonly lure: number };
   /** what it does to what it hits: points of a kind (a blast's at its middle, none at reach m from it) */
