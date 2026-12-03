@@ -36,8 +36,11 @@ export interface Pilot {
 }
 
 /** where its plane is: its place, heading and path angle (rad), airspeed (m/s), where its nose points (its gun
- * with it), its tank (0..1; null: none) */
-export interface PilotMe { x: number; y: number; z: number; h: number; gamma: number; v: number; nose: { h: number; pitch: number }; fuel: number | null }
+ * with it), its tank (0..1; null: none); its flight law's bank at full stick (rad) and gravity (m/s^2) */
+export interface PilotMe {
+  x: number; y: number; z: number; h: number; gamma: number; v: number; nose: { h: number; pitch: number }; fuel: number | null;
+  bankMax: number; g: number;
+}
 
 /** what it perceives (its host's): the nearest player it sees for whom ok holds, where a player is if seen now, and
  * the top of what stands at (x, z) (null: not known) */
@@ -117,9 +120,10 @@ export function think(m: Pilot, me: PilotMe, s: PilotSenses, now: number): Pilot
       if (!seen || !to) { go('circle'); return think(m, me, s, now); }
       // (its rounds are rays, there at once: it leads the target only by the age of its sighting, along its velocity
       // between the last two; at 20 m/s across that is up to 6 m)
-      const b = m.before, t = b ? (now - m.seenAt) / (m.seenAt - b.t) : 0;
-      const at = b ? { x: seen.x + (seen.x - b.at.x) * t, y: seen.y + (seen.y - b.at.y) * t, z: seen.z + (seen.z - b.at.z) * t } : seen;
-      const d = Math.hypot(at.x - me.x, at.z - me.z), h = Math.atan2(at.x - me.x, at.z - me.z);
+      const b = m.before, dt = b ? m.seenAt - b.t : 1;
+      const tv = b ? { x: (seen.x - b.at.x) / dt, y: (seen.y - b.at.y) / dt, z: (seen.z - b.at.z) / dt } : { x: 0, y: 0, z: 0 };
+      const at = { x: seen.x + tv.x * lost, y: seen.y + tv.y * lost, z: seen.z + tv.z * lost };
+      const dx = at.x - me.x, dz = at.z - me.z, d = Math.hypot(dx, dz), h = Math.atan2(dx, dz);
       const dy = at.y - me.y, wantP = Math.atan2(dy, d), eh = wrap(h - me.nose.h), ep = wantP - me.nose.pitch;
       // (pulled out: close, its burst fired, the target gone a while, too steep, or the ground before it)
       const done = d < k.breakAt || (m.fired >= 0 && now - m.fired > k.fireFor) || lost > 1 || wantP < -DIVE;
@@ -131,7 +135,13 @@ export function think(m: Pilot, me: PilotMe, s: PilotSenses, now: number): Pilot
         go('break');
         return think(m, me, s, now);
       }
-      const act: PilotAct = { input: { turn: clamp(-eh * 6, -1, 1), pitch: clamp(ep * 8, -1, 1), throttle: 0.8 } };
+      // (the stick alone lags a bearing that turns: the error it needs to bank is behind a crossing target, past its aim
+      // at 20 m/s. So it banks for the bearing's rate as well, the target's and its own way across the line between
+      // them, as a level turn at that rate needs, the error steered out on top)
+      const cg = Math.cos(me.gamma), vh = me.v * cg;
+      const rate = (dz * (tv.x - Math.sin(me.h) * vh) - dx * (tv.z - Math.cos(me.h) * vh)) / Math.max(d * d, 1);
+      const bank = Math.atan(rate * me.v * cg / me.g) / me.bankMax;
+      const act: PilotAct = { input: { turn: clamp(-bank - eh * 6, -1, 1), pitch: clamp(ep * 8, -1, 1), throttle: 0.8 } };
       // (a shot only at a target seen at the last look: none into the roof it went under)
       if (d <= k.fireFrom && Math.abs(eh) < AIM && Math.abs(ep) < AIM && lost < LOOK * 1.5) {
         if (m.fired < 0) m.fired = now;

@@ -135,5 +135,3 @@ knockback; the zombies' bystanders).
   ~80 ms) on a ~15 ms frame, the stream's share ~6, the town's life ~4 ms a frame (far traffic ~1.4 ms, posing the
   cars in view). Not measured: the GPU's uploads, the workers on a slow CPU (CDP throttles only the main thread). (A
   profiled run's one ~600 ms frame is the CDP profiler starting, not the page.)
-- The enemy plane hardly fires at a target crossing fast: its nose stays ~0.05-0.1 rad behind one at 20 m/s, past the
-  2.5 degrees it needs to shoot (12 m/s: ~24 rounds in 4 min). The nose's steering, not the lead (pilot-mind.ts).
