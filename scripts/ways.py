@@ -76,12 +76,58 @@ def cells(geom, D, W, all_touched=False, fallback=False):
     return rr + r0, cc + c0
 
 
+# A street's carriageway is drawn at its class's width, not at its OSM width or lanes (drawn street network, owner
+# 2026-12-03: the mapped widths vary from way to way, a street changed width at every node and its edges stepped out
+# and in; each class one width reads as a network). One-way carriageways (a dual carriageway's halves, links) and
+# roads of four lanes and more by their lanes. Bridges and tunnels keep their mapped widths: their decks and bores
+# are built to them.
+CLASS_WIDTH = {"trunk": 8.5, "primary": 8, "secondary": 7.5, "tertiary": 7, "unclassified": 5.5, "residential": 6,
+               "living_street": 5, "service": 4}
+# m: the sidewalk drawn each side of a town street of these classes (sidewalk_sides), past its carriageway
+SIDEWALK = 1.75
+SIDEWALK_CLASSES = ("trunk", "primary", "secondary", "tertiary", "unclassified", "residential")
+
+
+def class_width(t):
+    """the fixed width (m) of a road class's carriageway (CLASS_WIDTH), None: none fixed (a motorway, a bridge, a
+    tunnel, not a road)"""
+    hw = t.get("highway") or ""
+    if hw == "construction":
+        hw = t.get("construction") or ""
+    base = hw.replace("_link", "")
+    if base not in CLASS_WIDTH or t.get("bridge") not in (None, "no") or underground(t):
+        return None
+    lanes = num(t.get("lanes"), 0)
+    if t.get("oneway") in ("yes", "-1", "1") or t.get("junction") == "roundabout" or hw.endswith("_link"):
+        return max(4.0, 3.5 * max(lanes, 1)) if base != "service" else 3.5
+    if lanes >= 4:
+        return 3.25 * lanes + 1
+    return CLASS_WIDTH[base]
+
+
+def sidewalk_sides(t):
+    """(left, right): whether a street gets a sidewalk drawn on that side (SIDEWALK wide, past its carriageway): a
+    two-way town street of SIDEWALK_CLASSES, unless OSM says it has none there or maps it as a way of its own
+    (sidewalk=separate), or the road is out of town (unlit)"""
+    hw = t.get("highway") or ""
+    if class_width(t) is None or hw.replace("_link", "") not in SIDEWALK_CLASSES or unlit(t) or hw.endswith("_link") \
+            or t.get("oneway") in ("yes", "-1"):
+        return False, False
+    v = t.get("sidewalk", t.get("sidewalk:both"))
+    left = t.get("sidewalk:left", {"left": "yes", "both": "yes", "right": "no"}.get(v, v or "yes"))
+    right = t.get("sidewalk:right", {"right": "yes", "both": "yes", "left": "no"}.get(v, v or "yes"))
+    return left not in ("no", "none", "separate"), right not in ("no", "none", "separate")
+
+
 def way_width(t):
     """the width (m) a highway way is drawn at; 0: not drawn"""
     hw = t.get("highway")
     if hw == "construction":
         hw = t.get("construction")
     base = (hw or "").replace("_link", "")
+    cw = class_width(t)
+    if cw is not None and not (base == "service" and t.get("service") in ("parking_aisle", "driveway", "alley")):
+        return cw
     w = num(t.get("width")) or (num(t.get("lanes"), 0) * 3.1 if t.get("lanes") and base in HW and base in ROADS
                                 else None) or HW.get(base, 0)
     if t.get("footway") == "sidewalk":

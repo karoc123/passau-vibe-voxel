@@ -58,6 +58,7 @@ import { incoming } from './client/incoming';
 import { LEVELS } from './sim/tank';
 import { shake } from './nav/chase-rig';
 import { WeaponsView } from './view/weapons/weapons-view';
+import { Streets } from './streets';
 import { LootView } from './view/loot-view';
 import { ZoneView } from './view/zone-view';
 import { FireView } from './view/fire-view';
@@ -240,6 +241,8 @@ let barRect: DOMRect | null = null;
 const caption = new Caption();
 let setWindows: ((hour: number, day: number) => void) | null = null;
 let lampHeads: LampHeads | null = null;
+// the drawn street network (streets.ts); ?streets=0: the voxels' streets alone
+let streets: Streets | null = null;
 
 // the fly-to, the search's places and the labels clicked (ui/go-to.ts)
 const goTo = makeGoTo({ camera, target: controls.target, nav, world: () => world, labels: () => labels, views: () => views,
@@ -465,6 +468,11 @@ async function boot() {
   prepass.add(tileMat, makeVoxelPrepassMaterial(uniforms));
   prepass.enabled = gfx.now.prepass;
   world = nav.world = streamer.world;
+  if (qs.get('streets') !== '0') {
+    const st = streamer, un = uniforms;
+    fetchJson<{ ways: number[][] }>(dataUrl(CLIENT_FILES.streets)).then((d) => { streets = new Streets(scene, d, st, edits, un); })
+      .catch(() => { /* (data from before the drawn street network: none) */ });
+  }
   // the moving casters: street life (the cars and the motorbike driven are its own), and nav.actors' boat,
   // floatplane and jet (the FPV drone has no model)
   daylight.casters(streamer.group, () => life || nav.craftView ? movingActors : null);
@@ -782,6 +790,7 @@ renderer.setAnimationLoop(frameLoop({
     setWindows?.(daylight.hour, daylight.day);
     fountains?.update(t, daylight.night);
     if (lampHeads) { lampHeads.night = daylight.night; lampHeads.update(camera); }
+    streets?.update(camera);
     waypoint.update(camera, nav.mapPose(), world);
     const cp = camera.position;
     fireView?.update(dt, cp, daylight.night);

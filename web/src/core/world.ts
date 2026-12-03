@@ -128,6 +128,15 @@ export class World {
     return this.column(x, r) !== null;
   }
 
+  // the palette id of the voxel the ground's top is, 0 none (or not loaded)
+  groundPal(x: number, r: number) {
+    const c = this.column(x, r);
+    if (!c) return 0;
+    const [n, i] = c, R = n.runs, g = n.ground[i];
+    for (let k = n.off[i + 1] - 1; k >= n.off[i]; k--) if ((R[k * 3] + R[k * 3 + 1]) * n.s <= g) return R[k * 3 + 2];
+    return 0;
+  }
+
   groundAt(x: number, r: number) {
     const c = this.column(x, r);
     return c ? this.slotAt(c[0], c[1], 0, x, r) ?? c[0].ground[c[1]] : 0;

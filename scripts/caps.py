@@ -94,6 +94,8 @@ ROAD_WALLS = True
 # m: ground this far under the terrain model with no deck over it lies under a slab the pipeline carved a passage under
 # (region_fields: its top is capped as a deck)
 SLAB = 2.5
+# cells: the strip beside a carriageway capped with it where the street was made (ground.grade's gr_side)
+STRIP = 2
 # 1/64 m: the cap stays above the voxel under its run's top voxel (physics keeps that one as a floor), 1/16 m over it.
 # (56 until the carriageways were linked over the terrain model's walls, ROAD_WALLS: on the steep streets of the Hals
 # fixture the corners clamped apart rose to 1.1 % of the linked edges; at 60: 0.75 %, the roughness p99 20.6 -> 14.5 cm)
@@ -387,10 +389,16 @@ def region_fields(region, D, W, base, tmp="data"):
            else wmod.npz_region(tmp / "prep.npz", "dtm", region)).astype(np.float64) - base
     # where voxelize.py lifted the ground to the surface model (a carriageway on a structure the terrain model left
     # out: surface.npz gsrc), that surface is the ground's source, not the terrain model's trench under it
+    made = np.zeros(gt.shape, bool)
     with zipfile.ZipFile(tmp / "surface.npz") as z_:
         if "gsrc.npy" in z_.namelist():
             gs = wmod.npz_region(tmp / "surface.npz", "gsrc", region)
             dtm = np.where(np.isfinite(gs), gs, dtm)
+        # the made street (ground.grade: a carriageway level across, smooth along, the ground beside it shaped to it)
+        if "rsrc.npy" in z_.namelist():
+            rs = wmod.npz_region(tmp / "surface.npz", "rsrc", region)
+            dtm = np.where(np.isfinite(rs), rs, dtm)
+            made = np.isfinite(rs)
     D_, W_ = gt.shape
     qa = tmp / "qa_roadmask.bin.gz"
     road = (wmod.gz_region(qa, (D, W), np.uint8, region) == 1) if qa.exists() else np.zeros((D_, W_), bool)
@@ -411,7 +419,12 @@ def region_fields(region, D, W, base, tmp="data"):
     # drawn narrower than the traffic drives them in places: B 85 fixture, 0.3 m at 58 km/h): capped with them
     ok = paved | road
     near = sum(_shift(ok, dy, dx, False).astype(np.int8) for dy, dx in dirs)
-    F["paved"] = paved | (~ok & ~water & ~bld & ~steps & ((near >= 3) | verge))
+    # the strip beside a carriageway the street was made with (ground.grade: at its level; STRIP cells), whatever its
+    # ground: a wheel off the carriageway's edge drops onto it, not onto a lawn's voxel a step under the cap
+    strip = road.copy()
+    for _ in range(STRIP):
+        strip = strip | sum(_shift(strip, dy, dx, False).astype(np.int8) for dy, dx in dirs).astype(bool)
+    F["paved"] = paved | (~ok & ~water & ~bld & ~steps & ((near >= 3) | verge | (strip & made)))
     F["deck"], F["bld"] = deck, bld
     F["at"] = (region[0], region[2])
     return F

@@ -169,6 +169,7 @@ ground's stones; the lamps' colours), and `?cam=` is in them. The steps:
 | `lod2.py` | `data/lod2.npz`: LoD2 roof planes, roof types and footprints on the grid |
 | `voxelize.py` | `web/public/data/tiles/`, `meta.json`, `traffic.json` (its polylines packed: `scripts/trafficpack.py`); `data/trees.json` (the tree register, `scripts/trees.py`: OSM and Einzelbäume), `data/qa_roadmask.bin.gz` (both not served: the viewer reads neither), `data/ground.npz`, `data/footprints.npz`, `data/crowns.npz`; region by region, only the regions that changed (`data/cache/regions/`). Stops without `data/lod2.npz` (`NO_LOD2=1` builds from the surface model and OSM alone) |
 | `places.py` | `places.json`: the search index (streets, squares, buildings, stops) |
+| `streets.py` | `streets.json`: the drawn street network's lines (each carriageway at its class's width, `scripts/ways.py` `class_width`; its sidewalk sides), laid by the viewer as a smooth strip over the caps (`web/src/streets.ts`; `?streets=0` hides it) |
 | `flood.py` | `data/river.bin` (which cells are river, under the bridges too: the nodes' `rivr`), `flood.json` (the river's points every 24 m) |
 | `boats.py` | `boats.json`: cruise-ship berths on the Danube quay, the excursion boats' loop |
 | `terrain.py` | `terrain/near`, `terrain/far{k}`: the bare land in chunks, shown while the tiles load and beyond the view distance; `data/terrain.bin` (the whole, for the tools) |
@@ -474,6 +475,11 @@ first). A whole-city shot takes 33-77 s, a `crop=192` shot ~15 s.
 
 **One object: `?focus=bld:<id>` / `?focus=street:<id>`** frames that building or street (`&az=`, `&el=`, `&fit=`,
 `&crop=fit`). `node tools/shoot.mjs --focus bld:<id> --out DIR` shoots it from four sides, from above and at night.
+
+**How a quarter's streets drive: `node tools/street-drive.mjs X,Z,R`** (map cells) drives the Rapier car along every
+traffic road within R m, end to end at 40 km/h or the road's speed, and reports the vertical jolts (p99, p99.9, samples
+over 4 m/s²), pitch and roll jitter, step wedges and wall hits. `--routes DIR` takes the routes from another build's
+`traffic.json` (the same lanes before and after a change to the ground); `--json FILE` for a per-road comparison.
 
 ## FPV Acro prototype
 
