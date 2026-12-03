@@ -17,8 +17,8 @@ one agent each: `backlog.md` (owner 2026-12-02).
   Perception (sight lines, noise) built in small steps. A helicopter lands anywhere: that stays (owner 2026-11-27).
   Wind and weather noted for later. "Only on foot" needs no block.
   Order (the owner leaves it to us): NPCs on foot (built, ADR 0017, 0018: guard or patrol, sight, MG, search, lives,
-  their samples; spawners built, ADR 0022: at the Oberhaus and the Racklau harbour, hits, hearing, alarms, leash; left: cover,
-  flanking, a field of view, more spawners, the numbers tried in play); a fuel tank (built, ADR 0020, with the fuel can; the minutes halved again after play; left: the minutes tried in play); the gunner built (ADR 0019; left: the swing's numbers tried in play), no scout; the grappling hook built (ADR 0029; left: the numbers tried in play); NPCs in vehicles
+  their samples; spawners built, ADR 0022: at the Oberhaus and the Racklau harbour, hits, hearing, alarms, leash; left:
+  flanking, more spawners, the numbers tried in play); a fuel tank (built, ADR 0020, with the fuel can; the minutes halved again after play; left: the minutes tried in play); the gunner built (ADR 0019; left: the swing's numbers tried in play), no scout; the grappling hook built (ADR 0029; left: the numbers tried in play); NPCs in vehicles
   only once enemies on foot have been seen and played;
   air defence (owner 2026-11-27): no zones, a gun with a sight line, manned by an NPC, a player may take a gun won,
   it fires at whatever its mount can aim at, a reaction time and tracers warn (concept in the scratchpad's
@@ -27,7 +27,7 @@ one agent each: `backlog.md` (owner 2026-12-02).
   in play). The combat plane built
   for a player (ADR 0021; left: its numbers and the swing tried in play; dogfights later, not ruled out; bombs and rockets not yet). The enemy plane built (ADR 0027: the Oberhaus spawner's
   alarm calls one, it passes at every player; left: its numbers and its feel tried in play at the Oberhaus, boarding
-  a moored plane at the shore, the pilot bailing out on a paraglider, a lead on moving targets, an NPC on a seat as a
+  a moored plane at the shore, the pilot bailing out on a paraglider, an NPC on a seat as a
   body of its own). The military helicopter built (ADR 0024: bigger, four seats, two
   door guns, no pilot's gun, no hover hold, a co-op craft, sandbox only; today's helicopter a two-seater; left: its
   numbers, the swing and the drawn tilt against the level mount tried in play, firing from a pass at speed, a place on
@@ -54,8 +54,7 @@ only); meadows and roofs are never smoothed; the world ticks at 30 Hz.
 Steps 1–4 and 6 landed (sim base, world controls, equipment, enemy packages with crouching, injury, windup and
 knockback; the zombies' bystanders).
 - Step 5, a plan of its own (owner 2026-12-02): the gamemaster through the controls (`gamemaster.md`): the director (kinds weighted by escalation), waves
-  (bells, sirens), the outbreak's timer and escalation (crowd thinned, street lights out by sector), decoys (a flare
-  burning, a car's horn, a car alarm when a parked car is shot).
+  (bells, sirens), the outbreak's timer and escalation (crowd thinned, street lights out by sector).
 
 ## Now: the server (target-architecture.md, owner 2026-11-26)
 
@@ -75,9 +74,7 @@ knockback; the zombies' bystanders).
   craters (a node's whole op list), a phone on 4G. Binary only after a Pi measurement.
 - Host tick under sustained fire (16 launchers by the cathedral, 150 s): p50 ~6, p95 ~13, p99 ~16 ms. What is left
   of it is the shots' flight and traces (~2 ms a tick) and deflating the snapshots (~6 s of the 150); measured on a
-  shared machine, p99 10–35 between runs. A trace costs ~75 µs whatever its length (it asks every car and person of
-  the traffic whether they are near its track; a grenade traces once each tick aloft): an index of them by place
-  would cut it, a shorter range does not.
+  shared machine, p99 10–35 between runs.
 - The page under a volley (`volley`, phone 4x CPU): a node's crater ~4 ms on its main thread (its columns made again
   ~1.5, sent to the mesher ~1), 16 shooters ~30 ms/s and no frame held up by them, 32 ~60 ms/s with the worst frame's
   edits 26–50 ms. Next if it shows: the columns made in the mesher worker instead of on the page (they are copied

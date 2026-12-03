@@ -20,12 +20,10 @@
 //     the menu's key in every one; H lists all the keys and the strip again.
 // usage (in web/): node tools/layout.mjs [-v] [--headed] [--only NAME,NAME] [--kind touch|desktop]; prints PASS/FAIL lines
 import fs from 'node:fs';
-import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dataDir, web } from './data-dir.mjs';
+import { startVite } from './page-gate.mjs';
 
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP layout: no ${dataDir}/meta.json`); process.exit(0); }
 const verbose = process.argv.includes('-v'), headed = process.argv.includes('--headed');
@@ -49,20 +47,7 @@ const DISPLAYS = '#health, #arms .slots, #arms .crosshair, #help, #bar .mode-act
 const TOUCH_BUTTONS = ['#jump-button', '#hook-button', '#board-button', '#seat-button', '#handbrake-button',
   '#boat-drift-button', '#plane-throttle', '.plane-fire', '#hook-button-left', '#view-button', '#reload-button', '#bandage-button', '#crouch-button'];
 
-const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
-const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'layout-gate-'));
-const vitePort = await freePort();
-const vite = spawn(process.execPath, [path.join(web, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'],
-  { cwd: web, env: { ...process.env, VOXEL_PUBLIC: path.dirname(dataDir), VOXEL_VITE_CACHE: cache }, stdio: ['ignore', 'pipe', 'pipe'] });
-let viteLog = '';
-vite.stdout.on('data', (d) => (viteLog += d));
-vite.stderr.on('data', (d) => (viteLog += d));
-process.on('exit', () => { vite.kill(); fs.rmSync(cache, { recursive: true, force: true }); });
-for (let i = 0; ; i++) {
-  if (await fetch(`http://127.0.0.1:${vitePort}/`).then((r) => r.ok, () => false)) break;
-  if (i > 300 || vite.exitCode !== null) { console.log(`FAIL layout: vite did not start\n${viteLog}`); process.exit(1); }
-  await wait(100);
-}
+const vitePort = await startVite('layout', dataDir, undefined, () => process.exit(1));
 
 const meta = JSON.parse(fs.readFileSync(path.join(dataDir, 'meta.json'), 'utf8')), [ox, oz] = meta.origin ?? [0, 0];
 const dom = meta.labels.find((l) => l.kind === 'cathedral') ?? { x: 8085, y: 2771 };

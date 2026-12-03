@@ -48,6 +48,7 @@ import { makeGarage } from './ui/garage';
 import { loadPrefs, makeMenu, preselect, skipStart, startMenu } from './ui/menu';
 import { NameTags } from './ui/name-tags';
 import { makeEnemyMenu } from './ui/enemy-menu';
+import { makeWorldMenu } from './app/world-menu';
 import { makeBandageButton, makeBoardButton, makeCrouchButton, makeHookButtons, makeJumpButton, makeReloadButton, makeSeatButton, makeViewButton } from './touch/buttons';
 import { Boarding } from './nav/board';
 import { makeArmsHud } from './ui/arms';
@@ -61,7 +62,6 @@ import { LootView } from './view/loot-view';
 import { ZoneView } from './view/zone-view';
 import { FireView } from './view/fire-view';
 import { StrikeView } from './view/strike-view';
-import { STRIKE_R, WARN_S } from './sim/air-strike';
 import { SupplyDropView } from './view/supply-drop-view';
 import { PoisonView } from './view/poison-view';
 import { TransmitterView } from './view/transmitter-view';
@@ -134,7 +134,7 @@ let craftsView: CraftsView | null = null;
 let standsView: StandsView | null = null;
 const bar = new Bar();
 const menu = makeMenu(prefs, {
-  paused: (on) => { pause(on); if (on) { showZone(); showPoison(); showTransmitter(); } },
+  paused: (on) => { pause(on); if (on) worldMenu.shown(); },
   resumed: (mouse) => { if (mouse) nav.resumeMouse(); },
   canOrbit: () => !nav.onMap,
   toOrbit: () => nav.flyUp(),
@@ -212,81 +212,7 @@ const enemyMenu = makeEnemyMenu(debugBox, (cmd) => sim?.send(cmd), () => sim?.se
   });
   debugBox.append(b);
 }
-// the zone (sim/zone.ts) round where the player is, or round the map's focus: a few houses wide, green as a way out.
-// One tile that puts it down or clears it, its label the zone's as the menu opens; beside it a supply drop
-// (sim/supply-drop.ts) where the player is or the map's focus, its plane from out of sight, the crate down ~35 s
-// after; and the transmitter's button. The three share a tile: on a small phone the Debug section is one scroll at most
-const ZONE_R = 30, ZONE_COLOR = 0x3ad17a;
-const zoneDrop = el('div', 'menu-pair', '', debugBox);
-const zoneButton = el('button', 'menu-entry', '', zoneDrop);
-zoneButton.type = 'button';
-const showZone = (held = !!sim?.zone()) => { zoneButton.textContent = held ? 'Clear the zone' : 'Zone here'; };
-// (no sim read yet: it is declared below)
-showZone(false);
-zoneButton.addEventListener('click', () => {
-  if (!sim) return;
-  const p = nav.mapPose(), put = !sim.zone();
-  sim.send({ kind: 'request', request: { kind: 'zone', zone: put ? { x: p.x, z: p.z, r: ZONE_R, color: ZONE_COLOR } : null } });
-  showZone(put);
-  toast(put ? `Zone put down here, ${ZONE_R} m round` : 'Zone cleared');
-});
-const dropButton = el('button', 'menu-entry', 'Supply drop', zoneDrop);
-dropButton.type = 'button';
-dropButton.addEventListener('click', () => {
-  if (!sim) return;
-  const p = nav.mapPose();
-  sim.send({ kind: 'request', request: { kind: 'supplyDrop', x: p.x, z: p.z } });
-  toast('Supply plane called: a crate comes down here');
-});
-// the transmitter (sim/transmitter.ts) a few metres ahead of the player on foot, else at the map's focus: one button
-// that puts it down or clears it, its label the transmitter's as the menu opens, as the zone's
-const TRANSMITTER_AHEAD = 3;
-const transmitterButton = el('button', 'menu-entry', '', zoneDrop);
-transmitterButton.type = 'button';
-const showTransmitter = (held = !!sim?.transmitter()) => { transmitterButton.textContent = held ? 'No transmitter' : 'Transmitter'; };
-showTransmitter(false);
-transmitterButton.addEventListener('click', () => {
-  if (!sim) return;
-  const p = nav.mapPose(), put = !sim.transmitter(), k = nav.onFoot ? TRANSMITTER_AHEAD : 0;
-  sim.send({ kind: 'request', request: { kind: 'transmitter', at: put ? { x: p.x + Math.sin(p.h) * k, z: p.z + Math.cos(p.h) * k } : null } });
-  showTransmitter(put);
-  toast(put ? 'Transmitter put down: E starts it, it sends while someone stays near, and it draws the zombies' : 'Transmitter cleared');
-});
-// a fire (sim/fires.ts) lit a few metres ahead of the player on foot (not in it), else at the map's focus; an air
-// strike (sim/air-strike.ts) called on a circle ahead whose rim is a few metres off. The two share a tile, and the
-// poison cloud's button with them: on a small phone the Debug section is one scroll at most
-const FIRE_AHEAD = 4, STRIKE_AHEAD = STRIKE_R + 8;
-const pair = el('div', 'menu-pair', '', debugBox);
-const fireButton = el('button', 'menu-entry', 'Fire here', pair);
-fireButton.type = 'button';
-fireButton.addEventListener('click', () => {
-  if (!sim) return;
-  const p = nav.mapPose(), k = nav.onFoot ? FIRE_AHEAD : 0;
-  sim.send({ kind: 'request', request: { kind: 'light', x: p.x + Math.sin(p.h) * k, z: p.z + Math.cos(p.h) * k } });
-  toast('Fire lit: the fire engine\'s water cannon puts it out');
-});
-const strikeButton = el('button', 'menu-entry', 'Air strike', pair);
-strikeButton.type = 'button';
-strikeButton.addEventListener('click', () => {
-  if (!sim) return;
-  const p = nav.mapPose(), k = nav.onFoot ? STRIKE_AHEAD : 0;
-  sim.send({ kind: 'request', request: { kind: 'strike', x: p.x + Math.sin(p.h) * k, z: p.z + Math.cos(p.h) * k } });
-  toast(`Air strike called: the bombs fall in the red ring in ${WARN_S} s`);
-});
-// the poison cloud (sim/poison.ts) round where the player is: one button that puts it down or clears it, its label the
-// cloud's as the menu opens, as the zone's
-const POISON_R = 15;
-const poisonButton = el('button', 'menu-entry', '', pair);
-poisonButton.type = 'button';
-const showPoison = (held = !!sim?.poison()) => { poisonButton.textContent = held ? 'Clear poison' : 'Poison here'; };
-showPoison(false);
-poisonButton.addEventListener('click', () => {
-  if (!sim) return;
-  const p = nav.mapPose(), put = !sim.poison();
-  sim.send({ kind: 'request', request: { kind: 'poison', cloud: put ? { x: p.x, z: p.z, r: POISON_R } : null } });
-  showPoison(put);
-  toast(put ? `Poison cloud put down here, ${POISON_R} m round: health drains slowly in it` : 'Poison cloud cleared');
-});
+const worldMenu = makeWorldMenu(debugBox, () => sim, nav, toast);
 const precip = new Precip(scene);
 const map = new THREE.Box3();
 let world: World | null = null, labels: Labels | null = null;
