@@ -12,6 +12,7 @@ import type { SeatPlace } from '../sim/seat-spec';
 import type { Car, Kind, Rideable } from '../sim/types';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import { VEHICLE_IDS, vehicleOf } from '../sim/vehicles';
+import type { StandsView } from './stands-view';
 import type { EntityRef, VehicleId } from '../sim/contract/ids';
 import type { CoachPose } from '../sim/coaches';
 import { MAX_CARS, WRECK_COL } from '../sim/contract/agents';
@@ -81,6 +82,8 @@ export class StreetLife {
   // the signal heads drawn (their indices)
   private headAct: number[] = [];
   private viewer: { x: number; z: number; y?: number } = { x: 0, z: 0 };
+  /** the stands of the data build drawn far off (their cars drawn here with the parked ones) */
+  stands: StandsView | null = null;
   private readonly view = new THREE.Frustum();
   private readonly viewMat = new THREE.Matrix4();
   private readonly viewAt = new THREE.Vector3();
@@ -319,6 +322,16 @@ export class StreetLife {
       V.body.setColorAt(i, this.col(f.col));
       V.tail.setColorAt(i, tail.copy(tailOff).multiplyScalar(0.4 + 1.2 * night));
     }, this.viewOn ? this.inView : undefined);
+    // (the stands' cars the host has not stocked: drawn as it parks them)
+    this.stands?.cars((p, vt, col) => {
+      const V = M.vehicles[vt];
+      if (n[vt] >= MAX_CARS) return;
+      const i = n[vt]++;
+      m.compose(pos.set(p.x, p.y, p.z), q.setFromEuler(eu.set(0, p.h, 0)), sc.set(1, 1, 1));
+      V.body.setMatrixAt(i, m);
+      V.body.setColorAt(i, this.col(col));
+      V.tail.setColorAt(i, tail.copy(tailOff).multiplyScalar(0.4 + 1.2 * night));
+    });
     for (const id of VEHICLE_IDS) {
       const V = M.vehicles[id], O = M.open[id];
       setCount(n[id], V.body, V.dark, V.head, V.tail);

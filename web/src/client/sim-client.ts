@@ -97,6 +97,8 @@ export interface SimClient {
   kit(): KitWire | null;
   /** what lies about near the player (cm) */
   pickups(): readonly PickupWire[];
+  /** the ids of the stands (stands.json) the host has nothing at: used and not yet refilled */
+  emptyStands(): ReadonlySet<number>;
   /** the fires near the player (dm; another array when they changed) */
   fires(): readonly FireWire[];
   /** the air strikes under way near the player (dm; another array when they changed) */
@@ -255,6 +257,7 @@ export class MirrorSimClient implements SimClient {
   private last: Snapshot & { player: PlayerReads } | null = null;
   // what lies about near the player, as last sent
   private lying: readonly PickupWire[] = [];
+  private emptied: ReadonlySet<number> = new Set();
   private burning: readonly FireWire[] = [];
   private striking: readonly StrikeWire[] = [];
   private marked: Zone | null = null;
@@ -343,6 +346,7 @@ export class MirrorSimClient implements SimClient {
     // (a new session's wire sends the lives hurt afresh: one healed meanwhile would be held hurt; what lies about too)
     this.lives.clear();
     this.lying = [];
+    this.emptied = new Set();
     this.marked = null;
     this.dropping = [];
     this.drawn = null;
@@ -469,6 +473,7 @@ export class MirrorSimClient implements SimClient {
     if (!w.player && !held) { this.refuse(new Error('sim: host sent no player reads')); return; }
     const s = this.last = { ...w, player: w.player ?? { ...held!, results: [] } };
     if (w.pickups) this.lying = w.pickups;
+    if (w.emptyStands) this.emptied = new Set(w.emptyStands);
     if (w.fires) this.burning = w.fires;
     if (w.strikes) this.striking = w.strikes;
     if (w.zone !== undefined) this.marked = w.zone;
@@ -579,6 +584,7 @@ export class MirrorSimClient implements SimClient {
   /** the player's kit as last sent (null: they carry nothing) */
   kit() { return this.last?.player.kit ?? null; }
   pickups() { return this.lying; }
+  emptyStands() { return this.emptied; }
   fires() { return this.burning; }
   strikes() { return this.striking; }
   zone() { return this.marked; }

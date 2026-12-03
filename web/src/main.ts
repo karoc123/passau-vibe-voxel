@@ -21,6 +21,8 @@ import { StreetLife } from './view/life';
 import { sound } from './view/sound';
 import type { CraftView, Flag, SimClient } from './client/sim-client';
 import type { CraftsView } from './view/crafts/crafts-view';
+import type { StandsView } from './view/stands-view';
+import { readStands, type StandsFile } from './sim/stands-file';
 import type { PassengerMode } from './nav/passenger';
 import { viewerTileCache } from './viewer-tiles';
 import type { Kind, TrafficData } from './sim/types';
@@ -127,6 +129,7 @@ const CRAFTS = () => [
 let crafts: PlayerCraft[] = [];
 // the world's crafts the local player does not fly (left by their pilots, or other players')
 let craftsView: CraftsView | null = null;
+let standsView: StandsView | null = null;
 const bar = new Bar();
 const menu = makeMenu(prefs, {
   paused: (on) => { pause(on); if (on) showZone(); },
@@ -617,6 +620,11 @@ async function boot() {
   crafts = [...modes.flat().map((C) => new C(ctx)), wing];
   hook('__crafts', crafts); // (the shells, for the tools: judder.mjs enters one at a spot)
   craftsView = new CraftsView(nav.actors);
+  // (the stands of this build drawn far off; none for a build without them: the host finds its own)
+  void Promise.all([fetchJson<StandsFile>(dataUrl(HOST_FILES.stands)).catch(() => null), simReady, import('./view/stands-view')]).then(([f, client, { StandsView }]) => {
+    const list = readStands(f, meta.world?.buildId);
+    if (list && life) life.stands = standsView = new StandsView(nav.actors, list, client);
+  });
 }
 
 // The player's health and the vehicle's they are in, a hit felt (the crash tint, a short shake of the camera: taken
@@ -759,6 +767,7 @@ renderer.setAnimationLoop(frameLoop({
   // this frame's poses drawn
   poses: (_now, dt) => {
     const tp0 = performance.now();
+    standsView?.update(camera.position);
     if (sim && life && life.group.visible) {
       life.ownEyes = nav.ride?.view === 'eyes' || !!nav.craft?.inSeat;
       life.update(dt, daylight.night, camera.position, camera); // (the viewer: last frame's camera)

@@ -185,6 +185,7 @@ const LAYERS = [
   ['sim/tank.ts', 'shared'], // (a vehicle's power: the host's and the copy a page runs ahead)
   ['sim/supply-drop.ts', 'shared'], // (a drop's plane and crate: where the host lands it, where the page draws them)
   ['sim/health.ts', 'shared'], // (each type's health as data, in the tuning; what a weapon does is its package's)
+  ['sim/stands-file.ts', 'shared'], // (stands.json: stocked by the host, drawn far off by the page)
   ['sim/server/', 'server'], // (sim-server.ts: SimServer, Session; snapshot.ts: takeSnapshot)
   ['sim/', 'domain'], ['physics/', 'domain'],
   ['client/', 'client'], // (SimClient, MirrorSimClient, TrafficMirror, the links)

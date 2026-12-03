@@ -21,6 +21,18 @@ const collisionTile = (N: number, v: { base: RawColumns & { ground: Uint8Array; 
   ({ ground: v.base.ground, base: runsOf(v.base), foliage: runsOf(v.foliage), caps: capField(N, v.base) });
 export type { ImpactKind, Sweep } from './sweep';
 
+// the palette's masks, made once a palette: they were most of a collision's making (0.7 ms), and the stands make one
+// for each craft they stock
+const masks = new WeakMap<Meta['palette'], { passable: Uint8Array; wet: Uint8Array }>();
+function masksOf(palette: Meta['palette']) {
+  let m = masks.get(palette);
+  if (!m) {
+    const table = semanticTable(palette);
+    masks.set(palette, m = { passable: paletteMask(table, (f) => !RULES.solidForDrone(f)), wet: paletteMask(table, RULES.water) });
+  }
+  return m;
+}
+
 function runsOf(columns: RawColumns): Runs {
   const offsets = new Uint32Array(columns.counts.length + 1);
   for (let i = 0; i < columns.counts.length; i++) offsets[i + 1] = offsets[i] + columns.counts[i] * 3;
@@ -101,8 +113,7 @@ export class VoxelCollision {
     this.nx = Math.ceil(meta.W / this.tileSide);
     this.nz = Math.ceil(meta.D / this.tileSide);
     this.built = new Built(meta);
-    this.passable = paletteMask(semanticTable(meta.palette), (f) => !RULES.solidForDrone(f));
-    this.wet = paletteMask(semanticTable(meta.palette), RULES.water);
+    ({ passable: this.passable, wet: this.wet } = masksOf(meta.palette));
     this.cache = cache;
   }
 
@@ -151,6 +162,9 @@ export class VoxelCollision {
       this.load(key);
     }
   }
+
+  /** every node the last prefetch wanted is in */
+  get ready() { return this.wanted.every((k) => this.tiles.has(k)); }
 
   // The collision runs include integer voxel tops. Hull clearance must respect those even on sloped caps.
   voxelGround(x: number, z: number) {

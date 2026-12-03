@@ -9,7 +9,7 @@ const file = args.find((a) => !a.startsWith('--'));
 const worstN = args.includes('--worst') ? +args[args.indexOf('--worst') + 1] : 5;
 if (!file) { console.log('usage: node tools/host-dump.mjs FILE [--worst N]'); process.exit(1); }
 const { about, ticks: T, gc } = JSON.parse(fs.readFileSync(file, 'utf8'));
-const PARTS = ['frame', 'commands', 'settle', 'shots', 'walks', 'voxels', 'keeper', 'stands', 'enemies', 'crafts', 'traffic', 'npcs', 'harm', 'events', 'server', 'snapshots', 'send'];
+const PARTS = ['frame', 'commands', 'settle', 'shots', 'walks', 'voxels', 'keeper', 'stands', 'loot', 'enemies', 'crafts', 'traffic', 'npcs', 'harm', 'events', 'server', 'snapshots', 'send'];
 const n = T.t.length, step = about.step;
 const f = (v, d = 1) => v.toFixed(d);
 const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : 0; };

@@ -16,6 +16,7 @@ import { hostStart } from './start';
 import type { FromWorker, ToWorker } from '../sim/contract/worker';
 import type { Session } from '../sim/server/sim-server';
 import type { BoatData } from '../sim/boat-traffic';
+import type { StandsFile } from '../sim/stands-file';
 import { STEP } from '../sim/road-net';
 import { Overload } from './overload';
 import { unpackTraffic } from '../sim/traffic-pack';
@@ -57,10 +58,12 @@ if (scope) {
 }
 
 async function init(m: Extract<ToWorker, { kind: 'init' }>, post: Post) {
-  const [meta, raw] = await Promise.all([fetchJson<Meta>(dataUrl(HOST_FILES.meta, m.base)), fetchJson<TrafficData>(dataUrl(HOST_FILES.traffic, m.base))]);
+  // (a build without stands.json: the host finds them itself)
+  const [meta, raw, stands] = await Promise.all([fetchJson<Meta>(dataUrl(HOST_FILES.meta, m.base)), fetchJson<TrafficData>(dataUrl(HOST_FILES.traffic, m.base)),
+    fetchJson<StandsFile>(dataUrl(HOST_FILES.stands, m.base)).catch(() => null)]);
   const cache = tileCacheAt(meta.tiles.N, m.base), world = tileWorld(meta, cache);
   const boats = fetchJson<BoatData>(dataUrl(HOST_FILES.boats, m.base));
-  const server = hostSim({ meta, traffic: unpackTraffic(raw), boats }, browserPorts(cache), { ...hostStart(m.query), world });
+  const server = hostSim({ meta, traffic: unpackTraffic(raw), boats, stands }, browserPorts(cache), { ...hostStart(m.query), world });
   server.trackEdits();
   server.onDispose(world.dispose);
   const s = session = server.connect();

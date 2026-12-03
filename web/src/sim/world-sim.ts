@@ -41,7 +41,8 @@ import type { Car, TrafficData } from './types';
 import { Entities } from './entities';
 import { inArc, mountOf, mountPoint, SEATS, seatsAfter } from './seats';
 import { PALETTE, vehicleOf, VEHICLES } from './vehicles';
-import { Stands } from './stands';
+import { Stands, type StandFocus } from './stands';
+import type { StandSpot } from './stands-file';
 import type { Craft, CraftWorld } from './craft/craft-core';
 import { makeCore, type CoreOf } from './crafts';
 import { PlaneCore } from './craft/plane-core';
@@ -92,7 +93,7 @@ import { stepProjectile } from './weapons/projectile';
 import { aimDir, Trigger, type Body, type Projectile, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
 
 /** the parts of an update, in order (WorldSim.lap) */
-export const TICK_PARTS = ['frame', 'commands', 'settle', 'shots', 'walks', 'voxels', 'keeper', 'stands', 'enemies', 'crafts', 'traffic', 'npcs', 'harm', 'events'] as const;
+export const TICK_PARTS = ['frame', 'commands', 'settle', 'shots', 'walks', 'voxels', 'keeper', 'stands', 'loot', 'enemies', 'crafts', 'traffic', 'npcs', 'harm', 'events'] as const;
 export type TickPart = typeof TICK_PARTS[number];
 
 /** what the sim keeps of a player: where they look (view: the focus simulated round them, the viewer), the entity
@@ -356,12 +357,13 @@ export class WorldSim {
 
   /** loadPhysics: makes the road physics with the world's tuning (Rapier initialised, its tiles from a cache or a
    * load); crafts: what the crafts' collisions read (without it, addCraft throws); activeR: the radius (m) of the
-   * street life's circle round each player; stands: vehicles placed for the taking round the players (needs crafts);
+   * street life's circle round each player; stands: vehicles placed for the taking round the players (needs crafts;
+   * standSpots: where, from the data build, sim/stands-file.ts; without: found as players come near);
    * spawners: where the spawners are (without: none); edits: the players may edit the world's voxels (a tool's);
    * loot: the density of what is found lying about (sim/loot.ts; without: none) */
   constructor(data: TrafficData, private readonly opts: {
     seed?: number; tuning?: Tuning; loadPhysics?: (tuning: Tuning) => Promise<LifePhysics>; crafts?: CraftWorld; activeR?: number; stands?: boolean;
-    spawners?: readonly SpawnerPlace[]; edits?: boolean; loot?: number;
+    standSpots?: readonly StandSpot[] | null; spawners?: readonly SpawnerPlace[]; edits?: boolean; loot?: number;
   } = {}) {
     this.spawnerPlaces = opts.spawners ?? [];
     this.edits = !!opts.edits;
@@ -428,7 +430,7 @@ export class WorldSim {
         seats: () => SEATS.avatar,
       },
     });
-    if (opts.stands && opts.crafts) this.stands = this.makeStands(opts.crafts);
+    if (opts.stands && opts.crafts) this.stands = this.makeStands(opts.crafts, opts.standSpots ?? null);
     this.loot = new Loot({ peds: this.traffic.net.peds, floor: (x, z, top) => this.ground?.support(x, z, top) });
     this.loot.density = opts.loot ?? 0;
   }
@@ -588,11 +590,12 @@ export class WorldSim {
     this.keeper.update(now, foci);
     this.dropLeft(now, foci);
     this.lap?.('keeper');
-    this.stands?.update(now, foci);
+    if (this.stands) this.stands.update(now, this.standFoci());
     this.landDrops();
+    this.lap?.('stands');
     this.loot.update(now, foci);
     this.findLoot();
-    this.lap?.('stands');
+    this.lap?.('loot');
     this.manSpawners(now);
     if (this.enemies.size) this.pilots();
     if (this.gunners.size) this.aimGuns();
@@ -1510,6 +1513,18 @@ export class WorldSim {
     return out;
   }
 
+  // the foci by player and which of theirs (the stands reckon each one's speed)
+  private standFoci() {
+    const out: StandFocus[] = [], E = this.entities;
+    for (const [id, P] of this.players) {
+      if (P.view) out.push({ key: `${id} view`, x: P.view.focus.x, z: P.view.focus.z });
+      const s = P.seat?.entity && E.pose(P.seat.entity), f = P.follow && E.pose(P.follow);
+      if (s) out.push({ key: `${id} seat`, x: s.x, z: s.z });
+      if (f) out.push({ key: `${id} follow`, x: f.x, z: f.z });
+    }
+    return out;
+  }
+
   // the crafts no one pilots and the cars parked (or wrecked) no one drives or follows, dropped once no focus has been
   // near them for the edits' keeping (ADR 0008: a vehicle stays in the world when left, while players are near)
   private dropLeft(now: number, foci: { x: number; z: number }[]) {
@@ -2114,7 +2129,7 @@ export class WorldSim {
   private craft(id: CraftId) { return (this.crafts as Map<CraftId, CraftState>).get(id); }
 
   // what the stands act through: their crafts made asleep, their cars parked, both let go as any left vehicle
-  private makeStands(env: CraftWorld) {
+  private makeStands(env: CraftWorld, spots: readonly StandSpot[] | null) {
     const T = this.traffic, key = (v: EntityRef) => lifeKey(v as Life);
     return new Stands({
       meta: env.meta, cache: env.cache, now: env.now, tuning: this.tuning, roads: T.net.roads,
@@ -2125,14 +2140,16 @@ export class WorldSim {
         c.collision.release();
         return c.id;
       },
-      stockCar: (type, col, spot) => T.parkAgain({ len: VEHICLES[type].len, bus: false, vt: type, col }, { ...spot, pitch: 0, roll: 0 }, this.nextStandCar++)?.id ?? null,
+      stockCar: (type, col, spot) => T.parkAgain({ len: VEHICLES[type].len, bus: false, vt: type, col }, { ...spot, pitch: 0, roll: 0 }, this.nextStandCar++, true)?.id ?? null,
       pose: (v) => this.entities.pose(v),
       harmed: (v) => this.lives.hp(key(v)) !== undefined || this.wrecks.has(key(v)),
       remove: (v) => {
         if (v.kind === 'craft') this.removeCraft(v.id);
         else { const c = this.carById(v.id); if (c) T.dropParked(c); }
       },
-      wake: (v) => { const c = this.craft(v.id); if (c) c.asleep = false; },
+      wake: (v) => {
+        if (v.kind === 'craft') { const c = this.craft(v.id); if (c) c.asleep = false; } else { const c = this.carById(v.id); if (c) T.standing.delete(c); }
+      },
       place: (id, spot) => this.placeCraft(id, spot),
       clear: (x, z, r) => {
         const near = (p: { x: number; z: number }, R: number) => (p.x - x) ** 2 + (p.z - z) ** 2 < (r + R) ** 2;
@@ -2141,7 +2158,7 @@ export class WorldSim {
         for (const P of this.players.values()) if (P.walk && near(P.walk.pose, 1)) return false;
         return true;
       },
-    });
+    }, spots);
   }
 
   // The solid things (sim/solids.ts, ADR 0010) a craft meets in this tick: those whose boxes may come within its own

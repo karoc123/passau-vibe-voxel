@@ -40,25 +40,6 @@ Commits stay local.
   - A host control and a sandbox menu entry.
 - **Depends on:** 26 (its area).
 
-## 3. Performance
-
-### 17. Vehicle stands from the data build
-- **Goal:** read `stands-research.md` first.
-- **How:**
-  - Today's stand finder runs once per data build as a Node tool and writes `data/stands.json`.
-  - The page draws far stands itself from the list (~150 m to ~1.2 km), as it draws far traffic from `flow.ts`.
-  - The host sends only the ids of empty stands.
-  - Real, asleep vehicles exist only within ~150 m plus 3 s of the player's speed.
-  - With no file, or a wrong build id, the host falls back to the run-time finder.
-- **Also:**
-  - Stand cars get their own cap, apart from `PARKED_MAX`.
-  - A refused stand stops retrying forever.
-  - `update` stops walking every block ever seen.
-- **ADR:** a new ADR replaces 0016's "no pipeline step".
-- **Done when:**
-  - `./voxel dump` and `tools/host-dump.mjs` show no stand tick over ~1 ms with 4 players arriving.
-  - Far vehicles do not pop in at 400 m.
-
 ## 4. Pipeline, one after another (each rebuilds the map)
 
 The owner allows rebuilds for these entries.

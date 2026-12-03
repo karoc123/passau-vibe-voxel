@@ -150,6 +150,9 @@ export interface Snapshot {
   passengers: [kind: 'car' | 'craft', id: number, player: PlayerId, seat: number][];
   /** Lines currently out on visible players. Absence means all lines are in. */
   hooks?: SeenHook[];
+  /** the ids of the stands (stands.json) the host has nothing at, used and not yet refilled: the page draws none
+   * there; sent when they changed */
+  emptyStands?: number[];
   /** what lies about near the player (sim/loot.ts), sent when it changed ([]: nothing now) */
   pickups?: PickupWire[];
   /** the fires near the player, sent when they changed ([]: none now) */
