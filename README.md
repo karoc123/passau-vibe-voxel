@@ -628,8 +628,8 @@ helicopter 3, a car up to 3, a bus 30) where the driver's or pilot's steering ca
 craft comes to rest; anyone may take the controls); if the craft is taken away you are put on foot where it was.
 Players in orbit mode cannot board.
 
-On foot a player carries three slots: **1** a primary weapon (machine gun, grenade launcher, revolver, pump shotgun or
-crossbow), **2** a close weapon (katana, crowbar, bat or fire axe; bare fists when there is none) and **3** a utility
+On foot a player carries three slots: **1** a primary weapon (machine gun, grenade launcher, revolver, pump shotgun,
+crossbow or sniper rifle), **2** a close weapon (katana, crowbar, bat or fire axe; bare fists when there is none) and **3** a utility
 (the flare gun: a flare that burns where it lands; the fuel can: poured into the vehicle in front of you, a share of a
 tank a pour). The wheel cycles through the slots that hold something. A new player has bare hands and finds the rest
 lying along the footways: walking over it takes what is of use (a weapon for an empty slot, rounds for a weapon held,
@@ -658,6 +658,8 @@ off on the footway beside it, running.
 The katana sweeps enemies ahead at normal pace. Sprint toward a target to make a faster forward strike.
 The pump shotgun fires a spread of pellets that loses much of its effect at distance. The foregrip cycles after each shot.
 The crossbow fires a quiet bolt with a visible curved flight. Aim ahead of moving targets.
+The sniper rifle's right button steps its scope through 4x and 8x and back. Its bullet falls over its flight (about
+0.7 m at 150 m): hold over at range. A head hit fells anyone on foot, a body needs two.
 The left button attacks (held: the MG about 10 shots a second, the launcher one grenade each 1.5 s),
 **Q** fires the grappling hook at what you look at (up to 80 m: you
 are reeled there; a vehicle, moving or not, holds it too and you are put on its roof, riding along; at nothing the

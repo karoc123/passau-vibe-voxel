@@ -9,7 +9,7 @@ import { clamp, coarsePointer } from '../util';
 import type { World } from '../core/world';
 import { aloft, mouseTurns, type CraftSpot, type PlayerCraft } from './craft';
 import { Arms } from './arms';
-import { Foot } from './foot';
+import { Foot, WALK_FOV } from './foot';
 import { Glide } from './glide';
 import { gameKey, onFocusLoss } from './input';
 import { MoveKeys } from './move-keys';
@@ -27,7 +27,7 @@ import { HookLine } from '../view/hook-line';
 //   orbit: drag moves the map, right-drag turns and tilts, wheel zooms at the cursor, double-click flies there
 //   walk:  first person; a click takes the mouse (pointer lock) and it looks, Space jumps, Esc flies up; 1, 2 and the
 //          wheel choose a weapon, the left button fires (held: again at its rate), Q fires the
-//          grappling hook (foot.ts hookShot; the right button is kept free for a zoom)
+//          grappling hook (foot.ts hookShot), the right button steps a weapon's scope (arms.ts scope)
 //   walk on touch: the left thumb is a stick that walks (up ahead, sideways steps; pushed far, runs), the right thumb
 //          drags to look, taps to fire once, held still fires on (touch/foot.ts)
 //   ride:  following a pedestrian or a car; move keys step off onto foot (off a person: where they stood)
@@ -288,6 +288,7 @@ export class Nav {
     dom.addEventListener('mousedown', (e) => {
       if (!this.onFoot || document.pointerLockElement !== dom) return;
       if (e.button === 0) this.arms.trigger = true;
+      if (e.button === 2) this.arms.scope();
     });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.arms.trigger = false; });
     dom.addEventListener('mousemove', e => {
@@ -719,7 +720,8 @@ export class Nav {
     if (!this.onFoot && this.body) { this.body = null; this.sim?.send({ kind: 'leaveSeat' }); }
     // (down: the line lets go)
     if (this.held) this.foot.unhook();
-    if (this.onFoot) this.foot.updateWalk(dt, this.footTouch.move, !!this.sim?.kit()?.injured, this.held);
+    if (!this.onFoot || this.held) this.arms.unscope();
+    if (this.onFoot) this.foot.updateWalk(dt, this.footTouch.move, !!this.sim?.kit()?.injured, this.held, this.arms.fov(WALK_FOV));
     else if (this.onMap) this.orbit.update(dt);
     const hand = this.onFoot && !this.held && (this.foot.hook || this.hookLine.flying) ? this.hand() : null;
     if (!this.craftView) this.hookLine.show(hand, this.foot.hook && this.foot.anchor, dt);

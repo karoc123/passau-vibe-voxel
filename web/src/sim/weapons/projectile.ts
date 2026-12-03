@@ -16,7 +16,7 @@ export function ballistic(from: Vec3, dir: Vec3, speed: number, seconds: number,
 }
 
 /** Sweep each tick's segment, including the last partial segment if it expires mid-tick. */
-export function stepProjectile(p: Projectile, world: ShotWorld, t0: number, t1: number): { at: Vec3; hit: Shot['hit'] } | null {
+export function stepProjectile(p: Projectile, world: ShotWorld, t0: number, t1: number): { at: Vec3; hit: Shot['hit']; head?: true } | null {
   const a = flight(p.at, p.v, t0), b = flight(p.at, p.v, Math.min(t1, p.seconds));
   const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }, len = Math.hypot(d.x, d.y, d.z);
   if (len > 1e-9) {
@@ -24,7 +24,7 @@ export function stepProjectile(p: Projectile, world: ShotWorld, t0: number, t1: 
     d.y /= len;
     d.z /= len;
     const s = trace(world, a, d, len);
-    if (s.hit) return { at: s.to, hit: s.hit };
+    if (s.hit) return s.head ? { at: s.to, hit: s.hit, head: true } : { at: s.to, hit: s.hit };
   }
   return t1 >= p.seconds ? { at: b, hit: null } : null;
 }

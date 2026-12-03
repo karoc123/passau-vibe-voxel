@@ -5,13 +5,14 @@ import type { Rounds } from '../nav/arms';
 
 const NOTHING: KitWire['held'] = [null, null, null];
 
-/** on foot: the crosshair, the three slots (the one in hand marked, with its rounds), the bandages carried (one being
+/** on foot: the crosshair (looking through a scope: its ring), the three slots (the one in hand marked, with its rounds), the bandages carried (one being
  * put on: filling up), being injured and crouching; next: a
  * tap on them (a touch screen shows the one in hand alone and has no other switch) */
 export function makeArmsHud(next: () => void) {
   const box = el('div', '');
   box.id = 'arms';
   el('div', 'crosshair', '', box);
+  el('div', 'scope', '', box);
   const slots = el('div', 'slots', '', box);
   const cells = [1, 2, 3].map(() => el('span', '', '', slots));
   const bandages = el('span', 'bandages', '', slots);
@@ -20,7 +21,8 @@ export function makeArmsHud(next: () => void) {
   // (the host says only that a bandage is being put on: its time counted here from when that was first seen)
   let shown = '', wrapFrom = 0;
   return {
-    set(kit: KitWire | null, slot: number, rounds: Rounds | null, crouching = false) {
+    set(kit: KitWire | null, slot: number, rounds: Rounds | null, crouching = false, scoped = false) {
+      box.classList.toggle('scoped', scoped);
       const held = kit?.held ?? NOTHING;
       const texts = cells.map((_, i) => {
         const w = weaponIn(held, i + 1), label = `${i + 1} ${w?.name ?? '–'}`;

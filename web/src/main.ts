@@ -760,7 +760,7 @@ renderer.setAnimationLoop(frameLoop({
       document.body.dataset.nav = nav.mode;
     }
     const kit = nav.onFoot ? sim?.kit() ?? null : null, rounds = nav.arms.rounds();
-    armsHud.set(kit, nav.arms.slot, rounds, nav.crouching);
+    armsHud.set(kit, nav.arms.slot, rounds, nav.crouching, nav.onFoot && nav.arms.magnification > 1);
     const size = nav.arms.weapon?.magazine?.size ?? 0, me = sim?.player ? sim.health(`player:${sim.player}`) : null;
     reloadButton.show(!!kit && !!rounds && !rounds.reloading && rounds.left < size && rounds.reserve !== 0);
     bandageButton.show(!!kit?.bandages && !kit.bandaging && !!me && me.hp < me.max);
@@ -819,7 +819,8 @@ renderer.setAnimationLoop(frameLoop({
     autoRes?.begin();
     const tr0 = performance.now();
     post.composer.render();
-    if (nav.onFoot) weapons?.drawHeld(renderer, camera, nav.arms.weapon?.id ?? null, daylight.night);
+    // (looking through a scope: the rifle is behind it)
+    if (nav.onFoot && nav.arms.magnification === 1) weapons?.drawHeld(renderer, camera, nav.arms.weapon?.id ?? null, daylight.night);
     renderMs = performance.now() - tr0;
     if (daylight.redraws + daylight.patches !== redraws) busy = true;
     autoRes?.end(now, { ready: !!city?.complete && city.settled && !!streamer?.idle && !stillDue && !document.hidden, disturbed: busy });

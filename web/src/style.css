@@ -295,6 +295,12 @@ body[data-mode=walk]:not(.noui) #arms { display: block; }
 #arms .crosshair { position: fixed; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; z-index: 3; pointer-events: none;
   background: linear-gradient(#fff, #fff) center / 2px 14px no-repeat, linear-gradient(#fff, #fff) center / 14px 2px no-repeat;
   opacity: .8; mix-blend-mode: difference; }
+/* through a scope: the world seen in a ring, black round it, a fine cross over it */
+#arms .scope { display: none; position: fixed; inset: 0; z-index: 3; pointer-events: none;
+  background: linear-gradient(#000, #000) center / 1px 100% no-repeat, linear-gradient(#000, #000) center / 100% 1px no-repeat,
+    radial-gradient(circle at center, transparent 0 calc(42vmin - 2px), #000 42vmin); }
+#arms.scoped .scope { display: block; }
+#arms.scoped .crosshair { display: none; }
 /* at a gun (nav/passenger.ts): the crosshair alone, grey at the mount's stops */
 body.gunner:not(.noui) #arms { display: block; }
 body.gunner #arms .slots { display: none; }

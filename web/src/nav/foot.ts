@@ -12,7 +12,8 @@ import { HOOK, hookAim, hookFeet, holdAt, type HookHold } from '../sim/hook';
 import { Walker } from '../sim/walker';
 import { WALK_BOUNDS } from '../sim/walk-bounds';
 
-const WALK_FOV = 65;
+/** the field of view on foot (degrees), without a scope */
+export const WALK_FOV = 65;
 // the pace (m/s, the walker's own measure) walking and running; injured, the run at RUN_INJURED of it; crouching, either
 // at CROUCHED of it and the eyes CROUCH_DOWN m lower; down, a crawl at the host's bound (WALK_BOUNDS.crawl.speed), the eyes
 // CRAWL_EYES m over the ground
@@ -105,7 +106,7 @@ export class Foot extends Walker<THREE.Vector3> {
 
   // the arrows turn, W/S walk, A/D step sideways (Shift runs, not crouching), else the stick; injured: the
   // run slower; down: a crawl
-  updateWalk(dt: number, stick: Stick, injured = false, down = false) {
+  updateWalk(dt: number, stick: Stick, injured = false, down = false, fov = WALK_FOV) {
     const K = this.keys, { go, side, turn } = footKeys(K);
     if (turn) this.look(-turn * (K.shift ? 2.6 : 1.8) * dt, 0);
     const held = this.followHold(), run = K.shift && !this.crouching;
@@ -122,7 +123,7 @@ export class Foot extends Walker<THREE.Vector3> {
     if (down && !this.swimming) this.pos.y = this.feet + CRAWL_EYES;
     else if (this.crouching) this.pos.y -= CROUCH_DOWN;
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch, this.yaw + Math.PI, 0, 'YXZ'));
-    this.glide.place(this.pos, q, WALK_FOV, false, dt);
+    this.glide.place(this.pos, q, fov, false, dt);
     const look = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     this.controls.target.copy(this.camera.position).addScaledVector(look, 10);
   }
