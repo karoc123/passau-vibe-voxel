@@ -85,6 +85,8 @@ CLASS_WIDTH = {"trunk": 8.5, "primary": 8, "secondary": 7.5, "tertiary": 7, "unc
                "living_street": 5, "service": 4}
 # m: the sidewalk drawn each side of a town street of these classes (sidewalk_sides), past its carriageway
 SIDEWALK = 1.75
+# m: a width tag under this is taken for a lane or a path, not the carriageway
+WIDTH_MIN = 3
 SIDEWALK_CLASSES = ("trunk", "primary", "secondary", "tertiary", "unclassified", "residential")
 
 
@@ -99,10 +101,16 @@ def class_width(t):
         return None
     lanes = num(t.get("lanes"), 0)
     if t.get("oneway") in ("yes", "-1", "1") or t.get("junction") == "roundabout" or hw.endswith("_link"):
-        return max(4.0, 3.5 * max(lanes, 1)) if base != "service" else 3.5
-    if lanes >= 4:
-        return 3.25 * lanes + 1
-    return CLASS_WIDTH[base]
+        w = max(4.0, 3.5 * max(lanes, 1)) if base != "service" else 3.5
+    elif lanes >= 4:
+        w = 3.25 * lanes + 1
+    else:
+        w = CLASS_WIDTH[base]
+    # a street measured narrower than its class keeps its measure (a 3 m lane drawn at a residential street's 6 m took
+    # the gardens beside it, and moved its lanes: the Steffelmühlweg's under its own bridge's deck end); a wider
+    # measure (parking bays, the verge counted in) is the class's
+    tagged = num(t.get("width"))
+    return tagged if tagged and WIDTH_MIN <= tagged < w else w
 
 
 def sidewalk_sides(t):
