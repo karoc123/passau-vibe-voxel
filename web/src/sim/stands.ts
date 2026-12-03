@@ -99,6 +99,9 @@ export class Stands {
     for (const b of this.blocks.values()) { b.col?.release(); b.col = null; b.run = null; }
   }
 
+  /** whether the run-time finder has blocks near the players still to look at (a tool waits for it) */
+  get searching() { return this.pending.length > 0; }
+
   /** every stand known (a tool's) */
   all(): readonly Stand[] { return this.stands; }
 
