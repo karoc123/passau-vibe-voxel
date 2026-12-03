@@ -414,14 +414,21 @@ export function modelHalf(t: VehicleType) {
   return { x, y: y / 2, z };
 }
 
-// Vehicle types are chosen by id without a random draw: about 1 in 14 a coupé, 1 in 12 a van, 1 in 16 a pickup,
-// 1 in 20 a motorbike and 1 in 56 a camper van among vehicles other than buses. The rest are cars.
-export function trafficType(id: number): VehicleId {
-  const k = (Math.imul(id + 1, 2654435761) >>> 0) % 336;
-  if (k < 24) return 'coupe';
-  if (k < 52) return 'van';
-  if (k < 73) return 'pickup';
-  if (k < 90) return 'moto';
-  if (k < 96) return 'camper';
+// Vehicle types are chosen by id without a random draw, as shares of 16800 among vehicles other than buses: a city
+// car 1 in 10, a van 1 in 12, a coupé 1 in 14, a pickup 1 in 16, a motorbike 1 in 20, an electric 1 in 25, an
+// off-roader 1 in 30, a camper van 1 in 56, a classic 1 in 60 and a police car 1 in 80. The rest are cars.
+const SHARES = 16800;
+const DRIVEN: readonly [VehicleId, number][] = [
+  ['city', 1680], ['van', 1400], ['coupe', 1200], ['pickup', 1050], ['moto', 840], ['electric', 672], ['offroad', 560],
+  ['camper', 300], ['classic', 280], ['police', 210],
+];
+// by the road also those too slow or too big for the traffic's lanes: a tractor and an Ape 1 in 40 each, a fire
+// engine 1 in 80
+const PARKED: readonly [VehicleId, number][] = [['tractor', 420], ['ape', 420], ['fireEngine', 210], ...DRIVEN];
+function typeOf(id: number, types: readonly [VehicleId, number][]): VehicleId {
+  let k = (Math.imul(id + 1, 2654435761) >>> 0) % SHARES;
+  for (const [t, n] of types) { if (k < n) return t; k -= n; }
   return 'car';
 }
+export const trafficType = (id: number) => typeOf(id, DRIVEN);
+export const parkedType = (id: number) => typeOf(id, PARKED);

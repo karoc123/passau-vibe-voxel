@@ -21,7 +21,7 @@ import { CAR_COLOURS } from './flow';
 import { at, MITRE } from './path';
 import type { Tuning } from './tuning';
 import type { Road } from './types';
-import { trafficType } from './vehicles';
+import { parkedType } from './vehicles';
 import { laneOffset } from './road-net';
 
 // (the floatplanes' bottoms over the water: the floats', the combat plane's)
@@ -456,7 +456,7 @@ export class Stands {
     }
     pick('car', 'car', cars, CAP.car, (c) => {
       const k = Math.floor(c.score * 1e6);
-      return { type: trafficType(k), col: CAR_COLOURS[k % CAR_COLOURS.length] };
+      return { type: parkedType(k), col: CAR_COLOURS[k % CAR_COLOURS.length] };
     });
     return out;
   }

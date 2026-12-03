@@ -137,14 +137,6 @@ The owner allows rebuilds for these entries.
 
 ## 5. Small
 
-### 5. More types in the traffic
-- **Behaviour:**
-  - Driving: city car (~1 in 10), electric (1 in 25), off-roader (1 in 30), classic (1 in 60) and police (1 in 80,
-    no lights).
-  - Parked only: tractor, Ape and fire engine.
-- **Where:** `trafficType` in `sim/vehicles.ts` and the parked cars' type.
-- **Not:** a change to how the traffic drives. It is frozen.
-
 ### 9. Shader warnings X3595 and X4122
 - **Source:** both come from ANGLE's Direct3D compiler, in the owner's browser on Windows. They cannot be seen
   here.
