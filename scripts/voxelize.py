@@ -538,10 +538,11 @@ def ground_classes(ctx):
     # 176 000 -- 63 000 the strip within 3 m of the drawn water (the parcel line is not the bank), 2 300 under decks and
     # buildings, 110 000 the streams (parcels 3-10 m wide falling 6-80 m along their course: no flat body at one level,
     # drawn as water they would stand in steps; right as land); standing water 23 000, ponds of 30-60 m OSM does not map
-    # (each would need a level of its own: not done); harbour basins 3 400, nearly all the bank strip
+    # (drawn: tn_ponds, # water below); harbour basins 3 400, nearly all the bank strip
     TN_WATER = ("Fließgewässer", "Stehendes Gewässer", "Hafenbecken")
     tn = np.zeros((D, W), np.uint16)
     tn_water = tn_cover = None  # (None: no cadastre, no gate; tn_cover: the cells of any parcel)
+    tn_ponds = np.zeros((D, W), np.uint16)  # (each standing water parcel's cells, numbered from 1)
     try:
         import alkis_tn
         from shapely.affinity import affine_transform
@@ -557,6 +558,8 @@ def ground_classes(ctx):
         tn_cover = np.zeros((D, W), np.uint16)
         burn(tn_cover, [(affine_transform(g_, _tm), 1) for _, _, g_ in _tnr])
         tn_cover = tn_cover > 0
+        burn(tn_ponds, [(affine_transform(g_, _tm), i_ + 1) for i_, g_ in
+                        enumerate(g_ for n_, _, g_ in _tnr if n_ == "Stehendes Gewässer")])
         note("ALKIS water cells:", int(tn_water.sum()))
         del _tnr
     except FileNotFoundError:
@@ -782,6 +785,22 @@ def ground_classes(ctx):
              if (t.get("amenity") == "fountain" or t.get("natural") == "water" or t.get("water")) and not underground(t)]
     _gcol_dry = gcol.copy()  # (the ways' colours under the water: culvert.carry gives them back)
     burn(gcol, water)
+    # ALKIS's standing water OSM does not map (fish ponds, quarry ponds of 30-60 m): a parcel's water is its lowest
+    # flat, the cells whose terrain lies within POND_TOL of the parcel's tenth percentile (the DGM over a pond is its
+    # surface, flat): the parcel line is not the bank, and the bank strip and a silted end stay land. A parcel OSM maps
+    # half or more of is OSM's, its rest the bank (the Ilz's reservoir by project col 947, row -1176). Each pond then
+    # stands at its own level as a body of its own (the bodies' levels below)
+    POND_TOL = 0.5  # m
+    _pw = gcol == C["water"]
+    for i_, sl_ in enumerate(ndimage.find_objects(tn_ponds)):
+        if sl_ is None:
+            continue
+        _pm = tn_ponds[sl_] == i_ + 1
+        if _pw[sl_][_pm].mean() >= 0.5:
+            continue
+        _pd = dtm[sl_]
+        gcol[sl_][_pm & (_pd <= np.percentile(_pd[_pm], 10) + POND_TOL)] = C["water"]
+    del _pw
     _wriv = np.zeros((D, W), np.uint8)  # (what OSM maps as the river itself, not a pond beside it)
     burn(_wriv, [(geom, 1) for oid, typ, t, geom in osm.areas if (t.get("water") in ("river", "canal")
                  or t.get("waterway") in ("riverbank", "canal")) and not underground(t)])
