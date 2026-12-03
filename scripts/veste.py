@@ -30,6 +30,13 @@ from scipy import ndimage
 from constants import M_CLASSIC, M_CLOCK, M_LAMP, M_LEAF, M_ROOF, M_SOLID, M_WINDOW, M_WOOD
 
 # what the fortress is built in and reads: rows r0..r1, columns c0..c1 of the project grid (passau.SET_PIECES)
+# the photographs' credits, as the build's note carries them (what each shows: above)
+CREDITS = ("Wikimedia Commons: '2011 - Veste Oberhaus in Passau.jpg' (High Contrast, CC BY 3.0 de), "
+           "'Passau - Veste Oberhaus.jpg' and 'Veste Oberhaus, Passau.jpg' (Rosa-Maria Rinkl, CC BY-SA 4.0), "
+           "'Aerial image of Veste Oberhaus.jpg' (Carsten Steger, CC BY-SA 4.0), "
+           "'Museum Veste Oberhaus - top view.jpg' (Willi Heidelbach, CC BY-SA 3.0), "
+           "'20230214 Veste Oberhaus Torturm 01.jpg' (Flocci Nivis, CC BY 4.0), "
+           "'Veste Oberhaus Fuerstenbau.jpg' (Jojoo64, CC BY-SA 4.0)")
 BOX = (130, 520, 2150, 2560)
 # OSM's outlines stand a metre north of LoD2's footprints and the surface model here (their best overlap, castle-wide)
 SHIFT_ROWS = 1
@@ -170,7 +177,7 @@ def build(vol, g, pal, osm, lod2, note):
     _bell_tower(V, G, ids, r0, c0)
     n_round = sum(_round_tower(V, G, x - c0, y - r0, rad, h, ids) for x, y, rad, h in ROUND)
     note(f"Veste Oberhaus: {len(shapes)} ranges and towers on their outlines ({n_clear} columns of the surface model's "
-         f"mass cleared first), {n_win} windows, the bell tower, {n_round} round towers")
+         f"mass cleared first), {n_win} windows, the bell tower, {n_round} round towers; after {CREDITS}")
     gone = sorted(k for k in RANGES if k not in shapes)
     if gone:  # (an outline OSM redrew under a new id, or removed: its range is not built)
         note(f"Veste Oberhaus: WARNING no OSM outline for {gone}")
