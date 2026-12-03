@@ -886,7 +886,7 @@ export function makeVoxelMaterial(uniforms: VoxelUniforms, { far = false } = {})
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gEmissive;')
       // a staircase wall or roof tells the screen-space AO to go easy on it (post.ts)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-        if ((vWallAng > 0.5 && vert && m != ${MAT.LEAF}) || vRoof > 0.5) gl_FragColor.a = 0.5;${LOOK?.edges ? `
+        if ((vWallAng > 0.5 && vert && m != ${MAT.LEAF}) || vRoof > 0.5) gl_FragColor.a = 0.5;${LOOK ? `
         else if (lkGroundOut > 0.5) gl_FragColor.a = ${GROUND_ALPHA.toFixed(2)};` : ''}
         // and what mirrors tells the reflections how much (post.ts Reflections)
         if (gRefl > 0.004) gl_FragColor.a = ${REFL_MAX.toFixed(2)} * gRefl;`)
@@ -895,7 +895,7 @@ export function makeVoxelMaterial(uniforms: VoxelUniforms, { far = false } = {})
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
         #ifndef NO_CLOUD_SHADOW
         { float cs = cloudShade(vVox); reflectedLight.directDiffuse *= cs; reflectedLight.directSpecular *= cs; }
-        #endif${LOOK?.lights ?? ''}`)
+        #endif`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         float aoF = mix(0.55, 1.0, vAO) * (indoor ? uIndoorAmb : 1.0);
         reflectedLight.indirectDiffuse *= aoF; reflectedLight.indirectSpecular *= aoF;`);

@@ -180,7 +180,7 @@ class Reflections extends Effect {
   }
 }
 
-// A look's edges (look.ts edges), from the depth buffer alone: on a plane 1/depth is linear across the screen, so its
+// The illustrated look's edges (look.ts), from the depth buffer alone: on a plane 1/depth is linear across the screen, so its
 // second difference over a pixel's neighbours is ~0 there and not at a crease or a silhouette; over the first
 // differences it is a measure without units, its sign telling an outer edge (nearer than its neighbours) from an inner
 // one. Ink darkens both, rim lightens the outer. A staircase wall's or roof's 1 m steps (alpha 0.5, voxelMaterial.ts)
@@ -307,7 +307,7 @@ const REFL_N8 = `uniform bool uRefl;
 #define depthBuffer sceneDepth
 float getViewZ(float d) { return near * far / ((far - near) * d - far); }
 ${REFL.replace('void mainImage(', 'void reflImage(')}
-${LOOK?.edges ? `${EDGES}\n` : ''}#undef inputBuffer
+${LOOK ? `${EDGES}\n` : ''}#undef inputBuffer
 #undef texelSize
 #undef cameraNear
 #undef cameraFar
@@ -321,11 +321,11 @@ function patchN8(n8: N8AOPostPass, transpOn: THREE.IUniform<boolean>, reflOn: TH
     m.fragmentShader = m.fragmentShader.replace(ao, `float finalAo = mix(1.0, pow(texel.r, intensity), abs(sceneTexel.a - 0.5) < 0.05 ? ${STAIR_AO.toFixed(2)} : 1.0);`)
       .replaceAll(', sceneTexel.a)', ', 1.0)')
       .replace(TRANSP, 'if (transparencyAware && uTransp) {')
-      .replace(DEPTH, `${DEPTH}\n  if (uRefl) { vec4 rc; reflImage(sceneTexel, vUv, depth, rc); sceneTexel = rc; }${LOOK?.edges ? '\n  if (uEdge) { vec4 ec; edgeImage(sceneTexel, vUv, depth, ec); sceneTexel = ec; }' : ''}`)
+      .replace(DEPTH, `${DEPTH}\n  if (uRefl) { vec4 rc; reflImage(sceneTexel, vUv, depth, rc); sceneTexel = rc; }${LOOK ? '\n  if (uEdge) { vec4 ec; edgeImage(sceneTexel, vUv, depth, ec); sceneTexel = ec; }' : ''}`)
       .replace(UP, UPSAMPLE)
       // the AO fades with the view distance's fog too (daylight.ts), not only with the weather's
       .replace(FOG, 'fogFactor = max(smoothstep( fogNear, fogFar, fogDepth ), cutFog(getWorldPos(depth, vUv)));')
-      .replace('void main()', `uniform bool uTransp;${LOOK?.edges ? '\nuniform bool uEdge;' : ''}\n${REFL_N8}\nvoid main()`);
+      .replace('void main()', `uniform bool uTransp;${LOOK ? '\nuniform bool uEdge;' : ''}\n${REFL_N8}\nvoid main()`);
     Object.assign(m.uniforms, { uTransp: transpOn, uRefl: reflOn }, Object.fromEntries(reflUniforms), edgeUniforms);
     // the denoised AO, where the accumulation's copy of it was
     m.uniforms.tDiffuse = { get value() { return n8.writeTargetInternal.texture; }, set value(_: unknown) { /* n8ao's */ } };
@@ -423,11 +423,11 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
   const reflections = new Reflections(camera, sky);
   const reflPass = new EffectPass(camera, reflections);
   composer.addPass(reflPass);
-  // a look's edges: their own pass only while the AO's composite, which draws them otherwise, is off
-  const edgePass = LOOK?.edges ? new EffectPass(camera, new LookEdges(LOOK.edges.ink, LOOK.edges.rim)) : null;
+  // the illustrated look's edges: their own pass only while the AO's composite, which draws them otherwise, is off
+  const edgePass = LOOK ? new EffectPass(camera, new LookEdges(LOOK.edges.ink, LOOK.edges.rim)) : null;
   if (edgePass) composer.addPass(edgePass);
   const edgeOn = new THREE.Uniform(false);
-  const edgeUniforms: Record<string, THREE.IUniform> = LOOK?.edges ? { uEdge: edgeOn, uInk: new THREE.Uniform(LOOK.edges.ink), uRim: new THREE.Uniform(LOOK.edges.rim) } : {};
+  const edgeUniforms: Record<string, THREE.IUniform> = LOOK ? { uEdge: edgeOn, uInk: new THREE.Uniform(LOOK.edges.ink), uRim: new THREE.Uniform(LOOK.edges.rim) } : {};
   const n8 = new N8AOPostPass(scene, camera, innerWidth, innerHeight);
   // 8 samples (n8ao's default 16): after its denoising side by side the same, ~0.25 ms cheaper
   Object.assign(n8.configuration, { aoRadius: 6, distanceFalloff: 1.5, intensity: 2.2, halfRes: true, depthAwareUpsampling: true, aoSamples: 8 });

@@ -8,14 +8,6 @@ Every entry follows AGENTS.md. Run `gates --changed` before a merge. Add a new g
 guard the change. A check added to an existing gate is preferred. The owner does not want everything tested.
 Commits stay local.
 
-## First, as soon as an agent is free
-
-0. **Look d as a menu option.** From the style branch (`worktree-agent-a675354ff1391f07b`): only look d is kept
-   (a, b, c go, `look.ts` shrinks), chosen in the Graphics menu as "Standard / Illustrated", kept by the settings and
-   applied by reloading the page (the look is baked into the shaders at load). `?look=d` stays for a quick try. The
-   default look stays byte-identical. The cost the owner accepted: light, material and shader changes must look
-   right in both.
-
 ## Weapons (owner 2026-12-03)
 
 A player starts with nothing and finds these as loot (`sim/loot.ts`), or takes them from the Debug menu.

@@ -15,10 +15,12 @@ import { clamp } from './util';
 //   taa      0|1      temporal upscaling (taa.ts): the scene drawn at the resolution res if the URL or the visitor set
 //            it, else at TAA_RES, put together over the frames at the screen's; replaces SMAA. Off by default, and no
 //            preset changes it (nor does measuring: autores.ts does not run with it on)
+//   look     d|0      the illustrated look (look.ts) or the standard one; baked into the shaders at load, so it takes a
+//            reload (illustratedAtLoad), and no preset changes it
 // Unless the URL or the visitor set them, res and detail are chosen once at the first visit on a GPU (autores.ts) and
 // remembered with the GPU's name; they never change by themselves after that.
 export type Lod = 'auto' | 'off' | 'far' | 'far4' | 'far8';
-export interface Gfx { res: number; detail: number; shadow: number; ao: boolean; bloom: boolean; tilt: boolean; refl: boolean; grade: number; lod: Lod; lodpx: number; prepass: boolean; occl: boolean; dist: number; taa: boolean }
+export interface Gfx { res: number; detail: number; shadow: number; ao: boolean; bloom: boolean; tilt: boolean; refl: boolean; grade: number; lod: Lod; lodpx: number; prepass: boolean; occl: boolean; dist: number; taa: boolean; look: boolean }
 export type Preset = 'low' | 'medium' | 'high';
 
 export const SHADOWS = [0, 1024, 2048, 4096];
@@ -61,7 +63,7 @@ const LOW_DIST = 1500, MEDIUM_DIST = 2500;
 
 // High is what the viewer did before there were settings (phones: 2048 shadows, no tilt-shift)
 function presets(phone: boolean, wide: boolean, prepass = false): Record<Preset, Gfx> {
-  const high: Gfx = { res: 1, detail: 1, shadow: phone ? 2048 : 4096, ao: true, bloom: true, tilt: wide && !phone, refl: true, grade: 1, lod: 'auto', lodpx: 1.2, prepass, occl: true, dist: 0, taa: false };
+  const high: Gfx = { res: 1, detail: 1, shadow: phone ? 2048 : 4096, ao: true, bloom: true, tilt: wide && !phone, refl: true, grade: 1, lod: 'auto', lodpx: 1.2, prepass, occl: true, dist: 0, taa: false, look: false };
   return {
     low: { ...high, res: 0.6, detail: 0.5, shadow: 1024, ao: false, bloom: false, tilt: false, refl: false, lodpx: 2.2, dist: LOW_DIST },
     medium: { ...high, res: 0.8, detail: 0.75, shadow: 2048, tilt: false, lodpx: 1.6, dist: MEDIUM_DIST },
@@ -73,7 +75,7 @@ const num = (s: string | null, lo: number, hi: number) => (s === null || s === '
 const bool = (s: string | null) => (s === null ? undefined : s !== '0');
 
 function fromQuery(q: URLSearchParams): Partial<Gfx> {
-  const shadow = num(q.get('shadow'), 0, 4096), lod = q.get('lod'), dist = num(q.get('dist'), 0, 1e6);
+  const shadow = num(q.get('shadow'), 0, 4096), lod = q.get('lod'), dist = num(q.get('dist'), 0, 1e6), look = q.get('look');
   const g: Partial<Gfx> = {
     res: num(q.get('res'), 0.5, 1), detail: num(q.get('detail'), 0, 1), grade: num(q.get('grade'), 0, 2), lodpx: num(q.get('lodpx'), 0.5, 4),
     shadow: shadow === undefined ? undefined : SHADOWS.reduce((a, b) => (Math.abs(b - shadow) < Math.abs(a - shadow) ? b : a)),
@@ -81,6 +83,7 @@ function fromQuery(q: URLSearchParams): Partial<Gfx> {
     lod: lod === null ? undefined : lod === '0' ? 'off' : lod === '2' ? 'far' : lod === '4' ? 'far4' : lod === '8' ? 'far8' : 'auto',
     // (0, or anything past the slider's end: the whole map)
     dist: dist === undefined ? undefined : dist <= 0 || dist >= DIST_MAX ? 0 : Math.max(DIST_MIN, Math.round(dist)),
+    look: look === null ? undefined : look === 'd' || look === '1',
   };
   for (const k of Object.keys(g) as (keyof Gfx)[]) if (g[k] === undefined) delete g[k];
   return g;
@@ -102,6 +105,7 @@ function toQuery(g: Gfx, d: Gfx, q: URLSearchParams) {
   put('occl', g.occl !== d.occl, g.occl ? '1' : '0');
   put('dist', g.dist !== d.dist, String(g.dist));
   put('taa', g.taa !== d.taa, g.taa ? '1' : '0');
+  put('look', g.look !== d.look, g.look ? 'd' : '0');
 }
 
 // What the visitor changed ({ v: 2, ...those }). Entries of older versions (no v) hold every setting, as they were
@@ -132,6 +136,15 @@ function storedAuto(gpu: string): Measured | null {
     return o && o.gpu === gpu && o.v === AUTO_VERSION && typeof o.res === 'number' && typeof o.detail === 'number'
       ? { res: clamp(o.res, 0.5, 1), detail: clamp(o.detail, 0, 1) } : null;
   } catch { return null; }
+}
+
+// The look as the settings will have it (the URL over what is remembered), read before they are: look.ts decides at
+// its import what the shaders are built with. Neither (a worker, a tool in Node): the standard look.
+export function illustratedAtLoad(): boolean {
+  try {
+    const q = fromQuery(new URLSearchParams(location.search)).look;
+    return q ?? (JSON.parse(localStorage.getItem(KEY) ?? '{}') as { look?: unknown }).look === true;
+  } catch { return false; }
 }
 
 export class Settings {
@@ -175,7 +188,7 @@ export class Settings {
   // the preset the settings match, if any (what was measured leaves it as it is)
   get preset(): Preset | null {
     return (Object.keys(this.presets) as Preset[]).find((p) => (Object.keys(this.now) as (keyof Gfx)[])
-      .every((k) => k === 'taa' || ((k === 'res' || k === 'detail') && this.isAuto(k)) || this.presets[p][k] === this.now[k])) ?? null;
+      .every((k) => k === 'taa' || k === 'look' || ((k === 'res' || k === 'detail') && this.isAuto(k)) || this.presets[p][k] === this.now[k])) ?? null;
   }
 
   // what measuring chose: measuring tells it is not final yet; when final it is remembered for this GPU
@@ -191,12 +204,16 @@ export class Settings {
     Object.assign(this.chosen, change);
     // after a pause: a slider dragged would replace the history entry on every step (browsers throttle that)
     clearTimeout(this.saveT);
-    this.saveT = setTimeout(() => {
-      // only what differs from the defaults; res and detail whenever set, so that they are not measured again
-      const keep = Object.fromEntries(Object.entries(this.chosen).filter(([k, v]) => k === 'res' || k === 'detail' || v !== this.defaults[k as keyof Gfx]));
-      try { localStorage.setItem(KEY, JSON.stringify({ v: 2, ...keep })); } catch { /* private mode, blocked storage: just not remembered */ }
-      this.writeUrl();
-    }, 300);
+    this.saveT = setTimeout(() => this.save(), 300);
+  }
+
+  // kept now (before a reload: the look)
+  save() {
+    clearTimeout(this.saveT);
+    // only what differs from the defaults; res and detail whenever set, so that they are not measured again
+    const keep = Object.fromEntries(Object.entries(this.chosen).filter(([k, v]) => k === 'res' || k === 'detail' || v !== this.defaults[k as keyof Gfx]));
+    try { localStorage.setItem(KEY, JSON.stringify({ v: 2, ...keep })); } catch { /* private mode, blocked storage: just not remembered */ }
+    this.writeUrl();
   }
 
   writeUrl() {

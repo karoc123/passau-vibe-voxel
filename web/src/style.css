@@ -149,7 +149,8 @@ body:is([data-mode=plane], [data-mode=fpv]:has(.fpv-mode.flying)) #bar .mode-act
 .tile-name { font-weight: 600; }
 .tile-line { color: rgba(255,255,255,.62); font-size: 12px; }
 .tile-paint { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; }
-.menu-section > :is(.menu-note, .menu-help, .credits, .menu-check, .menu-perf, .adv, .quality), .adv-grid > .menu-note { grid-column: 1 / -1; }
+/* (the quality and the look side by side where there is the room) */
+.menu-section > :is(.menu-note, .menu-help, .credits, .menu-check, .menu-perf, .adv), .adv-grid > .menu-note { grid-column: 1 / -1; }
 /* Graphics' settings: a slider or a choice of many two columns wide, an on/off one (a phone: two side by side) */
 .adv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; padding-top: 6px; }
 .adv-grid > :is(label.row, .row:has(.choices button:nth-child(3))) { grid-column: span 2; }

@@ -6,8 +6,8 @@
 // message LAG ms each way, shows a ping of that round trip, A one near none, a page alone none at all; B's frame cap at
 // 30 holds the frames near 30; A's menu's Back to orbit mode takes A up to orbit mode. A page alone, hidden (its tab
 // in the background, emulated: headless Chrome keeps every page shown), holds its world still and goes on from there
-// when shown again; its menu's Graphics set a lower detail (a lower budget, kept over a fresh load) and its Time &
-// weather 22:00 (night).
+// when shown again; its menu's Graphics set a lower detail (a lower budget, kept over a fresh load) and the
+// illustrated look (a reload, kept over a fresh load, and back), and its Time & weather 22:00 (night).
 // usage (in web/): node tools/menu.mjs [-v] [--headed]; prints PASS/FAIL lines
 import fs from 'node:fs';
 import path from 'node:path';
@@ -226,6 +226,28 @@ await C.goto(`http://127.0.0.1:${vitePort}/?play&${Q}`, { timeout: 180000 });
 const g2 = await C.waitForFunction(() => window.__three?.gfx && window.__three.gfx.now.detail, null, { timeout: 60000 }).then((h) => h.jsonValue()).catch(() => null);
 check(g0.detail !== 0.3 && g1.detail === 0.3 && g1.budget < g0.budget && g2 === 0.3,
   `the menu's detail set to 30 % lowers the budget (${(g0.budget / 1e6).toFixed(1)} M to ${(g1.budget / 1e6).toFixed(1)} M) and is kept over a fresh load (${g2})`);
+// the menu's Look: Illustrated reloads the page into it (look.ts: its outlines' pass), kept over a fresh load of the
+// same link; Standard back out of it. ?look=d alone for a quick try
+const lookNow = async () => {
+  await C.waitForFunction(() => window.__three?.post && window.__ready === true, null, { timeout: 180000 });
+  return C.evaluate(() => ({ edges: window.__three.post.composer.passes.some((p) => (p.effects ?? []).some((e) => e.name === 'LookEdges')),
+    on: document.querySelector('#menu .look button.on')?.dataset.v ?? null }));
+};
+const pickLook = async (v) => {
+  await C.keyboard.press('Escape');
+  await C.waitForSelector('#menu:not([hidden])');
+  await C.click('#menu [role=tab]:has-text("Graphics")');
+  await Promise.all([C.waitForEvent('load', { timeout: 180000 }), C.click(`#menu .look button[data-v="${v}"]`)]);
+  return lookNow();
+};
+const l0 = await lookNow(), l1 = await pickLook('d');
+await C.goto(`http://127.0.0.1:${vitePort}/?play&${Q}`, { timeout: 180000 });
+const l2 = await lookNow(), l3 = await pickLook('0');
+await C.goto(`http://127.0.0.1:${vitePort}/?play&${Q}&look=d`, { timeout: 180000 });
+const l4 = await lookNow();
+log(`C: looks ${JSON.stringify([l0, l1, l2, l3, l4])}`);
+check(!l0.edges && l0.on === '0' && l1.edges && l1.on === 'd' && l2.edges && !l3.edges && l3.on === '0' && l4.edges,
+  `the menu's Look: Illustrated reloads into it and is kept over a fresh load, Standard back; ?look=d alone: ${JSON.stringify([l0, l1, l2, l3, l4].map((l) => l.edges))}`);
 await C.context().close();
 
 // the frame cap in the loop itself (app/frame.ts), with a display's frames made up: a headless GPU draws too few
