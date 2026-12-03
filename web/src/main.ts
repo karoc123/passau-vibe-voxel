@@ -283,7 +283,7 @@ const reloadButton = makeReloadButton(() => nav.arms.reload()), bandageButton = 
 const crouchButton = makeCrouchButton(() => { nav.crouching = !nav.crouching; });
 const armsHud = makeArmsHud(() => nav.arms.cycle(1)), healthHud = makeHealthHud(), incomingHud = makeIncomingHud();
 const boarding = new Boarding(nav, () => crafts, (s) => toast(s), () => crafts.find((c): c is PassengerMode => c.id === 'passenger') ?? null);
-const boardButton = makeBoardButton(() => boarding.press());
+const boardButton = makeBoardButton(() => boarding.press(), () => boarding.release());
 const seatButton = makeSeatButton(() => boarding.changeSeat());
 // (a phone has no T; only what can get stuck or lost has it)
 menu.entry('Back to a safe spot', () => nav.craft?.reset?.(), () => !!nav.craft?.reset);

@@ -11,7 +11,8 @@ export type Life = { kind: 'player'; id: PlayerId } | { kind: 'car' | 'craft'; i
 export const lifeKey = (l: Life) => `${l.kind}:${l.id}`;
 
 /** perMs: points per m/s a crash or a fall is past its safe speed; downMs: how long a player at 0 is down before they
- * are back (a game mode may say otherwise) */
+ * are back on their own (a game mode may say otherwise); revive: how long another player on foot within reach (m of
+ * the downed walker) holds E to bring them back sooner, and the health they are back at */
 export interface HealthTuning {
   readonly player: Toughness;
   readonly npc: Toughness;
@@ -20,6 +21,7 @@ export interface HealthTuning {
   readonly craft: Readonly<Record<CraftType, Toughness>>;
   readonly perMs: number;
   readonly downMs: number;
+  readonly revive: { readonly ms: number; readonly reach: number; readonly hp: number };
 }
 
 // A player dies from ten MG hits or a grenade at their feet, and a fall from ~4 m is free (a jump off a wall is play).
@@ -45,7 +47,9 @@ export const HEALTH: HealthTuning = frozen({
   }),
   craft: byCraft((c) => c.health),
   perMs: 5,
-  downMs: 5000,
+  // (long enough for a teammate to come over: back on one's own only when nobody does)
+  downMs: 30000,
+  revive: frozen({ ms: 3000, reach: 2.5, hp: 25 }),
 });
 
 /** the lives below their max (one at full health is not held), and the players down */

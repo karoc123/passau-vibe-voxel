@@ -27,15 +27,6 @@ Commits stay local.
 
 ## 2. Game, in parallel
 
-### 4. Revive
-- **Behaviour:**
-  - Down lasts ~30 s, and the player crawls slowly meanwhile.
-  - A teammate holding E for 3 s beside them brings them back at low health.
-  - When the time runs out, they get up on their own, as today.
-- **Where:** `sim/world-sim.ts` (`lives.down`, `comeBack`), walking, the prompt on the page.
-- **Done when:** a check in `zombies` or `health` shows a revive and a timeout.
-- **Not:** the restart on the outskirts without equipment (game master).
-
 ### 6. Anti-aircraft gun as a thing
 - **Behaviour:**
   - The gun is a standing vehicle package (ADR 0035) with no drive.

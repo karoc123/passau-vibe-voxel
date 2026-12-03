@@ -70,12 +70,14 @@ export function makeSeatButton(press: () => void) {
 }
 
 /** on foot near a weapon offered or a vehicle: take it or get in; in one: get out; in the air on foot or under the
- *  paraglider: open it, fold it away (the E and X keys', as a button to tap or click; nav/board.ts) */
-export function makeBoardButton(press: () => void) {
+ *  paraglider: open it, fold it away; beside a player down: held, revive them (the E and X keys', as a button to tap,
+ *  click or hold; nav/board.ts) */
+export function makeBoardButton(press: () => void, release: () => void) {
   const b = button('board-button');
   b.hidden = true;
   // (pointerdown, not click: on foot a touch elsewhere is a stick, and the press must not wait for its release)
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(); });
+  for (const up of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(up, release);
   b.addEventListener('click', (e) => { if (e.detail === 0) press(); }); // (the keyboard)
   let shown: string | null = null;
   return {
