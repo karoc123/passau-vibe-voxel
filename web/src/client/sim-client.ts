@@ -32,7 +32,7 @@ import type { CraftEventOf } from '../sim/contract/crafts';
 import type { CraftId, CraftType, PlayerId, Role, Seat } from '../sim/contract/ids';
 import type { FrameTime } from '../sim/contract/inputs';
 import { EVENT_TICKS, type DriveNote, type SimEvent } from '../sim/contract/events';
-import type { Ack, AvatarState, DriverSnapshot, EditNote, KitWire, PickupWire, PlayerReads, SeenHook, Snapshot, TimeOfDay } from '../sim/contract/snapshot';
+import type { Ack, AvatarState, DriverSnapshot, EditNote, FireWire, KitWire, PickupWire, PlayerReads, SeenHook, Snapshot, TimeOfDay } from '../sim/contract/snapshot';
 import type { Zone } from '../sim/contract/commands';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import type { BodyDraw, BoatView, CarState, Person, PersonState } from '../sim/contract/agents';
@@ -97,6 +97,8 @@ export interface SimClient {
   kit(): KitWire | null;
   /** what lies about near the player (cm) */
   pickups(): readonly PickupWire[];
+  /** the fires near the player (dm; another array when they changed) */
+  fires(): readonly FireWire[];
   /** the zone (sim/zone.ts; another object when it changed), or null: none */
   zone(): Zone | null;
   /** the flags the players put on the map, a player's last one each, held FLAG_S from when it was put (another array
@@ -249,6 +251,7 @@ export class MirrorSimClient implements SimClient {
   private last: Snapshot & { player: PlayerReads } | null = null;
   // what lies about near the player, as last sent
   private lying: readonly PickupWire[] = [];
+  private burning: readonly FireWire[] = [];
   private marked: Zone | null = null;
   private readonly flagsHeld = new Map<PlayerId, Flag>();
   private flagList: readonly Flag[] = [];
@@ -459,6 +462,7 @@ export class MirrorSimClient implements SimClient {
     if (!w.player && !held) { this.refuse(new Error('sim: host sent no player reads')); return; }
     const s = this.last = { ...w, player: w.player ?? { ...held!, results: [] } };
     if (w.pickups) this.lying = w.pickups;
+    if (w.fires) this.burning = w.fires;
     if (w.zone !== undefined) this.marked = w.zone;
     const B = this.buffer;
     // (a snapshot of a tick already held is the newer word on it)
@@ -566,6 +570,7 @@ export class MirrorSimClient implements SimClient {
   /** the player's kit as last sent (null: they carry nothing) */
   kit() { return this.last?.player.kit ?? null; }
   pickups() { return this.lying; }
+  fires() { return this.burning; }
   zone() { return this.marked; }
   flags() { return this.flagList; }
   ack() { return this.last?.player.ack ?? null; }

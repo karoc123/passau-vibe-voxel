@@ -20,6 +20,8 @@ const { craftLook, wreckSmoke } = await imp('checks/wreck-checks.ts');
 const { CRAFT_TYPES, makeCore } = await imp('src/sim/crafts/index.ts');
 const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
 const { WRECK_COL } = await imp('src/sim/contract/agents.ts');
+const { FIRE_POINTS } = await imp('src/sim/fires.ts');
+const { FireView } = await imp('src/view/fire-view.ts');
 
 const fail = [], pass = (s) => console.log(`PASS ${s}`), check = (ok, s) => (ok ? pass(s) : fail.push(s));
 const settle = () => new Promise((r) => setImmediate(r));
@@ -97,6 +99,9 @@ check(sim.wrecked({ kind: 'craft', id: heli.id }) && hp(A.c, craft) === 0 && hp(
 check(seen(A).wreck === true && seen(P).wreck === true, 'both pages see the helicopter a wreck');
 const pilotHp = hp(P.c, 'player:p');
 check(pilotHp > 0 && pilotHp < 100 && !sim.isDown('p'), `its pilot is hurt, not killed (${pilotHp})`);
+const wreckFire = [...sim.fires.all.values()].find((f) => f.on?.kind === 'craft' && f.on.id === heli.id);
+check(wreckFire && Math.hypot(wreckFire.x - heli.core.pose.x, wreckFire.z - heli.core.pose.z) < 0.01
+  && [A, P].every((p) => p.c.fires().some((w) => w[4] === craft)), 'the wreck burns: a fire on it, both pages hold it');
 for (let i = 0; i < 30; i++) { P.c.send({ kind: 'seatInput', role: 'pilot', input: { turn: 0, drive: 0, lift: 1, side: 0 } }); await tick(); }
 check(heli.core.pose.y <= y0 + 0.01, `the wreck's pilot's climb is not taken (${y0.toFixed(2)} -> ${heli.core.pose.y.toFixed(2)})`);
 P.c.send({ kind: 'leaveSeat', pose: { x: 140, y: G, z: 104, h: 0, moving: false } });
@@ -175,6 +180,18 @@ await fallFrom(B, 60, 20);
 const fell = hp(B.c, 'player:b'), want = 100 - (Math.sqrt(2 * 9.81 * 20) - HEALTH.player.safe) * HEALTH.perMs;
 check(fell !== null && Math.abs(fell - want) < 6, `a 20 m fall on foot hurts (${fell}, ~${Math.round(want)})`);
 
+// a fire lit by A's request where B stands: B in it loses FIRE_POINTS a second, A 3 m off nothing
+sim.lives.heal('player:b');
+walk(A, 60, 103);
+await tick(3);
+A.c.send({ kind: 'request', request: { kind: 'light', x: 60, z: 100 } });
+await tick(1);
+const burnt = sim.tick;
+await tick(Math.round(2 / STEP));
+const took = 100 - (sim.lives.hp('player:b') ?? 100), wantBurn = 2 * FIRE_POINTS * HEALTH.player.take.fire;
+check(Math.abs(took - wantBurn) <= FIRE_POINTS / 2 && sim.lives.hp('player:a') === undefined && hp(B.c, 'player:b') === 100 - took,
+  `standing in a fire for ${((sim.tick - burnt) * STEP).toFixed(1)} s takes ${took.toFixed(1)} (~${wantBurn}), one 3 m off nothing`);
+
 // the wreck as A's page draws it: charred, its rotors still, a smoke column over it; the same look given a whole craft
 // again drawn as it was
 {
@@ -188,11 +205,20 @@ check(fell !== null && Math.abs(fell - want) < 6, `a 20 m fall on foot hurts (${
   look.draw({ ...c, pilot: 'p' }, frame);
   const r0 = inner.rotor.rotation.y;
   look.draw({ ...c, pilot: 'p' }, frame);
+  // (its fire drawn where the wreck is, on A's page)
+  const fires = new FireView(new THREE.Scene(), A.c), m = new THREE.Matrix4(), flame = new THREE.Vector3();
+  fires.update(0.016, { x: 0, y: 0, z: 0 }, 0);
+  const onWreck = [];
+  for (let i = 0; i < fires.flames.count; i++) { fires.flames.getMatrixAt(i, m); flame.setFromMatrixPosition(m); onWreck.push(Math.hypot(flame.x - c.core.pose.x, flame.z - c.core.pose.z) < 2); }
   wreckSmoke.update(0.016, { x: 0, y: 0, z: 0 });
   const after = paints(), char = new THREE.Color(WRECK_COL).getHex();
   check(turning && inner.rotor.rotation.y === r0, `a wreck's rotor stands (it turned before: ${turning})`);
   check(after.every((h) => h === char), `the wreck is drawn charred (${new Set(after).size} paint, ${after.length} parts)`);
   check(wreckSmoke.mesh.count > 0 && wreckSmoke.mesh.visible, `smoke rises over it (${wreckSmoke.mesh.count} puffs)`);
+  // (the fire B stood in burns too: one fire's flames on the wreck, a glow under each)
+  const each = fires.flames.count / A.c.fires().length;
+  check(A.c.fires().length === 2 && onWreck.filter(Boolean).length === each && fires.patches.count === 2,
+    `its fire's flames drawn on it (${onWreck.filter(Boolean).length} of ${onWreck.length}: ${each} a fire), a glow under each fire`);
   look.draw({ ...c, wreck: false }, frame);
   wreckSmoke.update(0.016, { x: 0, y: 0, z: 0 });
   check(paints().join() === before.join() && wreckSmoke.mesh.count === 0, 'the look given a whole craft again: its paint back, no smoke');

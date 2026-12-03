@@ -90,6 +90,9 @@ export interface PlayerReads { id: PlayerId; seat: Seat | null; driver: DriverSn
  * 'bandage'), where (cm) */
 export type PickupWire = [id: number, item: string, x: number, y: number, z: number];
 
+/** a fire (sim/fires.ts): its id, where (dm), the life key of the wreck it burns on ("car:12"; none: on the ground) */
+export type FireWire = [id: number, x: number, y: number, z: number, on?: string];
+
 /** a player's slots, by key 1, 2, 3 */
 export const KIT_SLOTS = ['primary', 'melee', 'utility'] as const;
 export type KitSlot = typeof KIT_SLOTS[number];
@@ -143,6 +146,8 @@ export interface Snapshot {
   hooks?: SeenHook[];
   /** what lies about near the player (sim/loot.ts), sent when it changed ([]: nothing now) */
   pickups?: PickupWire[];
+  /** the fires near the player, sent when they changed ([]: none now) */
+  fires?: FireWire[];
   /** the crafts put down, piloted or left, that changed */
   crafts: CraftState[];
   /** the events of the ticks after the last snapshot's */

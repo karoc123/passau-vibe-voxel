@@ -57,6 +57,7 @@ import { shake } from './nav/chase-rig';
 import { WeaponsView } from './view/weapons/weapons-view';
 import { LootView } from './view/loot-view';
 import { ZoneView } from './view/zone-view';
+import { FireView } from './view/fire-view';
 import { CARRIED } from './sim/weapons';
 import { KIT_SLOTS } from './sim/contract/snapshot';
 import { wreckSmoke } from './view/wreck-smoke';
@@ -219,6 +220,16 @@ zoneButton.addEventListener('click', () => {
   showZone(put);
   toast(put ? `Zone put down here, ${ZONE_R} m round` : 'Zone cleared');
 });
+// a fire (sim/fires.ts) lit a few metres ahead of the player on foot (not in it), else at the map's focus
+const FIRE_AHEAD = 4;
+const fireButton = el('button', 'menu-entry', 'Fire here', debugBox);
+fireButton.type = 'button';
+fireButton.addEventListener('click', () => {
+  if (!sim) return;
+  const p = nav.mapPose(), k = nav.onFoot ? FIRE_AHEAD : 0;
+  sim.send({ kind: 'request', request: { kind: 'light', x: p.x + Math.sin(p.h) * k, z: p.z + Math.cos(p.h) * k } });
+  toast('Fire lit: the fire engine\'s water cannon puts it out');
+});
 const precip = new Precip(scene);
 const map = new THREE.Box3();
 let world: World | null = null, labels: Labels | null = null;
@@ -227,7 +238,7 @@ let minimap: Minimap | null = null, fullmap: FullMap | null = null;
 const waypoint = new Waypoint(scene);
 // the world sim's client (client/sim-client.ts: the page reaches the sim only through it) and its presentation, once the
 // traffic is loaded (the crafts wait for it and for the host's hello, whose tuning their cores are made with: simReady)
-let weapons: WeaponsView | null = null, loot: LootView | null = null, zoneView: ZoneView | null = null;
+let weapons: WeaponsView | null = null, loot: LootView | null = null, zoneView: ZoneView | null = null, fireView: FireView | null = null;
 let pieces: FallingPieces | null = null;
 let sim: SimClient | null = null, pageTime: PageTime | null = null, life: StreetLife | null = null, fountains: Fountains | null = null;
 // the rivers' points (flood.json `river`, sim/river.ts) for the boat and the floatplane: null until loaded, [] if none
@@ -553,6 +564,8 @@ async function boot() {
     nav.arms.view = weapons = new WeaponsView(scene, client);
     loot = new LootView(scene, client);
     zoneView = new ZoneView(scene, client, () => world);
+    fireView = new FireView(scene, client);
+    hook('__fires', fireView);
     nav.sim = client;
     pieces = new FallingPieces(client, frameOf(meta), meta.palette);
     movingActors.add(life.group, pieces.group);
@@ -773,6 +786,7 @@ renderer.setAnimationLoop(frameLoop({
     if (lampHeads) { lampHeads.night = daylight.night; lampHeads.update(camera); }
     waypoint.update(camera, nav.mapPose(), world);
     const cp = camera.position;
+    fireView?.update(dt, cp, daylight.night);
     wreckSmoke.update(dt, cp);
     precip.update(t, cp, daylight.weather, daylight.night, world?.inRoom(cp.x, cp.z, cp.y) ?? false);
     if (city?.complete) document.body.classList.remove('loading');

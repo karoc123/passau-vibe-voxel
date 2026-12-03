@@ -1,6 +1,6 @@
 import { frozen } from '../core/frozen';
 
-export type DamageKind = 'bullet' | 'melee' | 'blast' | 'crash' | 'fall';
+export type DamageKind = 'bullet' | 'melee' | 'blast' | 'fire' | 'crash' | 'fall';
 
 /** a type's health as data: max, a factor per damage kind, the share of a vehicle's damage that reaches each of those
  * in it (through), the speed (m/s) a crash or a landing is taken at without harm (safe) */
@@ -11,7 +11,7 @@ export interface Toughness {
   readonly safe: number;
 }
 
-/** a toughness: its max, the factor bullets and blades take (bullet), blasts, crashes and falls, the share passed
+/** a toughness: its max, the factor bullets and blades take (bullet), blasts and fires, crashes and falls, the share passed
  * to those in it, its safe speed */
 export const tough = (max: number, bullet: number, blast: number, crash: number, through: number, safe: number): Toughness =>
-  frozen({ max, take: frozen({ bullet, melee: bullet, blast, crash, fall: crash }), through, safe });
+  frozen({ max, take: frozen({ bullet, melee: bullet, blast, fire: blast, crash, fall: crash }), through, safe });

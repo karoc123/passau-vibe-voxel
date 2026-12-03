@@ -27,20 +27,6 @@ Commits stay local.
 
 ## 2. Game, in parallel
 
-### 21. Fire
-- **Behaviour:**
-  - A fire burns at a point, with flames and smoke.
-  - Standing in it harms.
-  - The fire engine's water cannon (`sim/weapons/water/`, harmless today) puts it out in a few seconds.
-  - A burning wreck gets a fire.
-  - A host control lights one, and the orbit menu can do it in sandbox.
-- **Light:**
-  - There is no real light per fire: the flames glow themselves, with a cheap orange patch on the ground.
-  - Later, only the nearest fire might get a real light.
-- **Budget:** 20 fires add under ~1 ms to a frame on a phone (4x CPU throttle). Instanced meshes; the host checks
-  harm a few times a second.
-- **Not:** spreading.
-
 ### 23. Air strike
 - **Behaviour:**
   - A host control and a sandbox menu entry.

@@ -9,6 +9,8 @@ const { weaponById } = await imp('src/sim/weapons/index.ts');
 const { Arms } = await imp('src/nav/arms.ts');
 const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
 const { incoming } = await imp('src/client/incoming.ts');
+const { OUT_S } = await imp('src/sim/fires.ts');
+const { FireView } = await imp('src/view/fire-view.ts');
 
 const G = 5, X = 34, Z = 26, WALL_Z = 52;
 const { dir, data } = await synthData({
@@ -125,5 +127,31 @@ try {
   const clipped = shots(since)[0], avatar = O.c.seat()?.entity;
   check(clipped?.hit?.kind === 'avatar' && clipped.hit.id === avatar?.id && O.c.health(`player:${O.c.player}`) === null,
     'water splashes on a player without harming them');
+
+  // a fire lit by the host control ahead of the truck: both pages hold it and the observer's draws it; the stream
+  // beside it leaves it burning, on it puts it out in OUT_S s
+  const fires = new FireView(O.scene, O.c), drawn = () => { fires.update(STEP, eye, 1); return fires.flames.count; };
+  // (the driver on the handbrake alone: the brake held at a stop backs the truck off)
+  D.c.send({ kind: 'seatInput', role: 'driver', input: { gas: 0, steer: 0, brake: 0, handbrake: true } });
+  await tick(30);
+  const spot = { x: car.detachedPose.x + 2, y: G, z: car.detachedPose.z + 9 };
+  P.c.send({ kind: 'request', request: { kind: 'light', x: spot.x, z: spot.z } });
+  await tick(4);
+  const lit = [...host.sim.fires.all.values()][0];
+  check(lit && Math.abs(lit.y - G) < 0.01 && O.c.fires().length === 1 && P.c.fires().length === 1 && drawn() > 0,
+    `a fire lit by the host control burns on the ground where asked, both pages hold it, its flames drawn (${fires.flames.count})`);
+  const spray = (at) => {
+    P.c.send({ kind: 'fire', slot: 0, h: 0, pitch: 0, to: at });
+  };
+  await tick(30, () => spray({ ...spot, x: spot.x - 6 }));
+  check(lit?.wet === 0 && host.sim.fires.all.size === 1, 'the stream 6 m beside the fire leaves it burning');
+  let out = null;
+  for (let i = 0; i < 6 / STEP && out === null; i++) {
+    await tick(1, () => spray(spot));
+    if (!host.sim.fires.all.size) out = (i + 1) * STEP;
+  }
+  await tick(4);
+  check(out !== null && out > OUT_S - 0.5 && out < OUT_S + 1 && O.c.fires().length === 0 && drawn() === 0,
+    `the stream on it puts it out in a few seconds (${out?.toFixed(2)} s), gone from the pages and drawn no more`);
 } finally { host.dispose(); }
 process.exitCode = checks.every(Boolean) ? 0 : 1;
