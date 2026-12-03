@@ -68,6 +68,7 @@ import { ZoneWatch } from './zone';
 import { Fires, inFire } from './fires';
 import { AirStrikes, BOMB } from './air-strike';
 import { SupplyDrops } from './supply-drop';
+import { PoisonCloud } from './poison';
 import { Npcs } from './npcs';
 import { BODY_HEAD, CHEST, EYE } from './figure';
 import { aimFrom, ENEMIES, newMind, type Duty } from './enemies';
@@ -229,6 +230,8 @@ export class WorldSim {
   readonly strikes = new AirStrikes();
   /** the supply drops under way (sim/supply-drop.ts) */
   readonly drops = new SupplyDrops(DROPPED);
+  /** the poison cloud a control put down (sim/poison.ts) */
+  readonly poison = new PoisonCloud();
   /** the NPCs on foot (sim/npcs.ts), drawn as avatars */
   readonly npcs = new Npcs<Brain>();
   // the bodies shots, blasts and crushes meet, by place
@@ -287,9 +290,14 @@ export class WorldSim {
     setTime: (hour, day) => this.setTime(hour, day),
     setZone: (zone) => { this.zone.zone = zone; },
     light: (player, x, z) => {
-      const W = this.seat(player)?.role === 'walker' ? this.players.get(player)?.walk : undefined;
-      const top = W ? W.pose.y + 2 : ABOVE_ROOFS, y = this.ground?.support(x, z, top) ?? W?.pose.y;
-      return y !== undefined && Number.isFinite(y) && !!this.fires.light({ x, y, z });
+      const y = this.floorAt(player, x, z);
+      return y !== undefined && !!this.fires.light({ x, y, z });
+    },
+    poison: (player, c) => {
+      if (!c) { this.poison.cloud = null; return true; }
+      const y = this.floorAt(player, c.x, c.z);
+      if (y !== undefined) this.poison.cloud = { ...c, y };
+      return y !== undefined;
     },
     strike: (x, z) => {
       const y = this.ground?.support(x, z, ABOVE_ROOFS);
@@ -627,7 +635,7 @@ export class WorldSim {
       T.struck = [];
       T.dropped = [];
     }
-    for (const z of this.zone.update(this.inZone())) fresh.push({ tick: t0 + 1, kind: 'zone', ...z });
+    for (const z of this.zone.update(this.whereInWorld())) fresh.push({ tick: t0 + 1, kind: 'zone', ...z });
     for (const [player, P] of this.players) {
       if (P.seat?.role !== 'driver') continue;
       for (const note of this.phys?.driverNotes(player) ?? []) fresh.push({ tick: note.tick, kind: 'drive', entity: P.seat.entity, note });
@@ -1140,8 +1148,8 @@ export class WorldSim {
     }
   }
 
-  // the players in the world (inWorld) and where: their body or vehicle (a zone counts them)
-  private *inZone(): Generator<[PlayerId, { x: number; z: number }]> {
+  // the players in the world (inWorld) and where: their body or vehicle (a zone counts them, the poison cloud harms them)
+  private *whereInWorld(): Generator<[PlayerId, Vec3]> {
     for (const p of this.players.keys()) {
       const s = this.inWorld(p), at = s && this.entities.pose(s.entity);
       if (at) yield [p, at];
@@ -1829,6 +1837,7 @@ export class WorldSim {
     if (this.fires.all.size) this.burn();
     // (each bomb on what is there when it falls: the one before may have dug it out)
     if (this.strikes.all.size) for (const { x, z } of this.strikes.fall(this.clock)) this.burst({ x, y: this.ground?.support(x, z, ABOVE_ROOFS) ?? 0, z }, BOMB);
+    this.poison.seep(this.clock, this.whereInWorld(), (p, points) => this.hurt({ kind: 'player', id: p }, 'poison', points));
     for (const [p, P] of this.players) {
       const k = P.kit, d = k?.mend(this.clock, P.seat?.role === 'walker' && P.walk ? P.walk.pose : null);
       if (d) this.lives.mend(lifeKey({ kind: 'player', id: p }), d);
@@ -1851,6 +1860,14 @@ export class WorldSim {
         if (life) this.hurt(life, 'fire', points, f);
       });
     });
+  }
+
+  // the floor at map x, z a control puts something down on (a fire, the poison cloud): under the player's height on
+  // foot (not the roof over them), else the highest; undefined: none known there
+  private floorAt(player: PlayerId, x: number, z: number) {
+    const W = this.seat(player)?.role === 'walker' ? this.players.get(player)?.walk : undefined;
+    const top = W ? W.pose.y + 2 : ABOVE_ROOFS, y = this.ground?.support(x, z, top) ?? W?.pose.y;
+    return y !== undefined && Number.isFinite(y) ? y : undefined;
   }
 
   // A fall on foot, from the walk's poses (the walk is the page's: its own landing is never its word on harm): a

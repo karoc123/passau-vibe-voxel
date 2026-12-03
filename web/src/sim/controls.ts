@@ -45,6 +45,9 @@ export interface WorldControls {
   strike(x: number, z: number): boolean;
   /** a supply plane called over (x, z) (false: no ground known there, or too many under way) */
   supplyDrop(x: number, z: number): boolean;
+  /** the poison cloud put down round map x, z with radius r on the floor there, the one before gone (null: cleared;
+   * false: none could be) */
+  poison(player: PlayerId, cloud: { x: number; z: number; r: number } | null): boolean;
 }
 
 /** a player's request turned on w: true, done; false, it could not be (no craft flown, not on foot, ...) */
@@ -84,6 +87,11 @@ export function control(w: WorldControls, player: PlayerId, r: ControlRequest): 
     case 'light': return Number.isFinite(r.x) && Number.isFinite(r.z) && w.light(player, r.x, r.z);
     case 'strike': return Number.isFinite(r.x) && Number.isFinite(r.z) && w.strike(r.x, r.z);
     case 'supplyDrop': return Number.isFinite(r.x) && Number.isFinite(r.z) && w.supplyDrop(r.x, r.z);
+    case 'poison': {
+      const c = r.cloud;
+      if (c && ![c.x, c.z, c.r].every(Number.isFinite)) return false;
+      return w.poison(player, c && { x: c.x, z: c.z, r: Math.max(LEAST_ZONE_R, Math.min(MOST_ZONE_R, c.r)) });
+    }
   }
 }
 

@@ -127,7 +127,9 @@ export type Refusal = 'loading' | 'failed' | 'taken' | 'far';
  *   light        a fire lit at map x, z (sim/fires.ts): on the floor under the player's height on foot, else on the
  *                highest floor there
  *   strike       an air strike called on the circle round map x, z (sim/air-strike.ts)
- *   supplyDrop   a supply plane called over x, z: a crate comes down there (sim/supply-drop.ts) */
+ *   supplyDrop   a supply plane called over x, z: a crate comes down there (sim/supply-drop.ts)
+ *   poison       the poison cloud put down round map x, z (sim/poison.ts), on the floor as a fire's, the one before
+ *                gone (null: cleared); its radius bounded as the zone's */
 export type ControlRequest =
   | { kind: 'craft'; type: CraftType; spot: CraftSpot }
   | { kind: 'placeCraft'; spot: CraftSpot }
@@ -143,10 +145,16 @@ export type ControlRequest =
   | { kind: 'zone'; zone: Zone | null }
   | { kind: 'light'; x: number; z: number }
   | { kind: 'strike'; x: number; z: number }
-  | { kind: 'supplyDrop'; x: number; z: number };
+  | { kind: 'supplyDrop'; x: number; z: number }
+  | { kind: 'poison'; cloud: { x: number; z: number; r: number } | null };
 
 /** a marked area (sim/zone.ts): the circle of radius r (m) round x, z, drawn in color (0xrrggbb) */
 export interface Zone { x: number; z: number; r: number; color: number }
+
+/** the poison cloud (sim/poison.ts): radius r (m) round x, z, on the floor at height y */
+export interface Cloud { x: number; y: number; z: number; r: number }
+/** m the poison cloud reaches over and under its floor (a few storeys: one flying over it is out of it) */
+export const CLOUD_H = 8;
 
 /** where enemies are put down: map x, z, on the highest floor there; h: the way a guard there watches */
 export interface EnemySpot { x: number; z: number; h: number }

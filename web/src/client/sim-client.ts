@@ -33,7 +33,7 @@ import type { CraftId, CraftType, PlayerId, Role, Seat } from '../sim/contract/i
 import type { FrameTime } from '../sim/contract/inputs';
 import { EVENT_TICKS, type DriveNote, type SimEvent } from '../sim/contract/events';
 import type { Ack, AvatarState, DriverSnapshot, EditNote, FireWire, StrikeWire, KitWire, PickupWire, PlayerReads, SeenHook, Snapshot, SupplyDrop, TimeOfDay } from '../sim/contract/snapshot';
-import type { Zone } from '../sim/contract/commands';
+import type { Cloud, Zone } from '../sim/contract/commands';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import type { BodyDraw, BoatView, CarState, Person, PersonState } from '../sim/contract/agents';
 import { AgentRead, reckon, type Sampled } from '../sim/agent-wire';
@@ -107,6 +107,8 @@ export interface SimClient {
   zone(): Zone | null;
   /** the supply drops under way (sim/supply-drop.ts) */
   drops(): readonly SupplyDrop[];
+  /** the poison cloud (sim/poison.ts; another object when it changed), or null: none */
+  poison(): Cloud | null;
   /** the flags the players put on the map, a player's last one each, held FLAG_S from when it was put (another array
    * when they changed) */
   flags(): readonly Flag[];
@@ -262,6 +264,7 @@ export class MirrorSimClient implements SimClient {
   private striking: readonly StrikeWire[] = [];
   private marked: Zone | null = null;
   private dropping: readonly SupplyDrop[] = [];
+  private cloud: Cloud | null = null;
   private readonly flagsHeld = new Map<PlayerId, Flag>();
   private flagList: readonly Flag[] = [];
   private dt = 0;
@@ -478,6 +481,7 @@ export class MirrorSimClient implements SimClient {
     if (w.strikes) this.striking = w.strikes;
     if (w.zone !== undefined) this.marked = w.zone;
     if (w.drops) this.dropping = w.drops;
+    if (w.poison !== undefined) this.cloud = w.poison;
     const B = this.buffer;
     // (a snapshot of a tick already held is the newer word on it)
     if (B.length && B[B.length - 1].tick >= s.tick) B.pop();
@@ -589,6 +593,7 @@ export class MirrorSimClient implements SimClient {
   strikes() { return this.striking; }
   zone() { return this.marked; }
   drops() { return this.dropping; }
+  poison() { return this.cloud; }
   flags() { return this.flagList; }
   ack() { return this.last?.player.ack ?? null; }
   driver() { return this.last?.player.driver ?? null; }

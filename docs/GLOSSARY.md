@@ -80,7 +80,7 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Life**: what has health: a player (wherever they are: on foot, at a wheel, along for the ride), a car, a craft,
   an NPC. Not "entity": a player's avatar is an entity, their health stays with the player.
 - **Health**: a life's points, 0 to its type's max; the host's alone, pages are told.
-- **Damage kind**: bullet, blast, fire, crash, fall; each type takes each kind by a factor of its own.
+- **Damage kind**: bullet, blast, fire, poison, crash, fall; each type takes each kind by a factor of its own.
 - **Toughness**: a type's health as data: max, the factor per damage kind, the share passed to those in a vehicle
   (through), the speed a crash or a fall is taken at without harm (safe).
 - **Down**: a player at 0: steers, walks and fires nothing until **back** (full health, on foot where they last
@@ -109,6 +109,9 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Supply drop**: a plane called by a host control (in the sandbox from the menu's Debug) passes high over a spot and
   drops a **crate** there under a parachute; smoke rises where it lies, its load (a strong weapon, rounds for it,
   bandages) lies beside it to be taken as any loot. Not "airdrop" or "care package".
+- **Poison cloud**: one area a host control puts down (in the sandbox from the menu's Debug), drawn as a green dome,
+  where every player in the world, in a vehicle too, slowly loses health; it stays until the control clears it. Not
+  "gas" or "toxic zone"; unlike the **zone** it harms.
 - **Flag**: a point a player puts on the full map (a right click or a held tap) for every player to see on both maps
   for 30 s, a player's last one each; nothing in the world. Unlike the **waypoint**, the page's own. Not "ping" (that
   is the round trip) or "marker".

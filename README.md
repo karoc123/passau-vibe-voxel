@@ -29,7 +29,7 @@ kept in the browser) and the **Help**. **Graphics** (a quality preset, under Adv
 browser); then under **Sandbox** what is granted for trying things out: **Vehicles** (every vehicle there is, put down
 near the view with you in it), **Time & weather** (the day, the hour, the weather; kept in the URL only: on a server
 the day and hour are the world's, changed for everyone) and **Debug** (NPCs, the enemy
-plane, the zombies' rate and horde chance, zombies put down ahead, a fire lit ahead, an air strike called ahead, the frame rate); last **Credits & licences**. Top left beside ☰ are the search and,
+plane, the zombies' rate and horde chance, zombies put down ahead, a fire lit ahead, an air strike called ahead, a poison cloud, the frame rate); last **Credits & licences**. Top left beside ☰ are the search and,
 in a vehicle, its status (speed, height, what it has to say); on a phone the search is the map's alone. The frame rate, the triangles drawn
 and the ping are a line under Debug, and on the screen if switched on there: on a desktop at the top right, on a phone
 (where it is on at first) the rate and the ping alone under ☰. An open map or panel closes first.

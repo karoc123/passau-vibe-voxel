@@ -63,6 +63,7 @@ import { FireView } from './view/fire-view';
 import { StrikeView } from './view/strike-view';
 import { STRIKE_R, WARN_S } from './sim/air-strike';
 import { SupplyDropView } from './view/supply-drop-view';
+import { PoisonView } from './view/poison-view';
 import { CARRIED } from './sim/weapons';
 import { KIT_SLOTS } from './sim/contract/snapshot';
 import { wreckSmoke } from './view/wreck-smoke';
@@ -132,7 +133,7 @@ let craftsView: CraftsView | null = null;
 let standsView: StandsView | null = null;
 const bar = new Bar();
 const menu = makeMenu(prefs, {
-  paused: (on) => { pause(on); if (on) showZone(); },
+  paused: (on) => { pause(on); if (on) { showZone(); showPoison(); } },
   resumed: (mouse) => { if (mouse) nav.resumeMouse(); },
   canOrbit: () => !nav.onMap,
   toOrbit: () => nav.flyUp(),
@@ -237,8 +238,8 @@ dropButton.addEventListener('click', () => {
   toast('Supply plane called: a crate comes down here');
 });
 // a fire (sim/fires.ts) lit a few metres ahead of the player on foot (not in it), else at the map's focus; an air
-// strike (sim/air-strike.ts) called on a circle ahead whose rim is a few metres off. The two share a tile: on a small
-// phone the Debug section is one scroll at most
+// strike (sim/air-strike.ts) called on a circle ahead whose rim is a few metres off. The two share a tile, and the
+// poison cloud's button with them: on a small phone the Debug section is one scroll at most
 const FIRE_AHEAD = 4, STRIKE_AHEAD = STRIKE_R + 8;
 const pair = el('div', 'menu-pair', '', debugBox);
 const fireButton = el('button', 'menu-entry', 'Fire here', pair);
@@ -257,6 +258,20 @@ strikeButton.addEventListener('click', () => {
   sim.send({ kind: 'request', request: { kind: 'strike', x: p.x + Math.sin(p.h) * k, z: p.z + Math.cos(p.h) * k } });
   toast(`Air strike called: the bombs fall in the red ring in ${WARN_S} s`);
 });
+// the poison cloud (sim/poison.ts) round where the player is: one button that puts it down or clears it, its label the
+// cloud's as the menu opens, as the zone's
+const POISON_R = 15;
+const poisonButton = el('button', 'menu-entry', '', pair);
+poisonButton.type = 'button';
+const showPoison = (held = !!sim?.poison()) => { poisonButton.textContent = held ? 'Clear poison' : 'Poison here'; };
+showPoison(false);
+poisonButton.addEventListener('click', () => {
+  if (!sim) return;
+  const p = nav.mapPose(), put = !sim.poison();
+  sim.send({ kind: 'request', request: { kind: 'poison', cloud: put ? { x: p.x, z: p.z, r: POISON_R } : null } });
+  showPoison(put);
+  toast(put ? `Poison cloud put down here, ${POISON_R} m round: health drains slowly in it` : 'Poison cloud cleared');
+});
 const precip = new Precip(scene);
 const map = new THREE.Box3();
 let world: World | null = null, labels: Labels | null = null;
@@ -265,7 +280,7 @@ let minimap: Minimap | null = null, fullmap: FullMap | null = null;
 const waypoint = new Waypoint(scene);
 // the world sim's client (client/sim-client.ts: the page reaches the sim only through it) and its presentation, once the
 // traffic is loaded (the crafts wait for it and for the host's hello, whose tuning their cores are made with: simReady)
-let weapons: WeaponsView | null = null, loot: LootView | null = null, zoneView: ZoneView | null = null, fireView: FireView | null = null;
+let weapons: WeaponsView | null = null, loot: LootView | null = null, zoneView: ZoneView | null = null, fireView: FireView | null = null, poisonView: PoisonView | null = null;
 let strikeView: StrikeView | null = null;
 let drops: SupplyDropView | null = null;
 let pieces: FallingPieces | null = null;
@@ -595,6 +610,7 @@ async function boot() {
     zoneView = new ZoneView(scene, client, () => world);
     strikeView = new StrikeView(scene, client, () => world);
     fireView = new FireView(scene, client);
+    poisonView = new PoisonView(scene, client);
     hook('__fires', fireView);
     drops = new SupplyDropView(scene, client);
     nav.sim = client;
@@ -826,6 +842,7 @@ renderer.setAnimationLoop(frameLoop({
     waypoint.update(camera, nav.mapPose(), world);
     const cp = camera.position;
     fireView?.update(dt, cp, daylight.night);
+    poisonView?.update(daylight.night);
     wreckSmoke.update(dt, cp);
     precip.update(t, cp, daylight.weather, daylight.night, world?.inRoom(cp.x, cp.z, cp.y) ?? false);
     if (city?.complete) document.body.classList.remove('loading');

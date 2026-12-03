@@ -3,7 +3,8 @@
 // health and a helicopter's (its pilot takes a share), and the pages see it; quiet ticks send no health at all; two
 // grenades wreck the helicopter (its pilot hurt, not killed; the pilot's climb no more taken; its seat refused once
 // left); a player shot to 0 is down (a crawl), then back at full health where they crawled to, told by the event, or
-// sooner at low health by another holding E beside them for long enough; a fall of 20 m on foot hurts, one of 2 m does not. The pages see the wreck as one (CraftView.wreck) and draw
+// sooner at low health by another holding E beside them for long enough; a fall of 20 m on foot hurts, one of 2 m does not;
+// a fire and the poison cloud harm those in them. The pages see the wreck as one (CraftView.wreck) and draw
 // it so (view/crafts/wreck.ts): charred, its rotors still, smoke over it, one draw call more for any number of wrecks.
 // usage (in web/): node tools/health.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
@@ -22,6 +23,8 @@ const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
 const { WRECK_COL } = await imp('src/sim/contract/agents.ts');
 const { FIRE_POINTS } = await imp('src/sim/fires.ts');
 const { FireView } = await imp('src/view/fire-view.ts');
+const { CLOUD_POINTS } = await imp('src/sim/poison.ts');
+const { PoisonView } = await imp('src/view/poison-view.ts');
 
 const fail = [], pass = (s) => console.log(`PASS ${s}`), check = (ok, s) => (ok ? pass(s) : fail.push(s));
 const settle = () => new Promise((r) => setImmediate(r));
@@ -191,6 +194,32 @@ await tick(Math.round(2 / STEP));
 const took = 100 - (sim.lives.hp('player:b') ?? 100), wantBurn = 2 * FIRE_POINTS * HEALTH.player.take.fire;
 check(Math.abs(took - wantBurn) <= FIRE_POINTS / 2 && sim.lives.hp('player:a') === undefined && hp(B.c, 'player:b') === 100 - took,
   `standing in a fire for ${((sim.tick - burnt) * STEP).toFixed(1)} s takes ${took.toFixed(1)} (~${wantBurn}), one 3 m off nothing`);
+
+// the poison cloud put down by A's request round B (off the fire), A outside it: B loses CLOUD_POINTS a second, A
+// nothing; both pages hold it and draw it over its floor; cleared, the pages drop it and B loses no more
+{
+  sim.lives.heal('player:b');
+  walk(B, 80, 100);
+  await tick(3);
+  A.c.send({ kind: 'request', request: { kind: 'poison', cloud: { x: 81, z: 100, r: 4 } } });
+  await tick(1);
+  const gassed = sim.tick;
+  await tick(Math.round(4 / STEP));
+  const lost = 100 - (sim.lives.hp('player:b') ?? 100), wantGas = Math.floor((sim.tick - gassed) * STEP + 1) * CLOUD_POINTS;
+  const cloudView = new PoisonView(new THREE.Scene(), A.c);
+  cloudView.update(0);
+  const held = [A, B].map((p) => p.c.poison()), m = cloudView.mesh;
+  check(Math.abs(lost - wantGas) <= CLOUD_POINTS && sim.lives.hp('player:a') === undefined && hp(B.c, 'player:b') === 100 - lost
+    && held.every((c) => c?.x === 81 && c.r === 4 && c.y === G) && m.visible && m.position.x === 81 && m.position.y === G && m.scale.x === 4,
+    `in the poison cloud for ${((sim.tick - gassed) * STEP).toFixed(1)} s one loses ${lost} (~${wantGas}), one outside nothing; both pages hold it (${JSON.stringify(held[1])}), drawn over its floor`);
+  A.c.send({ kind: 'request', request: { kind: 'poison', cloud: null } });
+  await tick(2);
+  const left = sim.lives.hp('player:b');
+  await tick(Math.round(2 / STEP));
+  cloudView.update(0);
+  check([A, B].every((p) => p.c.poison() === null) && !m.visible && sim.lives.hp('player:b') === left,
+    `cleared: the pages hold no cloud, none drawn, no more lost (${100 - left})`);
+}
 
 // the wreck as A's page draws it: charred, its rotors still, a smoke column over it; the same look given a whole craft
 // again drawn as it was

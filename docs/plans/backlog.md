@@ -27,11 +27,6 @@ Commits stay local.
 
 ## 2. Game, in parallel
 
-### 25. Poison cloud
-- **Behaviour:**
-  - A visible area where players slowly lose health.
-  - A host control and a sandbox menu entry.
-
 ### 27. Transmitter
 - **Behaviour:**
   - An object started with E.
