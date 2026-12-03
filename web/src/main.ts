@@ -19,7 +19,7 @@ import { Perf } from './perf';
 import { makePost } from './post';
 import { StreetLife } from './view/life';
 import { sound } from './view/sound';
-import type { CraftView, SimClient } from './client/sim-client';
+import type { CraftView, Flag, SimClient } from './client/sim-client';
 import type { CraftsView } from './view/crafts/crafts-view';
 import type { PassengerMode } from './nav/passenger';
 import { viewerTileCache } from './viewer-tiles';
@@ -495,7 +495,12 @@ async function boot() {
   labels = new Labels(meta.labels, goTo.onLabel);
   labels.gate = city.gate;
   labels.visible = labelsOn;
-  const mapView = new MapData(meta), marks = { pose: nav.mapPose, waypoint, others: otherPlayers, zone: () => sim?.zone() ?? null };
+  const flags = {
+    held: () => sim?.flags() ?? NO_FLAGS,
+    put: (x: number, z: number) => sim?.send({ kind: 'flag', x, z }),
+    label: playerLabel,
+  };
+  const mapView = new MapData(meta), marks = { pose: nav.mapPose, waypoint, others: otherPlayers, zone: () => sim?.zone() ?? null, flags };
   const full = fullmap = new FullMap(mapView, marks);
   minimap = new Minimap(mapView, marks, () => full.open());
   hook('__map', { minimap, full, waypoint, labels, zone: () => zoneView });
@@ -629,27 +634,29 @@ function otherPlayers(): readonly MapMark[] {
   others.length = 0;
   const me = sim?.player;
   if (!sim || !life) return others;
-  const S = sim, label = (p: string) => S.nameOf(p) || p;
-  for (const a of life.avatarsDrawn()) if (a.player !== me) others.push({ player: a.player, label: label(a.player), ...xyz(a.pose), ...(a.enemy && { enemy: true }) });
+  for (const a of life.avatarsDrawn()) if (a.player !== me) others.push({ player: a.player, label: playerLabel(a.player), ...xyz(a.pose), ...(a.enemy && { enemy: true }) });
   // (one in a seat its look has no place for is marked at the vehicle)
   const sat = life.seatedDrawn();
-  for (const s of sat) if (s.player !== me) others.push({ player: s.player, label: label(s.player), ...xyz(s.at) });
+  for (const s of sat) if (s.player !== me) others.push({ player: s.player, label: playerLabel(s.player), ...xyz(s.at) });
   for (const c of sim.crafts()) {
-    if (c.pilot && c.pilot !== me && !sat.some((s) => s.player === c.pilot)) others.push({ player: c.pilot, label: label(c.pilot), ...xyz(c.core.pose) });
+    if (c.pilot && c.pilot !== me && !sat.some((s) => s.player === c.pilot)) others.push({ player: c.pilot, label: playerLabel(c.pilot), ...xyz(c.core.pose) });
   }
   for (const [car, player] of sim.drivers()) {
     const d = player !== me && !sat.some((s) => s.player === player) && life.drawn('car', car);
-    if (d) others.push({ player, label: label(player), ...xyz(d) });
+    if (d) others.push({ player, label: playerLabel(player), ...xyz(d) });
   }
   for (const [kind, id, player] of sim.passengers()) {
     if (player === me || sat.some((s) => s.player === player)) continue;
     const d = kind === 'car' ? life.drawn('car', id) : sim.crafts().find((c) => c.id === id)?.core.pose;
-    if (d) others.push({ player, label: label(player), ...xyz(d) });
+    if (d) others.push({ player, label: playerLabel(player), ...xyz(d) });
   }
   return others;
 }
 
 const xyz = (p: { x: number; y: number; z: number }) => ({ x: p.x, y: p.y, z: p.z });
+// a player as the maps name them: the name they chose, else their id
+const playerLabel = (p: string) => sim?.nameOf(p) || p;
+const NO_FLAGS: readonly Flag[] = [];
 
 // the shell that flies the nearest craft no one pilots within BOARD_R m of the map's focus, put in it; false: none
 const BOARD_R = 150;

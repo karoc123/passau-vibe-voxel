@@ -99,6 +99,9 @@ export interface SimClient {
   pickups(): readonly PickupWire[];
   /** the zone (sim/zone.ts; another object when it changed), or null: none */
   zone(): Zone | null;
+  /** the flags the players put on the map, a player's last one each, held FLAG_S from when it was put (another array
+   * when they changed) */
+  flags(): readonly Flag[];
   /** the last seat input of this client's the sim took (seq, the tick it was applied in), or null */
   ack(): Ack | null;
   /** the player's car, or null while they drive none */
@@ -224,6 +227,12 @@ const RESYNC = 6, START = 0.8;
 // the snapshots held at most (a page in the background draws none)
 const KEEP = 64;
 
+/** a flag a player put on the map (the flag command) at x, z, held until the tick end */
+export interface Flag { player: PlayerId; x: number; z: number; end: number }
+// (long enough to be seen and gone to, short enough that an old one does not mislead)
+const FLAG_S = 30;
+const FLAG_TICKS = Math.round(FLAG_S / STEP);
+
 /** the sim reached through snapshots (a worker's; a tool's own session): the page draws a copy of the traffic
  * (TrafficMirror) and of the crafts at its render clock; it holds its session's player's reads from the newest
  * snapshot (player: the snapshots name it) */
@@ -241,6 +250,8 @@ export class MirrorSimClient implements SimClient {
   // what lies about near the player, as last sent
   private lying: readonly PickupWire[] = [];
   private marked: Zone | null = null;
+  private readonly flagsHeld = new Map<PlayerId, Flag>();
+  private flagList: readonly Flag[] = [];
   private dt = 0;
   // the page's tick in progress and the time into it (s): its frames' time in ticks, never reset (a new session's host
   // learns its offset afresh)
@@ -317,6 +328,8 @@ export class MirrorSimClient implements SimClient {
       this.reads = new SeatReads();
       this.craftList.clear();
       this.names.clear();
+      this.flagsHeld.clear();
+      this.flagList = [];
     }
     // (a new session's wire sends the lives hurt afresh: one healed meanwhile would be held hurt; what lies about too)
     this.lives.clear();
@@ -459,7 +472,14 @@ export class MirrorSimClient implements SimClient {
     if (w.names) this.names = new Map(w.names);
     for (const [k, hp, max] of w.health ?? []) { if (hp < 0) this.lives.delete(k); else this.lives.set(k, { hp, max }); }
     // (a session taken up again sends the log's events from its start: those held already left out)
-    for (const e of s.events) if (e.tick > after) this.events.push(e);
+    let flagged = false;
+    for (const e of s.events) {
+      if (e.tick <= after) continue;
+      this.events.push(e);
+      if (e.kind === 'flag') { this.flagsHeld.set(e.player, { player: e.player, x: e.x, z: e.z, end: e.tick + FLAG_TICKS }); flagged = true; }
+    }
+    for (const [p, f] of this.flagsHeld) if (f.end <= s.tick) { this.flagsHeld.delete(p); flagged = true; }
+    if (flagged) this.flagList = [...this.flagsHeld.values()];
     const old = s.tick - EVENT_TICKS;
     if (this.events.length && this.events[0].tick <= old) this.events = this.events.filter((e) => e.tick > old);
     const P = s.player;
@@ -547,6 +567,7 @@ export class MirrorSimClient implements SimClient {
   kit() { return this.last?.player.kit ?? null; }
   pickups() { return this.lying; }
   zone() { return this.marked; }
+  flags() { return this.flagList; }
   ack() { return this.last?.player.ack ?? null; }
   driver() { return this.last?.player.driver ?? null; }
   driverNotes() { return this.last ? this.reads.take(this.events, this.last.player.id, this.seat(), 'drive', this.tick).map((e) => e.note) : []; }

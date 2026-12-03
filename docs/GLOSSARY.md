@@ -99,6 +99,9 @@ The words the owner and the code use for the same thing. One name per thing; use
   sandbox from the menu's Debug), drawn as a wall in the world and a ring on the maps; the host tells when a player in
   the world comes **into** it or goes **out of** it. What it is for (extraction, an objective) is a round's rule, not
   the zone's. Not "area", "region" or "trigger".
+- **Flag**: a point a player puts on the full map (a right click or a held tap) for every player to see on both maps
+  for 30 s, a player's last one each; nothing in the world. Unlike the **waypoint**, the page's own. Not "ping" (that
+  is the round trip) or "marker".
 - **Landing room**: level, dry, open ground round a point, wide enough to set a craft down on.
 - **Asleep**: a placed craft not yet touched: not stepped, sent once.
 - **NPC**: a body on foot the host runs (no player behind it), by the players' walk; drawn as an avatar. Not "bot".

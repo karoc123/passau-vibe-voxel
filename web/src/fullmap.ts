@@ -1,14 +1,16 @@
-import { type DrawnMark, drawOther, drawPin, drawPlayer, drawScale, drawZone, INK, type MapData, type MapMarks, OUTSIDE } from './minimap';
+import { type DrawnMark, drawFlag, drawOther, drawPin, drawPlayer, drawScale, drawZone, INK, type MapData, type MapMarks, OUTSIDE } from './minimap';
 import { el } from './util';
+import type { Flag } from './client/sim-client';
 
 const CELL = 4; // metres per pixel of the city's picture
 const MAX_ZOOM = 3; // CSS px per metre
 const TAP = 8; // px: a pointer moved less than this is a tap (a waypoint), more a drag
+const HOLD = 500; // ms: a tap held this long puts a flag (a touch screen has no right click)
 const SCALES = [50, 100, 200, 500, 1000, 2000];
 
 /** The whole city full screen, north up: the picture painted once (again only when the data changes), the view drawn
  * from it when it is moved or zoomed, the markers alone redrawn as they move. A drag moves it, the wheel or a pinch
- * zooms, a tap sets the waypoint (on the waypoint: clears it). */
+ * zooms, a tap sets the waypoint (on the waypoint: clears it), a right click or a tap held puts a flag for every player. */
 export class FullMap {
   /** the others as last drawn (the tools) */
   drawnOthers: DrawnMark[] = [];
@@ -25,8 +27,9 @@ export class FullMap {
   private viewDirty = true;
   private lastT = -Infinity;
   private lastMarks = -1;
+  private lastFlags: readonly Flag[] = [];
   private readonly pointers = new Map<number, { x: number; y: number }>();
-  private tap: { id: number; x: number; y: number; moved: boolean } | null = null;
+  private tap: { id: number; x: number; y: number; moved: boolean; t: number; right: boolean } | null = null;
 
   constructor(private readonly data: MapData, private readonly at: MapMarks) {
     this.root.id = 'fullmap';
@@ -34,12 +37,12 @@ export class FullMap {
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-label', 'Map of the whole city');
     this.marks.setAttribute('role', 'img');
-    this.marks.setAttribute('aria-label', 'Your position, the waypoint and the other players; tap for a waypoint');
+    this.marks.setAttribute('aria-label', 'Your position, the waypoint, the other players and the flags; tap for a waypoint, hold or right click for a flag');
     const close = el('button', 'close', '×', this.root);
     close.type = 'button';
     close.title = 'Close the map (, or Esc)';
     close.addEventListener('click', () => this.close());
-    el('div', 'hint', 'Tap or click: waypoint (again: clear) · drag: move · wheel or pinch: zoom · , or Esc: close', this.root);
+    el('div', 'hint', 'Tap or click: waypoint (again: clear) · hold or right click: flag for all · drag: move · wheel or pinch: zoom · , or Esc: close', this.root);
     const m = this.marks;
     m.addEventListener('pointerdown', (e) => this.down(e));
     m.addEventListener('pointermove', (e) => this.move(e));
@@ -74,15 +77,18 @@ export class FullMap {
     this.tap = null;
   }
 
-  /** the frame: the view drawn again if it moved, the markers 10 times a second (at once when the waypoint changed) */
+  /** the frame: the view drawn again if it moved, the markers 10 times a second (at once when the waypoint or the flags
+   * changed) */
   update(now: number) {
     if (!this.isOpen) return;
     if (this.cityVersion !== this.data.version) { this.cityVersion = this.data.version; this.data.paint(this.city, CELL); this.viewDirty = true; }
     const moved = this.viewDirty;
     if (moved) { this.viewDirty = false; this.drawBase(); }
-    if (moved || this.lastMarks !== this.at.waypoint.version || now - this.lastT >= 100) {
+    const flags = this.at.flags.held();
+    if (moved || this.lastMarks !== this.at.waypoint.version || flags !== this.lastFlags || now - this.lastT >= 100) {
       this.lastT = now;
       this.lastMarks = this.at.waypoint.version;
+      this.lastFlags = flags;
       this.drawMarks();
     }
   }
@@ -124,7 +130,7 @@ export class FullMap {
   private down(e: PointerEvent) {
     this.marks.setPointerCapture(e.pointerId);
     this.pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
-    this.tap = this.pointers.size === 1 ? { id: e.pointerId, x: e.offsetX, y: e.offsetY, moved: false } : null;
+    this.tap = this.pointers.size === 1 ? { id: e.pointerId, x: e.offsetX, y: e.offsetY, moved: false, t: e.timeStamp, right: e.button === 2 } : null;
   }
 
   private move(e: PointerEvent) {
@@ -152,7 +158,8 @@ export class FullMap {
     this.tap = null;
     if (!done || !t || t.id !== e.pointerId || t.moved) return;
     const p = this.toWorld(t.x, t.y);
-    this.at.waypoint.toggleAt(p.x, p.z, 14 / this.s);
+    if (t.right || e.timeStamp - t.t >= HOLD) this.at.flags.put(p.x, p.z);
+    else this.at.waypoint.toggleAt(p.x, p.z, 14 / this.s);
   }
 
   private drawBase() {
@@ -203,6 +210,7 @@ export class FullMap {
     ctx.clearRect(0, 0, w, h);
     const zone = this.at.zone();
     if (zone) { const { sx, sy } = this.toScreen(zone.x, zone.z); drawZone(ctx, sx, sy, zone.r * this.s, zone.color); }
+    for (const f of this.at.flags.held()) { const { sx, sy } = this.toScreen(f.x, f.z); drawFlag(ctx, sx, sy, this.at.flags.label(f.player)); }
     this.drawnOthers = [];
     for (const o of this.at.others()) {
       const { sx, sy } = this.toScreen(o.x, o.z);

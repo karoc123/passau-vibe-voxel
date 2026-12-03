@@ -5,6 +5,7 @@ import type { Label, Meta } from './core/meta';
 import type { Place } from './types';
 import type { Waypoint } from './waypoint';
 import type { Zone } from './sim/contract/commands';
+import type { Flag } from './client/sim-client';
 import { coarsePointer, el } from './util';
 import './minimap.css';
 
@@ -17,7 +18,7 @@ export const OUTSIDE = '#171c20';
 const WATER = '#306973';
 export const INK = '#f4f5f1';
 const PIN = '#ff4fd8';
-const OTHER = '#62d8ff', ENEMY = '#d94a38';
+const OTHER = '#62d8ff', ENEMY = '#d94a38', FLAG = '#ffd23f';
 const LANDMARKS: Record<string, string> = {
   church: 'M0-5V4M-3-2H3', castle: 'M-5 4v-8h2v2h2v-2h2v2h2v-2h2v8Z',
   bridge: 'M-5-2H5M-5 4v-6m10 6v-6M-3 4a3 4 0 0 1 6 0', tower: 'M-2 4v-6l2-3 2 3v6ZM-4 4H4',
@@ -37,8 +38,12 @@ export type MapPose = Pick<Pose, 'x' | 'z' | 'h'>;
  * what they drive or fly; y: the height, for the name over them) */
 /** another on the maps: a player, or (enemy) one of the crowd's enemies: a small red dot, no label, not picked */
 export interface MapMark { player: string; label: string; x: number; y: number; z: number; enemy?: boolean }
-/** what both maps mark: the player, the waypoint, the others, the zone (another object when it changed) */
-export interface MapMarks { pose: () => MapPose; waypoint: Waypoint; others: () => readonly MapMark[]; zone: () => Zone | null }
+/** what both maps mark: the player, the waypoint, the others, the zone (another object when it changed), the flags
+ * (another array when they changed: held, put one, the label of the player who put one) */
+export interface MapMarks {
+  pose: () => MapPose; waypoint: Waypoint; others: () => readonly MapMark[]; zone: () => Zone | null;
+  flags: { held: () => readonly Flag[]; put: (x: number, z: number) => void; label: (player: string) => string };
+}
 /** a marker as last drawn on a map, in its CSS pixels (the tools) */
 export interface DrawnMark { player: string; label: string; sx: number; sy: number }
 
@@ -169,6 +174,22 @@ export function drawZone(ctx: CanvasRenderingContext2D, x: number, y: number, r:
   ctx.stroke();
 }
 
+/** a flag, its pole's foot at (x, y), and the label of who put it */
+export function drawFlag(ctx: CanvasRenderingContext2D, x: number, y: number, label: string) {
+  ctx.beginPath();
+  ctx.moveTo(x, y); ctx.lineTo(x, y - 18); ctx.lineTo(x + 11, y - 14); ctx.lineTo(x + 1.5, y - 10); ctx.lineTo(x + 1.5, y); ctx.closePath();
+  ctx.fillStyle = FLAG;
+  ctx.strokeStyle = OUTSIDE;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.fill();
+  ctx.font = '600 11px Inter, system-ui, sans-serif';
+  ctx.lineWidth = 3;
+  ctx.strokeText(label, x + 13, y - 10);
+  ctx.fillText(label, x + 13, y - 10);
+}
+
 /** another player: a dot and their label */
 export function drawOther(ctx: CanvasRenderingContext2D, x: number, y: number, label: string, enemy = false) {
   ctx.beginPath();
@@ -219,6 +240,7 @@ export class Minimap {
   private stale = true;
   private lastMarks = -1;
   private lastZone: Zone | null = null;
+  private lastFlags: readonly Flag[] = [];
   private barBottom = -1;
 
   constructor(private readonly data: MapData, private readonly marks: MapMarks, openFull: () => void) {
@@ -259,16 +281,18 @@ export class Minimap {
     }
     if (now - this.lastT < 32) return;
     const pose = this.marks.pose(), others = this.marks.others(), last = this.last;
-    // (redrawn when the player moved or turned, the waypoint or the zone changed, or 10 times a second while others are
-    // about)
-    const marks = this.marks.waypoint.version, zone = this.marks.zone();
-    if (last && !this.stale && this.atlasVersion === this.data.version && marks === this.lastMarks && zone === this.lastZone && Math.hypot(pose.x - last.x, pose.z - last.z) < 1.5
+    // (redrawn when the player moved or turned, the waypoint, the zone or the flags changed, or 10 times a second while
+    // others are about)
+    const marks = this.marks.waypoint.version, zone = this.marks.zone(), flags = this.marks.flags.held();
+    if (last && !this.stale && this.atlasVersion === this.data.version && marks === this.lastMarks && zone === this.lastZone && flags === this.lastFlags
+      && Math.hypot(pose.x - last.x, pose.z - last.z) < 1.5
       && Math.abs(pose.h - last.h) < 0.02 && (!(others.length || this.drawnOthers.length) || now - this.lastT < 100)) return;
     this.lastT = now;
     this.stale = false;
     this.last = { x: pose.x, z: pose.z, h: pose.h };
     this.lastMarks = marks;
     this.lastZone = zone;
+    this.lastFlags = flags;
     if (this.atlasVersion !== this.data.version) { this.atlasVersion = this.data.version; this.data.paint(this.atlas, CELL); }
     this.draw(this.last, others);
   }
@@ -307,6 +331,7 @@ export class Minimap {
 
     const zone = this.lastZone;
     if (zone) drawZone(ctx, mid + (zone.x - pose.x) * zoom, mid + (zone.z - pose.z) * zoom, zone.r * zoom, zone.color);
+    for (const f of this.lastFlags) drawFlag(ctx, mid + (f.x - pose.x) * zoom, mid + (f.z - pose.z) * zoom, this.marks.flags.label(f.player));
     this.drawnOthers = [];
     for (const o of others) {
       const x = mid + (o.x - pose.x) * zoom, y = mid + (o.z - pose.z) * zoom;

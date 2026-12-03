@@ -61,10 +61,6 @@ Commits stay local.
   harm a few times a second.
 - **Not:** spreading.
 
-### 22. A marker on the map
-- **Behaviour:** in the map view, a click sets a point that teammates see on their map for a while.
-- **Not:** a marker in the world.
-
 ### 23. Air strike
 - **Behaviour:**
   - A host control and a sandbox menu entry.

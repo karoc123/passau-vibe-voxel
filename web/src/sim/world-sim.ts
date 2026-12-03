@@ -716,6 +716,7 @@ export class WorldSim {
         break;
       }
       case 'take': this.swapLoot(p); break;
+      case 'flag': if (Number.isFinite(cmd.x) && Number.isFinite(cmd.z)) this.due.push({ kind: 'flag', player: p, x: cmd.x, z: cmd.z }); break;
       case 'bandage': {
         const P = this.players.get(p), f = this.seat(p)?.role === 'walker' ? P?.walk?.pose : undefined;
         if (P && f && !this.lives.down.has(p) && this.lives.hp(lifeKey({ kind: 'player', id: p })) !== undefined) this.kitOf(P).bandage(this.clock, f);

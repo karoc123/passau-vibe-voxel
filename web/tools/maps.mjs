@@ -5,7 +5,9 @@
 // edge), the distance at the top says so; the full map dragged, then a click where A's marker went lands on A again,
 // zoomed there by the wheel a click on the waypoint clears it; Backspace clears it too. Each page's minimap and full
 // map draw the other player, labelled, where they are. The zone (sim/zone.ts) put down and cleared from the menu: held by
-// both pages, its wall in A's world, its ring on both full maps, who came in and went out told to the pages.
+// both pages, its wall in A's world, its ring on both full maps, who came in and went out told to the pages. Flags: a
+// right click on A's full map and a tap held on B's put one each where clicked, neither a waypoint; both pages hold
+// both, both full maps and B's minimap draw them; 30 s on they are gone from both.
 // usage (in web/): node tools/maps.mjs [-v] [--headed]; prints PASS/FAIL lines
 import fs from 'node:fs';
 import net from 'node:net';
@@ -173,6 +175,61 @@ await B.keyboard.press('Comma');
 await sees(B, 'B', pa, A);
 check(!(await wp(B)), 'the waypoint is the page\'s own: B has none');
 
+// the flags: A's by a right click 80 px left of and 40 below A on A's full map, B's by a tap held 0.7 s 60 px right
+// of B on B's; each where it was clicked, the waypoints as they were
+const flagAt = async (page, dx, dy, how) => {
+  // (a craft's page whose mouse lock went with the focus to the other page opens its menu itself, nav.ts: over the map)
+  if (await page.isVisible('#menu')) {
+    await page.focus('#menu .resume');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#menu[hidden]', { state: 'attached' });
+  }
+  if (!(await page.isVisible('#fullmap'))) await page.keyboard.press('Comma');
+  const b = await box(page, '#fullmap .marks'), x = b.x + b.width / 2 + dx, y = b.y + b.height / 2 + dy;
+  if (how === 'right') await page.mouse.click(x, y, { button: 'right' });
+  else { await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up(); }
+  return { sx: x - b.x, sy: y - b.y };
+};
+const flagsOf = (page) => page.evaluate(() => window.__sim.flags().map((f) => ({ ...f })));
+const bothHold = (who) => Promise.all([A, B].map((p) => p.waitForFunction((who) => window.__sim.flags().some((f) => f.player === who), who, { timeout: 15000 }).then(() => true, () => false)));
+// where page's full map has player's flag (CSS px), and how far from the point clicked on the clicker's map
+const flagOn = (page, who) => page.evaluate((who) => { const f = window.__sim.flags().find((f) => f.player === who); return f && window.__map.full.toScreen(f.x, f.z); }, who);
+const wpA = await wp(A);
+const clickA = await flagAt(A, -80, 40, 'right');
+const heldA = await bothHold(pa);
+// (the tick each flag was put at, while its event is held: 10 s)
+const putTick = (who) => A.evaluate((who) => window.__sim.eventsSince(0).find((e) => e.kind === 'flag' && e.player === who)?.tick ?? NaN, who);
+const putA = await putTick(pa);
+const onA = await flagOn(A, pa), offA = onA ? Math.hypot(onA.sx - clickA.sx, onA.sy - clickA.sy) : Infinity;
+check(heldA.every(Boolean) && offA < 1.5 && off(await wp(A), wpA) < 0.01, `a right click on A's full map puts A's flag where clicked (${offA.toFixed(1)} px off), both pages hold it (${heldA}), A's waypoint kept`);
+const clickB = await flagAt(B, 60, 0, 'hold');
+const heldB = await bothHold(pb);
+const putB = await putTick(pb);
+const onB = await flagOn(B, pb), offB = onB ? Math.hypot(onB.sx - clickB.sx, onB.sy - clickB.sy) : Infinity;
+check(heldB.every(Boolean) && offB < 1.5 && !(await wp(B)), `a tap held on B's full map puts B's flag where pressed (${offB.toFixed(1)} px off), both pages hold it (${heldB}), no waypoint on B`);
+const [fa, fb] = await Promise.all([flagsOf(A), flagsOf(B)]);
+check(fa.length === 2 && fb.length === 2 && fa.every((f) => fb.some((g) => g.player === f.player && off(f, g) < 0.01)), `both pages hold the same two flags: ${JSON.stringify(fa)}`);
+// the flag's cloth (right of and above its foot) in yellow on a map's canvas
+const clothOn = (page, sel, at) => page.evaluate(({ sel, at }) => {
+  const c = document.querySelector(sel), k = c.width / c.clientWidth;
+  return [...c.getContext('2d').getImageData(Math.round((at.sx + 5) * k), Math.round((at.sy - 14) * k), 1, 1).data];
+}, { sel, at });
+const yellow = (px) => !!px && px[0] > 220 && px[1] > 170 && px[2] < 120;
+await Promise.all([drawn(A), drawn(B)]);
+const cloths = [];
+for (const page of [A, B]) for (const who of [pa, pb]) { const at = await flagOn(page, who); cloths.push(at && await clothOn(page, '#fullmap .marks', at)); }
+check(cloths.every(yellow), `both full maps draw both flags (rgb ${cloths.map((p) => p?.slice(0, 3)).join(' | ')})`);
+// (B's minimap round B: A's flag ~150 m off, within its 560 m)
+await B.keyboard.press('Comma');
+await drawn(B);
+const mini = await B.evaluate(() => {
+  const f = window.__sim.flags().find((f) => f.player !== window.__sim.player), m = window.__map.minimap, c = document.querySelector('#minimap canvas');
+  const size = c.clientWidth, zoom = size / 2 / 560, at = { sx: size / 2 + (f.x - m.last.x) * zoom, sy: size / 2 + (f.z - m.last.z) * zoom };
+  const k = c.width / size;
+  return [...c.getContext('2d').getImageData(Math.round((at.sx + 5) * k), Math.round((at.sy - 14) * k), 1, 1).data];
+});
+check(yellow(mini), `B's minimap draws A's flag (rgb ${mini.slice(0, 3)})`);
+
 // the zone: the menu's Debug puts it down round where the player is and clears it; both pages hold it, A's world draws
 // its wall, both full maps its ring in its colour; who came in and who went out told to every page
 const zoneFrom = async (page, entry) => {
@@ -240,6 +297,25 @@ await Promise.all([A, B].map((p) => p.waitForFunction(() => !window.__sim.zone()
 await drawn(A);
 const gone = await Promise.all([A, B].map((p) => p.evaluate(() => !window.__sim.zone() && !window.__map.zone().mesh.visible)));
 check(outB && gone.every(Boolean), `the menu's Clear the zone: B is told out of it, neither page holds or draws it (${gone})`);
+
+
+// 30 s after A's flag was put, A's is gone from both pages and their full maps, B's (put a second or more later) is
+// still held; 30 s after B's, B's is gone too
+const flagGone = async (who, end) => {
+  await Promise.all([A, B].map((p) => p.waitForFunction((end) => window.__sim.tick >= end, end, { timeout: 60000 }).catch(() => {})));
+  await Promise.all([A, B].map(async (p) => { if (!(await p.isVisible('#fullmap'))) await p.keyboard.press('Comma'); await drawn(p); }));
+  const f = fa.find((f) => f.player === who) ?? { x: NaN, z: NaN }, out = [];
+  for (const page of [A, B]) {
+    const at = await page.evaluate(({ x, z }) => window.__map.full.toScreen(x, z), f);
+    out.push({ held: (await flagsOf(page)).map((g) => g.player), px: (await clothOn(page, '#fullmap .marks', at)).slice(0, 3) });
+  }
+  return out;
+};
+let left = await flagGone(pa, putA + 30 * 30 + 2);
+check(putB - putA >= 15 && left.every((g) => !g.held.includes(pa) && g.held.includes(pb) && !yellow(g.px)),
+  `30 s after A's flag was put (tick ${putA}), neither page holds or draws it, B's (tick ${putB}) still held: ${JSON.stringify(left)}`);
+left = await flagGone(pb, putB + 30 * 30 + 2);
+check(left.every((g) => g.held.length === 0 && !yellow(g.px)), `30 s after B's, no flag held or drawn: ${JSON.stringify(left)}`);
 
 await browser.close();
 const ok = results.every(Boolean);
