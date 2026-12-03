@@ -92,6 +92,9 @@ export type PickupWire = [id: number, item: string, x: number, y: number, z: num
 
 /** a fire (sim/fires.ts): its id, where (dm), the life key of the wreck it burns on ("car:12"; none: on the ground) */
 export type FireWire = [id: number, x: number, y: number, z: number, on?: string];
+/** a supply drop under way (sim/supply-drop.ts): its id, its spot and the ground's height there (m), the plane's
+ * heading (rad), the tick it was called at */
+export interface SupplyDrop { id: number; x: number; y: number; z: number; h: number; tick: number }
 
 /** an air strike under way (sim/air-strike.ts): its id, its circle's middle on the ground and its radius (dm) */
 export type StrikeWire = [id: number, x: number, y: number, z: number, r: number];
@@ -159,6 +162,8 @@ export interface Snapshot {
   events: SimEvent[];
   /** the zone, when it changed since the session's last snapshot (null: none now) */
   zone?: Zone | null;
+  /** the supply drops under way, when they changed since the session's last snapshot */
+  drops?: SupplyDrop[];
   /** the names the players chose, all of them (one without none), when they changed since the session's last snapshot */
   names?: [player: PlayerId, name: string][];
   /** the lives whose health changed since the session's last snapshot that it sees (its own player always); left out

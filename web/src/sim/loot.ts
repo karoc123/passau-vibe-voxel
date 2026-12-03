@@ -23,9 +23,10 @@ interface Spot { id: number; x: number; y: number; z: number; item: Item; roll: 
 
 // a block's side (m); a spot every SPACING m along a footway; the share of spots holding something at density 1
 const BLOCK = 96, SPACING = 22, SHARE = 0.35;
-// a spot's player-side radii (m): looked at within WAKE of one, refilled only beyond UNSEEN of all; refill and a
-// dropped item's life (s)
-const WAKE = 160, UNSEEN = 70, REFILL = 240, DROPPED = 300;
+// a spot's player-side radii (m): looked at within WAKE of one, refilled only beyond UNSEEN of all; refill (s)
+const WAKE = 160, UNSEEN = 70, REFILL = 240;
+/** s an item put down lies (a player's, a supply crate's) */
+export const DROPPED = 300;
 
 // What is found, by weight: bandages and rounds often, weapons seldom, the strongest rarest.
 const WEIGHTS: readonly [Item, number][] = [
@@ -34,6 +35,15 @@ const WEIGHTS: readonly [Item, number][] = [
   ...CARRIED.map((w): [Item, number] => [w.id, ({ mg: 1.5, launcher: 1, pumpgun: 2, crossbow: 2, katana: 1.5, axe: 2, flare: 2.5, fuel: 4 } as Record<string, number>)[w.id] ?? 3]),
 ];
 const TOTAL = WEIGHTS.reduce((s, [, n]) => s + n, 0);
+
+// A supply crate's strong weapons: those rarest found lying about that fire (sim/supply-drop.ts)
+const STRONG: readonly Item[] = ['mg', 'launcher', 'pumpgun'];
+
+/** what a supply crate holds, by u (0..1): one of the strong weapons with rounds for it twice, and bandages */
+export function crateLoad(u: number): Item[] {
+  const w = STRONG[Math.min(STRONG.length - 1, Math.floor(u * STRONG.length))];
+  return [w, `ammo:${w}`, `ammo:${w}`, 'bandage', 'bandage'];
+}
 
 function pick(u: number): Item {
   let k = u * TOTAL;
@@ -59,7 +69,8 @@ export class Loot {
    * out of sight refilled, dropped items gone after their life */
   update(now: number, foci: readonly { x: number; z: number }[]) {
     this.clock = now;
-    for (const f of foci) {
+    // (none to look for at density 0: only what is put down lies about)
+    if (this.density > 0) for (const f of foci) {
       for (let bz = Math.floor((f.z - WAKE) / BLOCK); bz <= Math.floor((f.z + WAKE) / BLOCK); bz++)
         for (let bx = Math.floor((f.x - WAKE) / BLOCK); bx <= Math.floor((f.x + WAKE) / BLOCK); bx++) {
           const k = bz * 65536 + bx;

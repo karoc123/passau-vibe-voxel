@@ -32,7 +32,7 @@ import type { CraftEventOf } from '../sim/contract/crafts';
 import type { CraftId, CraftType, PlayerId, Role, Seat } from '../sim/contract/ids';
 import type { FrameTime } from '../sim/contract/inputs';
 import { EVENT_TICKS, type DriveNote, type SimEvent } from '../sim/contract/events';
-import type { Ack, AvatarState, DriverSnapshot, EditNote, FireWire, StrikeWire, KitWire, PickupWire, PlayerReads, SeenHook, Snapshot, TimeOfDay } from '../sim/contract/snapshot';
+import type { Ack, AvatarState, DriverSnapshot, EditNote, FireWire, StrikeWire, KitWire, PickupWire, PlayerReads, SeenHook, Snapshot, SupplyDrop, TimeOfDay } from '../sim/contract/snapshot';
 import type { Zone } from '../sim/contract/commands';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import type { BodyDraw, BoatView, CarState, Person, PersonState } from '../sim/contract/agents';
@@ -103,6 +103,8 @@ export interface SimClient {
   strikes(): readonly StrikeWire[];
   /** the zone (sim/zone.ts; another object when it changed), or null: none */
   zone(): Zone | null;
+  /** the supply drops under way (sim/supply-drop.ts) */
+  drops(): readonly SupplyDrop[];
   /** the flags the players put on the map, a player's last one each, held FLAG_S from when it was put (another array
    * when they changed) */
   flags(): readonly Flag[];
@@ -256,6 +258,7 @@ export class MirrorSimClient implements SimClient {
   private burning: readonly FireWire[] = [];
   private striking: readonly StrikeWire[] = [];
   private marked: Zone | null = null;
+  private dropping: readonly SupplyDrop[] = [];
   private readonly flagsHeld = new Map<PlayerId, Flag>();
   private flagList: readonly Flag[] = [];
   private dt = 0;
@@ -341,6 +344,7 @@ export class MirrorSimClient implements SimClient {
     this.lives.clear();
     this.lying = [];
     this.marked = null;
+    this.dropping = [];
     this.drawn = null;
     this.buffer.length = 0;
     this.at = null;
@@ -468,6 +472,7 @@ export class MirrorSimClient implements SimClient {
     if (w.fires) this.burning = w.fires;
     if (w.strikes) this.striking = w.strikes;
     if (w.zone !== undefined) this.marked = w.zone;
+    if (w.drops) this.dropping = w.drops;
     const B = this.buffer;
     // (a snapshot of a tick already held is the newer word on it)
     if (B.length && B[B.length - 1].tick >= s.tick) B.pop();
@@ -577,6 +582,7 @@ export class MirrorSimClient implements SimClient {
   fires() { return this.burning; }
   strikes() { return this.striking; }
   zone() { return this.marked; }
+  drops() { return this.dropping; }
   flags() { return this.flagList; }
   ack() { return this.last?.player.ack ?? null; }
   driver() { return this.last?.player.driver ?? null; }

@@ -43,6 +43,8 @@ export interface WorldControls {
   light(player: PlayerId, x: number, z: number): boolean;
   /** an air strike called on map x, z (false: none could be) */
   strike(x: number, z: number): boolean;
+  /** a supply plane called over (x, z) (false: no ground known there, or too many under way) */
+  supplyDrop(x: number, z: number): boolean;
 }
 
 /** a player's request turned on w: true, done; false, it could not be (no craft flown, not on foot, ...) */
@@ -81,6 +83,7 @@ export function control(w: WorldControls, player: PlayerId, r: ControlRequest): 
     }
     case 'light': return Number.isFinite(r.x) && Number.isFinite(r.z) && w.light(player, r.x, r.z);
     case 'strike': return Number.isFinite(r.x) && Number.isFinite(r.z) && w.strike(r.x, r.z);
+    case 'supplyDrop': return Number.isFinite(r.x) && Number.isFinite(r.z) && w.supplyDrop(r.x, r.z);
   }
 }
 

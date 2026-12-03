@@ -60,6 +60,7 @@ import { ZoneView } from './view/zone-view';
 import { FireView } from './view/fire-view';
 import { StrikeView } from './view/strike-view';
 import { STRIKE_R, WARN_S } from './sim/air-strike';
+import { SupplyDropView } from './view/supply-drop-view';
 import { CARRIED } from './sim/weapons';
 import { KIT_SLOTS } from './sim/contract/snapshot';
 import { wreckSmoke } from './view/wreck-smoke';
@@ -207,10 +208,12 @@ const enemyMenu = makeEnemyMenu(debugBox, (cmd) => sim?.send(cmd), () => sim?.se
   debugBox.append(b);
 }
 // the zone (sim/zone.ts) round where the player is, or round the map's focus: a few houses wide, green as a way out.
-// One tile that puts it down or clears it (beside the plane's: on a small phone the Debug section is one scroll at
-// most), its label the zone's as the menu opens
+// One tile that puts it down or clears it, its label the zone's as the menu opens; beside it a supply drop
+// (sim/supply-drop.ts) where the player is or the map's focus, its plane from out of sight, the crate down ~35 s
+// after. The two share a tile: on a small phone the Debug section is one scroll at most
 const ZONE_R = 30, ZONE_COLOR = 0x3ad17a;
-const zoneButton = el('button', 'menu-entry', '', debugBox);
+const zoneDrop = el('div', 'menu-pair', '', debugBox);
+const zoneButton = el('button', 'menu-entry', '', zoneDrop);
 zoneButton.type = 'button';
 const showZone = (held = !!sim?.zone()) => { zoneButton.textContent = held ? 'Clear the zone' : 'Zone here'; };
 // (no sim read yet: it is declared below)
@@ -221,6 +224,14 @@ zoneButton.addEventListener('click', () => {
   sim.send({ kind: 'request', request: { kind: 'zone', zone: put ? { x: p.x, z: p.z, r: ZONE_R, color: ZONE_COLOR } : null } });
   showZone(put);
   toast(put ? `Zone put down here, ${ZONE_R} m round` : 'Zone cleared');
+});
+const dropButton = el('button', 'menu-entry', 'Supply drop', zoneDrop);
+dropButton.type = 'button';
+dropButton.addEventListener('click', () => {
+  if (!sim) return;
+  const p = nav.mapPose();
+  sim.send({ kind: 'request', request: { kind: 'supplyDrop', x: p.x, z: p.z } });
+  toast('Supply plane called: a crate comes down here');
 });
 // a fire (sim/fires.ts) lit a few metres ahead of the player on foot (not in it), else at the map's focus; an air
 // strike (sim/air-strike.ts) called on a circle ahead whose rim is a few metres off. The two share a tile: on a small
@@ -253,6 +264,7 @@ const waypoint = new Waypoint(scene);
 // traffic is loaded (the crafts wait for it and for the host's hello, whose tuning their cores are made with: simReady)
 let weapons: WeaponsView | null = null, loot: LootView | null = null, zoneView: ZoneView | null = null, fireView: FireView | null = null;
 let strikeView: StrikeView | null = null;
+let drops: SupplyDropView | null = null;
 let pieces: FallingPieces | null = null;
 let sim: SimClient | null = null, pageTime: PageTime | null = null, life: StreetLife | null = null, fountains: Fountains | null = null;
 // the rivers' points (flood.json `river`, sim/river.ts) for the boat and the floatplane: null until loaded, [] if none
@@ -581,6 +593,7 @@ async function boot() {
     strikeView = new StrikeView(scene, client, () => world);
     fireView = new FireView(scene, client);
     hook('__fires', fireView);
+    drops = new SupplyDropView(scene, client);
     nav.sim = client;
     pieces = new FallingPieces(client, frameOf(meta), meta.palette);
     movingActors.add(life.group, pieces.group);
@@ -754,6 +767,7 @@ renderer.setAnimationLoop(frameLoop({
     loot?.update();
     zoneView?.update();
     strikeView?.update(dt);
+    drops?.update();
     weapons?.update(dt, life?.group.visible ? life.avatarsDrawn() : [], camera.position, nav.swimming,
       nav.onFoot ? { weapon: nav.arms.weapon?.id ?? null, camera } : undefined);
     pieces?.update(dt);

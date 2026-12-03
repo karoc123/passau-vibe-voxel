@@ -153,8 +153,8 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
   const d = sim.driverSnapshot(player), driver = d && { ...d, pose: wirePose(d.pose), kmh: round(d.kmh, 10), ...(d.body ? { body: wireCarBody(d.body) } : {}) };
   const kit = sim.kit(player);
   const at = sim.players.get(player)?.walk?.pose ?? sim.players.get(player)?.view?.focus;
-  const pickups = wire.pickups(at && sim.loot.density > 0 ? sim.loot.wire(at.x, at.z, PICKUPS_NEAR) : []);
-  const zone = wire.zone(sim.zone.zone);
+  const pickups = wire.pickups(at ? sim.loot.wire(at.x, at.z, PICKUPS_NEAR) : []);
+  const zone = wire.zone(sim.zone.zone), drops = wire.drops(sim.drops.all);
   const fires = wire.fires(at ? sim.fires.wire(at.x, at.z, FIRES_NEAR) : []);
   const strikes = wire.strikes(at ? sim.strikes.wire(at.x, at.z, FIRES_NEAR) : []);
   return {
@@ -168,6 +168,7 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     ...(fires && { fires }),
     ...(strikes && { strikes }),
     ...(zone !== undefined && { zone }),
+    ...(drops && { drops }),
     ...(health.length ? { health } : {}),
     player: wire.player({ id: player, seat: sim.seat(player), driver, results, ack: ack && { ...ack }, ...(kit && { kit }) }),
     edits,
