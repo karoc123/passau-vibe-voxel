@@ -8,13 +8,5 @@ Every entry follows AGENTS.md. Run `gates --changed` before a merge. Add a new g
 guard the change. A check added to an existing gate is preferred. The owner does not want everything tested.
 Commits stay local.
 
-## 4. Pipeline, one after another (each rebuilds the map)
-
-The owner allows rebuilds for these entries.
-
-### Last: Spitalhofstraße 34 after an open photo
-- **How:**
-  - Write an override (the building is LoD2's alone now) after a photo from Mapillary (CC-BY-SA) or Wikimedia
-    Commons, translated into the override's values.
-  - Credit the source in the override's `note`.
-- **Not:** Google Street View, whose terms forbid content made from it, also by eye.
+No open entries. The last one, Spitalhofstraße 34 after an open photo, was closed (owner 2026-12-03: no photo); the
+building stays LoD2's alone.
