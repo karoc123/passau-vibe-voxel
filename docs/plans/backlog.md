@@ -27,11 +27,6 @@ Commits stay local.
 
 ## 2. Game, in parallel
 
-### 23. Air strike
-- **Behaviour:**
-  - A host control and a sandbox menu entry.
-  - A red marker on the ground warns ~5 s ahead, then one or more blasts with craters.
-
 ### 24. Supply drop
 - **Behaviour:**
   - A plane passes over, and a crate falls under a parachute.

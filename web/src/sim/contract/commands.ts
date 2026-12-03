@@ -125,7 +125,8 @@ export type Refusal = 'loading' | 'failed' | 'taken' | 'far';
  *                no end from then on
  *   zone         the zone put down, the one before gone (null: cleared); its radius bounded by the host
  *   light        a fire lit at map x, z (sim/fires.ts): on the floor under the player's height on foot, else on the
- *                highest floor there */
+ *                highest floor there
+ *   strike       an air strike called on the circle round map x, z (sim/air-strike.ts) */
 export type ControlRequest =
   | { kind: 'craft'; type: CraftType; spot: CraftSpot }
   | { kind: 'placeCraft'; spot: CraftSpot }
@@ -139,7 +140,8 @@ export type ControlRequest =
   | { kind: 'crowd'; rate: number; horde?: number }
   | { kind: 'arm'; weapon: WeaponId }
   | { kind: 'zone'; zone: Zone | null }
-  | { kind: 'light'; x: number; z: number };
+  | { kind: 'light'; x: number; z: number }
+  | { kind: 'strike'; x: number; z: number };
 
 /** a marked area (sim/zone.ts): the circle of radius r (m) round x, z, drawn in color (0xrrggbb) */
 export interface Zone { x: number; z: number; r: number; color: number }

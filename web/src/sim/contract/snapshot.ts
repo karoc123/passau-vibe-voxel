@@ -93,6 +93,9 @@ export type PickupWire = [id: number, item: string, x: number, y: number, z: num
 /** a fire (sim/fires.ts): its id, where (dm), the life key of the wreck it burns on ("car:12"; none: on the ground) */
 export type FireWire = [id: number, x: number, y: number, z: number, on?: string];
 
+/** an air strike under way (sim/air-strike.ts): its id, its circle's middle on the ground and its radius (dm) */
+export type StrikeWire = [id: number, x: number, y: number, z: number, r: number];
+
 /** a player's slots, by key 1, 2, 3 */
 export const KIT_SLOTS = ['primary', 'melee', 'utility'] as const;
 export type KitSlot = typeof KIT_SLOTS[number];
@@ -148,6 +151,8 @@ export interface Snapshot {
   pickups?: PickupWire[];
   /** the fires near the player, sent when they changed ([]: none now) */
   fires?: FireWire[];
+  /** the air strikes near the player, sent when they changed ([]: none now) */
+  strikes?: StrikeWire[];
   /** the crafts put down, piloted or left, that changed */
   crafts: CraftState[];
   /** the events of the ticks after the last snapshot's */

@@ -95,6 +95,9 @@ body:is([data-mode=plane], [data-mode=fpv]:has(.fpv-mode.flying)) #bar .mode-act
   color: #fff; font: inherit; text-align: left; cursor: pointer; }
 .menu-entry:is(:hover, :focus-visible), .menu-entry.preselected { background: #3b5f8a; border-color: #6d9bd1; }
 .menu-entry[hidden], .menu-note[hidden] { display: none; }
+/* two short entries in one tile of a section */
+.menu-pair { display: flex; gap: 6px; }
+.menu-pair > .menu-entry { flex: 1 1 0; min-width: 0; padding: 8px 6px; text-align: center; justify-content: center; }
 .menu-note { color: rgba(255,255,255,.62); font-size: 12px; }
 /* the Esc menu: Resume and a tab for each section in a rail at the left, the one section shown beside it, laid out in
    as many columns as it has room for (one long column left most of a wide screen empty and ran on for screens). The

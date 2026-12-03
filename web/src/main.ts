@@ -58,6 +58,8 @@ import { WeaponsView } from './view/weapons/weapons-view';
 import { LootView } from './view/loot-view';
 import { ZoneView } from './view/zone-view';
 import { FireView } from './view/fire-view';
+import { StrikeView } from './view/strike-view';
+import { STRIKE_R, WARN_S } from './sim/air-strike';
 import { CARRIED } from './sim/weapons';
 import { KIT_SLOTS } from './sim/contract/snapshot';
 import { wreckSmoke } from './view/wreck-smoke';
@@ -220,15 +222,26 @@ zoneButton.addEventListener('click', () => {
   showZone(put);
   toast(put ? `Zone put down here, ${ZONE_R} m round` : 'Zone cleared');
 });
-// a fire (sim/fires.ts) lit a few metres ahead of the player on foot (not in it), else at the map's focus
-const FIRE_AHEAD = 4;
-const fireButton = el('button', 'menu-entry', 'Fire here', debugBox);
+// a fire (sim/fires.ts) lit a few metres ahead of the player on foot (not in it), else at the map's focus; an air
+// strike (sim/air-strike.ts) called on a circle ahead whose rim is a few metres off. The two share a tile: on a small
+// phone the Debug section is one scroll at most
+const FIRE_AHEAD = 4, STRIKE_AHEAD = STRIKE_R + 8;
+const pair = el('div', 'menu-pair', '', debugBox);
+const fireButton = el('button', 'menu-entry', 'Fire here', pair);
 fireButton.type = 'button';
 fireButton.addEventListener('click', () => {
   if (!sim) return;
   const p = nav.mapPose(), k = nav.onFoot ? FIRE_AHEAD : 0;
   sim.send({ kind: 'request', request: { kind: 'light', x: p.x + Math.sin(p.h) * k, z: p.z + Math.cos(p.h) * k } });
   toast('Fire lit: the fire engine\'s water cannon puts it out');
+});
+const strikeButton = el('button', 'menu-entry', 'Air strike', pair);
+strikeButton.type = 'button';
+strikeButton.addEventListener('click', () => {
+  if (!sim) return;
+  const p = nav.mapPose(), k = nav.onFoot ? STRIKE_AHEAD : 0;
+  sim.send({ kind: 'request', request: { kind: 'strike', x: p.x + Math.sin(p.h) * k, z: p.z + Math.cos(p.h) * k } });
+  toast(`Air strike called: the bombs fall in the red ring in ${WARN_S} s`);
 });
 const precip = new Precip(scene);
 const map = new THREE.Box3();
@@ -239,6 +252,7 @@ const waypoint = new Waypoint(scene);
 // the world sim's client (client/sim-client.ts: the page reaches the sim only through it) and its presentation, once the
 // traffic is loaded (the crafts wait for it and for the host's hello, whose tuning their cores are made with: simReady)
 let weapons: WeaponsView | null = null, loot: LootView | null = null, zoneView: ZoneView | null = null, fireView: FireView | null = null;
+let strikeView: StrikeView | null = null;
 let pieces: FallingPieces | null = null;
 let sim: SimClient | null = null, pageTime: PageTime | null = null, life: StreetLife | null = null, fountains: Fountains | null = null;
 // the rivers' points (flood.json `river`, sim/river.ts) for the boat and the floatplane: null until loaded, [] if none
@@ -564,6 +578,7 @@ async function boot() {
     nav.arms.view = weapons = new WeaponsView(scene, client);
     loot = new LootView(scene, client);
     zoneView = new ZoneView(scene, client, () => world);
+    strikeView = new StrikeView(scene, client, () => world);
     fireView = new FireView(scene, client);
     hook('__fires', fireView);
     nav.sim = client;
@@ -738,6 +753,7 @@ renderer.setAnimationLoop(frameLoop({
     craftsView?.update(sim, dt, daylight.night, nav.craftView);
     loot?.update();
     zoneView?.update();
+    strikeView?.update(dt);
     weapons?.update(dt, life?.group.visible ? life.avatarsDrawn() : [], camera.position, nav.swimming,
       nav.onFoot ? { weapon: nav.arms.weapon?.id ?? null, camera } : undefined);
     pieces?.update(dt);

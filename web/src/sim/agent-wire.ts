@@ -10,7 +10,7 @@
 import type { BoatPose, BoatsWire, BoatView, BodyDraw, BodyPose, BodyWire, CarState, CarWire, PersonState, PersonWire, SlimPose } from './contract/agents';
 import { ENEMY_KINDS, type VehicleId } from './contract/ids';
 import type { RoadPose, WalkPose } from './contract/pose';
-import { NPC_ARM, NPC_ARMED, NPC_DOWN, NPC_KIND, NPC_KIND_SHIFT, NPC_MOVING, NPC_SWIM, NPC_WARN, type AvatarState, type PickupWire, type FireWire, type AvatarWire, type CarBody, type CraftState, type DetachedWire, type HealthWire,
+import { NPC_ARM, NPC_ARMED, NPC_DOWN, NPC_KIND, NPC_KIND_SHIFT, NPC_MOVING, NPC_SWIM, NPC_WARN, type AvatarState, type PickupWire, type FireWire, type StrikeWire, type AvatarWire, type CarBody, type CraftState, type DetachedWire, type HealthWire,
   type NpcWire, type PlayerReads, type Snapshot } from './contract/snapshot';
 import type { Zone } from './contract/commands';
 import { PH_RIDE, PH_WALK, STEP } from './road-net';
@@ -105,6 +105,7 @@ export class AgentWire {
   private playerKey = '';
   private pickupsKey = '[]';
   private firesKey = '[]';
+  private strikesKey = '[]';
   private zoneSent: Readonly<Zone> | null = null;
   // the health sent of each life the client holds below its max, by key
   private readonly lives = new Map<string, number>();
@@ -175,6 +176,14 @@ export class AgentWire {
     const key = JSON.stringify(list);
     if (key === this.firesKey) return undefined;
     this.firesKey = key;
+    return list;
+  }
+
+  /** the air strikes near the session's player, or undefined when they are what was sent before */
+  strikes(list: StrikeWire[]): StrikeWire[] | undefined {
+    const key = JSON.stringify(list);
+    if (key === this.strikesKey) return undefined;
+    this.strikesKey = key;
     return list;
   }
 

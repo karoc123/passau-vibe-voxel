@@ -65,10 +65,11 @@ import { INJURED, Kit } from './kit';
 import { Loot } from './loot';
 import { ZoneWatch } from './zone';
 import { Fires, inFire } from './fires';
+import { AirStrikes, BOMB } from './air-strike';
 import { Npcs } from './npcs';
 import { BODY_HEAD, CHEST, EYE } from './figure';
 import { aimFrom, ENEMIES, newMind, type Duty } from './enemies';
-import type { Brain } from './enemies/enemy';
+import type { Brain, Burst } from './enemies/enemy';
 import { Foes } from './enemies/foes';
 import type { EnemyKind } from './contract/ids';
 import { Spawners } from './spawners';
@@ -222,6 +223,8 @@ export class WorldSim {
   readonly zone = new ZoneWatch();
   /** the fires burning (sim/fires.ts) */
   readonly fires = new Fires();
+  /** the air strikes under way (sim/air-strike.ts) */
+  readonly strikes = new AirStrikes();
   /** the NPCs on foot (sim/npcs.ts), drawn as avatars */
   readonly npcs = new Npcs<Brain>();
   // the bodies shots, blasts and crushes meet, by place
@@ -241,13 +244,7 @@ export class WorldSim {
     strike: (n, player, points) => this.struck(n, player, points),
     bystander: (x, z, r, side, sees) => this.bystanders.nearest(x, z, r, side, sees)?.at ?? null,
     maul: (n, points) => this.mauled(n, points),
-    burst: (at, b) => {
-      // (drawn as a grenade's: no projectile of its own to end)
-      this.due.push({ kind: 'blast', weapon: 'launcher', player: 'world', projectile: -1, at: { x: at.x, y: at.y, z: at.z }, r: b.crater });
-      this.blast(at, { kind: 'blast', points: b.points, reach: b.reach });
-      this.foes.loud(this.clock);
-      try { this.damaged.push({ player: 'world', op: crater(at.x, at.y + 0.5, at.z, b.crater) }); } catch { /* (no world to edit) */ }
-    },
+    burst: (at, b) => this.burst(at, b),
     alarm: (squad) => this.spawners?.alarm(squad, this.clock),
     floor: (x, z, top) => {
       const w = this.npcs.world, c = w?.waterColumn(x, z);
@@ -289,6 +286,10 @@ export class WorldSim {
       const W = this.seat(player)?.role === 'walker' ? this.players.get(player)?.walk : undefined;
       const top = W ? W.pose.y + 2 : ABOVE_ROOFS, y = this.ground?.support(x, z, top) ?? W?.pose.y;
       return y !== undefined && Number.isFinite(y) && !!this.fires.light({ x, y, z });
+    },
+    strike: (x, z) => {
+      const y = this.ground?.support(x, z, ABOVE_ROOFS);
+      return y !== undefined && Number.isFinite(y) && !!this.strikes.call({ x, y, z }, this.clock, this.rnd);
     },
     arm: (player, weapon) => {
       const P = this.players.get(player), w = weaponById(weapon);
@@ -1643,6 +1644,15 @@ export class WorldSim {
     }
   }
 
+  // a blast nobody fired (an enemy that bursts, an air strike's bomb) at the foot `at`: drawn as a grenade's (no
+  // projectile of its own to end), heard by the enemies, its crater a little over the foot
+  private burst(at: Vec3, b: Burst) {
+    this.due.push({ kind: 'blast', weapon: 'launcher', player: 'world', projectile: -1, at: { x: at.x, y: at.y, z: at.z }, r: b.crater });
+    this.blast(at, { kind: 'blast', points: b.points, reach: b.reach });
+    this.foes.loud(this.clock);
+    try { this.damaged.push({ player: 'world', op: crater(at.x, at.y + 0.5, at.z, b.crater) }); } catch { /* (no world to edit) */ }
+  }
+
   // a blast at `at`: every body within its reach hurt, less the further its box is from it
   private blast(at: { x: number; y: number; z: number }, damage: NonNullable<Weapon['damage']>) {
     const R = damage.reach ?? 0, m = R + BODY_FAR;
@@ -1781,6 +1791,8 @@ export class WorldSim {
     }
     for (const [p, at] of this.lives.down) if (at <= this.clock + 1e-9) this.comeBack(p);
     if (this.fires.all.size) this.burn();
+    // (each bomb on what is there when it falls: the one before may have dug it out)
+    if (this.strikes.all.size) for (const { x, z } of this.strikes.fall(this.clock)) this.burst({ x, y: this.ground?.support(x, z, ABOVE_ROOFS) ?? 0, z }, BOMB);
     for (const [p, P] of this.players) {
       const k = P.kit, d = k?.mend(this.clock, P.seat?.role === 'walker' && P.walk ? P.walk.pose : null);
       if (d) this.lives.mend(lifeKey({ kind: 'player', id: p }), d);

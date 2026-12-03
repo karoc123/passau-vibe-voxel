@@ -7,7 +7,9 @@
 // nobody has been near for longer than the edits' keeping. A grenade bursts on a body, which stays as it was. A held
 // trigger fires at most one each 1.5 s; one far off is sent neither flight nor blast; the others are told the weapon in
 // a player's hand. The view draws the flight and the blast and lets them go, an avatar carries the weapon in its hand,
-// each weapon has a model of its own. Then over a real WebSocket (host/ws.ts): the crater whole in the shooter's and a
+// each weapon has a model of its own. An air strike (sim/air-strike.ts, the same blasts nobody fired) rings its circle
+// on both pages at once, then nothing for its warning, then its bombs: craters both pages have, one inside harmed, one
+// far off not; its ring gone after (view/strike-view.ts). Then over a real WebSocket (host/ws.ts): the crater whole in the shooter's and a
 // late joiner's live edits.
 // usage (in web/): node src/sim/weapons/launcher/gate.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from '../../../../tools/lib.mjs';
@@ -218,6 +220,41 @@ const models = WEAPON_VIEWS.map((make) => make()).filter((v) => weaponById(v.id)
 const shape = (m) => { const b = new THREE.Box3().setFromObject(m), s = b.getSize(new THREE.Vector3()); return `${s.x.toFixed(2)},${s.y.toFixed(2)},${s.z.toFixed(2)}`; };
 check(models.length >= 2 && models.every((m) => m?.children.length > 0) && new Set(models.map(shape)).size === models.length,
   `each carried weapon has a model of its own (${models.map((m) => m ? shape(m) : 'missing').join(' / ')})`);
+
+// an air strike called by the host control on the open ground beyond the wall, B inside its circle, A 60 m off: the
+// red ring on both pages at once, then nothing for WARN_S s (no blast, no edit, no harm), then its bombs one after
+// another in the circle, each a crater both pages have, B harmed, A not, the ring gone
+{
+  const { WARN_S, STRIKE_R } = await imp('src/sim/air-strike.ts');
+  const { StrikeView } = await imp('src/view/strike-view.ts');
+  const S = { x: 100, z: 128 }, sim = server.sim, hpOf = (p) => sim.lives.hp(`player:${p}`) ?? 100;
+  B.c.send({ kind: 'view', view: { focus: { x: S.x + 3, z: S.z + 2 } } });
+  B.c.send({ kind: 'request', request: { kind: 'walk', pose: { x: S.x + 3, y: G, z: S.z + 2, h: 0, moving: false } } });
+  await tick(5);
+  const ring = new StrikeView(new THREE.Scene(), A.c, () => null);
+  const opCount = () => nodesOf().reduce((n, [tx, ty]) => n + live.get(tx, ty).ops.length, 0), ops0 = opCount();
+  const hb = hpOf('b'), ha = hpOf('a'), t0 = sim.tick;
+  A.c.send({ kind: 'request', request: { kind: 'strike', x: S.x, z: S.z } });
+  let seen = null, early = [];
+  const blasts = () => of(A.c, t0, 'blast');
+  for (let i = 0; i < (WARN_S + 3) / STEP; i++) {
+    await tick();
+    ring.update(STEP);
+    const s = (sim.tick - t0) * STEP;
+    if (seen === null && A.c.strikes().length === 1 && B.c.strikes().length === 1 && ring.mesh.visible) seen = s;
+    if (s < WARN_S - 0.1 && (blasts().length || opCount() !== ops0 || hpOf('b') !== hb)) early.push(s.toFixed(2));
+  }
+  const bl = blasts(), first = bl.length ? (bl[0].tick - t0) * STEP : NaN;
+  check(seen !== null && seen < 0.2 && !early.length, `the ring is on both pages ${seen?.toFixed(2)} s after the call, nothing falls or harms for ${WARN_S} s (early: ${early.join(', ') || 'none'})`);
+  check(bl.length > 1 && bl.every((b, i) => !i || b.tick > bl[i - 1].tick) && Math.abs(first - WARN_S) < 0.1 && bl.every((b) => Math.hypot(b.at.x - S.x, b.at.z - S.z) < STRIKE_R && b.at.y <= G + 0.01 && b.at.y > G - 4),
+    `then ${bl.length} bombs burst one after another in the circle on the ground, the first ${first.toFixed(2)} s after the call (each on the ground or in a crater before it: ${bl.map((b) => b.at.y).join(', ')} m)`);
+  await settle(() => same(A.c) && same(B.c));
+  const dug = bl.filter((b) => !cell(live, b.at.x, G - 1, b.at.z));
+  check(bl.length > 0 && dug.length === bl.length && same(A.c) && same(B.c), `each leaves a crater (${dug.length} of ${bl.length}), A and B have them as the host has`);
+  check(hpOf('b') < hb && hpOf('a') === ha, `B in the circle is harmed (${hb} -> ${hpOf('b')}${sim.isDown('b') ? ', down' : ''}), A 60 m off not`);
+  ring.update(STEP);
+  check(!A.c.strikes().length && !B.c.strikes().length && !ring.mesh.visible, 'the ring is gone from the pages once the last bomb fell');
+}
 
 server.dispose();
 

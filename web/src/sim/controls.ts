@@ -41,6 +41,8 @@ export interface WorldControls {
   setZone(zone: Zone | null): void;
   /** a fire lit on the floor at map x, z (false: none could be) */
   light(player: PlayerId, x: number, z: number): boolean;
+  /** an air strike called on map x, z (false: none could be) */
+  strike(x: number, z: number): boolean;
 }
 
 /** a player's request turned on w: true, done; false, it could not be (no craft flown, not on foot, ...) */
@@ -78,6 +80,7 @@ export function control(w: WorldControls, player: PlayerId, r: ControlRequest): 
       return true;
     }
     case 'light': return Number.isFinite(r.x) && Number.isFinite(r.z) && w.light(player, r.x, r.z);
+    case 'strike': return Number.isFinite(r.x) && Number.isFinite(r.z) && w.strike(r.x, r.z);
   }
 }
 
