@@ -459,7 +459,8 @@ export class Daylight {
     sun.intensity *= e; hemi.intensity *= e; this.scene.environmentIntensity *= e;
     const L = LOOK?.light;
     if (L) {
-      sun.intensity *= L.sun; hemi.intensity *= L.hemi; this.scene.environmentIntensity *= L.env;
+      // (by day: the night keeps its own light, a white wall under the moon would glow)
+      sun.intensity *= lerp(1, L.sun, day); hemi.intensity *= lerp(1, L.hemi, day); this.scene.environmentIntensity *= lerp(1, L.env, day);
       const t = new THREE.Color(L.tint[0]), k = L.tint[1] * day;
       hemi.color.lerp(t, k); hemi.groundColor.lerp(t.multiplyScalar(0.55), k);
       sun.shadow.radius *= L.soft;

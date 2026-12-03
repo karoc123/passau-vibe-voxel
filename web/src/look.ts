@@ -92,6 +92,7 @@ const A: Look = {
     } else if (lkNature && m != ${MAT.WATER}) {
       col = mix(vec3(dot(col, ${Y})), col, 0.8) * 1.08; // greens a little quieter, as flock on a model
     }
+    col *= mix(0.78, 1.0, vAO); // the corners' shade deeper, from the mesh's own AO: no cost, and there where the screen-space AO is off (Low)
   }`,
   lights: '',
 };
@@ -99,14 +100,14 @@ const A: Look = {
 const B: Look = {
   id: 'b',
   light: { sun: 1.0, hemi: 1.2, env: 1.0, soft: 0.6, ao: 0.6, aoRadius: 0.8, tint: ['#ffffff', 0.3] },
-  post: { saturation: 0.3, contrast: 0.1, brightness: 0.0, vignette: 0.25, film: 0 },
+  post: { saturation: 0.18, contrast: 0.1, brightness: 0.0, vignette: 0.25, film: 0 },
   edges: { ink: 0.8, rim: 0 },
   pars: PARS,
   surface: `
   {
     // fuller colour, the cell's tone and the grass's and leaves' mottle mostly flattened
     float lkLum = dot(col, ${Y});
-    col = max(mix(vec3(lkLum), col, 1.2), 0.0);
+    col = max(mix(vec3(lkLum), col, m == ${MAT.GRASS} || m == ${MAT.LEAF} ? 1.0 : 1.15), 0.0);
     if (m == ${MAT.LEAF}) col *= 0.98 / (0.8 + 0.35 * h);
     else if (m == ${MAT.GRASS}) col *= 0.98 / (0.88 + 0.2 * h);
     else col *= 1.0 / (0.97 + 0.06 * h);
@@ -122,6 +123,7 @@ const B: Look = {
     float got = dot(reflectedLight.directDiffuse, ${Y}) / max(dot(diffuseColor.rgb, ${Y}) * sunE * RECIPROCAL_PI, 1e-5);
     float fw = max(fwidth(got), 1e-3) * 0.75;
     float q = 0.5 * smoothstep(0.1 - fw, 0.1 + fw, got) + 0.5 * smoothstep(0.4 - fw, 0.4 + fw, got);
+    q = mix(q, min(got, 1.0), uNight); // (the moon's light as it is: stepped, it lit the roofs as by day)
     reflectedLight.directDiffuse *= sunE > 1e-4 ? q / max(got, 1e-3) : 1.0;
     reflectedLight.directSpecular *= 0.25 * q;
   }`,
