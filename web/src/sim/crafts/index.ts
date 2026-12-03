@@ -5,6 +5,7 @@ import type { CraftFamilies, CraftType } from '../contract/ids';
 import type { PilotInput } from '../contract/inputs';
 import type { CraftCore } from '../craft/craft-core';
 import type { CraftTuning } from './craft';
+import { aaGun } from './aaGun/aaGun';
 import { airship } from './airship/airship';
 import { boat } from './boat/boat';
 import { drone } from './drone/drone';
@@ -20,7 +21,7 @@ import { paraglider } from './paraglider/paraglider';
 
 const CRAFTS = {
   // (in the panels' order)
-  boat, jetski, floatplane, jet, fighter, gyroplane, hovercraft, helicopter, gunship, airship, paraglider, drone,
+  boat, jetski, floatplane, jet, fighter, gyroplane, hovercraft, helicopter, gunship, airship, paraglider, drone, aaGun,
 } satisfies { readonly [K in CraftType]: { readonly type: K; readonly family: CraftFamilies[K] } };
 type Crafts = typeof CRAFTS;
 

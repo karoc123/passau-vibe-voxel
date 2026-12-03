@@ -19,6 +19,7 @@ import { weaponById } from '../sim/weapons';
 import { aimDir } from '../sim/weapons/weapon';
 import { aimPoint, GunAim } from './gunner';
 import { HOLD, SLOP } from '../touch/foot';
+import { craftShow } from '../view/crafts';
 import './special-craft.css';
 
 // Riding along in another player's car or craft (a passenger's seat, taken from foot: board.ts). The input steers
@@ -26,6 +27,7 @@ import './special-craft.css';
 // the seat's, looked round by dragging); in a car Nav's ride camera follows the car. The seat lost under it (the craft
 // taken away: the host has put the player on foot beside it) ends the ride on foot there. A seat with a mount is a
 // gunner's: the seat view only, aimed with the mouse taken (a drag on touch, a tap fires), the left button fires.
+// The anti-aircraft gun, whose one seat is its gun's, is this shell's too: put down from the garage, the player at it.
 
 const CS = CRAFT_SCALE.helicopter, UP = new THREE.Vector3(0, 1, 0);
 // the chase camera's distances as the pilot's (special-craft.ts)
@@ -39,6 +41,8 @@ const VIEW: Record<string, { back: number; up: number; look: number }> = {
 };
 // the seat not seen held for this long after boarding: refused late or lost before the first snapshot
 const SEAT_MS = 2500;
+// m ahead of the player on foot a gun from the garage is put down, and over their feet it comes down from
+const GUN_AHEAD = 3, GUN_OVER = 1.5;
 
 type RidePose = Pose & Partial<RoadPose> & { attitude?: Pick<PlaneDrawn, 'fwd' | 'up'> };
 
@@ -70,6 +74,8 @@ export class PassengerMode implements PlayerCraft {
   private gun: Mount | null = null;
   private readonly aim = new GunAim();
   private trigger = false;
+  // a gun asked for from the garage, when: the player is at it once the host has seated them
+  private placing = 0;
 
   constructor(private readonly ctx: CraftContext) {
     const { canvas, host, camera, sim } = ctx;
@@ -77,6 +83,9 @@ export class PassengerMode implements PlayerCraft {
     this.rig = new ChaseRig(camera);
     this.panel = new ModePanel(host, 'passenger', 'Riding along', ctx.offer);
     this.panel.el.classList.add('special-craft');
+    // (with the aircraft: it is their foe, and a group of its own would make the garage longer than a small phone's
+    // screen and a half)
+    this.panel.button({ group: 'Air', name: craftShow('aaGun').name, id: 'aaGun' }, () => this.putGun());
     addEventListener('keydown', (e) => {
       if (!this.riding || e.code !== 'KeyV' || e.repeat || !gameKey(e)) return;
       this.swapView();
@@ -184,6 +193,17 @@ export class PassengerMode implements PlayerCraft {
     return true;
   }
 
+  // an anti-aircraft gun put down ahead of the player on foot, or at the map's focus, the player its gunner (control:
+  // the type's first seat); taken up by update once the host has seated them
+  private putGun() {
+    const nav = this.ctx.nav, sim = this.sim;
+    if (!sim || this.riding || (!nav.onFoot && !nav.canStartCraft)) return;
+    const p = nav.mapPose(), foot = nav.onFoot;
+    const spot = foot ? { x: p.x + Math.sin(p.h) * GUN_AHEAD, y: p.y + GUN_OVER, z: p.z + Math.cos(p.h) * GUN_AHEAD, h: p.h } : { x: p.x, z: p.z, h: p.h };
+    sim.send({ kind: 'request', request: { kind: 'craft', type: 'aaGun', spot } });
+    this.placing = performance.now();
+  }
+
   leave() {
     const R = this.riding;
     if (!R) return;
@@ -201,7 +221,14 @@ export class PassengerMode implements PlayerCraft {
   }
 
   update(dt: number) {
-    const R = this.riding, sim = this.sim;
+    const sim = this.sim, gun = this.placing && sim?.seat();
+    if (gun && gun.entity.kind === 'craft' && gun.role === 'passenger') {
+      this.placing = 0;
+      // (the host moved the player off foot into the seat: the body is not to be left again)
+      if (this.ctx.nav.onFoot) this.ctx.nav.tookSeat();
+      this.ride({ kind: 'craft', id: gun.entity.id }, 'aaGun', craftShow('aaGun').name.toLowerCase());
+    } else if (this.placing && performance.now() - this.placing > SEAT_MS) this.placing = 0;
+    const R = this.riding;
     if (R && !this.out) {
       const pose = this.poseNow();
       if (pose) this.last = pose;

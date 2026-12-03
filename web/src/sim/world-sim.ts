@@ -76,6 +76,7 @@ import { CellHash } from '../core/cell-hash';
 import { BodyTable, carBody, craftBody, footBody, personBody } from './body-table';
 import type { World } from '../core/world';
 import { newPilot, think as fly, type Pilot } from './pilot-mind';
+import { newGunner, think as aimGun, type Gunner } from './gunner-mind';
 import type { Vec3 } from '../core/vec';
 import { Tank } from './tank';
 import { FLOAT } from './swim';
@@ -254,6 +255,9 @@ export class WorldSim {
   /** the enemy planes (sim/pilot-mind.ts), by craft id: their pilot's name (an NPC's, never a player's: none of the
    * players' presence, sight or bytes counts it), mind and trigger; 'lost': shot down or crashed, till its wreck goes */
   readonly enemies = new Map<CraftId, { name: PlayerId; mind: Pilot; trigger: Trigger } | 'lost'>();
+  /** the NPCs at the anti-aircraft guns, by the gun's craft id: its seat's holder (named as a player is, none of
+   * them), its health, its mind, its trigger */
+  readonly gunners = new Map<CraftId, { name: PlayerId; hp: number; mind: Gunner; trigger: Trigger }>();
 
   /** where the spawners are (a control: the spawners are made again when it is set to other places; none: []) */
   spawnerPlaces: readonly SpawnerPlace[];
@@ -565,6 +569,7 @@ export class WorldSim {
     this.lap?.('stands');
     this.manSpawners(now);
     if (this.enemies.size) this.pilots();
+    if (this.gunners.size) this.aimGuns();
     this.lap?.('enemies');
     this.stepCrafts();
     this.lap?.('crafts');
@@ -1063,6 +1068,9 @@ export class WorldSim {
         },
         alive: (id) => N.all.get(id)?.dead === null,
         remove: (id) => { N.all.delete(id); },
+        gun: (x, z, h, squad) => this.manGun(x, z, h, squad),
+        manned: (id) => this.gunners.has(id),
+        stow: (id) => this.removeCraft(id),
         fly: (x, z) => this.callPlane({ x, z }),
         plane: (id) => { const e = this.enemies.get(id); return e === undefined ? 'gone' : e === 'lost' ? 'lost' : 'up'; },
       }, places, this.tuning.spawners);
@@ -1106,6 +1114,7 @@ export class WorldSim {
     if (this.spawners) at.push(...this.spawners.awake());
     // (an enemy plane up: round every player it may attack, so its sight and its shots meet their cover)
     if ([...this.enemies.values()].some((e) => e !== 'lost')) for (const q of this.prey()) if (!this.players.get(q.player)?.walk) at.push(q.at);
+    for (const id of this.gunners.keys()) { const c = this.crafts.get(id); if (c) at.push(c.core.pose); }
     V.hold(at, REACH);
   }
 
@@ -1502,6 +1511,9 @@ export class WorldSim {
         const e = P.seat?.entity;
         if (e?.kind === life.kind && e.id === life.id) this.hurt({ kind: 'player', id: p }, kind, share);
       }
+      // (an NPC at a gun takes its share as one of the players would, by the NPCs' toughness)
+      const g = life.kind === 'craft' ? this.gunners.get(life.id) : undefined;
+      if (g && (g.hp -= share * this.tuning.health.npc.take[kind]) <= 0) this.unman(life.id);
     }
     if (life.kind === 'person') { this.personHurt(life.id, hp, from); return; }
     if (was > 0 && hp === 0) {
@@ -1829,6 +1841,62 @@ export class WorldSim {
     }
   }
 
+  // ------------------------------------------------------------------ the anti-aircraft guns (sim/gunner-mind.ts)
+  // An NPC holds the gun's one seat (no player takes it) but is no player and no body of its own: what hits the gun
+  // reaches it as it would a player there (hurt), and at 0 it is gone and the seat free for anyone.
+
+  /** an anti-aircraft gun at (x, z) facing h, down on the highest top there, an NPC at it (squad: its spawner's); one
+   * standing there already with its seat free is manned instead of another put beside it. Its craft id, or null: no
+   * craft world, or a player holds its seat */
+  manGun(x: number, z: number, h: number, squad: number | null = null): CraftId | null {
+    if (!this.opts.crafts) return null;
+    let c: Craft | undefined = [...this.crafts.values()].find((q) => q.type === 'aaGun' && q.placed && !this.wrecks.has(lifeKey({ kind: 'craft', id: q.id }))
+      && Math.hypot(q.core.pose.x - x, q.core.pose.z - z) < GUN_NEAR);
+    if (!c) { c = this.addCraft('aaGun'); this.placeCraft(c.id, { x, z, h }); }
+    const seat = gunSeat(c.id), key = seatKey(seat);
+    if (this.occupants.has(key)) return this.gunners.has(c.id) ? c.id : null;
+    const name = `npc${this.nextAvatar++}`;
+    this.occupants.set(key, name);
+    this.gunners.set(c.id, { name, hp: this.tuning.health.npc.max, mind: newGunner(this.tuning.lookout, squad), trigger: new Trigger() });
+    return c.id;
+  }
+
+  // the gun id's NPC gone from its seat (shot, or the gun wrecked or taken away)
+  private unman(id: CraftId) {
+    if (this.gunners.delete(id)) this.occupants.delete(seatKey(gunSeat(id)));
+  }
+
+  // each gun's NPC's tick: its target among the players its mount reaches in a clear line within its sight, its shot
+  private aimGuns() {
+    const k = this.tuning.lookout, m = mountOf(SEATS.craft.aaGun, GUN_SEAT)!, w = weaponById(m.weapon)!;
+    let prey: { player: PlayerId; at: Vec3 }[] | null = null;
+    for (const [id, g] of [...this.gunners]) {
+      const c = this.crafts.get(id);
+      if (!c || this.wrecks.has(lifeKey({ kind: 'craft', id }))) { this.unman(id); continue; }
+      const pose = c.core.pose, from = mountPoint(m, pose), all = prey ??= this.prey();
+      const ok = (at: Vec3) => {
+        const dx = at.x - from.x, dy = at.y - from.y, dz = at.z - from.z, L = Math.hypot(dx, dy, dz), h = Math.atan2(dx, dz), p = Math.asin(dy / (L || 1));
+        const a = inArc(m, pose.h, h, p);
+        return Math.abs(Math.atan2(Math.sin(a.h - h), Math.cos(a.h - h))) < 1e-6 && Math.abs(a.pitch - p) < 1e-6 && this.clearLine(from, at, k.sight);
+      };
+      const act = aimGun(g.mind, {
+        nearest: () => {
+          let best: { player: PlayerId; at: Vec3 } | null = null, bd = Infinity;
+          for (const q of all) {
+            const d = Math.hypot(q.at.x - from.x, q.at.y - from.y, q.at.z - from.z);
+            if (d < bd && ok(q.at)) { bd = d; best = { player: q.player, at: { ...q.at } }; }
+          }
+          return best;
+        },
+        sees: (player) => { const q = all.find((r) => r.player === player); return q && ok(q.at) ? { ...q.at } : null; },
+      }, this.clock, w.rate);
+      if (act.noticed && g.mind.squad !== null) this.spawners?.alarm(g.mind.squad, this.clock);
+      if (!act.fire || !g.trigger.pull(w, this.clock)) continue;
+      const d = aimFrom(from, act.fire, this.rnd, k), a = inArc(m, pose.h, Math.atan2(d.x, d.z), Math.asin(d.y));
+      this.shoot(g.name, { kind: 'craft', id }, w, from, aimDir(a.h, a.pitch));
+    }
+  }
+
   // the NPCs' aim's stray: seeded, so a run repeats (mulberry32)
   private seed = 0;
   private readonly rnd = () => {
@@ -1881,6 +1949,7 @@ export class WorldSim {
     if (!c) return;
     if (c.pilot !== null) this.leaveSeat(c.pilot);
     if (this.enemies.delete(id)) this.occupants.delete(seatKey({ entity: { kind: 'craft', id }, role: 'pilot', index: 0 }));
+    this.unman(id);
     const box = c.placed ? craftBox(c.type, c.core.pose) : null;
     let n = 0;
     for (const [p, P] of this.players) {
@@ -2042,6 +2111,11 @@ export class WorldSim {
   }
 }
 
+// the anti-aircraft gun's one seat, its gunner's
+const GUN_SEAT = { role: 'passenger', index: 0 } as const;
+const gunSeat = (id: CraftId): Seat => ({ entity: { kind: 'craft', id }, ...GUN_SEAT });
+// m from a gun's place within which one standing there is manned again rather than another put down
+const GUN_NEAR = 3;
 const finitePose = (p: WalkPose) => [p.x, p.y, p.z, p.h].every(Number.isFinite);
 
 // a spot on foot out from box's side (+1 its right, -1 its left) by out m, along it by along m from its middle,

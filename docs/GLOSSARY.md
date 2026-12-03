@@ -128,6 +128,9 @@ The words the owner and the code use for the same thing. One name per thing; use
   while after its first loss. Not "camp", "outpost" or "base".
 - **Lookout**: an enemy NPC that guards a high place of a spawner with numbers of its own (a long sight, a tight
   spread, no leash) and fires at players in vehicles as on foot; air defence's first step. Not "flak" or "sniper".
+- **Anti-aircraft gun**: a vehicle that stands where it is put, with no drive and one seat, its gunner's, at a mount
+  that turns all round and up to the sky; a spawner's is manned by an NPC gunner, whom hits on the gun reach as they
+  would a player there; once that one is shot, anyone may take the seat. Not "flak", "turret" or "AA".
 - **Enemy plane**: a combat plane flown by an NPC **pilot** with a player's input and trigger; a spawner's alarm calls
   it, it appears and goes out of sight, makes **passes** at a player (turn in, a shallow dive with a few seconds of
   fire, pull out, climb away) with pauses between, and its pilot dies with it. Not "bot", "AI plane" or "bomber".

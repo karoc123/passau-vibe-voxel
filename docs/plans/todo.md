@@ -23,8 +23,8 @@ one agent each: `backlog.md` (owner 2026-12-02).
   air defence (owner 2026-11-27): no zones, a gun with a sight line, manned by an NPC, a player may take a gun won,
   it fires at whatever its mount can aim at, a reaction time and tracers warn (concept in the scratchpad's
   konzept-geschuetze-flugabwehr.md; owner: at a chosen place such as the Feste Oberhaus, not spread over the map;
-  first step built, ADR 0023: the Oberhaus spawner's lookout fires at players in vehicles; left: its numbers tried in
-  play, then the gun as a thing, a standing vehicle with a mount and an NPC gunner born on it). The combat plane built
+  built: ADR 0023's lookout, and ADR 0038's anti-aircraft gun in its place at the Oberhaus; left: their numbers tried
+  in play). The combat plane built
   for a player (ADR 0021; left: its numbers and the swing tried in play; dogfights later, not ruled out; bombs and rockets not yet). The enemy plane built (ADR 0027: the Oberhaus spawner's
   alarm calls one, it passes at every player; left: its numbers and its feel tried in play at the Oberhaus, boarding
   a moored plane at the shore, the pilot bailing out on a paraglider, a lead on moving targets, an NPC on a seat as a
