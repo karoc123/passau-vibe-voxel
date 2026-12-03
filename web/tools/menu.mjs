@@ -10,12 +10,10 @@
 // weather 22:00 (night).
 // usage (in web/): node tools/menu.mjs [-v] [--headed]; prints PASS/FAIL lines
 import fs from 'node:fs';
-import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { imp } from './lib.mjs';
+import { startVite } from './page-gate.mjs';
 import { dataDir, web } from './data-dir.mjs';
 
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP menu: no ${dataDir}/meta.json`); process.exit(0); }
@@ -30,25 +28,12 @@ const NAME = 'Testerin 7';
 // each way, ms: B's round trip 2 LAG more than A's
 const LAG = 60;
 
-const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const { serve } = await imp('src/host/ws.ts');
 const host = serve({ dir: dataDir, host: '127.0.0.1', port: 0, query: 'seed=3', log: (l) => log(`host: ${l}`) });
 const hostPort = await host.port;
-const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'menu-gate-'));
-const vitePort = await freePort();
-const vite = spawn(process.execPath, [path.join(web, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'],
-  { cwd: web, env: { ...process.env, VOXEL_PUBLIC: path.dirname(dataDir), VOXEL_VITE_CACHE: cache, VITE_HOST_PORT: String(hostPort) }, stdio: ['ignore', 'pipe', 'pipe'] });
-let viteLog = '';
-vite.stdout.on('data', (d) => (viteLog += d));
-vite.stderr.on('data', (d) => (viteLog += d));
-process.on('exit', () => { vite.kill(); fs.rmSync(cache, { recursive: true, force: true }); });
 let lagged = null;
 const done = (code) => { host.close(); lagged?.close(); process.exit(code); };
-for (let i = 0; ; i++) {
-  if (await fetch(`http://127.0.0.1:${vitePort}/`).then((r) => r.ok, () => false)) break;
-  if (i > 300 || vite.exitCode !== null) { console.log(`FAIL menu: vite did not start\n${viteLog}`); done(1); }
-  await new Promise((r) => setTimeout(r, 100));
-}
+const vitePort = await startVite('menu', dataDir, hostPort, () => done(1));
 
 const browser = await chromium.launch({ channel: 'chrome', headless: !headed, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
 const meta = JSON.parse(fs.readFileSync(path.join(dataDir, 'meta.json'), 'utf8')), [ox, oz] = meta.origin ?? [0, 0];

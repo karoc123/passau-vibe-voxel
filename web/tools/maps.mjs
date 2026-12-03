@@ -10,12 +10,10 @@
 // both, both full maps and B's minimap draw them; 30 s on they are gone from both.
 // usage (in web/): node tools/maps.mjs [-v] [--headed]; prints PASS/FAIL lines
 import fs from 'node:fs';
-import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { imp } from './lib.mjs';
+import { startVite } from './page-gate.mjs';
 import { dataDir, web } from './data-dir.mjs';
 
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP maps: no ${dataDir}/meta.json`); process.exit(0); }
@@ -25,26 +23,11 @@ const log = (...a) => { if (verbose) console.log(' ', ...a); };
 const results = [];
 const check = (ok, what) => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); };
 
-const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const { serve } = await imp('src/host/ws.ts');
 const host = serve({ dir: dataDir, host: '127.0.0.1', port: 0, query: 'seed=3', log: (l) => log(`host: ${l}`) });
 const hostPort = await host.port;
-// (vite's own dep cache: not the one of the dev server running beside it)
-const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'maps-gate-'));
-const vitePort = await freePort();
-const vite = spawn(process.execPath, [path.join(web, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'],
-  { cwd: web, env: { ...process.env, VOXEL_PUBLIC: path.dirname(dataDir), VOXEL_VITE_CACHE: cache }, stdio: ['ignore', 'pipe', 'pipe'] });
-let viteLog = '';
-vite.stdout.on('data', (d) => (viteLog += d));
-vite.stderr.on('data', (d) => (viteLog += d));
-// (also when a wait throws: the dev server and its cache not left behind)
-process.on('exit', () => { vite.kill(); fs.rmSync(cache, { recursive: true, force: true }); });
 const done = (code) => { host.close(); process.exit(code); };
-for (let i = 0; ; i++) {
-  if (await fetch(`http://127.0.0.1:${vitePort}/`).then((r) => r.ok, () => false)) break;
-  if (i > 300 || vite.exitCode !== null) { console.log(`FAIL maps: vite did not start\n${viteLog}`); done(1); }
-  await new Promise((r) => setTimeout(r, 100));
-}
+const vitePort = await startVite('maps', dataDir, undefined, () => done(1));
 
 const browser = await chromium.launch({ channel: 'chrome', headless: !headed, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
 // grid (?cam=) = world + origin; the cathedral's square and the Danube below it

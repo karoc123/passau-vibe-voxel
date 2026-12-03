@@ -13,12 +13,10 @@
 // paraglider folding it away and X in the fall opening one again; last, on foot, a tap on the hook button firing a hook.
 // usage (in web/): node tools/ride-along.mjs [-v] [--headed]; prints PASS/FAIL lines
 import fs from 'node:fs';
-import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { imp } from './lib.mjs';
+import { startVite } from './page-gate.mjs';
 import { dataDir, web } from './data-dir.mjs';
 
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP ride-along: no ${dataDir}/meta.json`); process.exit(0); }
@@ -30,7 +28,6 @@ const check = (ok, what) => { results.push(!!ok); console.log(`${ok ? 'PASS' : '
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (ok, ms) => { for (const t = Date.now(); Date.now() - t < ms; await wait(100)) if (await ok()) return true; return false; };
 
-const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const { serve } = await imp('src/host/ws.ts');
 const { MirrorSimClient } = await imp('src/client/sim-client.ts');
 const { SocketLink } = await imp('src/client/sim-worker-link.ts');
@@ -43,21 +40,9 @@ const { craftMeets, reach, craftReach } = await imp('src/sim/solids.ts');
 const { GLIDER_HEIGHT } = await imp('src/sim/craft/craft-motion.ts'), GLIDE = (await imp('src/sim/crafts/index.ts')).craftOf('paraglider').tuning.law;
 const host = serve({ dir: dataDir, host: '127.0.0.1', port: 0, query: 'seed=3', log: (l) => log(`host: ${l}`) });
 const hostPort = await host.port, sim = host.server.sim;
-const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'ride-along-gate-'));
-const vitePort = await freePort();
-const vite = spawn(process.execPath, [path.join(web, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'],
-  { cwd: web, env: { ...process.env, VOXEL_PUBLIC: path.dirname(dataDir), VOXEL_VITE_CACHE: cache, VITE_HOST_PORT: String(hostPort) }, stdio: ['ignore', 'pipe', 'pipe'] });
-let viteLog = '';
-vite.stdout.on('data', (d) => (viteLog += d));
-vite.stderr.on('data', (d) => (viteLog += d));
-process.on('exit', () => { vite.kill(); fs.rmSync(cache, { recursive: true, force: true }); });
 let frames = null;
 const done = (code) => { clearInterval(frames); host.close(); process.exit(code); };
-for (let i = 0; ; i++) {
-  if (await fetch(`http://127.0.0.1:${vitePort}/`).then((r) => r.ok, () => false)) break;
-  if (i > 300 || vite.exitCode !== null) { console.log(`FAIL ride-along: vite did not start\n${viteLog}`); done(1); }
-  await wait(100);
-}
+const vitePort = await startVite('ride-along', dataDir, hostPort, () => done(1));
 
 const meta = JSON.parse(fs.readFileSync(path.join(dataDir, 'meta.json'), 'utf8')), [ox, oz] = meta.origin ?? [0, 0];
 const dom = meta.labels.find((l) => l.kind === 'cathedral') ?? { x: 8085, y: 2771 };
