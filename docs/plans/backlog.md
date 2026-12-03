@@ -8,15 +8,6 @@ Every entry follows AGENTS.md. Run `gates --changed` before a merge. Add a new g
 guard the change. A check added to an existing gate is preferred. The owner does not want everything tested.
 Commits stay local.
 
-## Weapons (owner 2026-12-03)
-
-A player starts with nothing and finds these as loot (`sim/loot.ts`), or takes them from the Debug menu.
-
-2. **Grenade.** In the flare's slot. The slot holds one thing: picking up a grenade, a charge or a flare drops what
-   was in it (owner). Thrown, bounces, goes off after 3 s, a small crater. No count of its own beyond what loot gives.
-3. **Demolition charge.** In the flare's slot as above: set on a wall, set off by a key, a crater of 4 m radius, enough to
-   open a house wall.
-
 ## Vehicles
 
 4. **A two-seat bomber.** A new plane package, clearly unlike the other planes to look at (shape, colour). The pilot
