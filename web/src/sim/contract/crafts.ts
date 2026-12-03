@@ -23,7 +23,7 @@ export type PlaneEvent =
   | { type: 'crash'; what: string; kmh: number }
   | { type: 'respawn'; throttle: number };
 
-interface FamilyEvents { boat: BoatEvent; special: SpecialEvent; drone: DroneEvent; plane: PlaneEvent }
+interface FamilyEvents { boat: BoatEvent; special: SpecialEvent; drone: DroneEvent; plane: PlaneEvent; stand: never }
 /** a craft's events by its type */
 export type CraftEvents = { [K in CraftType]: FamilyEvents[CraftFamilies[K]] };
 
@@ -98,6 +98,12 @@ export interface PlaneCoreState extends PowerState {
   from: { p: Vec3; fwd: Vec3; up: Vec3; heading: number; gamma: number; bank: number; jumps: number };
 }
 
-interface FamilyStates { boat: BoatCoreState; special: SpecialCoreState; drone: DroneCoreState; plane: PlaneCoreState }
+/** a craft with no drive (sim/craft/stand-core.ts): where it stands, and whether it has come down on what is under it */
+export interface StandCoreState extends PowerState {
+  at: { x: number; y: number; z: number; h: number };
+  settled: boolean;
+}
+
+interface FamilyStates { boat: BoatCoreState; special: SpecialCoreState; drone: DroneCoreState; plane: PlaneCoreState; stand: StandCoreState }
 /** a craft's core state on the wire, by its type */
 export type CraftStates = { [K in CraftType]: FamilyStates[CraftFamilies[K]] };

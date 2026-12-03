@@ -32,6 +32,7 @@ const FAMILY: Record<CraftFamily, readonly string[]> = {
     'flight.rotationAxis', 'flight.rotationDelta', 'flight.acceleration', 'flight.displacement', 'flight.impactNormal',
     'flight.priorAttitude', 'flight.priorVelocity', // the steps' scratch
     'flight.impactSpin'], // the spin after a hit, decaying in the steps (the server's)
+  stand: COMMON,
 };
 export const NOT_ON_THE_WIRE = byCraft((c) => c.tuning.tank ? FAMILY[c.family] : [...FAMILY[c.family], TANKLESS]);
 

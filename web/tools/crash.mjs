@@ -194,7 +194,8 @@ const whole = (P) => sim.lives.hp(`craft:${P.craft.id}`) === undefined && hp(P.n
 {
   const P = HEALTH.player, bad = [];
   for (const [kind, types] of [['car', HEALTH.car], ['craft', HEALTH.craft]]) for (const [type, t] of Object.entries(types)) {
-    const most = t.max * t.through * P.take.crash;
+    // (a type that takes no crash, the gun that stands, passes none on)
+    const most = t.take.crash > 0 ? t.max * t.through * P.take.crash : 0;
     if (!(most < P.max)) bad.push(`${kind} ${type}: ${most}`);
   }
   check(!bad.length, `one crash alone never kills a healthy player in a vehicle, by every type's numbers (${Object.keys(HEALTH.car).length} cars, ${Object.keys(HEALTH.craft).length} crafts) ${bad.join('; ')}`);

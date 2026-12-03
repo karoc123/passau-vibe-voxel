@@ -24,6 +24,7 @@ const LINES: Record<VehicleId | CraftType, string> = {
   floatplane: 'a light plane', gyroplane: 'slow, open rotor', jet: 'very fast', fighter: 'armed, a machine gun',
   drone: 'acro, quick to crash', hovercraft: 'over land and water', helicopter: 'hovers anywhere', gunship: 'armed, hovers',
   airship: 'slow and high', paraglider: 'glides down',
+  aaGun: 'stands where put, fires at the sky',
 };
 
 /** the garage in box; close: the menu's */

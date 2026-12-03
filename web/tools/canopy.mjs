@@ -158,7 +158,8 @@ const WATER = { throttle: 1, steer: 1, drift: true };
 const HELD = { boat: WATER, jetski: WATER, hovercraft: HANDS, helicopter: HANDS, gunship: HANDS, airship: HANDS,
   drone: null, floatplane: LEVER, gyroplane: LEVER, jet: LEVER, fighter: LEVER };
 const loading = (c) => c.result === 'loading' || c.motion?.waiting === true || c.flight?.waiting === true;
-const others = CRAFT_TYPES.filter((t) => t !== 'paraglider'), P = craftOf('paraglider').tuning.law;
+// (a craft with no controls, the gun, has no pilot to come out of it)
+const others = CRAFT_TYPES.filter((t) => t !== 'paraglider' && craftOf(t).seats[0].role === 'pilot'), P = craftOf('paraglider').tuning.law;
 check(others.every((t) => t in HELD), `every craft type has its controls in this gate (${others.filter((t) => !(t in HELD)).join(', ') || 'all'})`);
 const flown = [];
 glider.close(true);

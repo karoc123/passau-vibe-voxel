@@ -1,11 +1,17 @@
+// Air defence: the lookout and the anti-aircraft gun.
 // The lookout, air defence's first step (a spawner's NPC with Tuning.lookout's long sight and tight spread; players in
 // vehicles as targets in sim/world-sim.ts, sim/enemies/foes.ts) through a real host in Node (host/node.ts nodeHost, a client over a
 // CloneLink) on a synthetic world: a spawner with its lookout alone, a row of houses south of it. A helicopter flown 20 s
 // at 60 m past it 150 m off in clear sight loses health (its pilot a share); the same flight behind the houses loses
 // none; with the lookout dead none; a second run loses exactly as much as the first (the spread is seeded). The spawner
-// mans its lookout when the pilot comes near and takes it away when they are far. On the real data (when there): the
-// Oberhaus's lookout, a helicopter 60 m over the old town side of it: the host holds the voxels between, the lookout
-// fires, the helicopter loses health. Printed: what a pass costs, the long sight's cost a tick.
+// mans its lookout when the pilot comes near and takes it away when they are far.
+// The gun (sim/crafts/aaGun, its NPC in sim/world-sim.ts and sim/gunner-mind.ts) on the same world: a spawner with its
+// gun alone mans it on the ground, its gunner drawn in its seat; a helicopter held in its reach is fired at after its
+// reaction time, from the mount, and loses health; a player on foot shoots the gunner off it (the gun whole, its fire
+// stopped), takes its seat and hits the helicopter from the mount; a player in orbit gets one from the garage, standing on
+// the ground, at its gun. On the real data (when there): the Oberhaus's gun, a helicopter 60 m over the old town side of
+// it: the gun stands high, the host holds the voxels between, its gunner fires, the helicopter loses health. Printed:
+// what a pass costs, the long sight's cost a tick.
 // usage (in web/): node tools/lookout.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
@@ -15,6 +21,9 @@ const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
 const { HEALTH } = await imp('src/sim/health.ts');
+const { EYE } = await imp('src/sim/figure.ts');
+const { SEATS, mountPoint } = await imp('src/sim/seats.ts');
+const GUN_MOUNT = SEATS.craft.aaGun[0].mount;
 
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
 const settle = () => new Promise((r) => setImmediate(r));
@@ -45,11 +54,11 @@ async function pilot(at, host = nodeHost(dir, { world: 'tiles', physics: { bodie
   await tick(10);
   id = [...sim.crafts.values()][0]?.id ?? null;
   const lookout = () => [...sim.npcs.all.values()].find((n) => n.brain?.duty.kind === 'lookout' && n.dead === null) ?? null;
-  for (let i = 0; i < 300 && !lookout(); i++) await tick();
+  for (let i = 0; i < 300 && !lookout() && !sim.gunners.size; i++) await tick();
   await tick(30);
   const hp = () => sim.lives.hp(`craft:${id}`) ?? MAX, me = () => sim.lives.hp('player:p') ?? HEALTH.player.max;
   return {
-    host, sim, lookout, hp, me, tick,
+    host, sim, c, lookout, hp, me, tick,
     put: (p) => { spot = { ...spot, ...p }; },
     async fly(speed, secs, each) {
       const x0 = spot.x;
@@ -97,27 +106,102 @@ const dead = await pass(1, true);
 check(dead.manned && dead.lost === 0 && !dead.back, `with the lookout dead it loses none, and none is put back (${dead.lost.toFixed(0)})`);
 dead.P.host.dispose();
 
-// the real data: the Oberhaus's lookout and a helicopter 60 m over the ground 205 m off towards the old town (within the spawner's wake, beyond its unseen)
+// ---- the gun: a spawner of its gun alone; a helicopter P held 250 m off, out of its sight, then in its reach 150 m off
+{
+  const GUN = { name: 'gun', x: L.x, z: L.z, h: 0, gun: { x: L.x, z: L.z, h: 0 } };
+  const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, tuning, spawners: [GUN] }, data), sim = host.sim;
+  const P = await pilot({ x: L.x - 200, y: G + 60, z: L.z + 150 }, host);
+  const [gunId, gunner] = [...sim.gunners][0] ?? [];
+  const gun = sim.crafts.get(gunId), heli = [...sim.crafts.values()].find((c) => c.type === 'helicopter');
+  check(gun && gun.type === 'aaGun' && Math.abs(gun.core.pose.y - G) < 0.01 && gunner,
+    `the spawner mans its anti-aircraft gun, standing on the ground (${gun?.core.pose.y.toFixed(2)} m, the ground ${G})`);
+  const others = [];
+  const add = (name) => {
+    const link = sessionLink(host.connect(name)), c = new MirrorSimClient(new CloneLink(link), { roads: [], peds: [], ctrls: [] }, null, host.hello);
+    others.push({ c, link });
+    return c;
+  };
+  const tick = (n = 1, each) => P.tick(n, () => { for (const o of others) { o.c.update(STEP); o.link.deliver(); } each?.(); });
+  const shots = [], shoot = sim.shoot.bind(sim);
+  sim.shoot = (by, own, w, from, dir, run) => { shots.push({ by, own, from, t: sim.tick }); shoot(by, own, w, from, dir, run); };
+  const mount = mountPoint(GUN_MOUNT, gun.core.pose), atMount = (f) => Math.hypot(f.x - mount.x, f.y - mount.y, f.z - mount.z) < 0.01;
+  await tick(30);
+  check(shots.length === 0, `the helicopter 250 m off, out of its sight: no shot (${shots.length})`);
+  // in its reach: the first shot after the gunner's reaction time, from the mount, and hits
+  P.put({ x: L.x });
+  const t0 = sim.tick, h0 = P.hp();
+  await tick(10 / STEP);
+  const own = shots.filter((q) => q.by === gunner.name), first = own.length ? (own[0].t - t0) * STEP : Infinity;
+  const k = DEFAULT_TUNING.lookout;
+  check(first >= k.react - 0.15 && first < k.react + 0.5 && own.every((q) => q.own.kind === 'craft' && q.own.id === gunId && atMount(q.from)),
+    `the helicopter 150 m off in its reach: the gunner fires ${first.toFixed(2)} s after (its reaction time ${k.react} s), from the gun's mount`);
+  const tracers = sim.eventLog.filter((e) => e.kind === 'shot' && e.player === gunner.name && e.mounted);
+  check(P.hp() < h0 && tracers.length > 0, `in 10 s it loses ${(h0 - P.hp()).toFixed(0)} of ${MAX}; its ${own.length} shots told as a mounted gun's (${tracers.length} in the last events)`);
+  P.c.update(STEP);
+  check(P.c.passengers().some(([kind, id, who]) => kind === 'craft' && id === gunId && who === gunner.name), 'the pilot\'s page has the gunner sitting at the gun');
+  // B on foot 30 m north of it shoots it until its gunner is gone (kept on their feet: the gunner fires back)
+  const B = add('b'), heal = sim.harm.bind(sim);
+  sim.harm = () => { heal(); sim.lives.heal('player:b'); };
+  B.send({ kind: 'view', view: { focus: { x: L.x, z: L.z + 30 } } });
+  B.send({ kind: 'request', request: { kind: 'walk', pose: { x: L.x, y: G, z: L.z + 30, h: Math.PI, moving: false } } });
+  B.send({ kind: 'request', request: { kind: 'arm', weapon: 'mg' } });
+  await tick(5);
+  for (let i = 0; i < 5 / STEP && sim.gunners.size; i++) {
+    B.send({ kind: 'fire', slot: 1, h: Math.PI, pitch: Math.atan2(G + 1 - (G + EYE), 30) });
+    await tick();
+  }
+  const gunHp = sim.lives.hp(`craft:${gunId}`) ?? HEALTH.craft.aaGun.max;
+  check(sim.gunners.size === 0 && sim.crafts.has(gunId) && !sim.wrecked({ kind: 'craft', id: gunId }),
+    `B on foot shoots its gunner off it; the gun stands, whole (${gunHp.toFixed(0)} of ${HEALTH.craft.aaGun.max})`);
+  const after = shots.length;
+  await tick(3 / STEP);
+  check(shots.length === after, `the gun silent with its gunner gone (${shots.length - after} shots in 3 s)`);
+  // B walks up to it and takes its seat, then fires at the helicopter from its mount
+  B.send({ kind: 'request', request: { kind: 'walk', pose: { x: L.x, y: G, z: L.z + 2, h: Math.PI, moving: false } } });
+  await tick(3);
+  B.send({ kind: 'enterSeat', entity: { kind: 'craft', id: gunId }, role: 'passenger' });
+  await tick(3);
+  const seat = sim.seat('b'), h1 = P.hp(), seated = sim.tick, hc = P.c.crafts().find((c) => c.type === 'helicopter')?.core.pose ?? heli.core.pose;
+  for (let i = 0; i < 20; i++) { B.send({ kind: 'fire', slot: 0, h: 0, pitch: 0, to: { x: hc.x, y: hc.y, z: hc.z } }); await tick(); }
+  const mine = shots.filter((q) => q.by === 'b' && q.t > seated);
+  check(seat?.entity.id === gunId && seat.role === 'passenger' && mine.length > 0 && mine.every((q) => atMount(q.from)) && P.hp() < h1,
+    `B takes the gun's seat (${seat?.role}) and fires from its mount: ${mine.length} shots, the helicopter loses ${(h1 - P.hp()).toFixed(0)}`);
+  // C in orbit: a gun from the garage, C its gunner, down on the ground
+  const C = add('c');
+  C.send({ kind: 'view', view: { focus: { x: L.x + 40, z: L.z + 40 } } });
+  C.send({ kind: 'request', request: { kind: 'craft', type: 'aaGun', spot: { x: L.x + 40, z: L.z + 40, h: 1 } } });
+  await tick(10);
+  const cs = sim.seat('c'), cg = cs && sim.crafts.get(cs.entity.id);
+  check(cg?.type === 'aaGun' && cs.role === 'passenger' && cs.index === 0 && Math.abs(cg.core.pose.y - G) < 0.01,
+    `from the garage: an anti-aircraft gun put down on the ground (${cg?.core.pose.y.toFixed(2)} m), C at its gun (${cs?.role})`);
+  delete sim.shoot;
+  host.dispose();
+}
+
+// the real data: the Oberhaus's gun and a helicopter 60 m over the ground 205 m off towards the old town (within the
+// spawner's wake, beyond its unseen)
 if (hasData()) {
   const real = readHostData(DATA), host = nodeHost(DATA, { world: 'tiles', physics: { bodies: false } }, real), sim = host.sim;
-  const C = sim.spawnerPlaces.find((c) => c.lookout), K = C.lookout, d = 205;
-  // (the ground under the helicopter read once the host has it: the lookout's own hold covers it)
+  const C = sim.spawnerPlaces.find((c) => c.name === 'Veste Oberhaus'), K = C.gun, d = 205;
+  // (the ground under the helicopter read once the host has it: the gun's own hold covers it)
   const tx = K.x + Math.sin(K.h) * d, tz = K.z + Math.cos(K.h) * d;
-  const P = await pilot({ x: tx, y: 200, z: tz }, host, structuredClone(real.traffic)), n = P.lookout();
+  const P = await pilot({ x: tx, y: 200, z: tz }, host, structuredClone(real.traffic));
+  for (let i = 0; i < 300 && ![...sim.gunners.keys()].some((id) => sim.crafts.get(id)?.core.pose.y < 1000); i++) await P.tick();
   const ground = sim.npcs.world.support(tx, tz, 1e4);
   P.put({ y: ground + 60 });
   await P.tick(5);
-  const eyes = n && { x: n.pose.x, y: n.pose.y + 1.3, z: n.pose.z }, craft = [...sim.crafts.values()][0].core.pose;
+  const gun = sim.crafts.get([...sim.gunners.keys()][0]), eyes = gun && mountPoint(GUN_MOUNT, gun.core.pose);
+  const craft = [...sim.crafts.values()].find((c) => c.type === 'helicopter').core.pose;
   const dv = eyes && { x: craft.x - eyes.x, y: craft.y - eyes.y, z: craft.z - eyes.z }, len = dv ? Math.hypot(dv.x, dv.y, dv.z) : 0;
   const ready = !!dv && sim.voxels.ready(eyes, { x: dv.x / len, y: dv.y / len, z: dv.z / len }, len);
-  const h0 = P.hp(), minds = sim.foes.think.bind(sim.foes);
+  const h0 = P.hp(), aim = sim.aimGuns.bind(sim);
   let ms = 0, ticks = 0;
-  sim.foes.think = (now) => { const t = performance.now(); minds(now); ms += performance.now() - t; ticks++; };
+  sim.aimGuns = () => { const t = performance.now(); aim(); ms += performance.now() - t; ticks++; };
   await P.tick(15 / STEP);
-  delete sim.foes.think;
-  console.log(`Oberhaus: the lookout stands at ${n?.pose.y.toFixed(0)} m (the courtyard ~94), the helicopter ${len.toFixed(0)} m off at ${craft.y.toFixed(0)} m; its mind ${(ms / ticks * 1000).toFixed(0)} us a tick`);
-  check(!!n && n.pose.y > 100 && ready, `at the Oberhaus the lookout stands high (${n?.pose.y.toFixed(0)} m) and the host holds the voxels to a helicopter ${len.toFixed(0)} m off`);
-  check(P.hp() < h0, `it fires on the helicopter over the old town side and hits (${(h0 - P.hp()).toFixed(0)} in 15 s)`);
+  delete sim.aimGuns;
+  console.log(`Oberhaus: the gun stands at ${gun?.core.pose.y.toFixed(0)} m (the courtyard ~94), the helicopter ${len.toFixed(0)} m off at ${craft.y.toFixed(0)} m; its gunner ${(ms / ticks * 1000).toFixed(0)} us a tick`);
+  check(!!gun && gun.core.pose.y > 100 && ready, `at the Oberhaus the anti-aircraft gun stands high (${gun?.core.pose.y.toFixed(0)} m), manned, and the host holds the voxels to a helicopter ${len.toFixed(0)} m off`);
+  check(P.hp() < h0, `its gunner fires on the helicopter over the old town side and hits (${(h0 - P.hp()).toFixed(0)} in 15 s)`);
   host.dispose();
 }
 

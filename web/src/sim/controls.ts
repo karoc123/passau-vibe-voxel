@@ -6,6 +6,7 @@ import type { CraftId, CraftType, EnemyKind, PlayerId, Seat, WeaponId } from './
 import type { Craft } from './craft/craft-core';
 import type { WalkPose } from './contract/pose';
 import type { Zone } from './contract/commands';
+import { SEATS } from './seats';
 
 /** the face of the world sim the controls turn (WorldSim's) */
 export interface WorldControls {
@@ -46,7 +47,8 @@ export function control(w: WorldControls, player: PlayerId, r: ControlRequest): 
     case 'craft': {
       try {
         const c = w.addCraft(r.type);
-        const ok = w.sit(player, { entity: { kind: 'craft', id: c.id }, role: 'pilot', index: 0 });
+        // (its first seat: the controls, or the gun of one that has none)
+        const first = SEATS.craft[r.type][0], ok = w.sit(player, { entity: { kind: 'craft', id: c.id }, role: first.role, index: first.index });
         if (ok) w.placeCraft(c.id, r.spot); else w.removeCraft(c.id);
         return ok;
       } catch (e) { console.warn('craft', e); return false; }

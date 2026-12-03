@@ -27,17 +27,6 @@ Commits stay local.
 
 ## 2. Game, in parallel
 
-### 6. Anti-aircraft gun as a thing
-- **Behaviour:**
-  - The gun is a standing vehicle package (ADR 0035) with no drive.
-  - It has one gunner's seat with a turning mount, like the military helicopter's door guns.
-  - At the Oberhaus it replaces today's lookout.
-  - An NPC gunner sits on it. Once the gunner is shot, a player can take the seat.
-  - It fires at whatever the mount can aim at, after a reaction time and with tracers.
-  - In sandbox, it can also be placed from the garage.
-- **Depends on:** 3.
-- **Where:** `sim/crafts/<new>/`, `sim/spawners.ts`, `sim/seat-spec.ts`, `ui/garage.ts`, ADR 0023.
-
 ### 21. Fire
 - **Behaviour:**
   - A fire burns at a point, with flames and smoke.

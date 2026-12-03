@@ -1,31 +1,34 @@
-// Spawners: a place a mode lists where a squad of NPCs keeps watch, and a lookout where it has one. Manned only near
-// players and never in front of one; stood down (its NPCs taken away, their number kept) once all are far; a squad cut
-// down stays so until the refill is due. Its alarm calls its planes, if it has any left. No three.js, no DOM
+// Spawners: a place a mode lists where a squad of NPCs keeps watch, and a lookout or a manned anti-aircraft gun where
+// it has one. Manned only near players and never in front of one; stood down (its NPCs taken away, their number kept)
+// once all are far; a squad cut down stays so until the refill is due. Its alarm calls its planes, if it has any left. No three.js, no DOM
 // (tools/core-deps.mjs).
 import type { Duty } from './enemies';
 import type { SpawnerTuning } from './tuning';
 
 // The owner chose the places (a few, not spread over the map). Veste Oberhaus: its inner courtyard, ~30 x 40 m
-// open and level at 94 m, walled round; the guard watches the old town. Its lookout: the edge of a level top at 109 m
-// at the west end, ~115 m off, chosen from the voxels: of rays to a helicopter 60 m over the ground 150 and 250 m off
-// all round, ~80 % clear, and all over the old town and the rivers (from the courtyard: 4 %).
+// open and level at 94 m, walled round; the guard watches the old town. Its gun (the lookout's place before it): the
+// edge of a level top at 109 m at the west end, ~115 m off, chosen from the voxels: of rays to a helicopter 60 m over
+// the ground 150 and 250 m off all round, ~80 % clear, and all over the old town and the rivers (from the courtyard:
+// 4 %).
 // Hafen Racklau (owner 2026-12-02: no plane): the winter harbour's south quay, open and level at 12-13 m along the
 // basin, ~20 m deep; the guard at its edge watches the basin, the patrol walks 180 m of it (a square round the guard
 // would reach into the water). Its lookout: the north edge of the flat roof at 31 m of the hall ~150 m south, the
 // highest level top near, the quay and the basin before it.
 /** the spawners the world starts with */
 export const SPAWNERS: readonly SpawnerPlace[] = [
-  { name: 'Veste Oberhaus', x: 8474.5, z: 2385.5, h: -0.76, lookout: { x: 8358.5, z: 2380.5, h: -0.76 } },
+  { name: 'Veste Oberhaus', x: 8474.5, z: 2385.5, h: -0.76, gun: { x: 8358.5, z: 2380.5, h: -0.76 } },
   { name: 'Hafen Racklau', x: 5560.5, z: 3010.5, h: Math.PI, lookout: { x: 5420.5, z: 3166.5, h: Math.PI }, planes: 0,
     patrol: [{ x: 5470.5, z: 3022.5 }, { x: 5650.5, z: 3022.5 }] },
 ];
 
 /** a spawner's place as a mode lists it: where its guard stands (map x, z) and the way it watches (h); where its lookout
- * stands, on the highest floor there, and the way it watches (none: no lookout); the enemy planes its alarm calls
+ * stands, on the highest floor there, and the way it watches (none: no lookout); where its anti-aircraft gun stands,
+ * likewise, and the way it faces (none: no gun); the enemy planes its alarm calls
  * (none: Tuning.spawners.planes); the loop its patrols walk (none: a square round its guard) */
 export interface SpawnerPlace {
   readonly name: string; readonly x: number; readonly z: number; readonly h: number;
   readonly lookout?: { readonly x: number; readonly z: number; readonly h: number };
+  readonly gun?: { readonly x: number; readonly z: number; readonly h: number };
   readonly planes?: number;
   readonly patrol?: readonly { readonly x: number; readonly z: number }[];
 }
@@ -38,6 +41,13 @@ export interface SpawnerWorld {
   alive(id: number): boolean;
   /** NPC id taken out of the world */
   remove(id: number): void;
+  /** an anti-aircraft gun at (x, z) facing h, on the highest floor there, manned by an NPC of squad; its craft id, or
+   * null: not now */
+  gun(x: number, z: number, h: number, squad: number): number | null;
+  /** whether gun id still has its NPC at it */
+  manned(id: number): boolean;
+  /** gun id taken out of the world */
+  stow(id: number): void;
   /** an enemy plane called to guard (x, z), appearing out of every player's sight; its craft id, or null: not now */
   fly(x: number, z: number): number | null;
   /** enemy plane id: flying, shot down or crashed (lost), or flown off and taken away (gone) */
@@ -52,6 +62,9 @@ interface Spawner {
   npcs: number[];
   lookout: number | null;
   lookoutLost: boolean;
+  /** its gun while manned (null: none now; lost: its NPC was, back at the refill) */
+  gun: number | null;
+  gunLost: boolean;
   /** how many it has (null: not yet woken); when it is full again (Infinity: none lost) */
   strength: number | null;
   due: number;
@@ -67,7 +80,7 @@ export class Spawners {
   private readonly spawners: Spawner[];
 
   constructor(private readonly w: SpawnerWorld, readonly places: readonly SpawnerPlace[], private readonly T: SpawnerTuning) {
-    this.spawners = places.map((place) => ({ place, awake: false, npcs: [], lookout: null, lookoutLost: false, strength: null, due: Infinity,
+    this.spawners = places.map((place) => ({ place, awake: false, npcs: [], lookout: null, lookoutLost: false, gun: null, gunLost: false, strength: null, due: Infinity,
       planes: [], planesLost: 0, planeDue: Infinity, call: Infinity }));
   }
 
@@ -104,19 +117,23 @@ export class Spawners {
         c.strength! -= lost;
       }
       if (c.lookout !== null && !this.w.alive(c.lookout)) { c.lookout = null; c.lookoutLost = true; }
-      if ((lost || c.lookoutLost) && c.due === Infinity) c.due = now + T.refill;
+      // (a gun whose NPC is gone stays where it is, for a player to take)
+      if (c.gun !== null && !this.w.manned(c.gun)) { c.gun = null; c.gunLost = true; }
+      if ((lost || c.lookoutLost || c.gunLost) && c.due === Infinity) c.due = now + T.refill;
       if (!c.awake) {
         if (!near(T.wake)) return;
         c.awake = true;
       } else if (!near(T.sleep)) {
         for (const id of c.npcs) this.w.remove(id);
         if (c.lookout !== null) this.w.remove(c.lookout);
+        if (c.gun !== null) this.w.stow(c.gun);
         c.npcs = [];
         c.lookout = null;
+        c.gun = null;
         c.awake = false;
         return;
       }
-      if (c.strength === null || now >= c.due) { c.strength = T.squad[Math.min(near(T.wake), T.squad.length) - 1] ?? 0; c.lookoutLost = false; c.due = Infinity; }
+      if (c.strength === null || now >= c.due) { c.strength = T.squad[Math.min(near(T.wake), T.squad.length) - 1] ?? 0; c.lookoutLost = false; c.gunLost = false; c.due = Infinity; }
       if (near(T.unseen)) return;
       // (alive the first of its posts, so one lost and slept over comes back as the guard)
       for (let i = c.npcs.length; i < c.strength; i++) {
@@ -124,11 +141,10 @@ export class Spawners {
         if (id === null) return;
         c.npcs.push(id);
       }
-      // (its own place may lie well off the spawner's: none may watch it appear there either)
-      const L = P.lookout;
-      if (L && c.lookout === null && !c.lookoutLost && !players.some((p) => (p.x - L.x) ** 2 + (p.z - L.z) ** 2 <= T.unseen ** 2)) {
-        c.lookout = this.w.man(L.x, L.z, { kind: 'lookout', ...L }, squad);
-      }
+      // (their own places may lie well off the spawner's: none may watch them appear there either)
+      const L = P.lookout, G = P.gun, unseen = (q: { x: number; z: number }) => !players.some((p) => (p.x - q.x) ** 2 + (p.z - q.z) ** 2 <= T.unseen ** 2);
+      if (L && c.lookout === null && !c.lookoutLost && unseen(L)) c.lookout = this.w.man(L.x, L.z, { kind: 'lookout', ...L }, squad);
+      if (G && c.gun === null && !c.gunLost && unseen(G)) c.gun = this.w.gun(G.x, G.z, G.h, squad);
     });
   }
 

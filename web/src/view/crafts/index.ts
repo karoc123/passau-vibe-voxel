@@ -1,5 +1,6 @@
 // The one list of the craft looks: one line a package.
 import type { CraftType } from '../../sim/contract/ids';
+import { show as aaGun } from './aaGun/aaGun-look';
 import { show as airship } from './airship/airship-look';
 import { show as boat } from './boat/boat-look';
 import type { CraftLook, CraftShow } from './craft-look';
@@ -16,7 +17,7 @@ import { show as paraglider } from './paraglider/paraglider-look';
 import { wrecked } from './wreck';
 
 const SHOWS: { readonly [K in CraftType]: CraftShow<K> } = {
-  boat, jetski, hovercraft, helicopter, paraglider, drone, floatplane, gyroplane, jet, fighter, gunship, airship,
+  boat, jetski, hovercraft, helicopter, paraglider, drone, floatplane, gyroplane, jet, fighter, gunship, airship, aaGun,
 };
 
 /** what a craft of type is to the page */

@@ -132,6 +132,8 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     const s = P.seat?.role === 'passenger' ? P.seat : null, e = s?.entity;
     if (s && (e?.kind === 'car' || e?.kind === 'craft') && sim.entities.exists(e) && (!S || S.has(e.kind, e.id))) passengers.push([e.kind, e.id, id, s.index]);
   }
+  // (an NPC at a gun is drawn in its seat as a player is)
+  for (const [id, g] of sim.gunners) if (!S || S.has('craft', id)) passengers.push(['craft', id, g.name, 0]);
   // (a player's health is seen with what they are in or walk as; the session's own always)
   const lifeSeen = (key: string) => {
     if (!S) return true;

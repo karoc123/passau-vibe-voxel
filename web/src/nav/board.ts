@@ -4,6 +4,7 @@ import type { EntityRef, Role, Seat } from '../sim/contract/ids';
 import { SEATS, seatsAfter, vehicleSeats } from '../sim/seats';
 import { carShape, craftBox } from '../sim/solids';
 import { vehicleOf } from '../sim/vehicles';
+import { craftShow } from '../view/crafts';
 import { fromBox, type Box } from '../sim/walk-bounds';
 import type { Picked } from '../view/life';
 import type { PlayerCraft } from './craft';
@@ -65,7 +66,7 @@ export class Boarding {
 
   /** what the button says, or null: hidden. key: on a keyboard */
   label(key: boolean) {
-    const t = this.target, along = t?.role === 'passenger';
+    const t = this.target, gun = !!t?.craft && SEATS.craft[t.craft.type][0].role === 'passenger', along = t?.role === 'passenger';
     const nav = this.nav, E = key ? 'E: ' : '';
     // (down: a crawl, nothing within reach taken)
     if (nav.onFoot && nav.held) return null;
@@ -74,7 +75,7 @@ export class Boarding {
       if (this.downed) return `${E}${key ? 'hold to revive' : 'Hold to revive'} ${this.downed.label}`;
       const w = this.offered();
       if (w) return `${E}${key ? 'take' : 'Take'} ${w.name}`;
-      return t ? `${E}${along ? (key ? 'ride' : 'Ride') + ' along in' : (key ? 'get' : 'Get') + ' in'} ${t.label}` : this.pending ? 'Getting in…'
+      return t ? `${E}${gun ? (key ? 'take' : 'Take') + ' the' : along ? (key ? 'ride' : 'Ride') + ' along in' : (key ? 'get' : 'Get') + ' in'} ${t.label}` : this.pending ? 'Getting in…'
         : nav.canOpen ? (key ? 'X: open paraglider' : 'Open paraglider') : null;
     }
     if (nav.craft && nav.craft === nav.wing) return `${E}${key ? 'fold' : 'Fold'} paraglider`;
@@ -242,11 +243,11 @@ export class Boarding {
       consider({ ...pose, r: shape.hx, l: shape.hz }, { ref: { kind: 'car', id }, role: by ? 'passenger' : 'driver', label: picked.label, picked });
     }
     for (const c of sim.crafts()) {
-      const p = c.core.pose, flown = c.pilot !== null && c.pilot !== sim.player;
+      const p = c.core.pose, seats = SEATS.craft[c.type], along = (c.pilot !== null && c.pilot !== sim.player) || seats[0].role === 'passenger';
       if (c.type === NOT_BOARDED && (c.pilot !== null || (c.core as { ended?: boolean }).ended)) continue;
-      // (one another flies: beside them)
-      if (flown ? !this.passenger() || !free('craft', c.id, SEATS.craft[c.type]) : c.pilot !== null || !this.shells().some((s) => s.boards?.includes(c.type))) continue;
-      consider(craftBox(c.type, p), { ref: { kind: 'craft', id: c.id }, role: flown ? 'passenger' : 'pilot', label: c.type, craft: c });
+      // (one another flies: beside them; one with no controls, the gun's: at it)
+      if (along ? !this.passenger() || !free('craft', c.id, seats) : c.pilot !== null || !this.shells().some((s) => s.boards?.includes(c.type))) continue;
+      consider(craftBox(c.type, p), { ref: { kind: 'craft', id: c.id }, role: along ? 'passenger' : 'pilot', label: seats[0].role === 'passenger' ? craftShow(c.type).name.toLowerCase() : c.type, craft: c });
     }
     return best;
   }
