@@ -48,7 +48,11 @@ export interface Projectile {
   at: Vec3;
   v: Vec3;
   seconds: number;
-  effect: { kind: 'direct' } | { kind: 'blast'; radius: number };
+  /** blast: a burst of radius r (m) where it ends; bounce: it bounces off what it meets and bursts when its seconds
+   * are up (a thrown grenade's fuse) */
+  effect: { kind: 'direct' } | { kind: 'blast'; radius: number; bounce?: true };
+  /** come to rest at `at` (a bouncing one): it lies there till its seconds are up */
+  rest?: true;
 }
 
 /** One close attack, hitting each exposed body at most once. */
@@ -85,7 +89,7 @@ export interface Weapon {
   /** One full action cycle (1/rate seconds) between accepted shots. */
   cycle?: true;
   /** what a carried weapon that fires holds: rounds in its magazine, the time a reload takes (s), the rounds carried
-   * besides at most. A mount's or an NPC's has no end */
+   * besides at most (0: one of its own, gone from its slot once used: a grenade). A mount's or an NPC's has no end */
   magazine?: { size: number; reload: number; carry: number };
   /** a close weapon's fans (sim/weapons/melee.ts); the windup (s from the pull until the blow lands: drawn back, to see
    * coming), how far a body on foot it hits is knocked back (m), how far its blow is heard (m: a few, not a shot's) */
@@ -99,6 +103,9 @@ export interface Weapon {
   wets?: true;
   /** a shot of it that came down burns there for s s, the zombies within lure m going to it (the flare gun) */
   burns?: { readonly s: number; readonly lure: number };
+  /** set on the wall it is aimed at within its range, then set off by its next fire: a blast of its damage there and a
+   * crater of r m (the demolition charge) */
+  sets?: { readonly crater: number };
   /** what it does to what it hits: points of a kind (a blast's at its middle, none at reach m from it) */
   damage: { kind: DamageKind; points: number; reach?: number } | null;
   /** fired along unit dir by a shooter running over the ground at run (m/s; none: standing, in a seat, in the air) */

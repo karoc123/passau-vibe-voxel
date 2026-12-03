@@ -14,10 +14,6 @@ A player starts with nothing and finds these as loot (`sim/loot.ts`), or takes t
 
 1. **Sniper rifle with a scope.** Two zoom levels, the bullet drops over distance, one head hit kills, a body
    needs two. A weapon package like the others (`sim/weapons/*`, `view/weapons/*`).
-2. **Grenade.** In the flare's slot. The slot holds one thing: picking up a grenade, a charge or a flare drops what
-   was in it (owner). Thrown, bounces, goes off after 3 s, a small crater. No count of its own beyond what loot gives.
-3. **Demolition charge.** In the flare's slot as above: set on a wall, set off by a key, a crater of 4 m radius, enough to
-   open a house wall.
 
 ## Vehicles
 

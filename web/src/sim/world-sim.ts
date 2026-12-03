@@ -91,7 +91,7 @@ import type { DamageKind, Toughness } from './toughness';
 import type { Shape } from './shape';
 import { besideSolids, bodyClear, carried, carShape, COACH_SHAPE, craftSolids, headroom, lightSolids, meetShapes, meetSolids, onRoof, overlap, pushOut, roofSpot, roofUnder, solidAt, vesselShape, WALKER_R, WALKER_STEP, type Solid, type Walls } from './solids';
 import { WRECK_COL, type BoatPose } from './contract/agents';
-import { stepProjectile } from './weapons/projectile';
+import { bounced, stepProjectile } from './weapons/projectile';
 import { aimDir, Trigger, type Body, type Projectile, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
 
 /** the parts of an update, in order (WorldSim.lap) */
@@ -186,6 +186,8 @@ export class WorldSim {
   private readonly runs = new Map<string, number>();
   private blows: { player: PlayerId; w: Weapon; own: EntityRef; dir: Vec3; run?: { x: number; z: number }; at: number }[] = [];
   private nextProjectile = 1;
+  // the demolition charges set, by player (one each: the one in their slot), and the projectile id each was set as
+  private readonly charges = new Map<PlayerId, { id: number; at: Vec3 }>();
   // the blasts' craters not yet taken by the host (takeDamage), which holds their nodes in before they are applied
   private damaged: { player: PlayerId; op: WorldOp }[] = [];
   // the tick's carves (whose: the first's player), asked after its commands what they cut free
@@ -799,6 +801,7 @@ export class WorldSim {
         this.held();
         this.whole(p);
         this.safe.delete(p);
+        this.charges.delete(p);
         break;
       }
       case 'handsOff': {
@@ -922,11 +925,28 @@ export class WorldSim {
     // (one fired empty with rounds carried reloads: the page need not ask)
     if (a.kit && !a.kit.ready(a.w, this.clock)) { a.kit.reload(a.w, this.clock); return; }
     if (!(P.trigger ??= new Trigger()).pull(a.w, this.clock)) return;
+    if (a.w.sets && a.kit) { this.setCharge(player, a.w, a.w.sets.crater, a.kit, a.own, a.from, a.dir); return; }
     a.kit?.spend(a.w, this.clock);
     // (a blow drawn back lands its windup later, from where the player is then, along the aim it was struck at)
     const windup = a.w.swing?.windup ?? 0;
     if (windup > 0) this.blows.push({ player, w: a.w, own: a.own, dir: a.dir, run: this.run(P.walk), at: this.clock + windup });
     else this.shoot(player, a.own, a.w, a.from, a.dir, this.run(P.walk));
+  }
+
+  // a demolition charge's fire: the one set goes off (and is used), else one is set on the wall within its reach
+  private setCharge(player: PlayerId, w: Weapon, r: number, kit: Kit, own: EntityRef, from: Vec3, dir: Vec3) {
+    const set = this.charges.get(player);
+    if (set) {
+      this.charges.delete(player);
+      kit.spend(w, this.clock);
+      this.explode(player, w.id, set.id, set.at, r, w.damage);
+      return;
+    }
+    const shot = w.fire(this.shotWorld(own), from, dir);
+    if (shot.kind !== 'ray' || shot.hit !== 'world') return;
+    const id = this.nextProjectile++;
+    this.charges.set(player, { id, at: { ...shot.to } });
+    this.due.push({ kind: 'launch', weapon: w.id, player, projectile: id, at: { ...shot.to }, v: { x: 0, y: 0, z: 0 } });
   }
 
   // the blows whose windup is over landed (their player still on foot, not down)
@@ -1023,9 +1043,16 @@ export class WorldSim {
     }
     const w = best && weaponById(best.item);
     if (!best || !w) return;
-    const was = this.kitOf(P).take(w);
+    const was = this.kitOf(P).take(w), set = was && weaponById(was)?.sets ? this.charges.get(p) : undefined;
     this.loot.take(best.id);
-    if (was) this.loot.drop(was, f.x, f.y, f.z);
+    // (a charge set goes with its slot: taken off the wall and put down below it)
+    if (set && was) {
+      this.charges.delete(p);
+      this.due.push({ kind: 'projectileEnd', weapon: was, player: p, projectile: set.id, at: { ...set.at }, from: { ...set.at }, hit: null });
+      // (half a metre off the wall's face towards the player: on the floor before it, not on the wall)
+      const k = 0.5 / Math.max(0.5, Math.hypot(f.x - set.at.x, f.z - set.at.z)), x = set.at.x + (f.x - set.at.x) * k, z = set.at.z + (f.z - set.at.z) * k;
+      this.loot.drop(was, x, this.ground?.support(x, z, set.at.y + 0.5) ?? f.y, z);
+    } else if (was) this.loot.drop(was, f.x, f.y, f.z);
   }
 
   // the player's kit (an empty one when first asked for)
@@ -1102,13 +1129,15 @@ export class WorldSim {
       const stop = stepProjectile(f.p, this.shotWorld(f.own), start, f.t);
       if (!stop) return true;
       const { at, hit } = stop, { effect } = f.p;
-      if (effect.kind === 'blast') {
-        this.due.push({ kind: 'blast', weapon: f.weapon, player: f.player, projectile: f.id, at: { ...at }, r: effect.radius });
-        if (f.damage) this.blast(at, f.damage);
-        this.heard(f.player, at);
-        this.foes.loud(this.clock);
-        try { this.damaged.push({ player: f.player, op: crater(at.x, at.y, at.z, effect.radius) }); } catch { /* (no world to edit) */ }
-      } else {
+      if (effect.kind === 'blast' && effect.bounce && hit && stop.t < f.p.seconds) {
+        f.p = bounced(f.p, at, stop.t);
+        // (its flight on counted from the bounce: what is left of the tick after it is not lost to the fuse)
+        f.t -= stop.t;
+        this.due.push({ kind: 'launch', weapon: f.weapon, player: f.player, projectile: f.id, bounce: true, at: { ...f.p.at }, v: { ...f.p.v } });
+        return true;
+      }
+      if (effect.kind === 'blast') this.explode(f.player, f.weapon, f.id, at, effect.radius, f.damage);
+      else {
         this.due.push({ kind: 'projectileEnd', weapon: f.weapon, player: f.player, projectile: f.id,
           at: to(at, 100), from: to(f.p.at, 100), hit });
         if (hit && hit !== 'world') this.hurtByHit(f.player, f.p.at, f.damage, hit);
@@ -1117,6 +1146,16 @@ export class WorldSim {
       }
       return false;
     });
+  }
+
+  // a player's weapon going off at `at` (its projectile's id): the blast drawn, the bodies in its reach hurt, the
+  // enemies told, a crater of r m
+  private explode(by: PlayerId, weapon: WeaponId, projectile: number, at: Vec3, r: number, damage: Weapon['damage']) {
+    this.due.push({ kind: 'blast', weapon, player: by, projectile, at: { ...at }, r });
+    if (damage) this.blast(at, damage);
+    this.heard(by, at);
+    this.foes.loud(this.clock);
+    try { this.damaged.push({ player: by, op: crater(at.x, at.y, at.z, r) }); } catch { /* (no world to edit) */ }
   }
 
   // a player's shot or blast at `at`: the NPCs within their hearing go to look (their own shots alarm no one: the

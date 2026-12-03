@@ -62,7 +62,10 @@ export class Kit {
   spend(w: Weapon, now: number) {
     const r = this.settle(w, now);
     if (!r || r.left === 0) return;
-    if (--r.left === 0) this.reload(w, now);
+    if (--r.left > 0 || this.reload(w, now) || w.magazine?.carry !== 0 || !w.kit) return;
+    // (one of its own, used: its slot empty for the next find)
+    this.held[w.kit] = null;
+    this.rounds.delete(w.id);
   }
 
   /** w's magazine refilled from its reserve after its reload time; false: full, empty-handed or already at it */
