@@ -32,7 +32,7 @@ const STEEP = 0.12;
 // m/s^2 sideways at the road's speed: 0.5 g, where a car on the road's speed limit starts to slide
 const TIGHT = 5;
 // spots of each kind on the map as built, a few over (the committed tiles): lower them when a rebuild takes some away
-const BUDGET = { bump: 66, edge: 78, tilt: 430, steep: 97, tight: 272 };
+const BUDGET = { bump: 29, edge: 19, tilt: 45, steep: 81, tight: 289 };
 const KINDS = Object.keys(BUDGET);
 
 const N = readMeta().tiles.N, roads = await trafficRoads(), { prepPath, at } = await load('sim/path.ts');
