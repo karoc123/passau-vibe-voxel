@@ -40,18 +40,12 @@ bumps, edges under a wheel, a carriageway tilted 10 % or more to a side, grades 
 first; `--near X,Z,R` for a cut-out,
 `--trace X,Z` for the wheels at a spot. On the committed map (rebuilt with the caps over holes, verges and
 slabs, 2026-11-27; before it): bumps 69 spots (93), edges 76 (113), steep 99 (100), tight 296 (296); the body's
-vertical acceleration p99 1.85 m/s^2 (1.97), p99.9 4.98 (6.19). What the caps cannot take (a cap stays within 60/64 m of its voxel), by cause, the voxels' to fix in
-`voxelize.py`:
+vertical acceleration p99 1.85 m/s^2 (1.97), p99.9 4.98 (6.19). Left after the ground under overpasses, the grade at
+a bridge's end, the bores' portals and the lanes on decks were fixed (2026-12-03):
 
-- A deck's end metres off the road: 6368, 4945 (way 96354683, 4 m up onto the deck in 5 m); 3515, 4012 (way
-  1110709995, a 9 m hump over 15 m: the column solid up to a deck over the road).
-- Pits: single carriageway cells a metre or more under the terrain model (6016, 2786, way 1498612191: 0.4 m at
-  58 km/h), and the carriageway's edge at a drop where its last cells were lowered (6080, 2805).
-- An asphalt voxel standing on the ground (grnd a metre under the drawn top, so no cap): under the B 85 bridge at
-  5146, 2488 (way 96131678, 0.5 m), 111 such columns in the B 85 fixture.
-- Tight: kinked polylines on fast roads (the A 3, way 8017122 at 86 km/h: 15-20 degree kinks every 10 m round
-  874, 1117); smoothing the ways' lines before they are drawn, or the speeds there, is the fix. Steep: real grades
-  (way 136322280 at 7368, 2258, 24 %).
+- A deck's start a metre under the road, the lane off its edge: the bridge way 48387600 at 808, 117 (tilt 1 m, a
+  wheel over the drop).
+- Steep: real grades (way 136322280 at 7368, 2258, 24 %).
 
 ## Waiting for a rebuild
 

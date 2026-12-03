@@ -7,6 +7,7 @@
 #   ground      scripts/ground.py --test: the synthetic checks of the ground under a deck and of a carriageway graded
 #   tunnels     scripts/tunnels.py --test: the synthetic checks of the passages under a junction's deck
 #   lanes       scripts/traffic.py --lane-check: the lane spacing the same in traffic.py and web/src/sim/road-net.ts
+#   traffic     scripts/traffic.py --test: the synthetic check of a deck's lanes kept as mapped over a road under it
 #   water       scripts/water_steps.py: no step in the water's top across open water, over the whole map (needs the
 #               map's build, data/ground.npz; steps at weirs and the river stretches' cuts are listed, not failed)
 # --fixture adds scripts/check.py verify: the hard checks on the fixture map's build (builds its workspace
@@ -19,7 +20,7 @@ fixture=0
 for a in "$@"; do
   case "$a" in
     --fixture) fixture=1 ;;
-    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $a" >&2; exit 2 ;;
   esac
 done
@@ -41,6 +42,7 @@ gate interiors uv run python scripts/interiors.py --test
 gate ground uv run python scripts/ground.py --test
 gate tunnels uv run python scripts/tunnels.py --test
 gate lanes uv run python scripts/traffic.py --lane-check
+gate traffic uv run python scripts/traffic.py --test
 gate water uv run python scripts/water_steps.py --max 0
 if [ $fixture -eq 1 ]; then
   gate fixture-verify uv run python scripts/check.py verify

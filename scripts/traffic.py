@@ -224,12 +224,14 @@ FOOT = (-0.8, -0.4, 0.0, 0.4, 0.8)
 SHIFT = 3.0
 
 
-def place_lanes(p, offs, vol, solid, csolid, W, D, road=None, step=1.0):
+def place_lanes(p, offs, vol, solid, csolid, W, D, road=None, ground=None, step=1.0):
     """A road's path moved sideways where its lanes leave the drawn carriageway: the
     mapped centreline along a house's wall, a narrow street where a lane 1.5 m right of the line is in the wall, on the
     kerb or over the step to the pavement. Every `step` m, each lane's footprint (offs: the lanes' offsets, FOOT across
     each) needs a free level near the path's height (a floor under it, 2 m clear of anything a car hits: csolid, poles
-    and lamps too), all within a metre of each other, and on the carriageway (road: the mask, 1). Where the path as
+    and lamps too), all within a metre of each other, and on the carriageway (road: the mask, 1, at the level of
+    `ground`, the ground's top, within a metre: the mask holds the carriageways on the ground, and a deck's lane over
+    one is not on it). Where the path as
     mapped has none, the nearest sideways move (0.5 m steps, up to SHIFT) that has is taken -- else the nearest with
     room off the carriageway's mask --; the moves are held 4 m on either side and eased over 9 m, so the path bends
     gently round the obstacle. Returns the points (the moved stretches densified, simplified to 5 cm), the metres moved
@@ -259,7 +261,9 @@ def place_lanes(p, offs, vol, solid, csolid, W, D, road=None, step=1.0):
                 cand = np.where((cand == -99) & free, zz, cand)
             lev.append(cand)
             if strict and road is not None:
-                ok &= np.asarray(road[r, c]) == 1
+                # (a deck's lanes judged by the mask alone were pulled sideways onto the road beneath wherever one
+                # crossed, and eased back: the A 3 on the Schalding bridge kinked 15-20 degrees every 10 m)
+                ok &= (np.asarray(road[r, c]) == 1) & (np.abs(cand - np.asarray(ground[r, c])) <= 1)
         lev = np.array(lev)
         return (lev != -99).all(0) & (lev.max(0) - lev.min(0) <= 1) & ok
 
@@ -929,7 +933,7 @@ def train_tracks(osm, note):
     return trains
 
 
-def fit_to_volume(roads, trains, peds, shifted_edges, vol, solid, csolid, surf, note):
+def fit_to_volume(roads, trains, peds, shifted_edges, vol, solid, csolid, surf, g, note):
     """every path onto the finished volume: the lanes moved sideways onto the carriageway as drawn (place_lanes, with
     csolid), then roads, trains and footpaths fitted to the surface (fit); a road's dead end at a tunnel portal
     trimmed. Returns the footpath edges kept (one mapped through a wall is dropped)."""
@@ -939,7 +943,7 @@ def fit_to_volume(roads, trains, peds, shifted_edges, vol, solid, csolid, surf, 
     for e in roads:
         if csolid is not None:  # (the lanes onto the carriageway as drawn first, then their heights)
             offs = [e["o0"] + k * LANE for k in range(e["lanes"])]
-            e["p"], mv, nr = place_lanes(e["p"], offs, vol, solid, csolid, W, D, surf)
+            e["p"], mv, nr = place_lanes(e["p"], offs, vol, solid, csolid, W, D, surf, g)
             if mv:
                 e["L"] = round(length(e["p"]), 1)
             n_moved += mv
@@ -1018,7 +1022,7 @@ def build(g, nd_mean, note, surf=None, water=None, vol=None, solid=None, csolid=
     trains = train_tracks(osm, note)
 
     if vol is not None:
-        peds = fit_to_volume(roads, trains, peds, shifted_edges, vol, solid, csolid, surf, note)
+        peds = fit_to_volume(roads, trains, peds, shifted_edges, vol, solid, csolid, surf, g, note)
     pxy = {i: osm.nodes[n] for n, i in pidx.items()}
     join_bike_ways(peds, pn, note, pxy, (lambda p: fit(p, (0.0,), vol, solid, W, D)[2] <= 2) if vol is not None else None)
 
@@ -1046,8 +1050,29 @@ def lane_check():
     return 0
 
 
+def _test():
+    """place_lanes on a synthetic deck (7 m over the ground, not in the carriageway mask) over a road on the ground
+    crossing under it at 45 degrees: the deck's lane, with room all along, stays as mapped"""
+    n = 100
+    vol = np.zeros((20, n, n), np.uint8)
+    vol[:5] = 1
+    vol[11, 44:57, :] = 2
+    rr, cc = np.mgrid[:n, :n]
+    road = (np.abs(cc - rr) <= 4).astype(np.uint8)
+    solid = csolid = np.array([False, True, True])
+    p = [[10.0, 50.0, 12], [90.0, 50.0, 12]]
+    q, moved, _ = place_lanes(p, [-1.5], vol, solid, csolid, n, n, road, np.full((n, n), 5))
+    ok = moved == 0 and q == p
+    print(f"{'PASS' if ok else 'FAIL'} a deck's lane over a road crossing under it stays as mapped"
+          + ("" if ok else f": moved {moved} m, {q}"))
+    return ok
+
+
 if __name__ == "__main__" and sys.argv[1:] == ["--lane-check"]:
     sys.exit(lane_check())
+
+if __name__ == "__main__" and sys.argv[1:] == ["--test"]:
+    sys.exit(0 if _test() else 1)
 
 
 if __name__ == "__main__":  # traffic.json alone, from the last full build's volume (TRAFFICDUMP=1 FINALDUMP=1 voxelize.py)

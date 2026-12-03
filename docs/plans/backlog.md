@@ -39,15 +39,6 @@ Commits stay local.
 
 The owner allows rebuilds for these entries.
 
-### 13. Road faults in `voxelize.py`
-- **Fix:**
-  - deck ends metres off the road;
-  - pits;
-  - asphalt voxels standing on the ground (B 85);
-  - the A 3's kinked line (smooth the way's polyline before drawing).
-- **Spots:** listed in `roads.md`, "How the main roads drive".
-- **Done when:** `road-drive` numbers are given before and after.
-
 ### 14. ALKIS ponds
 - **Behaviour:** about 23 000 cells of ponds that ALKIS maps and OSM does not are drawn as water. The data is
   already in.

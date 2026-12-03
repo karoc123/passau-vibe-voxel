@@ -420,6 +420,11 @@ def _bore(vol, g, C, note, tunnels, lining, masonry, res):
             lo = min(int(g0[r, c]) - 1, z)
             vol[lo:z, r, c] = np.where(vol[lo:z, r, c] == 0, C["soil"], vol[lo:z, r, c])  # (a floor over a dip)
             vol[z, r, c] = v
+            if g0[r, c] <= z:
+                # the floor over a dip is the column's ground: kept at the dip, the tiles' ground lay a metre under
+                # the paving's top and the sloped caps (laid on the run ending at the ground) left it out -- a riser
+                # of half a metre at the B 85 tunnel's portal (5146, 2488 on the map)
+                g[r, c] = z + 1
     for z, r, c in lamps:
         if z < H and vol[z, r, c] != 0:
             vol[z, r, c] = C["lamp"]
@@ -626,6 +631,22 @@ def _test():
     check("the joining road's floor at the street's level under the deck and at its own portal", z3[0] == LOWER and z3[-1] == LOWER, z3)
     check("the ramp into the ground stays solid", vol[LOWER:DECK, 75, 85].all())
     check("the way at grade keeps its level, paved", int(bored.floor[120, 35]) == LOWER and vol[LOWER - 1, 120, 35] == C["asphalt"])
+
+    # a road bored through a hill (ground 20 m from x 30 to 70) at 8 m, the ground before its west portal a metre under
+    # the road's level: every column it touches has its ground at the top of its solid run from the floor up
+    g = np.full((100, 100), 8, np.int16)
+    g[:, 30:70] = 20
+    g[40:60, 24:30] = 7
+    vol = np.zeros((40, 100, 100), np.uint8)
+    for z in range(40):
+        vol[z][g > z] = 1
+    road = {"highway": "primary", "tunnel": "yes", "layer": "-1"}
+    res = Bored(np.full((100, 100), -1, np.int16), {})
+    _bore(vol, g, C, lambda *a: None, [(1, road, LineString([(10, 50), (90, 50)]), _profile(road), 8, 8, 20.0, 60.0)],
+          2, lambda z, r, c: 11, res)
+    rr, cc = np.nonzero(res.floor >= 0)
+    off = [(int(c), int(r)) for r, c in zip(rr, cc) if not (vol[:g[r, c], r, c].all() and vol[g[r, c], r, c] == 0)]
+    check("a bored road's ground is its floor's top, over a dip before its portal too", not off, off[:5])
     return ok
 
 
