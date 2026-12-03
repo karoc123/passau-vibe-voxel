@@ -156,7 +156,7 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
   const pickups = wire.pickups(at ? sim.loot.wire(at.x, at.z, PICKUPS_NEAR) : []);
   const zone = wire.zone(sim.zone.zone), drops = wire.drops(sim.drops.all);
   const emptyStands = sim.stands && wire.emptyStands(sim.stands.empty());
-  const poison = wire.poison(sim.poison.cloud);
+  const poison = wire.poison(sim.poison.cloud), transmitter = wire.transmitter(sim.transmitter.t);
   const fires = wire.fires(at ? sim.fires.wire(at.x, at.z, FIRES_NEAR) : []);
   const strikes = wire.strikes(at ? sim.strikes.wire(at.x, at.z, FIRES_NEAR) : []);
   return {
@@ -173,6 +173,7 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     ...(zone !== undefined && { zone }),
     ...(drops && { drops }),
     ...(poison !== undefined && { poison }),
+    ...(transmitter !== undefined && { transmitter }),
     ...(health.length ? { health } : {}),
     player: wire.player({ id: player, seat: sim.seat(player), driver, results, ack: ack && { ...ack }, ...(kit && { kit }) }),
     edits,

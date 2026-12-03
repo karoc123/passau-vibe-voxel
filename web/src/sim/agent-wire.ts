@@ -12,7 +12,7 @@ import { ENEMY_KINDS, type VehicleId } from './contract/ids';
 import type { RoadPose, WalkPose } from './contract/pose';
 import { NPC_ARM, NPC_ARMED, NPC_DOWN, NPC_KIND, NPC_KIND_SHIFT, NPC_MOVING, NPC_SWIM, NPC_WARN, type AvatarState, type PickupWire, type FireWire, type StrikeWire, type AvatarWire, type CarBody, type CraftState, type DetachedWire, type HealthWire,
   type NpcWire, type PlayerReads, type Snapshot, type SupplyDrop } from './contract/snapshot';
-import type { Cloud, Zone } from './contract/commands';
+import type { Cloud, Transmitter, Zone } from './contract/commands';
 import { PH_RIDE, PH_WALK, STEP } from './road-net';
 
 // (every kind must fit the flags' kind bits)
@@ -110,6 +110,7 @@ export class AgentWire {
   private zoneSent: Readonly<Zone> | null = null;
   private dropsSent: readonly SupplyDrop[] | null = null;
   private cloudSent: Readonly<Cloud> | null = null;
+  private transmitterSent: Readonly<Transmitter> | null = null;
   // the health sent of each life the client holds below its max, by key
   private readonly lives = new Map<string, number>();
 
@@ -185,6 +186,13 @@ export class AgentWire {
     if (c === this.cloudSent) return undefined;
     this.cloudSent = c;
     return c && { ...c };
+  }
+
+  /** the transmitter, or undefined when it is the one sent before (the same object: sim/transmitter.ts replaces it) */
+  transmitter(t: Readonly<Transmitter> | null): Transmitter | null | undefined {
+    if (t === this.transmitterSent) return undefined;
+    this.transmitterSent = t;
+    return t && { ...t };
   }
 
   /** what lies about near the session's player, or undefined when it is what was sent before */

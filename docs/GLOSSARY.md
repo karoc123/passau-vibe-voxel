@@ -112,6 +112,10 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Poison cloud**: one area a host control puts down (in the sandbox from the menu's Debug), drawn as a green dome,
   where every player in the world, in a vehicle too, slowly loses health; it stays until the control clears it. Not
   "gas" or "toxic zone"; unlike the **zone** it harms.
+- **Transmitter**: one object a host control puts down (in the sandbox from the menu's Debug), a case with a mast,
+  started with E beside it; it **sends** only while a player is in its area (a circle drawn as the zone's wall, in
+  amber) and waits while none is, and while it sends it is a decoy drawing the zombies round it. Not "radio" or
+  "beacon".
 - **Flag**: a point a player puts on the full map (a right click or a held tap) for every player to see on both maps
   for 30 s, a player's last one each; nothing in the world. Unlike the **waypoint**, the page's own. Not "ping" (that
   is the round trip) or "marker".

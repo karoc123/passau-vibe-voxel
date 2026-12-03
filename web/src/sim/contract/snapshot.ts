@@ -5,7 +5,7 @@
 // (tools/core-deps.mjs R5).
 import type { WorldOp } from '../../core/layers';
 import type { BodyWire, BoatsWire, CarState, CarWire, PersonWire } from './agents';
-import type { Cloud, CommandResult, Zone } from './commands';
+import type { Cloud, CommandResult, Transmitter, Zone } from './commands';
 import type { CraftStates, PowerState } from './crafts';
 import type { SimEvent } from './events';
 import type { CraftId, CraftType, PlayerId, Seat, WeaponId } from './ids';
@@ -169,6 +169,8 @@ export interface Snapshot {
   drops?: SupplyDrop[];
   /** the poison cloud, when it changed since the session's last snapshot (null: none now) */
   poison?: Cloud | null;
+  /** the transmitter, when it changed since the session's last snapshot (null: none now) */
+  transmitter?: Transmitter | null;
   /** the names the players chose, all of them (one without none), when they changed since the session's last snapshot */
   names?: [player: PlayerId, name: string][];
   /** the lives whose health changed since the session's last snapshot that it sees (its own player always); left out

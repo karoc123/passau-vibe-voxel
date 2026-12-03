@@ -9,7 +9,8 @@
 // striker; a crouching player is not seen from 30 m, a standing one is; struck under half its health a player is
 // injured till a bandage is done. A bat's blow lands after its windup and knocks the walker
 // back; the page draws the bat drawn back and swung through, the eyes shaken, the walker flashing and bleeding.
-// Decoys: a burning flare, a horn and a parked car's alarm draw the walkers within their reach and none past it. 300
+// Decoys: a burning flare, a horn and a parked car's alarm draw the walkers within their reach and none past it; so
+// does the transmitter while it sends, and it sends only while a player is near it. 300
 // of them cost the host under a few ms a tick.
 // usage (in web/): node tools/zombies.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
@@ -26,6 +27,8 @@ const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
 const { incoming } = await imp('src/client/incoming.ts');
 const { VEHICLES } = await imp('src/sim/vehicles.ts');
 const { EYE } = await imp('src/sim/figure.ts');
+const { TRANSMIT_LURE, TRANSMIT_S } = await imp('src/sim/transmitter.ts');
+const { TransmitterView } = await imp('src/view/transmitter-view.ts');
 
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
 const settle = () => new Promise((r) => setImmediate(r));
@@ -382,6 +385,48 @@ const rang = heardOnPage(alarmCar.id, 'alarm', alarmAt);
 await tick(30 * 23);
 check(ringing && rang && alarmed.ok && !noise(alarmCar.id) && !heardOnPage(alarmCar.id, 'alarm', alarmAt),
   `a parked car shot at sounds its alarm (on the page ${rang}), over after 30 s, drawing the walkers within 100 m: ${alarmed.said}`);
+clearAll(); heal('a');
+
+// the transmitter (sim/transmitter.ts) put down by the host control: E from 20 m off starts nothing, beside it starts
+// it; it sends while A is in its area, drawing the walkers within TRANSMIT_LURE m to it (one 8 m past it stays), and
+// waits while A is away, sending again once A is back. A's page holds it as it stands and draws it there, its area's
+// wall round it (view/transmitter-view.ts)
+{
+  const TX = { x: 400, z: 200 }, held = () => A.c.transmitter();
+  walk(A, TX.x, TX.z - 20);
+  await tick(3);
+  A.c.send({ kind: 'request', request: { kind: 'transmitter', at: TX } });
+  A.c.send({ kind: 'transmit' });
+  await tick(3);
+  const farStart = held()?.started;
+  const near = N.all.get(sim.addEnemy({ x: TX.x, y: G, z: TX.z - (TRANSMIT_LURE - 8) }, 'walker')), far = N.all.get(sim.addEnemy({ x: TX.x, y: G, z: TX.z + TRANSMIT_LURE + 8 }, 'walker'));
+  walk(A, TX.x, TX.z - 3);
+  await tick(30 * 2);
+  const quiet = near.brain.seen === null && near.brain.state === 'wander';
+  A.c.send({ kind: 'transmit' });
+  const was = flat(near.pose, TX);
+  await tick(30 * 8);
+  const t1 = held(), came = was - flat(near.pose, TX), went = near.brain.seen && flat(near.brain.seen, TX) < 1.5;
+  const told = far.brain.seen !== null || far.brain.state !== 'wander';
+  const view = new TransmitterView(new THREE.Scene(), A.c, () => null);
+  view.update(0);
+  const drawn = view.group.visible && view.group.position.x === TX.x && view.group.position.y === G && view.area.mesh.visible;
+  check(farStart === false && quiet && t1?.started && t1.sending && t1.y === G && Math.abs(t1.done - Math.floor((8 / TRANSMIT_S) * 100)) <= 1 && came > 8 && went && !told && drawn,
+    `the transmitter put down by the control, not started from 20 m off${quiet ? ', quiet' : ', NOT quiet'} till E beside it; sending for 8 s (${t1?.done} % on A's page, drawn there: ${drawn}), the walker ${was.toFixed(0)} m off came ${came.toFixed(1)} m nearer, the one ${TRANSMIT_LURE + 8} m off ${told ? 'was told' : 'stayed'}`);
+  clearAll();
+  walk(A, TX.x + 60, TX.z);
+  await tick(5);
+  const left = held();
+  await tick(30 * 4);
+  const away = held();
+  walk(A, TX.x, TX.z - 3);
+  await tick(30 * 3);
+  const back = held();
+  check(left && !left.sending && away === left && back?.sending && back.done > left.done,
+    `everyone gone from its area it waits at ${left?.done} % (4 s later ${away?.done} %), back in it sends on (${back?.done} % 3 s later)`);
+  A.c.send({ kind: 'request', request: { kind: 'transmitter', at: null } });
+  await tick(3);
+}
 clearAll(); heal('a');
 
 // the host's cost of 300 zombies after A (two thirds far)

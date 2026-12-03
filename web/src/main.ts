@@ -64,6 +64,7 @@ import { StrikeView } from './view/strike-view';
 import { STRIKE_R, WARN_S } from './sim/air-strike';
 import { SupplyDropView } from './view/supply-drop-view';
 import { PoisonView } from './view/poison-view';
+import { TransmitterView } from './view/transmitter-view';
 import { CARRIED } from './sim/weapons';
 import { KIT_SLOTS } from './sim/contract/snapshot';
 import { wreckSmoke } from './view/wreck-smoke';
@@ -133,7 +134,7 @@ let craftsView: CraftsView | null = null;
 let standsView: StandsView | null = null;
 const bar = new Bar();
 const menu = makeMenu(prefs, {
-  paused: (on) => { pause(on); if (on) { showZone(); showPoison(); } },
+  paused: (on) => { pause(on); if (on) { showZone(); showPoison(); showTransmitter(); } },
   resumed: (mouse) => { if (mouse) nav.resumeMouse(); },
   canOrbit: () => !nav.onMap,
   toOrbit: () => nav.flyUp(),
@@ -214,7 +215,7 @@ const enemyMenu = makeEnemyMenu(debugBox, (cmd) => sim?.send(cmd), () => sim?.se
 // the zone (sim/zone.ts) round where the player is, or round the map's focus: a few houses wide, green as a way out.
 // One tile that puts it down or clears it, its label the zone's as the menu opens; beside it a supply drop
 // (sim/supply-drop.ts) where the player is or the map's focus, its plane from out of sight, the crate down ~35 s
-// after. The two share a tile: on a small phone the Debug section is one scroll at most
+// after; and the transmitter's button. The three share a tile: on a small phone the Debug section is one scroll at most
 const ZONE_R = 30, ZONE_COLOR = 0x3ad17a;
 const zoneDrop = el('div', 'menu-pair', '', debugBox);
 const zoneButton = el('button', 'menu-entry', '', zoneDrop);
@@ -236,6 +237,20 @@ dropButton.addEventListener('click', () => {
   const p = nav.mapPose();
   sim.send({ kind: 'request', request: { kind: 'supplyDrop', x: p.x, z: p.z } });
   toast('Supply plane called: a crate comes down here');
+});
+// the transmitter (sim/transmitter.ts) a few metres ahead of the player on foot, else at the map's focus: one button
+// that puts it down or clears it, its label the transmitter's as the menu opens, as the zone's
+const TRANSMITTER_AHEAD = 3;
+const transmitterButton = el('button', 'menu-entry', '', zoneDrop);
+transmitterButton.type = 'button';
+const showTransmitter = (held = !!sim?.transmitter()) => { transmitterButton.textContent = held ? 'No transmitter' : 'Transmitter'; };
+showTransmitter(false);
+transmitterButton.addEventListener('click', () => {
+  if (!sim) return;
+  const p = nav.mapPose(), put = !sim.transmitter(), k = nav.onFoot ? TRANSMITTER_AHEAD : 0;
+  sim.send({ kind: 'request', request: { kind: 'transmitter', at: put ? { x: p.x + Math.sin(p.h) * k, z: p.z + Math.cos(p.h) * k } : null } });
+  showTransmitter(put);
+  toast(put ? 'Transmitter put down: E starts it, it sends while someone stays near, and it draws the zombies' : 'Transmitter cleared');
 });
 // a fire (sim/fires.ts) lit a few metres ahead of the player on foot (not in it), else at the map's focus; an air
 // strike (sim/air-strike.ts) called on a circle ahead whose rim is a few metres off. The two share a tile, and the
@@ -281,6 +296,7 @@ const waypoint = new Waypoint(scene);
 // the world sim's client (client/sim-client.ts: the page reaches the sim only through it) and its presentation, once the
 // traffic is loaded (the crafts wait for it and for the host's hello, whose tuning their cores are made with: simReady)
 let weapons: WeaponsView | null = null, loot: LootView | null = null, zoneView: ZoneView | null = null, fireView: FireView | null = null, poisonView: PoisonView | null = null;
+let transmitterView: TransmitterView | null = null;
 let strikeView: StrikeView | null = null;
 let drops: SupplyDropView | null = null;
 let pieces: FallingPieces | null = null;
@@ -607,10 +623,11 @@ async function boot() {
     life = nav.life = new StreetLife(scene, client);
     nav.arms.view = weapons = new WeaponsView(scene, client);
     loot = new LootView(scene, client);
-    zoneView = new ZoneView(scene, client, () => world);
+    zoneView = new ZoneView(scene, () => client.zone(), () => world);
     strikeView = new StrikeView(scene, client, () => world);
     fireView = new FireView(scene, client);
     poisonView = new PoisonView(scene, client);
+    transmitterView = new TransmitterView(scene, client, () => world);
     hook('__fires', fireView);
     drops = new SupplyDropView(scene, client);
     nav.sim = client;
@@ -843,6 +860,7 @@ renderer.setAnimationLoop(frameLoop({
     const cp = camera.position;
     fireView?.update(dt, cp, daylight.night);
     poisonView?.update(daylight.night);
+    transmitterView?.update(t);
     wreckSmoke.update(dt, cp);
     precip.update(t, cp, daylight.weather, daylight.night, world?.inRoom(cp.x, cp.z, cp.y) ?? false);
     if (city?.complete) document.body.classList.remove('loading');

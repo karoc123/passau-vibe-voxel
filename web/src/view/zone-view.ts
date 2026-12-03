@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import type { SimClient } from '../client/sim-client';
 import type { World } from '../core/world';
 import type { Zone } from '../sim/contract/commands';
 
@@ -8,7 +7,8 @@ const SINK = 1; // m into the ground: no gap where the ground between two posts 
 const STEP_M = 4; // m between the wall's posts along the circle
 const ALPHA = 0.55; // at its foot, none at its top
 
-/** the zone (the host's, sim/zone.ts) as a see-through wall round it, on the ground all the way round, fading upwards */
+/** a zone (the host's, sim/zone.ts; or the transmitter's area) as a see-through wall round it, on the ground all the
+ * way round, fading upwards */
 export class ZoneView {
   readonly mesh: THREE.Mesh;
   private drawn: Zone | null = null;
@@ -16,7 +16,8 @@ export class ZoneView {
   private whole = true;
   private frames = 0;
 
-  constructor(scene: THREE.Scene, private readonly client: SimClient, private readonly world: () => World | null) {
+  /** zone: the one to draw (another object when it changed), or null */
+  constructor(scene: THREE.Scene, private readonly zone: () => Zone | null, private readonly world: () => World | null) {
     // (fog off: a marker, not a thing in the haze; no depth written: it never hides what is behind it)
     const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
@@ -28,7 +29,7 @@ export class ZoneView {
   /** the frame: built again when the zone changed, and while part of the ground it stands on is not loaded, twice a
    * second until it is */
   update() {
-    const z = this.client.zone();
+    const z = this.zone();
     if (z === this.drawn && (this.whole || ++this.frames % 30)) return;
     this.drawn = z;
     this.mesh.visible = !!z;

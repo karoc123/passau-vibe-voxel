@@ -57,6 +57,8 @@ export type SimCommand = PlayerCommand;
  *   revive        E held (held) or let go beside a player down: the host brings back the nearest one down on foot
  *                 within Tuning.health.revive.reach of where it has this walker once it is held that long, the
  *                 walker still on foot and in reach (sim/health.ts); let go, moved off or down itself first, it is undone
+ *   transmit      E beside the transmitter (sim/transmitter.ts): started, if it was not, by a player on foot within its
+ *                 reach of where the host has the walker
  *   take          the weapon lying nearest the player on foot (sim/loot.ts) swapped for the one in its slot, that one
  *                 put down where they stand (what is of use is taken by walking over it, unasked)
  *   signal        switch the blue lights and siren of the car at whose wheel the player is, if it has them
@@ -78,6 +80,7 @@ export type PlayerCommand =
   | { kind: 'bandage' }
   | { kind: 'revive'; held: boolean }
   | { kind: 'take' }
+  | { kind: 'transmit' }
   | { kind: 'signal'; car: number }
   | { kind: 'horn'; car: number }
   | { kind: 'flag'; x: number; z: number }
@@ -95,7 +98,7 @@ type SeatInput = { role: 'driver'; input: CarInput } | { role: 'pilot'; input: P
  * at the tick it was applied before; a seat's: its role; an edit's: its ref and the level-1 nodes it changed; a
  * refusal's reason, when it is one a client may wait out (Refusal) */
 export interface CommandResult {
-  tick: number; kind: Exclude<PlayerCommand['kind'], 'request' | 'fire' | 'signal' | 'horn' | 'flag'> | ControlRequest['kind']; ok: boolean; role?: Role; ref?: number; nodes?: [number, number][];
+  tick: number; kind: Exclude<PlayerCommand['kind'], 'request' | 'fire' | 'signal' | 'horn' | 'flag' | 'transmit'> | ControlRequest['kind']; ok: boolean; role?: Role; ref?: number; nodes?: [number, number][];
   reason?: Refusal;
 }
 
@@ -129,7 +132,9 @@ export type Refusal = 'loading' | 'failed' | 'taken' | 'far';
  *   strike       an air strike called on the circle round map x, z (sim/air-strike.ts)
  *   supplyDrop   a supply plane called over x, z: a crate comes down there (sim/supply-drop.ts)
  *   poison       the poison cloud put down round map x, z (sim/poison.ts), on the floor as a fire's, the one before
- *                gone (null: cleared); its radius bounded as the zone's */
+ *                gone (null: cleared); its radius bounded as the zone's
+ *   transmitter  the transmitter put down at map x, z (sim/transmitter.ts), on the floor as a fire's, not yet started,
+ *                the one before gone (null: cleared) */
 export type ControlRequest =
   | { kind: 'craft'; type: CraftType; spot: CraftSpot }
   | { kind: 'placeCraft'; spot: CraftSpot }
@@ -146,7 +151,8 @@ export type ControlRequest =
   | { kind: 'light'; x: number; z: number }
   | { kind: 'strike'; x: number; z: number }
   | { kind: 'supplyDrop'; x: number; z: number }
-  | { kind: 'poison'; cloud: { x: number; z: number; r: number } | null };
+  | { kind: 'poison'; cloud: { x: number; z: number; r: number } | null }
+  | { kind: 'transmitter'; at: { x: number; z: number } | null };
 
 /** a marked area (sim/zone.ts): the circle of radius r (m) round x, z, drawn in color (0xrrggbb) */
 export interface Zone { x: number; z: number; r: number; color: number }
@@ -155,6 +161,12 @@ export interface Zone { x: number; z: number; r: number; color: number }
 export interface Cloud { x: number; y: number; z: number; r: number }
 /** m the poison cloud reaches over and under its floor (a few storeys: one flying over it is out of it) */
 export const CLOUD_H = 8;
+
+/** the transmitter (sim/transmitter.ts) on the floor at x, y, z: its area, radius r (m) round it, where a player keeps
+ * it sending; started (E); sending now; done, how much it has sent (percent, 100: finished) */
+export interface Transmitter { x: number; y: number; z: number; r: number; started: boolean; sending: boolean; done: number }
+/** m from the transmitter a player on foot starts it (the host's word: a page offers it a step nearer) */
+export const START_REACH = 3.5;
 
 /** where enemies are put down: map x, z, on the highest floor there; h: the way a guard there watches */
 export interface EnemySpot { x: number; z: number; h: number }

@@ -69,6 +69,7 @@ import { Fires, inFire } from './fires';
 import { AirStrikes, BOMB } from './air-strike';
 import { SupplyDrops } from './supply-drop';
 import { PoisonCloud } from './poison';
+import { TransmitterSite } from './transmitter';
 import { Npcs } from './npcs';
 import { BODY_HEAD, CHEST, EYE } from './figure';
 import { aimFrom, ENEMIES, newMind, type Duty } from './enemies';
@@ -232,6 +233,8 @@ export class WorldSim {
   readonly drops = new SupplyDrops(DROPPED);
   /** the poison cloud a control put down (sim/poison.ts) */
   readonly poison = new PoisonCloud();
+  /** the transmitter a control put down (sim/transmitter.ts) */
+  readonly transmitter = new TransmitterSite();
   /** the NPCs on foot (sim/npcs.ts), drawn as avatars */
   readonly npcs = new Npcs<Brain>();
   // the bodies shots, blasts and crushes meet, by place
@@ -297,6 +300,12 @@ export class WorldSim {
       if (!c) { this.poison.cloud = null; return true; }
       const y = this.floorAt(player, c.x, c.z);
       if (y !== undefined) this.poison.cloud = { ...c, y };
+      return y !== undefined;
+    },
+    transmitter: (player, a) => {
+      if (!a) { this.transmitter.put(null); return true; }
+      const y = this.floorAt(player, a.x, a.z);
+      if (y !== undefined) this.transmitter.put({ ...a, y });
       return y !== undefined;
     },
     strike: (x, z) => {
@@ -636,6 +645,7 @@ export class WorldSim {
       T.dropped = [];
     }
     for (const z of this.zone.update(this.whereInWorld())) fresh.push({ tick: t0 + 1, kind: 'zone', ...z });
+    if (this.transmitter.t) this.transmitter.update(this.clock, STEP, this.whereInWorld(), (at, r) => this.foes.lure(at, r, this.clock));
     for (const [player, P] of this.players) {
       if (P.seat?.role !== 'driver') continue;
       for (const note of this.phys?.driverNotes(player) ?? []) fresh.push({ tick: note.tick, kind: 'drive', entity: P.seat.entity, note });
@@ -754,6 +764,11 @@ export class WorldSim {
         break;
       }
       case 'take': this.swapLoot(p); break;
+      case 'transmit': {
+        const f = this.seat(p)?.role === 'walker' ? this.players.get(p)?.walk?.pose : undefined;
+        if (f && !this.lives.down.has(p)) this.transmitter.start(f);
+        break;
+      }
       case 'flag': if (Number.isFinite(cmd.x) && Number.isFinite(cmd.z)) this.due.push({ kind: 'flag', player: p, x: cmd.x, z: cmd.z }); break;
       case 'revive': {
         const who = cmd.held === true ? this.downNear(p) : null;
@@ -1148,7 +1163,8 @@ export class WorldSim {
     }
   }
 
-  // the players in the world (inWorld) and where: their body or vehicle (a zone counts them, the poison cloud harms them)
+  // the players in the world (inWorld) and where: their body or vehicle (a zone counts them, the poison cloud harms
+  // them, they keep the transmitter sending)
   private *whereInWorld(): Generator<[PlayerId, Vec3]> {
     for (const p of this.players.keys()) {
       const s = this.inWorld(p), at = s && this.entities.pose(s.entity);
@@ -1862,7 +1878,7 @@ export class WorldSim {
     });
   }
 
-  // the floor at map x, z a control puts something down on (a fire, the poison cloud): under the player's height on
+  // the floor at map x, z a control puts something down on (a fire, the poison cloud, the transmitter): under the player's height on
   // foot (not the roof over them), else the highest; undefined: none known there
   private floorAt(player: PlayerId, x: number, z: number) {
     const W = this.seat(player)?.role === 'walker' ? this.players.get(player)?.walk : undefined;

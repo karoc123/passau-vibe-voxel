@@ -1,5 +1,5 @@
 import type { CraftView } from '../client/sim-client';
-import type { CommandResult } from '../sim/contract/commands';
+import { START_REACH, type CommandResult } from '../sim/contract/commands';
 import type { EntityRef, Role, Seat } from '../sim/contract/ids';
 import { SEATS, seatsAfter, vehicleSeats } from '../sim/seats';
 import { carShape, craftBox } from '../sim/solids';
@@ -20,7 +20,8 @@ import type { Nav } from './nav';
 // seat it now holds (a no-op). E is the one key for what is within reach (owner 2026-12-02): on foot it takes the
 // weapon offered or gets in, whichever is nearer; in any vehicle it gets out onto foot beside it (Nav.getOut; out of
 // an aircraft high up: under a paraglider), so no vehicle's own keys have E. Beside another player down, E held
-// revives them before anything else (the host times it and brings them back: sim/health.ts revive). Under the paraglider E folds it away; X
+// revives them before anything else (the host times it and brings them back: sim/health.ts revive). Beside the
+// transmitter not yet started E starts it (sim/transmitter.ts); in its area the button tells how far it has sent. Under the paraglider E folds it away; X
 // only opens one in the air on foot (a jump, a fall, on the hook's line).
 // C changes seats in any vehicle with more than one, to the next free one in its seats' order (sim/seats.ts: the
 // controls, then each gun, then the plain seats, round again), so one player alone can man the controls and a gun; on
@@ -29,8 +30,8 @@ import type { Nav } from './nav';
 
 // m from its sides: a step inside the host's Tuning.walk.board, so a walk the host has not yet taken is no refusal
 const REACH = 3;
-// a player down is offered for a revive a step inside the host's reach, as REACH is
-const REVIVE_REACH = HEALTH.revive.reach - 0.5;
+// a player down is offered for a revive a step inside the host's reach, as REACH is; the transmitter too
+const REVIVE_REACH = HEALTH.revive.reach - 0.5, START_TRANSMITTER = START_REACH - 0.5;
 // (one is got into only where the host placed it, before its flight)
 const NOT_BOARDED = 'paraglider';
 /** the keys: E for what is within reach, X the paraglider opened */
@@ -75,8 +76,9 @@ export class Boarding {
       if (this.downed) return `${E}${key ? 'hold to revive' : 'Hold to revive'} ${this.downed.label}`;
       const w = this.offered();
       if (w) return `${E}${key ? 'take' : 'Take'} ${w.name}`;
+      if (this.transmitterHere()) return `${E}${key ? 'start' : 'Start'} the transmitter`;
       return t ? `${E}${gun ? (key ? 'take' : 'Take') + ' the' : along ? (key ? 'ride' : 'Ride') + ' along in' : (key ? 'get' : 'Get') + ' in'} ${t.label}` : this.pending ? 'Getting in…'
-        : nav.canOpen ? (key ? 'X: open paraglider' : 'Open paraglider') : null;
+        : nav.canOpen ? (key ? 'X: open paraglider' : 'Open paraglider') : this.sending();
     }
     if (nav.craft && nav.craft === nav.wing) return `${E}${key ? 'fold' : 'Fold'} paraglider`;
     return this.canGetOut() ? `${E}${key ? 'get' : 'Get'} out` : null;
@@ -94,6 +96,7 @@ export class Boarding {
       return true;
     }
     if (key !== 'KeyX' && this.offered()) { nav.arms.take(); return true; }
+    if (key !== 'KeyX' && this.transmitterHere() && sim) { sim.send({ kind: 'transmit' }); return true; }
     // (the button gets in where there is something to get into, as E)
     if (key === 'KeyX' || (!key && !t)) return nav.openWing();
     if (!t || !sim || this.pending) return false;
@@ -168,6 +171,19 @@ export class Boarding {
     const taken = new Set(sim.passengers().filter(([kind, id]) => kind === e.kind && id === e.id).map(([, , , i]) => i));
     const controls = c ? c.pilot !== null : sim.drivers().some(([id]) => id === e.id);
     return seatsAfter(vehicleSeats(e.kind, type), s).some((q) => q.role === 'passenger' ? !taken.has(q.index) : !controls);
+  }
+
+  // the transmitter E starts: one not yet started within reach on foot
+  private transmitterHere() {
+    const t = this.nav.sim?.transmitter(), me = t && this.nav.mapPose();
+    return !!me && !t.started && Math.hypot(t.x - me.x, t.z - me.z) <= START_TRANSMITTER && Math.abs(t.y - me.y) <= START_TRANSMITTER;
+  }
+
+  // how far the transmitter has sent, while the player is in its area once it is started; null: not
+  private sending() {
+    const t = this.nav.sim?.transmitter(), me = t?.started && this.nav.mapPose();
+    if (!me || Math.hypot(t.x - me.x, t.z - me.z) > t.r) return null;
+    return t.done >= 100 ? 'Transmission sent' : `Transmitting… ${t.done} %`;
   }
 
   private canGetOut() {
