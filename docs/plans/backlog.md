@@ -51,8 +51,18 @@ A player starts with nothing and finds these as loot (`sim/loot.ts`), or takes t
     and a small tower (gyroplane, paraglider, jet), one a longer paved strip (the fighter, the bomber). In the outer part of the map,
     on big flat meadows, apart from each other, no houses in the approach. 3-4 candidates written down with reasons
     for the owner; two picked by us and built, with stands for the planes (the owner may switch later).
-11. **Play places:** 6-10 places designed for play (cover, ways in by air, water and land, a landing spot, sight
-    lines, landmarks that orient from the air), proposed with reasons; the owner votes before anything is built.
+11. **Places rebuilt by hand,** as Veste Oberhaus was (`scripts/veste.py`'s way: OSM outlines and LoD2 heights at
+    build time, the hand work in silhouette, roofs, openings, materials and parts; Wikimedia Commons photos credited
+    in the note; no Street View). Better pictures of places the pipeline builds poorly, one agent each, in this
+    order (owner 2026-12-03):
+    a. Kraftwerk Passau-Ingling (the Inn dam, its weir and powerhouse);
+    b. Kraftwerk Kachlet (the Danube dam, its locks);
+    c. Kraftwerk Hals (on the Ilz);
+    d. Passau Hbf, the ZOB and the Schanzl (station building, platforms and roofs, the bus station, the
+       Schanzlturm and the car park);
+    e. Universität Passau (the campus buildings by the Inn);
+    f. Mariahilf (the pilgrimage church on the hill, the covered Mariahilfstiege).
+    What drives or walks there (roads, rails, the dams' crests) must still work: the gates guarding them run.
 12. **Trains checked.** The owner often sees a train run through the town where there are no rails, and the tunnels
     between the ZOB and the university are not continuous. Find out why (`sim/train-traffic.ts`, the rail data from
     the pipeline) and fix it.
