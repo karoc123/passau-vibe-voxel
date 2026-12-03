@@ -1049,7 +1049,7 @@ export class WorldSim {
         if (shot.hit && shot.hit !== 'world' && w.fills) this.pour(shot.hit, w.fills);
         if (w.wets) this.fires.wet(shot.to, 1 / w.rate);
         if (!w.damage) return;
-        if (shot.hit && shot.hit !== 'world') this.hurtByHit(by, from, w.damage, shot.hit);
+        if (shot.hit && shot.hit !== 'world') this.hurtByHit(by, from, w.damage, shot.hit, 1, shot.head);
         break;
       case 'swing':
         this.due.push({ kind: 'swing', weapon: w.id, player: by, at: to(shot.at, 100), style: shot.style, hits: shot.hits });
@@ -1069,6 +1069,7 @@ export class WorldSim {
         const projectile = this.nextProjectile++;
         this.flying.push({ id: projectile, player: by, weapon: w.id, damage: w.damage, own, p: shot, t: 0 });
         this.due.push({ kind: 'launch', weapon: w.id, player: by, projectile, ...(mounted && { mounted: true }), at: { ...shot.at }, v: { ...shot.v } });
+        if (w.loud) break;
         return;
       }
     }
@@ -1081,10 +1082,10 @@ export class WorldSim {
     if (tank && !tank.wrecked) tank.fill(share);
   }
 
-  private hurtByHit(by: PlayerId, from: Vec3, damage: Weapon['damage'], hit: EntityRef, share = 1) {
+  private hurtByHit(by: PlayerId, from: Vec3, damage: Weapon['damage'], hit: EntityRef, share = 1, head?: true) {
     const life = damage && this.lifeOf(hit);
     if (!life || !damage) return;
-    this.hurt(life, damage.kind, damage.points * share, from);
+    this.hurt(life, damage.kind, (head ? damage.head ?? damage.points : damage.points) * share, from);
     // (a car out of the traffic no one drives is parked: its alarm goes off)
     if (hit.kind === 'car' && !this.wrecked(hit) && ![...this.players.values()].some((P) => P.seat?.role === 'driver' && P.seat.entity.id === hit.id)) {
       const car = this.carById(hit.id);
@@ -1101,7 +1102,7 @@ export class WorldSim {
       f.t += STEP;
       const stop = stepProjectile(f.p, this.shotWorld(f.own), start, f.t);
       if (!stop) return true;
-      const { at, hit } = stop, { effect } = f.p;
+      const { at, hit, head } = stop, { effect } = f.p;
       if (effect.kind === 'blast') {
         this.due.push({ kind: 'blast', weapon: f.weapon, player: f.player, projectile: f.id, at: { ...at }, r: effect.radius });
         if (f.damage) this.blast(at, f.damage);
@@ -1111,7 +1112,7 @@ export class WorldSim {
       } else {
         this.due.push({ kind: 'projectileEnd', weapon: f.weapon, player: f.player, projectile: f.id,
           at: to(at, 100), from: to(f.p.at, 100), hit });
-        if (hit && hit !== 'world') this.hurtByHit(f.player, f.p.at, f.damage, hit);
+        if (hit && hit !== 'world') this.hurtByHit(f.player, f.p.at, f.damage, hit, 1, head);
         const burns = hit && weaponById(f.weapon)?.burns;
         if (burns) this.foes.lure(at, burns.lure, this.clock, this.clock + burns.s);
       }

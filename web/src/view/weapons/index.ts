@@ -11,7 +11,8 @@ import { launcherView } from './launcher/launcher-view';
 import { mgView } from './mg/mg-view';
 import { pumpgunView } from './pumpgun/pumpgun-view';
 import { revolverView } from './revolver/revolver-view';
+import { sniperView } from './sniper/sniper-view';
 import { waterView } from './water/water-view';
 import type { WeaponView } from './weapon-view';
 
-export const WEAPON_VIEWS: readonly (() => WeaponView)[] = [mgView, launcherView, revolverView, pumpgunView, crossbowView, katanaView, crowbarView, batView, axeView, fistsView, flareView, fuelView, waterView];
+export const WEAPON_VIEWS: readonly (() => WeaponView)[] = [mgView, launcherView, revolverView, pumpgunView, crossbowView, sniperView, katanaView, crowbarView, batView, axeView, fistsView, flareView, fuelView, waterView];

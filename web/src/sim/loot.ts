@@ -32,7 +32,7 @@ export const DROPPED = 300;
 const WEIGHTS: readonly [Item, number][] = [
   ['bandage', 30],
   ...CARRIED.filter((w) => w.kit === 'primary' || w.id === 'flare').map((w): [Item, number] => [`ammo:${w.id}`, w.id === 'launcher' ? 3 : 8]),
-  ...CARRIED.map((w): [Item, number] => [w.id, ({ mg: 1.5, launcher: 1, pumpgun: 2, crossbow: 2, katana: 1.5, axe: 2, flare: 2.5, fuel: 4 } as Record<string, number>)[w.id] ?? 3]),
+  ...CARRIED.map((w): [Item, number] => [w.id, ({ mg: 1.5, launcher: 1, pumpgun: 2, crossbow: 2, sniper: 1, katana: 1.5, axe: 2, flare: 2.5, fuel: 4 } as Record<string, number>)[w.id] ?? 3]),
 ];
 const TOTAL = WEIGHTS.reduce((s, [, n]) => s + n, 0);
 

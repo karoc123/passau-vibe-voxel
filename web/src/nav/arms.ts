@@ -30,6 +30,8 @@ export class Arms {
   private sim: SimClient | null = null;
   // a weapon expected in the kit, to take into the hand when it is there
   private wanted: { slot: number; id: WeaponId } | null = null;
+  // the scope's step looked through (1..: Weapon.scope's) and the weapon it is on: another in hand looks without it
+  private scoped: { slot: number; id: WeaponId; step: number } | null = null;
 
   private get held() { return this.sim?.kit()?.held ?? NOTHING; }
 
@@ -37,7 +39,13 @@ export class Arms {
   get weapon(): Weapon | null { return weaponIn(this.held, this.slot); }
 
   select(slot: number) {
-    if (weaponIn(this.held, slot)) this.slot = slot;
+    if (weaponIn(this.held, slot)) this.to(slot);
+  }
+
+  // (another slot in hand: its scope, if any, not looked through)
+  private to(slot: number) {
+    if (slot !== this.slot) this.scoped = null;
+    this.slot = slot;
   }
 
   /** the weapon asked for (the orbit menu's) into the hand as soon as the host has put it in the kit */
@@ -50,8 +58,31 @@ export class Arms {
     const n = KIT_SLOTS.length;
     for (let k = 1; k <= n; k++) {
       const s = ((this.slot - 1 + step * k) % n + n) % n + 1;
-      if (weaponIn(this.held, s)) { this.slot = s; return; }
+      if (weaponIn(this.held, s)) { this.to(s); return; }
     }
+  }
+
+  /** the scope of the weapon in hand to its next magnification, after the last off again (the right button) */
+  scope() {
+    const w = this.weapon, n = w?.scope?.length ?? 0;
+    if (!w || !n) return;
+    const step = this.magnification > 1 && this.scoped ? this.scoped.step + 1 : 1;
+    this.scoped = step <= n ? { slot: this.slot, id: w.id, step } : null;
+  }
+
+  /** the scope off (the walk left, the player down) */
+  unscope() { this.scoped = null; }
+
+  /** how much the scope looked through magnifies (1: none) */
+  get magnification() {
+    const z = this.scoped, w = this.weapon;
+    return z && w?.scope && z.slot === this.slot && z.id === w.id ? w.scope[z.step - 1] ?? 1 : 1;
+  }
+
+  /** the field of view (degrees) of eyes that see base without the scope */
+  fov(base: number) {
+    const m = this.magnification;
+    return m === 1 ? base : 2 * Math.atan(Math.tan(base * Math.PI / 360) / m) * 180 / Math.PI;
   }
 
   /** the rounds of the weapon in hand, or null: one without a magazine */
@@ -93,7 +124,7 @@ export class Arms {
   update(dt: number, sim: SimClient | null, h: number, pitch: number, camera: THREE.Camera, held = false, gun?: { weapon: WeaponId; from?: Vec3; to: () => Vec3; flash?: () => void }) {
     this.sim = sim;
     this.wait = Math.max(0, this.wait - dt);
-    if (this.wanted && this.held[this.wanted.slot - 1] === this.wanted.id) { this.slot = this.wanted.slot; this.wanted = null; }
+    if (this.wanted && this.held[this.wanted.slot - 1] === this.wanted.id) { this.to(this.wanted.slot); this.wanted = null; }
     // (an emptied slot: the hand goes to what is still carried, bare hands at the least)
     if (!gun && !this.weapon) this.cycle(1);
     const w = gun ? weaponById(gun.weapon) : this.weapon;

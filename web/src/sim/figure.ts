@@ -15,6 +15,9 @@ export const CHEST = 1.2 * FIGURE_SCALE;
 export const BODY_R = 0.3 * FIGURE_SCALE;
 /** the body's height (m) as the walker meets a ceiling and as a shot meets it */
 export const BODY_HEAD = 1.9 * FIGURE_SCALE;
+/** how far (m) down from the top of a figure's shot box its head reaches: a shot meeting the box higher meets the head
+ * (a grown-up's neck at ~1.5 m) */
+export const HEAD_DEPTH = BODY_HEAD - 1.5 * FIGURE_SCALE;
 /** a rider of a bike in the street: their legs drawn RIDE_SIT of their length, their feet RIDE_UP m up (the hips on
  * the saddle where a grown-up's were), the top of their head RIDER_TOP m over the ground */
 export const RIDE_SIT = 0.82;

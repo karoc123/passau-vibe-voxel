@@ -6,6 +6,7 @@ import type { EntityRef, WeaponId } from '../contract/ids';
 import type { SwingStyle } from '../contract/events';
 import type { KitSlot } from '../contract/snapshot';
 import type { DamageKind } from '../toughness';
+import { HEAD_DEPTH } from '../figure';
 
 /** the world's voxels as a ray sees them: the distance along unit d from o to the first solid voxel (Infinity: none
  * within max); hold: the voxels within r m of these points (map x, z) kept loaded, those of the call before let go */
@@ -39,8 +40,8 @@ export function fewBodies(voxels: VoxelRay | null, bodies: readonly Body[]): Sho
   return { voxels, bodies: () => bodies, along: (_ax, _az, _bx, _bz, fn) => { for (const b of bodies) fn(b); } };
 }
 
-/** what a shot did: from at to to, what stopped it (null: nothing within its range) */
-export interface Shot { kind: 'ray'; at: Vec3; to: Vec3; hit: EntityRef | 'world' | null }
+/** what a shot did: from at to to, what stopped it (null: nothing within its range); head: it met a figure's head */
+export interface Shot { kind: 'ray'; at: Vec3; to: Vec3; hit: EntityRef | 'world' | null; head?: true }
 
 /** A ballistic projectile followed across ticks until its first contact or time limit. */
 export interface Projectile {
@@ -82,6 +83,10 @@ export interface Weapon {
   rate: number;
   /** how far a shot on foot throws its player's aim up and (either way, at most) aside (rad): the page's alone */
   kick?: { pitch: number; yaw: number };
+  /** its scope's magnifications, stepped through by the right button and back to none: the page's alone */
+  scope?: readonly number[];
+  /** a shot of it that flies is heard where it leaves, as a ray's is (a rifle's; a bolt's or a flare's is not) */
+  loud?: true;
   /** One full action cycle (1/rate seconds) between accepted shots. */
   cycle?: true;
   /** what a carried weapon that fires holds: rounds in its magazine, the time a reload takes (s), the rounds carried
@@ -99,8 +104,9 @@ export interface Weapon {
   wets?: true;
   /** a shot of it that came down burns there for s s, the zombies within lure m going to it (the flare gun) */
   burns?: { readonly s: number; readonly lure: number };
-  /** what it does to what it hits: points of a kind (a blast's at its middle, none at reach m from it) */
-  damage: { kind: DamageKind; points: number; reach?: number } | null;
+  /** what it does to what it hits: points of a kind (a blast's at its middle, none at reach m from it); head: the
+   * points of a hit on a figure's head, if they are not the same */
+  damage: { kind: DamageKind; points: number; reach?: number; head?: number } | null;
   /** fired along unit dir by a shooter running over the ground at run (m/s; none: standing, in a seat, in the air) */
   fire(world: ShotWorld, from: Vec3, dir: Vec3, run?: { x: number; z: number }): Outcome;
 }
@@ -116,7 +122,7 @@ export function aimDir(h: number, pitch: number): Vec3 {
 
 /** a ray from o along unit d through world, up to max m: where it stops and what stopped it */
 export function trace(world: ShotWorld, o: Vec3, d: Vec3, max: number): Shot {
-  let t = Math.min(max, world.voxels?.raycast(o, d, max) ?? Infinity), hit: Shot['hit'] = t < max ? 'world' : null;
+  let t = Math.min(max, world.voxels?.raycast(o, d, max) ?? Infinity), hit: Shot['hit'] = t < max ? 'world' : null, met: Body | null = null;
   // (only the bodies near the ray's track on the map: the crowd is thousands, and their poses read the ground's voxels,
   // so asking them all would load the map)
   const ex = o.x + d.x * t, ez = o.z + d.z * t;
@@ -124,9 +130,13 @@ export function trace(world: ShotWorld, o: Vec3, d: Vec3, max: number): Shot {
     const reach = reachOf(b);
     if (segDist2(o.x, o.z, ex, ez, b.x, b.z) > reach * reach) return;
     const tb = boxHit(o, d, b);
-    if (tb < t) { t = tb; hit = { kind: b.entity.kind, id: b.entity.id }; }
+    if (tb < t) { t = tb; hit = { kind: b.entity.kind, id: b.entity.id }; met = b; }
   });
-  return { kind: 'ray', at: { ...o }, to: { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t }, hit };
+  const shot: Shot = { kind: 'ray', at: { ...o }, to: { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t }, hit };
+  // (a figure's box: a player's, an NPC's, a passer-by's; a vehicle has no head)
+  const m = met as Body | null;
+  if (m && (m.entity.kind === 'avatar' || m.entity.kind === 'person') && shot.to.y >= m.y + m.ht - HEAD_DEPTH) shot.head = true;
+  return shot;
 }
 
 /** the distance along unit d from o into body b (Infinity: it misses; 0: o is inside) */
