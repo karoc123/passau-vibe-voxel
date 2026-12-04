@@ -89,6 +89,9 @@ def main(argv):
         return 0
     t0 = time.time()
     f.unlink(missing_ok=True)
+    for p in outs:  # an agent worktree's link to the main checkout's file (tools/wt.sh setup): the step writes its own
+        if (q := Path(p.partition("#-")[0])).is_symlink():
+            q.unlink()
     r = subprocess.run(cmd)
     if r.returncode:
         return r.returncode

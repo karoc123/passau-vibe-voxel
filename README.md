@@ -208,7 +208,8 @@ blocks where they look. What makes
 a region's core independent of what lies beyond its halo: the volume's floor and the rivers' level pinned per project
 (`aoi.BASE`, `aoi.RIVER_LEVEL`), noise and hashes on the project grid's coordinates (fixed to EPSG:25832, `aoi.py`),
 a palette registry (`scripts/palette.json`: ids never depend on the order colours are met; a build adds new colours
-to it, sorted), a feature decided over its whole outline when it spans under 192 m, and beyond that (a long lawn,
+to it, sorted, each a line of its own after the last that begins with its comma, so that two branches' appends merge
+line by line), a feature decided over its whole outline when it spans under 192 m, and beyond that (a long lawn,
 car park or untagged path) over its whole outline too, from counts made by every region over its core in a feature
 pass before the regions and added up by the driver (`scripts/features.py`, `data/cache/features.json`), sizes
 and levels of connected areas (the rivers' bodies, straw fields) counted within a window of 192 m, nearest-cell fills
@@ -440,20 +441,25 @@ Page globals for the console and agent tools (none needed by the viewer): `windo
 
 ## Agent tools (checking a change)
 
-All run from `web/` with no GPU. `npm` is not on PATH: use `tools/wt.sh` (`setup` first in a git worktree; it links
-the main checkout's `node_modules` and data). Each tool's header says what it checks and its options.
+All run from `web/` with no GPU. `npm` is not on PATH: use `tools/wt.sh` (`setup` first in a git worktree; it
+fast-forwards the branch to main where it can and links the main checkout's `node_modules`, data and the pipeline's
+large inputs under `data/`: a region rebuilt there, `voxelize.py --only`, needs no copy, and what the build writes stays
+in the worktree; `tools/wt.sh vite-own PORT` serves the worktree's own `web/public`, a
+branch's rebuilt data). Each tool's header says what it checks and its options.
 
 **Gates: `node tools/gates.mjs`** (`tools/wt.sh gates`). tsc and the headless checks in parallel, a PASS / FAIL table,
-exit code 1 on a failure. Each gate names the files it guards (`paths` in `GATES`); `--changed [REF]` runs only the
+exit code 1 on a failure. A gate that failed runs once more at the end, alone, and fails only if it fails then too
+(`PASS (retried alone)`: a timing budget missed under the others' load). Each gate names the files it guards (`paths` in `GATES`); `--changed [REF]` runs only the
 gates whose paths match what changed since REF (default `main`, from the merge-base; uncommitted and untracked files
-too) and says which gate ran for which file; tsc always runs, a change to a `CORE` file (`src/core/`,
+too) and says which gate ran for which file; `--since REF` the same for the commits `REF..HEAD` alone (`--since
+ORIG_HEAD` after a merge); tsc always runs, a change to a `CORE` file (`src/core/`,
 `sim/contract/`, the tools' shared files, package.json, tsconfig) runs them all. Before a merge `--changed`; the
 whole fast set after a series of merges. `--list` shows every gate, its set, what it guards and its paths, and checks
 that every file of `src/` and `tools/` is in a gate's paths or in `UNGATED` (the gate `gate-coverage`: a new package
 needs a gate or a line there); name gates to run only those; `--full` adds the slow ones; `--golden FILE` adds the
 mesher's byte comparison (record it before the change with `node tools/mesh-golden.mjs write FILE`); `-v` prints
 every gate's output. The gate `load` times the network host (one player firing alone, then 16 players by the cathedral, ~50 s, up to three runs):
-it runs after the others, alone, and a machine busy with other work can fail it; run it again by name. The gate `knip` fails on an unused file, export or dependency; a module only a tool loads by name
+it runs after the others, alone; a machine busy with other work can still fail it. The gate `knip` fails on an unused file, export or dependency; a module only a tool loads by name
 (`imp('src/...')`, real-city's `load('...')`) is an entry through `web/knip.config.js`, a name loaded any other way
 goes in its `ignore`. The pipeline's quick gates:
 `scripts/check.sh` (`--fixture` adds `check.py verify` on the fixture map, minutes; some verify failures exist on main,

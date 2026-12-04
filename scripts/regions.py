@@ -79,6 +79,25 @@ def rdir(w):
     return CACHE / f"{w.r0}_{w.c0}"
 
 
+LINKED = ("core.npz", "vol.npz")  # a region's large files, which only its own build writes
+
+
+def own_regions(ws):
+    """an agent worktree's regions linked to the main checkout's (tools/wt.sh setup) made its own before anything
+    writes them: its small files copied, its core.npz and vol.npz still linked until it is built here (build)"""
+    import shutil
+    for w in ws:
+        d = rdir(w)
+        if not d.is_symlink():
+            continue
+        src = d.resolve()
+        d.unlink()
+        shutil.copytree(src, d, ignore=lambda _, names: [n for n in names if n in LINKED])
+        for n in LINKED:
+            if (src / n).exists():
+                (d / n).symlink_to(src / n)
+
+
 FTABLE = Path("data/cache/features.json")  # the large features' decisions (features.py), what the regions look up
 
 
@@ -167,6 +186,9 @@ def build(ws, jobs, fpass=False, budget=None):
             ra, rb, ca, cb = (w.r0, w.r1, w.c0, w.c1) if fpass else w.region(region.HALO, nodes=False)
             out = rdir(w) / "fpass" if fpass else rdir(w)
             out.mkdir(parents=True, exist_ok=True)
+            for n in LINKED:  # (the main checkout's, own_regions: the build writes its own)
+                if (out / n).is_symlink():
+                    (out / n).unlink()
             env = dict(os.environ, VOXEL_REGION=f"{ra},{rb},{ca},{cb}", VOXEL_CORE=f"{w.r0},{w.r1},{w.c0},{w.c1}",
                        VOXEL_OUT=str(out), VOXEL_OSM=str(rdir(w) / "osm.json"), PYTHONUNBUFFERED="1")
             if fpass:
@@ -350,9 +372,12 @@ def main(argv):
     DBG.mkdir(parents=True, exist_ok=True)
     levels = tiles.manifest(aoi.MAP_D, aoi.MAP_W)
     tiles.remove_stale(OUT / "tiles", levels, note, split=True, boxes=aoi.BOXES)
+    own_regions(ws)
     osm_hashes = region_inputs.cut_osm(ws, rdir)
     import sidecar
     for p in region_inputs.RASTERS:  # (uncompressed copies of the map-sized inputs: what the regions read of them)
+        if sidecar._dir(p).is_symlink() and sidecar.fresh(p) is None:  # (the main checkout's, of its own input)
+            sidecar._dir(p).unlink()
         sidecar.ensure(p)
     just = pick(ws, argv[argv.index("--just") + 1], "--just") if "--just" in argv else None
     if just is not None and ("--only" in argv or "--force" in argv):
@@ -390,7 +415,7 @@ def main(argv):
         known = {tuple(e) for e in reg["palette"]}
         add = [list(e) for e in new if e not in known]
         note(f"palette: {len(add)} new colours added to scripts/palette.json")
-        _write_palette(reg, add)
+        _write_palette(add)
         again = [w for w in ws if res[w]["new_palette"]]
         stats.update(build(again, jobs, budget=budget))
         res.update({w: json.load(open(rdir(w) / "out.json")) for w in again})
@@ -623,8 +648,9 @@ def hist_median(hists):
     return (lo_v + hi_v) / 2
 
 
-def _write_palette(reg, add):
-    pal = reg["palette"] + add
-    s = '{"about": ' + json.dumps(reg["about"], ensure_ascii=False) + ',\n "palette": [\n'
-    s += ",\n".join("  " + json.dumps(e) for e in pal) + "\n ]\n}\n"
-    (HERE / "palette.json").write_text(s)
+def _write_palette(add):
+    """the new colours, each a line of its own before the registry's closing bracket, beginning with its comma: no line
+    already there changes, so two branches' appends merge line by line (.gitattributes merge=union)"""
+    f = HERE / "palette.json"
+    head, tail = f.read_text().rsplit("\n ]", 1)
+    f.write_text(head + "".join(f"\n  ,{json.dumps(e)}" for e in add) + "\n ]" + tail)

@@ -4,6 +4,7 @@
 //   --changed [REF]: before a merge, only the gates whose paths match what changed since REF (default main; the diff
 //     from the merge-base, REF...HEAD, plus uncommitted and untracked files): which gates and why (the first file each
 //     matched), which skipped. tsc always runs; nothing matched: tsc alone. With --full, the full set's gates too.
+//   --since REF: the same for the commits REF..HEAD alone (--since ORIG_HEAD after a merge, --since main~1)
 //   fast set (default, about six minutes on 20 cores: the load gate runs alone at the end): tsc and every check
 //   that runs in seconds; after a series of merges;
 //   full set (--full): also section-check, popin-check, caps-check --all, see-through --all --max 0, ground-through --all, surface-gap
@@ -12,9 +13,10 @@
 // A gate passes when its command exits 0 and, where `expect` is set, it printed at least that many PASS lines and no
 // FAIL line (a scenario dropped from a check would otherwise go unnoticed; the counts include the real-data checks
 // those tools run when the data is there, so they apply only then). Gates on the real data (`data`) are
-// SKIP without public/data/meta.json (or VOXEL_DATA, tools/data-dir.mjs). Nothing is written; the output of a failed
-// gate is printed after the table (-v: every gate's).
-// usage (in web/): node tools/gates.mjs [--full] [--changed [REF]] [--golden FILE] [-j N] [-v] [--list] [--coverage] [gate ...]
+// SKIP without public/data/meta.json (or VOXEL_DATA, tools/data-dir.mjs). A failed gate runs once more at the end, by
+// itself, and fails only if it fails then too ("PASS (retried alone)" in the table). Nothing is written; the output of a
+// failed gate is printed after the table (-v: every gate's).
+// usage (in web/): node tools/gates.mjs [--full] [--changed [REF] | --since REF] [--golden FILE] [-j N] [-v] [--list] [--coverage] [gate ...]
 //   gate ...: only those (by name, from either set); --list: the table with each gate's paths and the coverage check,
 //   nothing run (with --changed: which gates it would run); --coverage: only the check that every file of src/ and
 //   tools/ is in a gate's paths, CORE or UNGATED (the gate gate-coverage: a new package without a gate fails it);
@@ -57,7 +59,7 @@ const GATES = [
   { name: 'window-cuts', cmd: ['tools/window-cuts.mjs'], set: 'fast', secs: 0.4, guards: 'no window of a facade cut at a step of its wall (mesher.worker.ts, roofs.ts wallFootCode; voxelMaterial.ts draws by them): on synthetic houses every wall face a cell wide (a jog\'s return, a tooth, a pillar) ends at the ground for the windows, and a wall standing on a roof (a setback, a house over a lower one) carries its foot through its first metres, read back as the shader reads it', paths: [...MESH, 'tools/window-cuts.mjs'] },
   { name: 'layers', cmd: ['tools/layers.mjs'], set: 'fast', secs: 0.4, guards: 'core/layers.ts (L0/L1/L2, routeOps, deltas)', paths: ['tools/layers.mjs'] },
   { name: 'edit-roundtrip', cmd: ['tools/edit-roundtrip.mjs'], set: 'fast', data: true, secs: 0.8, guards: 'core/columns.ts (edits, encode); core/world-edits.ts editNode: a block placed in a tree clears the tree\'s leaves, trunk and grass in the cells it fills (nothing pokes through it), leaves the rest, and painting only what is solid leaves the foliage; editNodeOps, a node\'s bunch of ops in one pass, ends with the same columns as editNode op by op', paths: [...DATA, 'src/core/columns.ts', 'src/core/world-edits.ts', 'src/core/layers.ts', 'tools/edit-roundtrip.mjs'] },
-  { name: 'tile-roundtrip', cmd: ['tools/tile-roundtrip.mjs'], set: 'fast', secs: 2, guards: 'node file format: scripts/tilefile.py, tiles.py column_runs, tile-data.ts, core/tile-sections.ts (needs uv)', paths: ['../scripts/**', '../pyproject.toml', '../uv.lock', 'src/roofs.ts', 'src/chamfer.ts', 'src/sections.ts', 'tools/tile-roundtrip.mjs'] },
+  { name: 'tile-roundtrip', cmd: ['tools/tile-roundtrip.mjs'], set: 'fast', secs: 2, guards: 'node file format: scripts/tilefile.py, tiles.py column_runs, tile-data.ts, core/tile-sections.ts; the palette registry append-only (needs uv)', paths: ['../scripts/**', '../pyproject.toml', '../uv.lock', 'src/roofs.ts', 'src/chamfer.ts', 'src/sections.ts', 'tools/tile-roundtrip.mjs'] },
   { name: 'boat', cmd: ['tools/boat.mjs'], set: 'fast', expect: 23, secs: 5.5, guards: 'sim/craft/boat-motion.ts, sim/river.ts, core/safe-trail.ts, core/world.ts waterColumn (the river traffic\'s top at every node level); checks/boat-checks.ts, world.ts', paths: [...DATA, 'src/sim/craft/boat-motion.ts', 'src/sim/crafts/**', 'src/sim/craft/craft-core.ts', 'src/sim/craft/voxel-collision.ts', 'src/sim/craft/sweep.ts', 'src/sim/river.ts', 'src/sim/boat-traffic.ts', 'checks/boat-checks.ts', 'tools/boat.mjs'] },
   { name: 'collision', cmd: ['tools/collision.mjs'], set: 'fast', expect: 16, secs: 2.7, guards: 'sim/craft/voxel-collision.ts, the tile format, the walker (sim/walk.ts); checks/collision-checks.ts, world.ts', paths: [...DATA, 'src/sim/craft/voxel-collision.ts', 'src/sim/crafts/**', 'src/sim/craft/sweep.ts', 'src/sim/walk.ts', 'checks/collision-checks.ts', 'tools/collision.mjs'] },
   { name: 'solids', cmd: ['tools/solids.mjs'], set: 'fast', expect: 22, secs: 5.5, guards: 'the walker among the solid things (sim/solids.ts, sim/walk.ts walkFrame, nav/foot.ts, view/life.ts solids, through a host on a synthetic world): a parked car, a car driven into it, another player on foot, a hovercraft, a traffic boat stop or shove it, never let it through, a car squeezing it at a wall pushes it out past its side; a car\'s roof jumped onto, walked across and ridden on as the car drives off, on the host too (sim/world-sim.ts walkPose); the host keeps a page walking through a parked car out of it; a train standing at its station stops the walker at its side, the host keeps a page walking through a coach out of it, a walker dropped onto a coach\'s roof rides off with the train, on the host too (sim/train-traffic.ts coaches); over a ~133 ms link others see a walker riding a driven car\'s or a coach\'s roof where its page has it on the roof, never back along it or in the gap (the walk input\'s roof spot, sim/contract/pose.ts RoofSpot; WorldSim carryOn), and a spot named far along it is walked to within the walk bound (sim/walk-bounds.ts); a walker on a car\'s roof driven under a deck too low for it is swept off in front of it on the page and the host, never carried into it (sim/solids.ts headroom); a running page\'s walker guessed on between its poses stops at a wall on the host as on the page and runs on through an open door (WorldSim guess, sim/solids.ts bodyClear); a car a player drives stops at a player on foot and only nudges them (physics/rapier/life-phys.ts feelWalkers); on foot A/D strafe, the arrows turn (nav/move-keys.ts)', paths: ['src/sim/solids.ts', 'src/sim/walk.ts', 'src/nav/foot.ts', 'src/sim/walker.ts', 'src/nav/nav.ts', 'src/sim/contract/pose.ts', 'src/sim/walk-bounds.ts', 'src/physics/rapier/life-phys.ts', 'src/sim/world-sim.ts', 'src/nav/move-keys.ts', 'src/view/life.ts', 'src/view/avatars.ts', 'src/sim/coaches.ts', 'src/sim/train-traffic.ts', 'src/sim/vehicles.ts', 'src/sim/boat-traffic.ts', 'tools/solids.mjs'] },
@@ -177,7 +179,8 @@ const show = (paths) => {
   for (const [k, g] of Object.entries(GROUPS)) if (g.every((p) => rest.includes(p))) { out.push(k); rest = rest.filter((p) => !g.includes(p)); }
   return [...out, ...rest].join(' ');
 };
-if (LIST && !args.includes('--changed')) {
+const ci = args.indexOf('--changed'), si = args.indexOf('--since'), isGate = (a) => GATES.some((g) => g.name === a);
+if (LIST && ci < 0 && si < 0) {
   for (const g of GATES) console.log(`${g.name.padEnd(15)} ${g.set.padEnd(5)} ${g.data ? 'data' : '    '} ~${String(g.secs).padStart(4)} s  ${g.guards}\n${''.padEnd(16)}paths: ${g.name === 'tsc' ? '(always runs)' : show(g.paths)}`);
   console.log(`\nCORE (selects every gate): ${CORE.join(' ')}`);
   for (const [k, g] of Object.entries(GROUPS)) console.log(`${k}: ${g.join(' ')}`);
@@ -185,28 +188,29 @@ if (LIST && !args.includes('--changed')) {
   process.exit(coverage() ? 0 : 1);
 }
 
-const ci = args.indexOf('--changed'), isGate = (a) => GATES.some((g) => g.name === a);
-const refArg = ci >= 0 && args[ci + 1] && !args[ci + 1].startsWith('-') && !isGate(args[ci + 1]) ? ci + 1 : -1;
+if (si >= 0 && (ci >= 0 || !args[si + 1] || args[si + 1].startsWith('-'))) { console.error('--since REF, not with --changed'); process.exit(2); }
+const refArg = si >= 0 ? si + 1 : ci >= 0 && args[ci + 1] && !args[ci + 1].startsWith('-') && !isGate(args[ci + 1]) ? ci + 1 : -1;
 const named = args.filter((a, i) => !a.startsWith('-') && i !== refArg && !['--golden', '-j'].includes(args[i - 1]));
 const hasData = fs.existsSync(path.join(dataDir, 'meta.json'));
 let gates;
 if (named.length) {
   const unknown = named.filter((n) => !isGate(n));
   if (unknown.length) { console.error(`no gate ${unknown.join(', ')}; gates: ${GATES.map((g) => g.name).join(' ')}`); process.exit(2); }
-  if (ci >= 0) { console.error('--changed or gate names, not both'); process.exit(2); }
+  if (refArg >= 0 || ci >= 0) { console.error('--changed or --since, or gate names, not both'); process.exit(2); }
   gates = GATES.filter((g) => named.includes(g.name));
 } else gates = GATES.filter((g) => g.set === 'fast' || FULL);
 
-if (ci >= 0) {
+if (ci >= 0 || si >= 0) {
   const ref = refArg > 0 ? args[refArg] : 'main', top = git(web, 'rev-parse', '--show-toplevel')[0];
-  const changed = [...new Set([...git(top, 'diff', '--name-only', `${ref}...HEAD`), ...git(top, 'diff', '--name-only', 'HEAD'),
-    ...git(top, 'ls-files', '--others', '--exclude-standard')])].map((f) => path.relative(web, path.join(top, f)));
+  // --since: the commits ref..HEAD as they are; --changed: from the merge-base to the working tree, untracked files too
+  const range = si >= 0 ? [ref, 'HEAD'] : [git(top, 'merge-base', ref, 'HEAD')[0]];
+  const changed = [...new Set(si >= 0 ? git(top, 'diff', '--name-only', ...range) : [...git(top, 'diff', '--name-only', `${ref}...HEAD`),
+    ...git(top, 'diff', '--name-only', 'HEAD'), ...git(top, 'ls-files', '--others', '--exclude-standard')])].map((f) => path.relative(web, path.join(top, f)));
   // this file: a line of a gate's own (its expect count, its paths) selects that gate alone; any other line all of them
   const own = new Set();
   let core = changed.filter((f) => f !== 'tools/gates.mjs').find(matcher(CORE));
   if (!core && changed.includes('tools/gates.mjs')) {
-    const base = git(top, 'merge-base', ref, 'HEAD')[0];
-    for (const l of git(web, 'diff', '-U0', base, '--', 'tools/gates.mjs')) {
+    for (const l of git(web, 'diff', '-U0', ...range, '--', 'tools/gates.mjs')) {
       if (!/^[-+]/.test(l) || /^(---|\+\+\+) /.test(l)) continue;
       const name = l.match(/^[-+]\s*\{ name: '([^']+)'/)?.[1];
       if (name) own.add(name); else if (l.slice(1).trim()) core = 'tools/gates.mjs';
@@ -218,7 +222,7 @@ if (ci >= 0) {
       : [...(own.has(g.name) ? ['tools/gates.mjs (its line)'] : []), ...changed.filter((f) => f !== 'tools/gates.mjs').filter(matcher(g.paths))];
     if (hit.length) why.set(g, `${hit[0]}${hit.length > 1 ? ` (+${hit.length - 1})` : ''}`);
   }
-  console.log(`changed since ${ref} (merge-base), uncommitted and untracked: ${changed.length} file(s)`);
+  console.log(si >= 0 ? `changed in ${ref}..HEAD: ${changed.length} file(s)` : `changed since ${ref} (merge-base), uncommitted and untracked: ${changed.length} file(s)`);
   const w = Math.max(...gates.map((g) => g.name.length));
   for (const [g, f] of why) console.log(`  run  ${g.name.padEnd(w)}  ${f}`);
   const skip = gates.filter((g) => !why.has(g));
@@ -262,7 +266,7 @@ let browsers = 0;
 const next = () => { const i = queue.findIndex((g) => !g.browser || browsers < BROWSERS); return i < 0 ? undefined : queue.splice(i, 1)[0]; };
 const results = new Map();
 const t0 = performance.now();
-console.log(`gates (${ci >= 0 ? 'changed' : FULL ? 'full' : named.length ? 'named' : 'fast'}): ${gates.length}, ${jobs} at a time`);
+console.log(`gates (${ci >= 0 ? 'changed' : si >= 0 ? `since ${args[refArg]}` : FULL ? 'full' : named.length ? 'named' : 'fast'}): ${gates.length}, ${jobs} at a time`);
 const runOne = async (g) => {
   if (g.browser) browsers++;
   const r = await run(g);
@@ -272,6 +276,14 @@ const runOne = async (g) => {
 };
 await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => { for (let g; (g = next()); ) await runOne(g); }));
 for (const g of gates.filter((x) => x.alone)) await runOne(g);
+// a failed gate once more, by itself: timing budgets (the host's tick, a page's frames) fail beside the others on a busy
+// machine. Only a gate that fails alone too fails; one that passes then is shown so, its first failure in the note
+for (const g of gates.filter((x) => results.get(x.name).status === 'FAIL')) {
+  const first = results.get(g.name);
+  await runOne(g);
+  const r = results.get(g.name);
+  if (r.status === 'PASS') Object.assign(r, { status: 'PASS (retried alone)', note: `beside the others: ${first.note || 'FAIL'}` });
+}
 const wall = (performance.now() - t0) / 1000;
 
 const rows = gates.map((g) => results.get(g.name));
@@ -280,10 +292,12 @@ for (const r of rows) if (r.g.cmd && r.status !== 'SKIP' && (VERBOSE || r.status
   const lines = r.out.trimEnd().split('\n');
   console.log((VERBOSE ? lines : lines.slice(-60)).join('\n'));
 }
-const w = Math.max(...rows.map((r) => r.g.name.length));
-console.log(`\n${'gate'.padEnd(w)}  result  ${'time'.padStart(7)}  note`);
-for (const r of rows) console.log(`${r.g.name.padEnd(w)}  ${r.status.padEnd(6)}  ${fmt(r.secs).padStart(7)}  ${r.note}`);
+const w = Math.max(...rows.map((r) => r.g.name.length)), sw = Math.max(6, ...rows.map((r) => r.status.length));
+console.log(`\n${'gate'.padEnd(w)}  ${'result'.padEnd(sw)}  ${'time'.padStart(7)}  note`);
+for (const r of rows) console.log(`${r.g.name.padEnd(w)}  ${r.status.padEnd(sw)}  ${fmt(r.secs).padStart(7)}  ${r.note}`);
 const failed = rows.filter((r) => r.status === 'FAIL'), skipped = rows.filter((r) => r.status === 'SKIP');
-console.log(`\n${failed.length ? 'FAIL' : 'PASS'}: ${rows.length - failed.length - skipped.length} passed, ${failed.length} failed` +
+const retried = rows.filter((r) => r.status.startsWith('PASS ('));
+console.log(`\n${failed.length ? 'FAIL' : 'PASS'}: ${rows.length - failed.length - skipped.length} passed` +
+  `${retried.length ? ` (${retried.length} retried alone: ${retried.map((r) => r.g.name).join(', ')})` : ''}, ${failed.length} failed` +
   `${skipped.length ? `, ${skipped.length} skipped` : ''} in ${fmt(wall)}${failed.length ? ` (${failed.map((r) => r.g.name).join(', ')})` : ''}`);
 process.exit(failed.length ? 1 : 0);

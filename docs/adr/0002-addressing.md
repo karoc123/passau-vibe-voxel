@@ -32,7 +32,7 @@ node keys (`s/tx_ty`) shift with the origin. An edit stored in those terms would
 
 - Whatever a build cannot hold (under its floor, outside its map) is clipped for that build only; the op itself stays.
 - The pipeline keeps the palette append-only across builds (`scripts/palette.json`, the registry `scripts/regions.py`
-  appends to); `uv run python scripts/palette_check.py [REV]` checks it against a git revision (HEAD by default) and that
+  appends to); `uv run python scripts/palette_check.py [REV]` checks it against a git revision (HEAD and main by default) and that
   `meta.json` `palette` is the registry's first entries.
 - A building's key lives as long as its source object: an OSM outline redrawn under a new id, or a LoD2 building that
   OSM maps later, gets a new key; references to the old one are then stale and must be reported, not silently moved.
