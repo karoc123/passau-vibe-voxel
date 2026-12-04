@@ -8,7 +8,7 @@
 // as far. A player on a motorbike drawn sitting on its saddle, the one rider on it, on their own page and another's:
 // got on by walking up to it, out of the garage, or from its pillion by the seat switch. One ridden into a wall at ~45
 // km/h throws its rider off, on foot beside it, hurt, the bike lying there and ridden again; one bumped into it at ~15
-// km/h keeps its rider. Then on the real data (when there): the same as the helicopter's for a car of the traffic, its seat taken
+// km/h keeps its rider. Neither breaks the wall; one ridden into it worn, so the crash wrecks it, breaks it there. Then on the real data (when there): the same as the helicopter's for a car of the traffic, its seat taken
 // with the road physics, and the car left parked with the walker beside it; a car rolling slowly and one going at
 // the street's speed each got into from beside it, going on under its new driver; a motorbike of the traffic taken, its
 // rider put off on the footway beside it, running.
@@ -62,6 +62,7 @@ const avatarOf = (c, name) => c.traffic.avatars.find((a) => a.player === name);
 // how far (m, across) a pose is from a footprint's sides (sim/walk-bounds.ts)
 const { fromBox } = await imp('src/sim/walk-bounds.ts');
 const { craftBox, carShape } = await imp('src/sim/solids.ts');
+const { frameOf, gridToMap, absToCellZ } = await imp('src/core/layers.ts');
 const { CEILING } = await imp('src/sim/craft/voxel-collision.ts');
 const { SPAWN_HEIGHT } = await imp('src/sim/craft/craft-collision.ts');
 const { PALETTE, VEHICLES } = await imp('src/sim/vehicles.ts');
@@ -246,9 +247,19 @@ async function scenario(what, host, P, ref, role, box, wait = 2) {
   // a motorbike ridden into the wall: at ~25 km/h or more its rider thrown off beside it (no room ahead), on foot, hurt
   // by the speed, told so on their page, the bike left lying there on its side and ridden again, picked up; a bump
   // slower than that leaves its rider on it, whole
-  const crashInto = async (name, x, kmh) => {
+  // (the craters the host hands on, WorldSim.takeDamage: a crash that wrecks breaks what it hits, one that does not
+  // leaves it whole)
+  const sim = host.sim, take = sim.takeDamage.bind(sim), craters = [], frame = frameOf(data.meta);
+  sim.takeDamage = () => {
+    const d = take();
+    for (const { op } of d) if (op.kind === 'sphere') { const [x, z] = gridToMap(frame, op.col, op.row); craters.push({ x, y: absToCellZ(frame, op.z), z, r: op.r }); }
+    return d;
+  };
+  // worn: the bike's health shot down to before the ride
+  const crashInto = async (name, x, kmh, worn = 0) => {
     const bike = host.sim.traffic.parkAgain({ len: VEHICLES.moto.len, bus: false, vt: 'moto', col: '#808080' }, { x, y: G, z: WALL.z0 - 30, h: 0, pitch: 0, roll: 0 });
-    const p = P.add(name), ref = { kind: 'car', id: bike.id };
+    const p = P.add(name), ref = { kind: 'car', id: bike.id }, broke = craters.length;
+    if (worn) host.sim.hurt(ref, 'bullet', worn);
     walk(p, x + 1.5, G, WALL.z0 - 30);
     await P.tick(3);
     p.c.send({ kind: 'enterSeat', entity: ref, role: 'driver' });
@@ -262,9 +273,14 @@ async function scenario(what, host, P, ref, role, box, wait = 2) {
     }
     await P.tick(10);
     const pose = host.sim.entities.pose(ref), drawn = V.life.drawn('car', bike.id), at = host.sim.players.get(name)?.walk?.pose;
-    return { p, ref, top, pose, roll: drawn?.roll ?? NaN, at, hp: p.c.health(`player:${name}`)?.hp ?? null, role: p.c.seat()?.role };
+    return { p, ref, top, pose, roll: drawn?.roll ?? NaN, at, hp: p.c.health(`player:${name}`)?.hp ?? null, role: p.c.seat()?.role, craters: craters.slice(broke) };
   };
   const fast = await crashInto('bike-fast', 340, 45), slow = await crashInto('bike-slow', 360, 15), f1 = (v) => v?.toFixed(1);
+  const worn = await crashInto('bike-worn', 370, 45, 70), c = worn.craters;
+  check(!fast.craters.length && !slow.craters.length && host.sim.lives.hp(`car:${fast.ref.id}`) > 0,
+    `a motorbike into the wall at ${f1(fast.top)} km/h, hurt (${f1(host.sim.lives.hp(`car:${fast.ref.id}`))}) not wrecked, breaks nothing, nor one bumped into it: no crater (${fast.craters.length}, ${slow.craters.length})`);
+  check(host.sim.wrecked(worn.ref) && c.length === 1 && c[0].z + c[0].r > WALL.z0 + 0.5 && c[0].z - c[0].r < WALL.z0 && Math.abs(c[0].x - 370) < 2 && c[0].r >= 1.5 && c[0].r <= 4,
+    `a worn motorbike into the wall at ${f1(worn.top)} km/h, wrecked (${host.sim.wrecked(worn.ref)}): the wall broken where it hit, one crater (${c.map((q) => `r ${q.r} at x ${q.x}, z ${q.z}, ${q.y - G} m up`).join('; ') || 'none'})`);
   const nose = (r) => r.pose.z + carShape(host.sim.carById(r.ref.id)).hz, apart = fast.at && Math.hypot(fast.at.x - fast.pose.x, fast.at.z - fast.pose.z);
   check(fast.top > 25 && fast.role === 'walker' && apart < 2.5 && fast.at.z < WALL.z0 && fast.hp !== null && fast.hp < 100 && !host.sim.isDown('bike-fast'),
     `a motorbike into a wall at ${f1(fast.top)} km/h: its rider thrown off, on foot beside it (${fast.role}, ${f1(apart)} m from it, short of the wall), hurt (health ${f1(fast.hp)}), on their page`);

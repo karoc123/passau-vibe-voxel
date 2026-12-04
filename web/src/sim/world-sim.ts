@@ -1723,6 +1723,31 @@ export class WorldSim {
     if (t && speed > t.safe) this.hurt(life, kind, (speed - t.safe) * this.tuning.health.perMs);
   }
 
+  // A crash that wrecked vehicle v going along u at speed m/s: what it hit breaks, a crater where it met the voxels
+  // (a ray from its body's middle along its way, as far as its boxes reach and the crater across: its boxes are not
+  // what the crafts' own collision meets, a helicopter's rotor reaches past them, a plane's nose stops short of their
+  // front), else at the point of its boxes furthest along its way; through the weapons' path (every client gets it).
+  // Only a wreck makes one: a bump that costs health leaves the wall whole (owner 2026-12-04), and so do a plane its
+  // own law wrecks at no speed past its type's safe one (one put down without wheels) and a crash into water (the
+  // ground under it is not what it hit)
+  private crashCrater(v: Life & { kind: 'car' | 'craft' }, u: Vec3, speed: number) {
+    const boxes = this.vehicleSolids(v), n = Math.hypot(u.x, u.y, u.z);
+    if (!boxes.length || !(n > 0) || !(speed > (this.toughness(v)?.safe ?? Infinity))) return;
+    const d = { x: u.x / n, y: u.y / n, z: u.z / n }, mid = (b: Solid) => ({ x: b.x, y: b.y + b.top / 2, z: b.z });
+    const o = mid(boxes[0]), r = Math.min(CRASH_CRATER[1], Math.max(CRASH_CRATER[0], Math.round((1 + speed / CRASH_CRATER_MS) * 4) / 4));
+    let far = 0;
+    for (const b of boxes) {
+      const s = Math.sin(b.h), c = Math.cos(b.h), m = mid(b);
+      const e = Math.abs(d.x * s + d.z * c) * b.hz + Math.abs(d.x * c - d.z * s) * b.hx + Math.abs(d.y) * b.top / 2;
+      far = Math.max(far, (m.x - o.x) * d.x + (m.y - o.y) * d.y + (m.z - o.z) * d.z + e);
+    }
+    const L = far + 2 * r, t = this.voxels ? this.voxels.raycast(o, d, L) : Infinity, k = t < L ? t : far;
+    const at = { x: o.x + d.x * k, y: o.y + d.y * k, z: o.z + d.z * k };
+    const water = this.traffic.water?.waterColumn(at.x, at.z, 0, 0)?.water ?? -1;
+    if (water >= Math.min(...boxes.map((b) => b.y)) - 1) return;
+    try { this.damaged.push({ player: 'world', op: crater(at.x, at.y, at.z, r) }); } catch { /* (no world to edit) */ }
+  }
+
   // Those on motorbike id its rider came off (the road physics' word: a hit at speed, a hard landing, a tip over)
   // thrown ahead of it, on foot where they land, each hurt as by a fall at the hit's speed (m/s), the bike left lying
   // there. Never through a wall: a wall hit head on leaves no room ahead, and they land beside it
@@ -1913,7 +1938,13 @@ export class WorldSim {
         // (those thrown off first: what the bike passes on reaches only those still on it)
         const v = this.phys.driverHit(p);
         if (this.phys.cameOff(p)) this.throwOff(s.entity.id, v);
-        if (v) this.crash({ kind: 'car', id: s.entity.id }, 'crash', v);
+        if (v) {
+          const life = { kind: 'car' as const, id: s.entity.id }, was = this.wrecks.has(lifeKey(life));
+          this.crash(life, 'crash', v);
+          // (the hit's way is not kept: a car's hard hits are head on, so along its heading)
+          const at = this.entities.pose(life);
+          if (!was && this.wrecks.has(lifeKey(life)) && at) this.crashCrater(life, { x: Math.sin(at.h), y: 0, z: Math.cos(at.h) }, v);
+        }
       }
       if (s?.role === 'walker' && P.walk) this.fall(p, P.walk);
     }
@@ -2354,6 +2385,8 @@ export class WorldSim {
         hit = Math.max(hit, crash);
         this.crash({ kind: 'craft', id: c.id }, 'crash', hit);
         if (core.crashed || (!was && this.wrecks.has(key))) this.crashed(c, false);
+        // (its way the tick's start's: the crash has taken it)
+        if (!was && this.wrecks.has(key)) this.crashCrater({ kind: 'craft', id: c.id }, { x: vx, y: vy, z: vz }, hit);
       } else if (c.down === 'settling') {
         // (still: a tick's steps taken that moved it nowhere; one waiting for a tile has not come down. A wreck's
         // first tick of dropping moves it 8 mm, a helicopter's of being let down 10)
@@ -2406,6 +2439,10 @@ const CROWD_STOPS = 3, CROWD_AHEAD = 3.5;
 const STUN = 0.35, RUN_OVER = 4;
 // how far (m) one thrown off a vehicle flies ahead of it: the s at its crash's speed, at most m
 const THROWN_S = 0.3, THROWN_FAR = 6;
+// a wrecking crash's crater (m): 1 and 1 more per CRASH_CRATER_MS m/s, from 1.5 (a worn car finished just over its
+// safe speed) to 4 from 60 m/s on (a plane's; a whole car's wreck, ~40 m/s, gets 3, a launcher's): rare, and at most a
+// little over the air strike's bomb: nothing for the edits' bandwidth
+const CRASH_CRATER = [1.5, 4] as const, CRASH_CRATER_MS = 20;
 // (a blast's, a crush's: nobody's own body left out)
 const NOBODY: EntityRef = { kind: 'person', id: -1 };
 // m a zombie's blow at a bystander reaches (a little past its own reach: it drew back at where they were); m/s a

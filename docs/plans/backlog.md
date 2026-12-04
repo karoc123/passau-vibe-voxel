@@ -17,9 +17,6 @@ Commits stay local.
     (the two new ones passengers; the garage text says so); the bomb aimer's view without the nose glass in front of
     the eye, and the bomb seen in hand at that seat; its own bomb, twice the air strike's harm and a larger crater
     (the air strike stays as it is; the `load` gate's bandwidth holds).
-13. **A crash breaks what it hits** (owner 2026-12-04): when a craft or car is wrecked by a crash, a crater on the host at
-    the contact point, sized by speed (clamped), through the weapons' crater path so every client gets it. Only a
-    wreck makes one.
 
 ## The map
 

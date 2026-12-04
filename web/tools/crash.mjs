@@ -1,9 +1,10 @@
 // A craft crashes, through the real host (host/node.ts nodeHost, a client per player over a CloneLink) on a synthetic
 // world with a wall and a pond: every plane type flown into the wall leaves its wreck at the wall's foot under where
-// it hit (not put back in the air), its pilot on foot beside it, hurt and standing, both told to the page; flown into
-// the pond, the wreck afloat there and its pilot swimming beside it; T on one flying puts it back and leaves it
-// whole. A helicopter flown into the wall at its top speed, with a passenger: the same, both out beside it. One crash
-// alone never kills whoever sits in a whole vehicle, by every type's numbers.
+// it hit (not put back in the air), the wall broken there (one crater, as a weapon's), its pilot on foot beside it,
+// hurt and standing, both told to the page; flown into the pond, the wreck afloat there and its pilot swimming beside
+// it; T on one flying puts it back and leaves it whole. A helicopter flown into the wall at its top speed, with a
+// passenger: the same, both out beside it. A bump breaks nothing. One crash alone never kills whoever sits in a whole
+// vehicle, by every type's numbers.
 // usage (in web/): node tools/crash.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
 
@@ -16,6 +17,7 @@ const { makeCore } = await imp('src/sim/crafts/index.ts');
 const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
 const { craftSolids, reach } = await imp('src/sim/solids.ts');
 const { SPAWN_HEIGHT } = await imp('src/sim/craft/craft-collision.ts');
+const { frameOf, gridToMap, absToCellZ } = await imp('src/core/layers.ts');
 
 const fail = [], pass = (s) => console.log(`PASS ${s}`), check = (ok, s) => (ok ? pass(s) : fail.push(s));
 const settle = () => new Promise((r) => setImmediate(r));
@@ -26,6 +28,21 @@ const pond = (x, z) => x > 250 && x < 730 && z > 25 && z < 95;
 const { dir, data } = await synthData({ size: [768, 512], ground: (x, z) => (pond(x, z) ? WATER : G), surface: (x, z) => (pond(x, z) ? 'water' : 'grass'), boxes: [WALL] });
 const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, stands: false }, data), sim = host.sim;
 const traffic = () => ({ roads: [], peds: [], ctrls: [] });
+// the craters the host hands on (the weapons' path, WorldSim.takeDamage), each with its tick and its middle in map metres
+const frame = frameOf(data.meta), take = sim.takeDamage.bind(sim), craters = [];
+sim.takeDamage = () => {
+  const d = take();
+  for (const { op } of d) if (op.kind === 'sphere') { const [x, z] = gridToMap(frame, op.col, op.row); craters.push({ tick: sim.tick, x, y: absToCellZ(frame, op.z), z, r: op.r }); }
+  return d;
+};
+const cratersSince = (t) => craters.filter((c) => c.tick > t);
+// a wrecking crash into the wall: one crater, a metre or more into the wall's face near where it hit, sized between
+// its clamps
+const broke = (since, at) => {
+  const c = cratersSince(since);
+  return { ok: c.length === 1 && c[0].x - c[0].r < WALL.x0 && c[0].x + c[0].r > WALL.x0 + 1 && Math.hypot(c[0].x - at.x, c[0].z - at.z) < 15 && c[0].r >= 1.5 && c[0].r <= 4,
+    text: c.map((q) => `r ${q.r} at x ${q.x}, ${q.y - G} m up, ${f1(Math.hypot(q.x - at.x, q.z - at.z))} m from the craft`).join('; ') || 'none' };
+};
 const all = [];
 const add = (name) => {
   const link = sessionLink(host.connect(name)), c = new MirrorSimClient(new CloneLink(link), traffic(), null, host.hello);
@@ -87,6 +104,8 @@ for (const type of PLANES) {
     const r = await left(P, crashAt, since), ground = r.at.y - G;
     check(crashed && crashAt.x > WALL.x0 - 12 && crashAt.y > G + 30 && r.wreck && r.moved < 0.01 && r.drift < 0.01 && ground > 0 && ground < cfg.RADIUS + 0.1 && f.state === 'crashed',
       `${type} into a wall at ${kmh} km/h: a wreck at the wall's foot under where it hit, not put back (hit at x ${f1(crashAt.x)}, ${f1(crashAt.y - G)} m up; lies ${f1(r.moved)} m from there, ${f1(ground)} m over the ground; a wreck on the host and the page: ${r.wreck})`);
+    const b = broke(since, crashAt);
+    check(b.ok, `${type} into a wall at ${kmh} km/h: the wall broken where it hit, one crater (${b.text})`);
     check(r.out && r.role === 'walker' && r.beside < NEAR && r.w && Math.abs(r.w.y - G) < 0.3 && !r.w.swim,
       `${type} into a wall: its pilot on foot on the ground beside the wreck (${f1(r.beside)} m from it, feet ${f1((r.w?.y ?? NaN) - G)} m over the ground; the page's seat: ${r.role})`);
     check(r.hp < HEALTH.player.max && r.hp > 0 && !r.down && r.page === Math.ceil(r.hp) && r.told && Math.hypot(r.told.to.x - r.w.x, r.told.to.z - r.w.z) < 0.01,
@@ -153,7 +172,8 @@ for (const type of PLANES) {
   let speed = 0;
   const wrecked = await until(P, () => ({ turn: 0, drive: 1, lift: c.core.pose.y < G + 30 ? 1 : 0, side: 0 }), () => { if (!sim.wrecked(id)) speed = Math.max(speed, c.core.motion.speed); return sim.wrecked(id); }, 1200);
   const crashAt = { ...c.core.pose };
-  const r = await left(P, crashAt, since), q = sim.players.get('q'), qw = q?.walk?.pose;
+  const r = await left(P, crashAt, since), q = sim.players.get('q'), qw = q?.walk?.pose, b = broke(since, crashAt);
+  check(b.ok, `a helicopter into a wall at ${Math.round(speed * 3.6)} km/h: the wall broken where it hit, one crater (${b.text})`);
   check(aboard && wrecked && crashAt.x > WALL.x0 - 12 && r.wreck && r.moved < 2 && r.drift < 0.01 && c.core.motion.grounded,
     `a helicopter into a wall at ${Math.round(speed * 3.6)} km/h (its top ${Math.round(top * 3.6)}), a passenger aboard: a wreck let down at the wall's foot (hit at x ${f1(crashAt.x)}; lies ${f1(r.moved)} m from there, on its skids: ${c.core.motion.grounded})`);
   check(r.out && r.beside < NEAR && Math.abs(r.w.y - G) < 0.3 && r.hp > 0 && r.hp < HEALTH.player.max && !r.down,
@@ -167,6 +187,7 @@ for (const type of PLANES) {
 // wheels, likewise
 const whole = (P) => sim.lives.hp(`craft:${P.craft.id}`) === undefined && hp(P.name) === HEALTH.player.max;
 {
+  const bumps = sim.tick;
   const BUMP = { helicopter: { y: 10, input: { turn: 0, drive: 0.2, lift: 0, side: 0 } }, gunship: { y: 10, input: { turn: 0, drive: 0.25, lift: 0, side: 0 } },
     hovercraft: { y: SPAWN_HEIGHT.hovercraft, input: { turn: 0, drive: 0.5, lift: 0, side: 0 } }, paraglider: { y: 40, input: { turn: 0, drive: 0, lift: 0, side: 0 } } };
   let bz = 200;
@@ -191,6 +212,7 @@ const whole = (P) => sim.lives.hp(`craft:${P.craft.id}`) === undefined && hp(P.n
     sim.removeCraft(P.craft.id);
     await tick(2);
   }
+  check(cratersSince(bumps).length === 0, `no bump, skim or landing breaks anything: no crater (${cratersSince(bumps).length})`);
 }
 
 // by the numbers: the most one crash passes on to whoever sits in a whole vehicle of any type is under a player's health
