@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { LifeMeshes, MAX_BIKES, MAX_PEOPLE, OPEN_CARS, setCount } from './meshes';
+import { LifeMeshes, MAX_BIKES, MAX_PEOPLE, OPEN_CARS, setCount, type VehicleMeshes } from './meshes';
+import { NEAR_CARS, NEAR_R } from './near-cars';
 import { farFrom, pt } from '../sim/path';
 import { lerp, wrapAngle } from '../util';
 import { ACTIVE_CELL, activeKey, PED_POP_R, STEP, type CarPose } from '../sim/road-net';
@@ -277,14 +278,29 @@ export class StreetLife {
       const distance = Math.max(1, (Math.hypot(ax, az) + Math.hypot(bx, bz)) / 2);
       return THREE.MathUtils.clamp(Math.atan(c.v * c.v * turn / (G * distance)), -LEAN_MAX, LEAN_MAX);
     };
-    // (each type its own meshes, its instances counted)
+    // (each type its own meshes, its instances counted; near the camera a type's finer look, view/near-cars.ts)
     const n = {} as Record<VehicleId, number>, no = {} as Record<VehicleId, number>;
-    for (const id of VEHICLE_IDS) n[id] = no[id] = 0;
+    const nn = {} as Record<VehicleId, number>, nno = {} as Record<VehicleId, number>;
+    for (const id of VEHICLE_IDS) n[id] = no[id] = nn[id] = nno[id] = 0;
+    // (seen from the camera; without one from the viewer, its height if it has one)
+    const eye = this.viewOn ? this.viewAt : { x: this.viewer.x, y: this.viewer.y, z: this.viewer.z }, R2 = NEAR_R * NEAR_R;
+    // the meshes and the instance a car of type id at (x, y, z) is drawn as, none when its type's are full
+    const slot = (id: VehicleId, open: boolean, x: number, y: number, z: number): [VehicleMeshes, number] | null => {
+      const N = M.near[id];
+      if (N && (x - eye.x) ** 2 + (eye.y === undefined ? 0 : (y - eye.y) ** 2) + (z - eye.z) ** 2 < R2) {
+        if (open && nno[id] < OPEN_CARS) return [N.open, nno[id]++];
+        if (!open && nn[id] < NEAR_CARS) return [N.closed, nn[id]++];
+      }
+      if (open) return no[id] < OPEN_CARS ? [M.open[id], no[id]++] : slot(id, false, x, y, z);
+      return n[id] < MAX_CARS ? [M.vehicles[id], n[id]++] : null;
+    };
     const draw = (c: Car, d: Drawn, lean = 0) => {
       const p = B?.pose(c, a, d);
       if (p && p !== d) { d.x = p.x; d.y = p.y; d.z = p.z; d.h = p.h; d.pitch = p.pitch; d.roll = p.roll; }
-      const t = vehicleOf(c), open = (this.opened.has(c.id) || (!!t.rider && !!c.detachedPose)) && no[t.id] < OPEN_CARS;
-      const V = open ? M.open[t.id] : M.vehicles[t.id], i = open ? no[t.id]++ : n[t.id]++;
+      const t = vehicleOf(c), open = this.opened.has(c.id) || (!!t.rider && !!c.detachedPose);
+      const at = slot(t.id, open, d.x, d.y, d.z);
+      if (!at) return;
+      const [V, i] = at;
       m.compose(pos.set(d.x, d.y, d.z), q.setFromEuler(eu.set(-(d.pitch ?? 0), d.h ?? 0, (d.roll ?? 0) + lean)), sc.set(1, 1, c.len / t.len));
       V.body.setMatrixAt(i, m);
       V.body.setColorAt(i, this.col(c.col));
@@ -314,9 +330,9 @@ export class StreetLife {
       if (c.col === WRECK_COL) wreckSmoke.at(`car:${c.id}`, d.x, d.y + 1, d.z, 0.8);
     }
     T.farCars(this.viewer.x, this.viewer.z, FAR_R, (p, f, len) => {
-      const t = vehicleOf(f), V = M.vehicles[t.id];
-      if (n[t.id] >= MAX_CARS) return;
-      const i = n[t.id]++;
+      const t = vehicleOf(f), at = slot(t.id, false, p.x, p.y, p.z);
+      if (!at) return;
+      const [V, i] = at;
       m.compose(pos.set(p.x, p.y, p.z), q.setFromEuler(eu.set(-p.pitch, p.h, 0)), sc.set(1, 1, len / t.len));
       V.body.setMatrixAt(i, m);
       V.body.setColorAt(i, this.col(f.col));
@@ -324,9 +340,9 @@ export class StreetLife {
     }, this.viewOn ? this.inView : undefined);
     // (the stands' cars the host has not stocked: drawn as it parks them)
     this.stands?.cars((p, vt, col) => {
-      const V = M.vehicles[vt];
-      if (n[vt] >= MAX_CARS) return;
-      const i = n[vt]++;
+      const at = slot(vt, false, p.x, p.y, p.z);
+      if (!at) return;
+      const [V, i] = at;
       m.compose(pos.set(p.x, p.y, p.z), q.setFromEuler(eu.set(0, p.h, 0)), sc.set(1, 1, 1));
       V.body.setMatrixAt(i, m);
       V.body.setColorAt(i, this.col(col));
@@ -338,6 +354,12 @@ export class StreetLife {
       V.body.visible = V.dark.visible = V.head.visible = V.tail.visible = n[id] > 0;
       setCount(no[id], O.body, O.dark, O.head, O.tail, O.pane);
       O.body.visible = O.dark.visible = O.head.visible = O.tail.visible = O.pane.visible = no[id] > 0;
+      const N = M.near[id];
+      if (!N) continue;
+      setCount(nn[id], N.closed.body, N.closed.dark, N.closed.head, N.closed.tail);
+      N.closed.body.visible = N.closed.dark.visible = N.closed.head.visible = N.closed.tail.visible = nn[id] > 0;
+      setCount(nno[id], N.open.body, N.open.dark, N.open.head, N.open.tail, N.open.pane);
+      N.open.body.visible = N.open.dark.visible = N.open.head.visible = N.open.tail.visible = N.open.pane.visible = nno[id] > 0;
     }
     M.headMat.color.setRGB(0.85 + 2.2 * night, 0.82 + 2.0 * night, 0.72 + 1.6 * night);
   }

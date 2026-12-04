@@ -269,7 +269,11 @@ check(Math.abs(took - wantBurn) <= FIRE_POINTS / 2 && sim.lives.hp('player:a') =
 // again drawn as it was
 {
   const look = craftLook('helicopter'), inner = look.look, c = seen(A), frame = { dt: 0.1, alpha: 1, night: 0, now: 0 };
-  const paints = () => { const out = []; look.group.traverse((o) => { if (o.isMesh) out.push(o.material.color.getHex()); }); return out; };
+  const paints = () => { const out = []; look.group.traverse((o) => { if (o.isMesh) out.push(o.material); }); return out; };
+  const hexes = (ms) => ms.map((m) => m.color.getHex());
+  // (a vertex-coloured model's paint is its colours times the material's: a dark one)
+  const char = new THREE.Color(WRECK_COL).getHex();
+  const charred = (m) => m.blending === THREE.AdditiveBlending || m.color.getHex() === char || (m.vertexColors && Math.max(m.color.r, m.color.g, m.color.b) < 0.05);
   // (with a pilot at the controls: a whole one's rotor turns then, on the ground too)
   look.draw({ ...c, pilot: 'p', wreck: false }, frame);
   const before = paints(), spun = inner.rotor.rotation.y;
@@ -284,9 +288,9 @@ check(Math.abs(took - wantBurn) <= FIRE_POINTS / 2 && sim.lives.hp('player:a') =
   const onWreck = [];
   for (let i = 0; i < fires.flames.count; i++) { fires.flames.getMatrixAt(i, m); flame.setFromMatrixPosition(m); onWreck.push(Math.hypot(flame.x - c.core.pose.x, flame.z - c.core.pose.z) < 2); }
   wreckSmoke.update(0.016, { x: 0, y: 0, z: 0 });
-  const after = paints(), char = new THREE.Color(WRECK_COL).getHex();
+  const after = paints();
   check(turning && inner.rotor.rotation.y === r0, `a wreck's rotor stands (it turned before: ${turning})`);
-  check(after.every((h) => h === char), `the wreck is drawn charred (${new Set(after).size} paint, ${after.length} parts)`);
+  check(after.every(charred), `the wreck is drawn charred (${new Set(hexes(after)).size} paint, ${after.length} parts)`);
   check(wreckSmoke.mesh.count > 0 && wreckSmoke.mesh.visible, `smoke rises over it (${wreckSmoke.mesh.count} puffs)`);
   // (the fire B stood in burns too: one fire's flames on the wreck, a glow under each)
   const each = fires.flames.count / A.c.held('fires').length;
@@ -294,15 +298,13 @@ check(Math.abs(took - wantBurn) <= FIRE_POINTS / 2 && sim.lives.hp('player:a') =
     `its fire's flames drawn on it (${onWreck.filter(Boolean).length} of ${onWreck.length}: ${each} a fire), a glow under each fire`);
   look.draw({ ...c, wreck: false }, frame);
   wreckSmoke.update(0.016, { x: 0, y: 0, z: 0 });
-  check(paints().join() === before.join() && wreckSmoke.mesh.count === 0, 'the look given a whole craft again: its paint back, no smoke');
+  check(hexes(paints()).join() === hexes(before).join() && wreckSmoke.mesh.count === 0, 'the look given a whole craft again: its paint back, no smoke');
   // every craft's wreck charred and smoking
   const types = CRAFT_TYPES, bad = [];
   for (const type of types) {
     const l = craftLook(type), core = makeCore(type, DEFAULT_TUNING.crafts), lit = [];
     l.draw({ id: 500, type, pilot: null, placed: true, wreck: true, core }, frame);
     wreckSmoke.update(0.016, { x: 0, y: 0, z: 0 });
-    // (a vertex-coloured model's paint is its colours times the material's: a dark one)
-    const charred = (m) => m.blending === THREE.AdditiveBlending || m.color.getHex() === char || (m.vertexColors && Math.max(m.color.r, m.color.g, m.color.b) < 0.05);
     l.group.traverse((o) => { if (o.isMesh && !charred(o.material)) lit.push(o.material.color.getHexString()); });
     if (lit.length || !wreckSmoke.mesh.count) bad.push(`${type}: ${lit.length} not charred, ${wreckSmoke.mesh.count} puffs`);
   }

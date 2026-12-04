@@ -72,7 +72,8 @@ sh scripts/build_data.sh               # the data, from open sources (see docs/p
 viewer copies one); `focus=bld:<id>|bld:r<id>|street:<id>` with `az=`, `el=`, `fit=`; `crop=R|x0,z0,x1,z1|fit`;
 `date=M-D`, `hour=`, `weather=clear|cloudy|rain|snow`; `ui=0`; `look=d|0`; `server=ws://host:port` (bare: this
 machine, 5300); `play` (no start menu); `seed=`; `zombies=`, `horde=`; `lifephys=0`, `lpnear=`, `lpmax=`;
-`autores=`; and the graphics settings (`res=`, `detail=`, `shadow=`, … each described in `settings.ts`; the URL wins
+`autores=`; `showroom[=x,z]` (the vehicles with a finer look near the camera beside their far look, round that grid
+point or the view's target; `showroom=1932,697&cam=1926,26.8,703.5,1927,25.1,697` the car on the Domplatz); and the graphics settings (`res=`, `detail=`, `shadow=`, … each described in `settings.ts`; the URL wins
 over what the browser stored). Page globals for tools: `__ready`, `__three`, `__streamer`, `__sim`, `__life`.
 
 ## Agent tools

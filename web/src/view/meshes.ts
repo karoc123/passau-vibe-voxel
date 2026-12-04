@@ -6,6 +6,7 @@ import { PALETTE, VEHICLE_IDS, VEHICLES, type Part } from '../sim/vehicles';
 import type { VehicleId } from '../sim/contract/ids';
 import { FIGURE_SCALE } from '../sim/figure';
 import { uploadAttributePrefix } from '../util';
+import { NEAR_CARS, NEAR_LOOKS } from './near-cars';
 export { MAX_BIKES, MAX_PEOPLE };
 
 function box(w: number, h: number, l: number, x: number, y: number, z: number, hex?: number) {
@@ -51,16 +52,27 @@ export interface OpenMeshes extends VehicleMeshes { pane: THREE.InstancedMesh }
 
 const partBox = ([w, h, l, x, y, z, c]: Part, colour: boolean) => box(w, h, l, x, y, z, colour ? new THREE.Color(PALETTE[c as keyof typeof PALETTE]).getHex() : undefined);
 
-function vehicleMeshes(model: readonly Part[], n: number, mats: { body: THREE.Material; dark: THREE.Material; head: THREE.Material; tail: THREE.Material }): VehicleMeshes {
+/** the materials every vehicle of the traffic is drawn with: its paint, its fixed colours, its lamps, its panes */
+export type VehicleMats = Record<keyof OpenMeshes, THREE.Material>;
+export const vehicleMats = (head: THREE.Material): VehicleMats => ({
+  body: paint(), dark: std({ vertexColors: true, roughness: 0.15, metalness: 0.5 }), head, tail: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+  pane: std({ color: PALETTE.glass, roughness: 0.15, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }),
+});
+
+function vehicleMeshes(model: readonly Part[], n: number, mats: VehicleMats): VehicleMeshes {
   const parts = (want: (c: string) => boolean, colour: boolean) => {
     const gs = model.filter((p) => want(p[6])).map((p) => partBox(p, colour));
     return gs.length ? merge(...gs) : new THREE.BufferGeometry();
   };
   const fixed = (c: string) => c !== 'paint' && c !== 'head' && c !== 'tail';
-  const body = instanced(parts((c) => c === 'paint', false), mats.body, n, { shadow: true, color: true });
-  const dark = instanced(parts(fixed, true), mats.dark, n, { shadow: true });
-  const head = instanced(parts((c) => c === 'head', false), mats.head, n);
-  const tail = instanced(parts((c) => c === 'tail', false), mats.tail, n, { color: true });
+  return instancedVehicle({ body: parts((c) => c === 'paint', false), dark: parts(fixed, true), head: parts((c) => c === 'head', false),
+    tail: parts((c) => c === 'tail', false) }, n, mats);
+}
+function instancedVehicle(g: Record<keyof VehicleMeshes, THREE.BufferGeometry>, n: number, mats: VehicleMats): VehicleMeshes {
+  const body = instanced(g.body, mats.body, n, { shadow: true, color: true });
+  const dark = instanced(g.dark, mats.dark, n, { shadow: true });
+  const head = instanced(g.head, mats.head, n);
+  const tail = instanced(g.tail, mats.tail, n, { color: true });
   // Every part follows the same transform. Sharing the attribute also shares its GPU buffer.
   dark.instanceMatrix = head.instanceMatrix = tail.instanceMatrix = body.instanceMatrix;
   return { body, dark, head, tail };
@@ -144,6 +156,29 @@ function paneBox([w, h, l, x, y, z]: Part) {
   return g.setIndex([...i.slice(0, 12), ...i.slice(24, 36)]);
 }
 
+/** a vehicle type's meshes at a level (near: its finer look, view/near-cars.ts, where it has one), closed (the
+ * traffic's) or opened (a player in it), n instances */
+export function typeMeshes(id: VehicleId, level: 'near' | 'far', open: true, n: number, mats: VehicleMats): OpenMeshes;
+export function typeMeshes(id: VehicleId, level: 'near' | 'far', open: boolean, n: number, mats: VehicleMats): VehicleMeshes;
+export function typeMeshes(id: VehicleId, level: 'near' | 'far', open: boolean, n: number, mats: VehicleMats): VehicleMeshes | OpenMeshes {
+  const fine = level === 'near' ? NEAR_LOOKS[id] : undefined;
+  if (fine) {
+    const g = fine(open), V = instancedVehicle(g, n, mats);
+    if (!open) return V;
+    const window = instanced(g.pane, mats.pane, n);
+    window.instanceMatrix = V.body.instanceMatrix;
+    return { ...V, pane: window };
+  }
+  const t = VEHICLES[id];
+  if (!open) return vehicleMeshes(closed(t.model), n, mats);
+  // (open: a player sits in it, or it is out of the traffic; its rider of the traffic's is not)
+  const { parts, panes } = opened(t.model.filter((p) => !t.rider?.includes(p)));
+  const glass = panes.length ? merge(...panes.map(paneBox)) : new THREE.BufferGeometry();
+  const V = vehicleMeshes(parts, n, mats), window = instanced(glass, mats.pane, n);
+  window.instanceMatrix = V.body.instanceMatrix;
+  return { ...V, pane: window };
+}
+
 // instanced meshes for every car (of each type), person, bike and signal head; the simulation writes their matrices
 export class LifeMeshes {
   readonly group = new THREE.Group();
@@ -151,6 +186,8 @@ export class LifeMeshes {
   readonly vehicles = {} as Record<VehicleId, VehicleMeshes>;
   // the same with the cabin seen into (OPEN_CARS each)
   readonly open = {} as Record<VehicleId, OpenMeshes>;
+  /** the types with a finer look near the camera (view/near-cars.ts), closed and opened */
+  readonly near: Partial<Record<VehicleId, { closed: VehicleMeshes; open: OpenMeshes }>> = {};
   readonly body: THREE.InstancedMesh;
   readonly dark: THREE.InstancedMesh;
   readonly head: THREE.InstancedMesh;
@@ -163,16 +200,11 @@ export class LifeMeshes {
   readonly headMat = new THREE.MeshBasicMaterial({ color: 0xfff3dd });
 
   constructor(scene: THREE.Scene, heads: [number, number, number, number, ...number[]][]) {
-    const mats = { body: paint(), dark: std({ vertexColors: true, roughness: 0.15, metalness: 0.5 }), head: this.headMat, tail: new THREE.MeshBasicMaterial({ color: 0xffffff }) };
-    for (const id of VEHICLE_IDS) this.vehicles[id] = vehicleMeshes(closed(VEHICLES[id].model), MAX_CARS, mats);
-    const pane = std({ color: PALETTE.glass, roughness: 0.15, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });
+    const mats = vehicleMats(this.headMat);
     for (const id of VEHICLE_IDS) {
-      // (open: a player sits in it, or it is out of the traffic; its rider of the traffic's is not)
-      const t = VEHICLES[id], { parts, panes } = opened(t.model.filter((p) => !t.rider?.includes(p)));
-      const glass = panes.length ? merge(...panes.map(paneBox)) : new THREE.BufferGeometry();
-      const V = vehicleMeshes(parts, OPEN_CARS, mats), window = instanced(glass, pane, OPEN_CARS);
-      window.instanceMatrix = V.body.instanceMatrix;
-      this.open[id] = { ...V, pane: window };
+      this.vehicles[id] = typeMeshes(id, 'far', false, MAX_CARS, mats);
+      this.open[id] = typeMeshes(id, 'far', true, OPEN_CARS, mats);
+      if (NEAR_LOOKS[id]) this.near[id] = { closed: typeMeshes(id, 'near', false, NEAR_CARS, mats), open: typeMeshes(id, 'near', true, OPEN_CARS, mats) };
     }
     ({ body: this.body, dark: this.dark, head: this.head, tail: this.tail } = this.vehicles.car);
     const P = MAX_PEOPLE + MAX_BIKES;
@@ -192,8 +224,9 @@ export class LifeMeshes {
     this.lamp = instanced(new THREE.BoxGeometry(0.3, 0.3, 0.1), new THREE.MeshBasicMaterial({ color: 0xffffff }), H, { color: true });
     this.pole.count = 0; // (the signals near the focus: poles())
     for (const id of VEHICLE_IDS) {
-      const V = this.vehicles[id], O = this.open[id];
+      const V = this.vehicles[id], O = this.open[id], N = this.near[id];
       this.group.add(V.body, V.dark, V.head, V.tail, O.body, O.dark, O.head, O.tail, O.pane);
+      if (N) this.group.add(N.closed.body, N.closed.dark, N.closed.head, N.closed.tail, N.open.body, N.open.dark, N.open.head, N.open.tail, N.open.pane);
     }
     this.group.add(this.legs, this.torso, this.bike, this.pole, this.lamp);
     scene.add(this.group);
