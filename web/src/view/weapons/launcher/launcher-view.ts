@@ -5,27 +5,22 @@ import { ProjectileView } from '../projectile-view';
 import type { WeaponEvent, WeaponView } from '../weapon-view';
 import { boxModel } from '../weapon-view';
 
-const GRENADES = 16, BLASTS = 8, PUFF_S = 0.15;
+const GRENADES = 16, BLASTS = 8;
 
-/** the grenade launcher's look: a puff at the muzzle, the grenade along the host's arc, a fireball and smoke where it
+/** the grenade launcher's look: the grenade along the host's arc, a fireball and smoke where it
  * bursts (the crater is the world's edit) */
 export function launcherView(): WeaponView {
-  const group = new THREE.Group(), ball = new THREE.IcosahedronGeometry(1, 2);
+  const group = new THREE.Group();
   const shell = new THREE.MeshLambertMaterial({ color: 0x3a4030 });
-  const puffMat = new THREE.MeshBasicMaterial({ color: 0xd8d0c0, transparent: true, depthWrite: false, opacity: 0.6 });
   const grenades = new ProjectileView(group, GRENADES, () => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.2), shell);
     mesh.name = 'grenade';
     return mesh;
   }, FUSE);
   const blasts = new Blasts(group, BLASTS);
-  const puff = new THREE.Mesh(ball, puffMat);
-  puff.visible = false;
-  group.add(puff);
-  let puffT = Infinity;
 
   return {
-    id: 'launcher', group,
+    id: 'launcher', group, fire: { muzzle: [0, 0, 0.38], flash: 'blast' },
     event(e: WeaponEvent, _own, muzzle) {
       if (e.kind === 'launch') grenades.launch(e, muzzle);
       else if (e.kind === 'blast') {
@@ -33,19 +28,7 @@ export function launcherView(): WeaponView {
         blasts.burst(e.at, e.r);
       }
     },
-    fired(muzzle, dir) {
-      puff.position.copy(muzzle).addScaledVector(dir, 0.15);
-      puff.scale.setScalar(0.1);
-      puff.visible = true;
-      puffT = 0;
-    },
     update(dt) {
-      if (puff.visible) {
-        puffT += dt;
-        puff.scale.setScalar(0.1 + puffT * 2);
-        (puff.material as THREE.MeshBasicMaterial).opacity = 0.6 * Math.max(0, 1 - puffT / PUFF_S);
-        if (puffT >= PUFF_S) puff.visible = false;
-      }
       grenades.update(dt);
       blasts.update(dt);
     },

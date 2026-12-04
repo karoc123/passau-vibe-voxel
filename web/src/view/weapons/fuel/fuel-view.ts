@@ -22,7 +22,7 @@ export function fuelView(): WeaponView {
   });
   let next = 0;
   return {
-    id: 'fuel', group, model: canModel,
+    id: 'fuel', group, model: canModel, fire: { by: 'pour' },
     event(e) {
       if (e.kind !== 'shot') return;
       const s = streams[next++ % streams.length], a = new THREE.Vector3().copy(e.at), b = new THREE.Vector3().copy(e.to);

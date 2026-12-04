@@ -39,7 +39,7 @@ export function waterView(): WeaponView {
   let next = 0;
 
   return {
-    id: 'water', group,
+    id: 'water', group, fire: { muzzle: [0, 0, 0], flash: 'spray' },
     event(e) {
       if (e.kind !== 'shot') return;
       const b = bursts[next++ % BURSTS];

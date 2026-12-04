@@ -1,9 +1,18 @@
 import * as THREE from 'three';
 import type { SimEvent } from '../../sim/contract/events';
 import type { EntityRef, WeaponId } from '../../sim/contract/ids';
+import type { FlashKind } from './muzzle-flash';
 
 /** what a weapon's own events are (they name it) */
 export type WeaponEvent = Extract<SimEvent, { weapon: WeaponId }>;
+
+/** how a weapon is seen to fire, by the one shared means (weapons-view.ts, muzzle-flash.ts): a flash of a kind at its
+ * muzzle (a point of its model, the hand's frame: barrel +z, up +y; a mount's weapon without a model: the mount's
+ * point), tracer: its bullets drawn as tracers; or, a weapon with no muzzle, what its fire is seen as instead: its
+ * swing, its throw, its drop, its pour */
+export type FireSign =
+  | { readonly muzzle: readonly [number, number, number]; readonly flash: FlashKind; readonly tracer?: true }
+  | { readonly by: 'swing' | 'throw' | 'drop' | 'pour' };
 
 /** where a vehicle is drawn now (x, y, z, heading), or null: not drawn */
 export type PoseOf = (e: EntityRef) => { x: number; y: number; z: number; h: number } | null;
@@ -12,6 +21,8 @@ export type PoseOf = (e: EntityRef) => { x: number; y: number; z: number; h: num
 export interface WeaponView {
   readonly id: WeaponId;
   readonly group: THREE.Object3D;
+  /** how it is seen to fire */
+  readonly fire: FireSign;
   /** First-person recoil strength relative to the machine gun. */
   readonly recoil?: number;
   /** how far (m) the eyes are shaken now by the page's own last hit */

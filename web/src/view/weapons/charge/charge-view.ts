@@ -47,7 +47,7 @@ export function chargeView(): WeaponView {
     for (const [p, q] of out) if (q === id) out.delete(p);
   };
   const view = {
-    id: 'charge' as const, group, poseOf: null as PoseOf | null,
+    id: 'charge' as const, group, fire: { by: 'throw' } as const, poseOf: null as PoseOf | null,
     ride(f: PoseOf) { view.poseOf = f; },
     model: () => {
       const g = new THREE.Group(), pivot = chargeModel(), remote = remoteModel();

@@ -27,7 +27,7 @@ export function grenadeView(): WeaponView {
   }, GRENADE_FUSE);
   const blasts = new Blasts(group, BLASTS), throws = new Throws();
   return {
-    id: 'grenade', group, recoil: 0.2,
+    id: 'grenade', group, recoil: 0.2, fire: { by: 'throw' },
     // (under a pivot of its own: the throw turns that)
     model: () => { const g = new THREE.Group(), m = grenadeModel(); m.name = 'grenade-pivot'; g.add(m); return g; },
     event(e, _own, muzzle) {

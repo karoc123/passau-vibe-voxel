@@ -155,6 +155,10 @@ for (const e of fs.readdirSync(path.join(web, 'src/sim/weapons'), { withFileType
     guards: `the weapon ${e.name} (src/sim/weapons/${e.name}/, src/view/weapons/${e.name}/) fired through the host on a synthetic world: availability, fire, hits, who is sent them, its view`,
     paths: [`src/sim/weapons/${e.name}/**`, `src/view/weapons/${e.name}/**`, ...WEAPON_CORE] });
 }
+// what every weapon shares: seen to fire, by one means (src/sim/weapons/gate.mjs), any weapon's package changing it
+GATES.push({ name: 'weapon-fire', cmd: ['src/sim/weapons/gate.mjs'], set: 'fast', expect: 18, secs: 3,
+  guards: 'every weapon seen to fire (view/weapons/weapon-view.ts FireSign, weapons-view.ts, muzzle-flash.ts) through the host on a synthetic world: each has a view declaring its sign, a muzzle at its model\'s front; fired on foot its flash on the own page where the held gun\'s muzzle is seen and on another\'s at the figure\'s gun, a tracer where it fires bullets; a swing, throw or pour seen instead; every vehicle\'s gun at its mount',
+  paths: ['src/sim/weapons/**', 'src/view/weapons/**', 'src/sim/seats.ts', 'src/sim/crafts/**', ...WEAPON_CORE] });
 // what every gate stands on: a change here selects them all (sim/contract/ is types and the protocol's number: tsc
 // checks its users, host-smoke its hello, mirror-check its messages; what it describes changes with the files that
 // do it)
