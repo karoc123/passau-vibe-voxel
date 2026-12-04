@@ -3773,6 +3773,10 @@ def landmarks_tunnels(ctx):
     _hand = passau.hand_built()  # (a castle built by hand: its roofs are none of LoD2's planes, roof_planes ships none)
     if _hand is not None:
         ctx.ROOF_GX[_hand] = ctx.ROOF_GY[_hand] = np.nan
+    _walk = passau.walked()  # (a set piece's covered stair, walked on the treads it built)
+    if _walk is not None:
+        walked.ids.update(_walk[0])
+        walked.level[_walk[1] >= 0] = _walk[1][_walk[1] >= 0]
     bored = tunnels.build(vol, g, pal, C, STONE, note, bore_plan, deck_lo, bmask)  # (after the set pieces: the curtain wall stands over the bore)
     bore_ids |= tunnels.building_passages(vol, g, osm, bmask, bored, note)  # (after the set pieces too: the Dom's over the Zengergasse)
     tunnels.rail_under_buildings(vol, g, rail_bed, bmask, note)

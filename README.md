@@ -301,7 +301,12 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
   ZOB's planted roof, LoD2's outline, on slanted post pairs off the bus lanes; the Schanzlturm under its copper roof
   and corbels; the Parkhaus Schanzl's open decks), after Commons photographs by Renardo la vulpo (CC BY-SA 4.0), High
   Contrast (CC BY 3.0 de), Simon Legner (CC BY-SA 4.0), Aconcagua (CC BY-SA 3.0) and -wuppertaler (CC BY 4.0), titles
-  in the module; OSM's walls on the hill as stone
+  in the module; Mariahilf built by hand (`scripts/mariahilf.py`: the pilgrimage church on OSM's outline at LoD2's
+  ridge, white with yellow pilasters and cornice, gabled at its front, its two towers' double copper onions; the
+  covered Wallfahrtsstiege a walkable gallery along OSM's steps, treads rising with the hill under a grey roof, on
+  through the monastery's ground floor to the forecourt, walked by the footpaths as an underpass is), after Commons
+  photographs by Ricardalovesmonuments (CC BY-SA 4.0), Cmcmcm1 (CC BY-SA 4.0), Flocci Nivis (CC BY 4.0), Mattana
+  (CC BY-SA 3.0) and Thomas Ledl (CC BY-SA 4.0), titles in the module; OSM's walls on the hill as stone
   curtain walls and the bastions' faces built sheer; the Poststeg footbridge over the station's tracks.
 - **Labels and camera presets**: `scripts/landmarks.py` (`LABELS`, `EXTRA_LABELS`, `make_views`), plus named parks
   over 2.5 ha (`scripts/labels.py`).
