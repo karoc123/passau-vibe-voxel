@@ -11,7 +11,7 @@ HW = {"motorway": 20, "trunk": 14, "primary": 12, "secondary": 10, "tertiary": 8
 ROADS = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "service",
          "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link", "living_street"}
 # the classes of a through road (a highway's class with _link taken off): what the ground passes of voxelize.py take
-# for a road tunnel, and what makes a layer -1 way an open cut
+# for a road tunnel, and what makes a layer -1 way an open cut without the laser
 MAIN_ROADS = ("motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential")
 _NUM = re.compile(r"\s*(-?[0-9]+(?:[.,][0-9]+)?)")
 
@@ -41,8 +41,8 @@ def underground(t):
     """whether the way is mapped under the ground or under a roof: a tunnel, a building passage, a culvert, a layer or
     a level below 0, covered, indoor, location=underground. The one answer for the volume (voxelize.py leaves such ways
     out of the ground), the traffic (traffic.py drives them only where the volume has a passage: an open cut, a
-    passage under a street, a bore) and the clearance scan's classes (clearance.py). An open cut is a layer -1 way
-    voxelize.py found open to the sky: it sets its layer to 0"""
+    passage under a street, a bore) and the clearance scan's classes (clearance.py). An open cut is a layer or level -1
+    way voxelize.py found open to the sky: it sets its layer and level to 0"""
     return t.get("tunnel") in ("yes", "building_passage", "culvert") or layer_of(t) < 0 \
         or t.get("covered") == "yes" or t.get("indoor") == "yes" or t.get("location") == "underground" \
         or level_of(t) < 0

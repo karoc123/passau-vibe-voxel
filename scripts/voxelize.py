@@ -669,7 +669,18 @@ def ground_classes(ctx):
                 poly = line.buffer(w / 2, cap_style="round")
                 note(f"footbridge {t.get('name') or oid} moved {_off:+.1f} m onto its deck in the surface model")
         if on_bridge(t):
-            key = SURF.get(t.get("surface"), "asphalt") if (hw in ROADS or base in ROADS) else ("cycle" if hw == "cycleway" else SURF.get(t.get("surface"), "paving"))
+            paved = "asphalt" if (hw in ROADS or base in ROADS) else "paving"
+            key = "cycle" if hw == "cycleway" else SURF.get(t.get("surface"), paved)
+            if key in ("grass", "dirt"):
+                # a deck carries grass or soil only where the ortho sees it on the way: a crossing over the
+                # Schanzlbrücke's asphalt tagged surface=grass (OSM way 680118933) lay on the deck as a strip of lawn
+                rr_, cc_ = cells_of(poly)
+                seen = len(rr_) and (np.median(exg[rr_, cc_]) > 0.03 if key == "grass" else
+                                     np.median(cellcol[rr_, cc_, 0].astype(np.float32) - cellcol[rr_, cc_, 2]) > 14
+                                     and np.median(lum[rr_, cc_]) < 150)
+                if not seen:
+                    key = paved
+                    note(f"bridge way {oid}: surface={t.get('surface')} not seen by the ortho on its deck: {paved}")
             bridge_shapes.append((poly, C[key], int(layer_of(t) or 1)))
             bridge_lines.append((line, w / 2, int(layer_of(t) or 1), C[key]))
             bridge_ways.append((oid, t, line, w / 2))
