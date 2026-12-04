@@ -5,8 +5,9 @@ LoD2 has the whole inner castle as one building) goes first. A castle is a row o
 
 A range is a row of a castle's ranges (RANGES, NH_RANGES): which outline, its roof (a hipped roof rising evenly from
 every wall, so a square tower gets a pyramid and an octagon a spire), its walls and windows (a window 1 m wide and 2 m
-high, set a metre into the wall, in bays along each straight face, storeys counted down from the eaves, so a range on
-the slope gets more of them on its low side). The parts that are no outline of OSM's (the chapel's bell tower, the
+high, a metre into the wall on a face along the grid and flush on one off it, in bays along each straight face,
+storeys counted down from the eaves, so a range on the slope gets more of them on its low side; quoins only where
+two faces meet at an outer corner). The parts that are no outline of OSM's (the chapel's bell tower, the
 round towers of the south wall, Niederhaus' tower stump) stand at places read off the orthophoto (DOP20) and the
 surface model (DOM20) in the project grid.
 
@@ -197,7 +198,9 @@ def build(vol, g, pal, osm, lod2, note, castle):
         stump = np.zeros((D, W), bool)
         stump[rr, cc] = True
         stump &= ~union
-        union |= stump
+    # (the stump with the ranges: a cell between it and the Hauptbau is a notch of theirs)
+    _smooth({**shapes, "stump": (None, stump)} if stump is not None else shapes)
+    union = np.logical_or.reduce([m for _, m in shapes.values()] + ([stump] if stump is not None else []))
     keep = np.zeros((D, W), bool)  # the bridges' decks (the gate tower's, over the moat): voxelize.py's, kept
     for _, t, line in osm.lines:
         if t.get("bridge") not in (None, "no"):
@@ -238,6 +241,10 @@ def build(vol, g, pal, osm, lod2, note, castle):
     if stump is not None:
         _stump(V, G, stump, int(round(castle["stump"]["top"] + off)), ids)
         parts.append(f"the tower's stump ({int(stump.sum())} cells)")
+    for oid, (gg, m) in shapes.items():
+        bad = _rough(V, G, gg, m, union, heights[oid][0])
+        assert not bad, f"{name}: range {oid}'s faces off the grid have one-cell bumps or notches at (z, row, col) " \
+                        f"{bad[:5]} (of {len(bad)}), box rows {r0}.., cols {c0}.."
     note(f"{name}: {len(shapes)} ranges and towers on their outlines ({n_clear} columns of the surface model's "
          f"mass cleared first), {n_win} windows, {', '.join(parts)}; after {castle['credits']}")
     gone = sorted(k for k in ranges if k not in shapes)
@@ -333,6 +340,90 @@ def _range(V, G, Zv, m, spec, wall, ids):
     return eave, ridge
 
 
+def _n4(m):
+    """how many of each cell's four neighbours m holds"""
+    p = np.pad(m, 1).astype(np.int8)
+    return p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:]
+
+
+def _smooth(shapes):
+    """the outlines' cells (shapes: {id: (outline, cells)}, changed in place) without one-cell bumps and notches:
+    where a face runs off the grid its cells step evenly, and a jog of OSM's outline or of the rasterizing reads as a
+    stray block or a hole in the steps. A notch goes to the range with most cells round it (between two ranges too),
+    and so does a bump of one range into another; a bump into the open goes (one wedged in on three sides stays: it
+    fills a notch between ranges)"""
+    for _ in range(20):
+        union = np.zeros(next(iter(shapes.values()))[1].shape, bool)
+        for _, m in shapes.values():
+            union |= m
+        notch = ~union & (_n4(union) >= 3)
+        changed = False
+        ns = {k: _n4(m) for k, (_, m) in shapes.items()}
+        for r, c in zip(*np.nonzero(notch)):
+            shapes[max(ns, key=lambda k: ns[k][r, c])][1][r, c] = changed = True
+        nu = _n4(union | notch)
+        ns = {k: _n4(m) for k, (_, m) in shapes.items()}
+        for k, (_, m) in shapes.items():
+            for r, c in zip(*np.nonzero(m & (ns[k] <= 1))):
+                to = max(ns, key=lambda j: ns[j][r, c])
+                if ns[to][r, c] > ns[k][r, c]:
+                    shapes[to][1][r, c] = True
+                elif nu[r, c] > 2:
+                    continue
+                m[r, c] = False
+                changed = True
+        if not changed:
+            return
+    raise AssertionError("the outlines' bumps and notches do not settle")
+
+
+def _off_grid(ux, uy):
+    """a face that steps across the grid (one along it keeps its windows' reveals: there they read as reveals, on the
+    steps as holes)"""
+    return min(abs(ux), abs(uy)) > 0.05
+
+
+def _reveal(m, n4, r, c, ux, uy):
+    """whether a window in wall cell (r, c) of a face running (ux, uy) is set a metre in: only on a face along the
+    grid and between two cells of the same straight wall (beside a corner or a step the reveal would leave that cell
+    standing alone)"""
+    if _off_grid(ux, uy):
+        return False
+    dr, dc = int(round(uy)), int(round(ux))
+    D, W = m.shape
+    return all(0 <= rr < D and 0 <= cc < W and m[rr, cc] and n4[rr, cc] >= 3
+               for rr, cc in ((r - dr, c - dc), (r + dr, c + dc)))
+
+
+def _rough(V, G, gg, m, union, eave):
+    """the one-cell bumps, notches and holes of the range's walls along its faces off the grid, from a metre over
+    each column's ground to under the eaves (union: every range's cells, a notch between two is one too):
+    [(z, r, c)]"""
+    from shapely.geometry import LineString, Point
+    poly = gg if gg.geom_type == "Polygon" else max(gg.geoms, key=lambda p: p.area)
+    cs = list(poly.simplify(1.2).exterior.coords)
+    segs = [(LineString([a, b]), _off_grid((b[0] - a[0]) / L, (b[1] - a[1]) / L))
+            for a, b in zip(cs, cs[1:]) if (L := math.hypot(b[0] - a[0], b[1] - a[1])) > 0]
+    band = ndimage.binary_dilation(m) & ~ndimage.binary_erosion(m)
+    D, W = m.shape
+    bad = []
+    for r, c in zip(*np.nonzero(band)):
+        p = Point(c + 0.5, r + 0.5)
+        if not min(segs, key=lambda s: s[0].distance(p))[1]:
+            continue
+        for z in range(int(G[r, c]) + 1, eave - 1):
+            nb = [(V[z, rr, cc] != 0, bool(union[rr, cc]))
+                  for rr, cc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)) if 0 <= rr < D and 0 <= cc < W]
+            own = sum(s and o for s, o in nb)  # (the rock is no range's step)
+            if V[z, r, c] != 0:
+                if m[r, c] and own <= 1 and sum(not s for s, _ in nb) >= 3:
+                    bad.append((z, int(r), int(c)))
+            # (a window's reveal is a hole in the range's own cells; over another range's lower eaves is its roof)
+            elif m[r, c] or (not union[r, c] and own >= 3):
+                bad.append((z, int(r), int(c)))
+    return bad
+
+
 def _faces(gg, min_len=5.0):
     """each straight outer face of the outline: (start point, unit along, unit inward normal, length)"""
     from shapely.geometry import Point
@@ -374,12 +465,14 @@ def _open(V, front, z):
 
 
 def _windows(V, G, gg, m, eave, spec, ids):
-    """windows 1 m wide and 2 m high in bays along each straight face, a metre into the wall, storeys counted down
-    from the eaves (as many as fit, or `storeys`); on the Fuerstenbau (painted) an ochre sill and lintel to each; with
-    shutters a red one beside each, high on the left and low on the right (the red and white chevrons of Niederhaus)"""
+    """windows 1 m wide and 2 m high in bays along each straight face, a metre into the wall (flush on a face off the
+    grid, a reveal there would be a hole in its steps), storeys counted down from the eaves (as many as fit, or
+    `storeys`); on the Fuerstenbau (painted) an ochre sill and lintel to each; with shutters a red one beside each,
+    high on the left and low on the right (the red and white chevrons of Niederhaus)"""
     bay, storey = spec["win"]
     painted = spec.get("painted")
     n_storeys = spec.get("storeys", 99)
+    n4 = _n4(m)
     n = 0
     for (x0, y0), (ux, uy), (nx, ny), L in _faces(gg):
         nb = int((L - 3.0) // bay) + 1
@@ -392,6 +485,8 @@ def _windows(V, G, gg, m, eave, spec, ids):
             if hit is None:
                 continue
             r, c, inner, front = hit
+            if not _reveal(m, n4, r, c, ux, uy):
+                inner = None
             g0 = G[r, c]
             k = 0
             while True:
@@ -420,18 +515,29 @@ def _windows(V, G, gg, m, eave, spec, ids):
 
 
 def _quoins(V, G, gg, m, eave, ochre):
-    """the painted corner stones: every other metre up each outer corner"""
+    """the painted corner stones: every other metre up each outer corner where two faces meet (not on a step of the
+    wall a short edge makes, nor in an inner corner), in the corner's outermost cell"""
+    from shapely.geometry import Point
     poly = gg if gg.geom_type == "Polygon" else max(gg.geoms, key=lambda p: p.area)
+    poly = poly.simplify(1.2)
     D, W = m.shape
-    for x, y in list(poly.simplify(1.2).exterior.coords)[:-1]:
-        best = None
-        for dr in (-1, 0):
-            for dc in (-1, 0):
-                r, c = int(math.floor(y)) + dr, int(math.floor(x)) + dc
-                if 0 <= r < D and 0 <= c < W and m[r, c]:
-                    best = (r, c)
-        if best is None:
+    n4 = _n4(m)
+    pts = list(poly.exterior.coords)[:-1]
+    for k, (x, y) in enumerate(pts):
+        (xa, ya), (xb, yb) = pts[k - 1], pts[(k + 1) % len(pts)]
+        la, lb = math.hypot(xa - x, ya - y), math.hypot(xb - x, yb - y)
+        if min(la, lb) < 5.0:  # (_faces' shortest face)
             continue
+        ua, ub = ((xa - x) / la, (ya - y) / la), ((xb - x) / lb, (yb - y) / lb)
+        if ua[0] * ub[0] + ua[1] * ub[1] < -0.7:  # all but straight on: no corner
+            continue
+        if not poly.contains(Point(x + (ua[0] + ub[0]) * 0.5, y + (ua[1] + ub[1]) * 0.5)):
+            continue  # an inner corner
+        cand = [(int(math.floor(y)) + dr, int(math.floor(x)) + dc) for dr in (-1, 0) for dc in (-1, 0)]
+        cand = [(r, c) for r, c in cand if 0 <= r < D and 0 <= c < W and m[r, c]]
+        if not cand:
+            continue
+        best = min(cand, key=lambda rc: n4[rc])
         r, c = best
         for z in range(G[r, c] + 1, eave - 1):
             if (z - G[r, c]) % 2 == 0:
