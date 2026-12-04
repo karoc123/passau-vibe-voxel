@@ -31,6 +31,14 @@ import { web, dataDir } from './data-dir.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
+// (an unknown flag, --help among them, prints this header: run as a question it would start the whole fast set)
+const FLAGS = ['--full', '--changed', '--since', '--golden', '-j', '-v', '--list', '--coverage'];
+const badFlag = args.find((a) => a.startsWith('-') && !FLAGS.includes(a));
+if (badFlag) {
+  const head = fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n');
+  console.error(head.slice(0, head.findIndex((l) => !l.startsWith('//'))).map((l) => l.slice(3)).join('\n'));
+  process.exit(badFlag === '--help' || badFlag === '-h' ? 0 : 2);
+}
 const FULL = args.includes('--full'), VERBOSE = args.includes('-v'), LIST = args.includes('--list');
 const golden = opt('--golden');
 const jobs = Math.max(1, +(opt('-j') ?? Math.min(8, Math.floor(os.availableParallelism() / 2))));
