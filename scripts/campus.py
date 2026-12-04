@@ -41,7 +41,7 @@ from scipy import ndimage
 
 from constants import M_CLASSIC, M_GLASS, M_LAMP, M_LEAF, M_ROOF, M_SOLID, M_TENEMENT, M_WALL, M_WOOD
 from station import _clear, _edt
-from veste import GLASS, _pal, _wall_cell
+from veste import GLASS, _pal, _smooth, _wall_cell, smooth
 
 CREDITS = dict(
     campus=("Wikimedia Commons: 'Universitaet Passau 01.jpg' to '15.jpg' (Aconcagua, CC BY-SA 3.0), 'UP FMI.jpg', "
@@ -127,7 +127,7 @@ def build(vol, g, pal, osm, lod2, note, k):
         granite=GRANITE, slate=SLATE).items()}
     mats = np.array([e[3] for e in pal.entries] + [0] * 256)
     ctx = dict(pal=pal, V=V, G=G, Z=Z, B=B, off=float(np.median(G - dtm)), ids=ids, mats=mats, ways=ways, D=D, W=W,
-               keep=np.isin(mats, (M_LEAF, M_WOOD, M_LAMP)), dx=C0 - c0, dy=R0 - r0)
+               keep=np.isin(mats, (M_LEAF, M_WOOD, M_LAMP)), dx=C0 - c0, dy=R0 - r0, at=(r0, c0))
     mine = {b[:2] for b in place["blocks"]} | ({place["cloister"][:2]} if "cloister" in place else set())
     others = _others(osm, ctx, mine)
     bridges = _bridges(osm, ctx)
@@ -255,6 +255,8 @@ def _tops(ctx, m):
 def _block(ctx, gg, m, st, keep_out):
     """one block on its outline: walls, roof, windows. Returns what was done"""
     V, G, ids = ctx["V"], ctx["G"], ctx["ids"]
+    _smooth({"block": (gg, m)})  # (OSM's outline's one-cell bumps and notches: veste.smooth)
+    m &= ~keep_out
     T = _tops(ctx, m)
     if T is None:
         return "WARNING no LoD2 roof: not built"
@@ -279,6 +281,13 @@ def _block(ctx, gg, m, st, keep_out):
         if passage[r, c]:
             col[g0:g0 + 3] = 0  # (a mapped way through it: walked under)
     n_win = _windows(ctx, gg, m, T, st)
+    # the walls' faces checked (veste.smooth), but beside a mapped way's passage (cut as the way runs), a neighbour, a
+    # bridge or a cell LoD2 has no roof over (cut as they lie), and up to the lowest roof round each cell (over it a
+    # step of LoD2's roof is no notch in the wall)
+    cut = ndimage.binary_dilation(passage | keep_out | (m & (T <= G + 2)))
+    solid = m & ~cut
+    low = ndimage.minimum_filter(np.where(solid, T, 1 << 20), 3)
+    smooth(f"campus block {st['wall']}", V, G, gg, solid, solid | cut, np.where(low < 1 << 20, low, 0), ctx["at"])
     if st.get("ivy"):
         for r, c in zip(*np.nonzero(m & edge)):
             g0 = G[r, c]

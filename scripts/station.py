@@ -40,7 +40,8 @@ import numpy as np
 from scipy import ndimage
 
 from constants import M_CONCRETE, M_GRASS, M_LAMP, M_LEAF, M_METAL, M_ROOF, M_SOLID, M_WOOD
-from veste import COPPER, GLASS, SHEET, WHITE, _face_toward, _faces, _pal, _wall_cell
+from veste import (COPPER, GLASS, SHEET, WHITE, _face_toward, _faces, _pal, _smooth, _wall_cell,
+                   smooth)
 
 CREDITS = dict(
     hbf=("Wikimedia Commons: 'Passau, Hauptbahnhof v NW, 4.jpeg' and 'Passau, Hauptbahnhof v SO, 9.jpeg' (Renardo la "
@@ -200,6 +201,7 @@ def _hbf(ctx, p):
     parts = [(oid, ctx["shape"](oid)) for oid in p["parts"]]
     gone = [oid for oid, s in parts if s is None]  # (a part OSM redrew under a new id, or removed: not built)
     parts = [(oid, s) for oid, s in parts if s is not None]
+    _smooth({oid: (gg, m) for oid, (_, gg, m) in parts})  # (OSM's outlines' one-cell bumps and notches: smooth())
     union = np.zeros((ctx["D"], ctx["W"]), bool)
     for _, (_, _, m) in parts:
         union |= m
@@ -220,6 +222,7 @@ def _hbf(ctx, p):
         n_posts += b
     e_all = _edt(union)
     n_win = 0
+    eaves = {}
     for oid, (t, gg, m) in parts:
         gz = int(np.median(G[m]))
         e = _edt(m)
@@ -245,6 +248,9 @@ def _hbf(ctx, p):
             col[eave:top + 1] = ids["sheet"]
         n_win += _arched(ctx, gg, m, gz, eave, _levels(t), p["bay"])
         _pilasters(ctx, gg, m, eave)
+        eaves[oid] = eave
+    for oid, (t, gg, m) in parts:
+        smooth(f"{p['name']}: part {oid}", V, G, gg, m, union, eaves[oid], p["box"][::2])
     return (f"{len(parts)} parts of the station on their outlines ({n_clear} columns cleared first), {n_win} "
             f"windows; {n_can} cells of platform canopy on {n_posts} posts"
             + (f"; WARNING no OSM outline for parts {gone}" if gone else ""))
