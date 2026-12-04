@@ -28,7 +28,7 @@ sections cut an edit's cost several times over; the price is more draws, paid on
 ## Consequences
 
 - Gates compare the meshes with a golden, and the union of an edited node's sections with its whole mesh. The
-  `volley` gate holds what a volley of craters costs a phone's page.
+  volley gate holds what a volley of craters costs a phone's page.
 - An edited node costs more draws and some memory in its worker.
 - Limiting the dense volume to the edit's height band is not done: a node's columns, wall tops and roof planes need
   the full column.
