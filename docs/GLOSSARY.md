@@ -5,25 +5,23 @@ The words the owner and the code use for the same thing. One name per thing; use
 ## Modes of the player
 
 - **Orbit mode**: the map view the page starts in; the city dragged, turned and zoomed from above, a double-click
-  flies there. The player has no body in it and is seen by nobody (owner 2026-11-27). Not "free camera".
+  flies there. The player has no body in it and is seen by nobody. Not "free camera".
 - **Walk**: on foot, first person (walker, avatar). Swims in deep water.
 - **Figure**: the body on foot as drawn and as it meets the world (a player's avatar, an NPC, a **passer-by** of the
   street life, a **rider** on a bike or a motorbike, a craft's own pilot): three quarters of a grown-up, about 1.4 m,
-  the eyes at about 1.28 m (owner 2026-11-27); it climbs a block's step all the same.
+  the eyes at about 1.28 m; it climbs a block's step all the same.
 - **Ride**: following a person or a car, or driving a car (the car driven is a craft on the ride's camera).
-- **Craft**: a vehicle that owns the camera and the input: drone, boat, jet ski, hovercraft, helicopter, military
-  helicopter, airship, floatplane, jet, combat plane, bomber plane, gyroplane, paraglider.
-- **Family**: the core a craft runs, so its law, events and wire state: boat, special (hovercraft, helicopters,
-  airship, paraglider), drone, plane. One kind of shell flies a family's crafts.
+- **Craft**: a vehicle that owns the camera and the input; every vehicle but a car. A craft type is a package.
+- **Family**: the core a craft runs, so its law, events and wire state. One kind of shell flies a family's crafts.
 - **Helicopter**: the light, unarmed one, a two-seater (pilot and one passenger).
 - **Military helicopter**: a bigger helicopter with its own numbers and four seats: the pilot, a **door gun** each
   side (a gunner's seat), a bench without a gun. Its pilot flies for the gunners. `gunship` in code. Not "attack helicopter"
   or "armed helicopter".
 - **Combat plane**: the craft on the floatplane's flight with its own numbers and an MG fixed in its nose; its pilot
   aims by flying. `fighter` in code. Not "warplane" or "armed floatplane".
-- **Bomber plane**: a twin-engined plane on wheels for two: its pilot flies, the **bomb sight** in its glazed nose (the
-  second seat, a gunner's) drops the air strike's bombs, without end. Reached from the menu's Debug. `bomberPlane` in code.
-  Not "bomber" alone (the zombie that bursts).
+- **Bomber plane**: a twin-engined plane on wheels: its pilot flies, the **bomb sight** in its glazed nose (a gunner's
+  seat) drops its bombs. From the sandbox it starts in the air. `bomberPlane` in code. Not "bomber" alone (the zombie
+  that bursts).
 - **Armoured car**: a car on four big wheels for four: the driver, the **turret** MG on its roof (a gunner's seat), two
   seats. Bullets and blades do it no harm, a blast does. Reached from the menu's Debug. `armouredCar` in code. Not
   "tank" (it has no tracks) or "APC".
@@ -41,14 +39,12 @@ The words the owner and the code use for the same thing. One name per thing; use
   spot on a vehicle the line follows. Not "grapple" or "rope".
 - **Mouse look**: in every vehicle the player sits in, the mouse is taken and swings the chase or seat view as a
   drag does (a pilot's swings back behind after a moment); at a gun it aims.
-- **Menu**: what Esc (or ☰, top left) opens in every mode: Resume and its **tabs**, one section shown at a time: Play
-  (Map, Walk here, Back to orbit mode, Full screen, Start menu, the player's settings, the Help), Graphics, the
-  sandbox's (Vehicles, Time & weather, Debug), Credits.
-  Not "pause menu": the world goes on.
+- **Menu**: what Esc (or ☰, top left) opens in every mode: Resume and its **tabs**, one section shown at a time. Not
+  "pause menu": the world goes on.
 - **Help**: the keys of the situation the player is in (the map, on foot, each vehicle, at a gun, riding along), or on
   a touch screen what the thumbs do. **Key strip**: its first keys at the bottom left of a desktop. Not "legend".
-- **Sandbox**: the menu's part that grants things for trying out: the vehicles (each put down near the view with the
-  player in it), the time and the weather, NPCs, the enemy plane. Not "debug menu".
+- **Sandbox**: the menu's part that grants things for trying out (a vehicle is put down near the view with the player
+  in it). Not "debug menu".
 - **Status**: top left beside ☰, what the vehicle the player is in has to say (speed, height, a message).
 - **Start menu**: where a page begins: alone (the host in its worker) or on a server.
 
@@ -86,7 +82,8 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Life**: what has health: a player (wherever they are: on foot, at a wheel, along for the ride), a car, a craft,
   an NPC. Not "entity": a player's avatar is an entity, their health stays with the player.
 - **Health**: a life's points, 0 to its type's max; the host's alone, pages are told.
-- **Damage kind**: bullet, blast, fire, poison, crash, fall; each type takes each kind by a factor of its own.
+- **Damage kind**: what did the harm (a bullet, a blast, a crash, ...); each type takes each kind by a factor of its
+  own.
 - **Toughness**: a type's health as data: max, the factor per damage kind, the share passed to those in a vehicle
   (through), the speed a crash or a fall is taken at without harm (safe).
 - **Down**: a player at 0: steers, walks and fires nothing until **back** (full health, on foot where they last
@@ -133,8 +130,8 @@ The words the owner and the code use for the same thing. One name per thing; use
   sight line in its **field of view**, ~120° ahead: fires, follows
   a little), **search** (walks to where it last saw them, looks round), **back** (to its post). Not "AI". Hit, a
   guard takes **cover**: a spot near whose voxels hide its body from the shooter, not its eyes, and fires from there.
-- **Enemy kind**: what an enemy NPC is, a package each: the **guard** (a spawner's, with a gun) or a **zombie** kind
-  (walker, sprinter, screamer, brute, bomber, climber). The zombies are the **crowd's enemies**: put down round the
+- **Enemy kind**: what an enemy NPC is, a package each: the **guard** (a spawner's, with a gun) or a **zombie** kind.
+  The zombies are the **crowd's enemies**: put down round the
   players at the world's **zombie rate**, a group now and then a **horde**. Not "monster", not "mob".
 - **Bystander**: what a zombie goes for besides the players: a person of the crowd or a spawner's guard. A person near
   a zombie, or hurt, runs (panics) for a while.
