@@ -22,7 +22,6 @@ Open:
   door gunners.
 - Placed vehicles: how and where, refined with the owner; the draw cost of many standing crafts on the phone.
 - Dogfights later, not ruled out. Wind and weather later.
-- Roads by algorithm, for any map: what is left is in `roads.md`.
 - Traffic gridlock: the double signalled junction at map 6400,2735 locks box-busy for minutes in the evening rush.
 - Roofs: the rule buildings' `slopes` look is on, for the owner to look at in the viewer.
 
@@ -35,8 +34,8 @@ Goal: plays well and looks good, Passau recognisable on a meta level; "prettier"
 expensive.
 - Trees as instanced voxel models, a study on an agent branch waiting for the owner: costs more triangles so far;
   next the budget, per-tile culling, impostors far. A hit tree goes, a stump stays.
-- Then: the play places (proposed, the owner votes); the house kit at the owner's street once the style is
-picked; the quarters' identity after that (not every settlement a highlight).
+- Then: the play places (proposed, the owner votes); the house kit at the owner's street once the style is picked;
+  the quarters' identity after that (not every settlement a highlight).
 
 ## Airfields
 
