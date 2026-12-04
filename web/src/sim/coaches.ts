@@ -1,11 +1,13 @@
 // The trains as a timetable: where each coach is is a pure function of the tracks and the world clock, so the host
 // and every page work it out alike and nothing of it is sent. Every route sends a train every half hour; it brakes
 // for its stations and waits there, and trains on one track never wait for each other (they are spaced by their
-// departures only). A train runs in and out RUN m along the straight beyond its track's ends (into a tunnel, off the
-// map), so it comes and goes far from the track's open part.
+// departures only). Where its route goes on beyond the track's end (into a tunnel, off the map) a train runs in and
+// out RUN m beyond it, drawn only while on the track (a coach whose middle is past an end is in the tunnel or off the
+// map: drawn along the straight beyond, trains ran through the town); where its route ends at a station on the map
+// (its terminus: TrainService a, b) it starts there standing and ends there standing.
 import { hash } from '../core/num';
 import { at, prepPath, pt, type Path } from './path';
-import type { TrainPathData } from './types';
+import type { TrainPathData, TrainService } from './types';
 
 export const COACH_LENGTH = 20;
 export const COACH_WIDTH = 2.9;
@@ -36,13 +38,15 @@ const trainTracks = (data: readonly TrainPathData[]): TrackPath[] =>
 
 const trainLength = (n: number) => n * (COACH_LENGTH + GAP) - GAP;
 
-// one run of a service: from RUN m before the track's start at full speed, stopping with the train centred on each
-// station (its front no further than the track's end), to RUN m past the end with its tail
-function legsOf(stops: readonly number[], L: number, len: number) {
-  const legs: Leg[] = [], end = L + len + RUN;
+// one run of a service: from RUN m before the track's start at full speed (or standing at its terminus a, its tail
+// there), stopping with the train centred on each station (its front no further than the track's end), to RUN m past
+// the end with its tail (or to a stand with its front at its terminus b)
+function legsOf(svc: TrainService, L: number, len: number) {
+  const legs: Leg[] = [], last = svc.b ?? L, end = svc.b ?? L + len + RUN;
   let t = 0, s = -RUN, v = V;
-  const targets = [...new Set(stops.map((x) => Math.min(x + len / 2, L)))].sort((a, b) => a - b);
-  for (const [f, vb] of [...targets.map((f) => [f, 0]), [end, V]]) {
+  if (svc.a !== undefined) { s = svc.a + len; v = 0; legs.push({ t, s, v, a: 0 }); t += DWELL; }
+  const targets = [...new Set(svc.stops.map((x) => Math.min(x + len / 2, last)))].sort((a, b) => a - b);
+  for (const [f, vb] of [...targets.map((f) => [f, 0]), [end, svc.b === undefined ? V : 0]]) {
     const d = f - s;
     if (d <= 0.5) continue;
     // the highest speed reached between here and f: up at A from v, down at B to vb
@@ -77,7 +81,7 @@ export class Timetable {
       p.svc.forEach((svc, k) => {
         const express = EXPRESS.test(svc.op) || EXPRESS.test(svc.ref), n = express ? 8 : 4;
         const phase = (k / p.svc.length + lag) % 1;
-        this.runs.push({ track, id: id++, n, express, phase, ...legsOf(svc.stops, p.L, trainLength(n)) });
+        this.runs.push({ track, id: id++, n, express, phase, ...legsOf(svc, p.L, trainLength(n)) });
       });
     });
   }
@@ -95,7 +99,8 @@ export class Timetable {
         if (left > 0.25 && left < 4.5) continue;
         const s = frontAt(r.legs, u);
         for (let k = 0; k < r.n; k++) {
-          const front = s - k * (COACH_LENGTH + GAP);
+          const front = s - k * (COACH_LENGTH + GAP), mid = front - COACH_LENGTH / 2;
+          if (mid < 0 || mid > p.L) continue;
           at(p, front, 0, a); at(p, front - COACH_LENGTH, 0, b);
           yield {
             id: `${m * R + r.id}:${k}`,

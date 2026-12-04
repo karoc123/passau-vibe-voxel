@@ -311,10 +311,10 @@ def surface(g, lowered):
     return g
 
 
-def build(vol, g, pal, C, stone, note, tunnels, deck_lo=None):
-    """bore the tunnels of plan() into vol and carve its covered passages (deck_lo: as plan's); g drops to the road
-    where the approach is cut open, and to the floor under a bore or a covered passage; a Bored (its lowered keeps the
-    surface over it)"""
+def build(vol, g, pal, C, stone, note, tunnels, deck_lo=None, bmask=None):
+    """bore the tunnels of plan() into vol and carve its covered passages (deck_lo, bmask: as plan's); g drops to the
+    road where the approach is cut open, and to the floor under a bore or a covered passage; a Bored (its lowered keeps
+    the surface over it)"""
     D, W = g.shape
     bored = Bored(np.full((D, W), -1, np.int16), {})
     lining = C["concrete"]  # (an existing entry: a new one would renumber every later palette colour)
@@ -324,7 +324,7 @@ def build(vol, g, pal, C, stone, note, tunnels, deck_lo=None):
     covered = [x for x in tunnels if isinstance(x[3], Covered)]
     tunnels = [x for x in tunnels if not isinstance(x[3], Covered)]
     _bore(vol, g, C, note, tunnels, lining, masonry, bored)
-    _cover(vol, g, C, note, covered, lining, masonry, bored, deck_lo)
+    _cover(vol, g, C, note, covered, lining, masonry, bored, deck_lo, bmask)
     return bored
 
 
@@ -432,13 +432,16 @@ def _bore(vol, g, C, note, tunnels, lining, masonry, res):
          f"wall, {n_l} of lining, {len(lamps)} lamps")
 
 
-def _cover(vol, g, C, note, covered, lining, masonry, res, deck_lo=None):
-    """carve the covered passages of plan() (module doc) under the street the ground passes left over them"""
+def _cover(vol, g, C, note, covered, lining, masonry, res, deck_lo=None, bmask=None):
+    """carve the covered passages of plan() (module doc) under the street the ground passes left over them. A building
+    standing on the bed (bmask) is opened over it the vehicle's clearance high: one OSM maps over a portal stood from
+    the cut's floor up, a wall across the track (the Passauer Tunnel's north portal under Dr.-Hans-Kapfinger-Strasse
+    10, way 96488064: the trains ran into it)"""
     if not covered:
         return
     D, W = g.shape
     H = vol.shape[0]
-    n_c = n_cut = n_low = 0
+    n_c = n_cut = n_low = n_bld = 0
     for oid, t, line, (kind, half, clear, least), z0, z1, a, b in covered:
         name = f"{t.get('name') or oid} ({oid}, {t.get('highway') or t.get('railway')})"
         if least < LOW:
@@ -466,9 +469,11 @@ def _cover(vol, g, C, note, covered, lining, masonry, res, deck_lo=None):
             # metre up across the first's bed, a sill in the Obere Donaulände under the Schanzlbrücke's junction)
             if res.floor[r, c] >= 0:
                 z = min(z, int(res.floor[r, c]))
+            carved = 0
             if a <= s_ <= b and not (over and c_ - z < LOW):  # under the street: a 1 m slab over the passage
                 h = min(clear, c_ - z)
-                if h > 0:
+                carved = max(h, 0)
+                if carved:
                     vol[z:z + h, r, c] = 0
                     if z + h < t_ - 1:  # (the ceiling; where the slab is the street's own voxel, that stays)
                         vol[z + h, r, c] = lining
@@ -480,6 +485,13 @@ def _cover(vol, g, C, note, covered, lining, masonry, res, deck_lo=None):
                 vol[z:min(t_, H), r, c] = 0
                 clr[(r, c)] = (z, t_, False)
                 n_cut += 1
+            # (a building on the bed out from under the street, or on a slab the passage leaves under the clearance:
+            # OSM maps one over the portal)
+            if carved < clear and bmask is not None and bmask[r, c] and vol[z:z + clear, r, c].any():
+                vol[z:z + clear, r, c] = 0
+                n_bld += 1
+                if res.lowered.get((r, c), H) <= z + clear:  # (no street over it left: the building's)
+                    del res.lowered[(r, c)]
             lo = max(min(t_, z) - 1, 0)  # (a floor over a dip: soil under it)
             vol[lo:z, r, c] = np.where(vol[lo:z, r, c] == 0, C["soil"], vol[lo:z, r, c])
             if kind == "rail":
@@ -502,8 +514,8 @@ def _cover(vol, g, C, note, covered, lining, masonry, res, deck_lo=None):
             n_low += 1
         note(f"covered passage {name}: {L:.0f} m, floor {z0} -> {z1}, under the street {a:.1f}-{b:.1f} m along it, "
              f"clearance {lo_h if lo_h < 10 ** 6 else '-'} m at least (the vehicle's {clear})")
-    note(f"covered passages: {len(covered)} ways, {n_c} columns carved ({n_cut} cut open), {n_low} lower than the "
-         f"vehicle's clearance")
+    note(f"covered passages: {len(covered)} ways, {n_c} columns carved ({n_cut} cut open, {n_bld} under a building "
+         f"opened), {n_low} lower than the vehicle's clearance")
 
 
 def through_building(t):
@@ -512,6 +524,20 @@ def through_building(t):
     return t.get("tunnel") == "building_passage" and t.get("highway") not in (None, "steps") \
         and t.get("indoor") != "yes" and t.get("location") not in ("underground", "indoor") and layer_of(t) >= 0 \
         and level_of(t) >= 0
+
+
+def rail_under_buildings(vol, g, rail_bed, bmask, note):
+    """A building OSM maps over a railway's bed on the ground stood on it from the ground up, a wall across the track
+    (the house over the Passauer Tunnel's north portal, way 96488064, reaches out over the open track before it): over
+    every such cell the building is opened a train's clearance high (CLEAR) from the bed's ground, the rest of it kept
+    over the track"""
+    h, n = CLEAR["rail"], 0
+    for r, c in zip(*np.nonzero(rail_bed & bmask)):
+        z = int(g[r, c])
+        if 1 <= z < vol.shape[0] and vol[z:z + h, r, c].any():
+            vol[z:z + h, r, c] = 0
+            n += 1
+    note(f"railways under buildings: {n} columns of a building opened over the track bed")
 
 
 def building_passages(vol, g, osm, bmask, res, note):
@@ -647,6 +673,31 @@ def _test():
     rr, cc = np.nonzero(res.floor >= 0)
     off = [(int(c), int(r)) for r, c in zip(rr, cc) if not (vol[:g[r, c], r, c].all() and vol[g[r, c], r, c] == 0)]
     check("a bored road's ground is its floor's top, over a dip before its portal too", not off, off[:5])
+
+    # a railway tunnel under a hill (ground 16 m from x 40 to 70) at 8 m, a house OSM maps on its approach standing
+    # over the track (x 30-38, 6 m high): the train's clearance opened under it, the house over that kept
+    g = np.full((60, 100), 8, np.int16)
+    g[:, 40:70] = 16
+    vol = np.zeros((30, 60, 100), np.uint8)
+    for z in range(30):
+        vol[z][g > z] = 1
+    vol[8:14, 26:35, 30:38] = 5
+    house = np.zeros((60, 100), bool)
+    house[26:35, 30:38] = True
+    rail = (40, {"railway": "rail", "tunnel": "yes", "layer": "-1"}, LineString([(20, 30), (90, 30)]))
+    plan_, ids = plan(types.SimpleNamespace(lines=[rail]), g, None, house)
+    bored = build(vol, g, None, C, [11, 12], lambda *a: None, plan_, None, house)
+    shut = [(c, r) for r in range(29, 32) for c in range(20, 90) if int(bored.floor[r, c]) != 8 or vol[8:8 + CLEAR["rail"], r, c].any()]
+    check("a railway tunnel's clearance free from portal to portal, under the house on its approach too", ids == {40} and not shut, shut[:5])
+    check("the house over the track kept over the clearance", vol[13, 26:35, 30:38].all())
+    # the same house reaching out over the open track before the portal (x 12-20)
+    vol[8:14, 26:35, 12:20] = 5
+    bed = np.zeros((60, 100), bool)
+    bed[29:32, :40] = True
+    house[26:35, 12:20] = True
+    rail_under_buildings(vol, g, bed, house, lambda *a: None)
+    check("a house over the open track opened a train's clearance high over its bed, kept over that and beside it",
+          not vol[8:8 + CLEAR["rail"], 29:32, 12:20].any() and vol[13, 26:35, 12:20].all() and vol[8:13, 26:29, 12:20].all())
     return ok
 
 

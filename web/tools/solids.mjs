@@ -45,8 +45,9 @@ const { dir, data } = await synthData({ size: [256, 256], ground: () => G, surfa
 // an excursion boat lying at its pier (x 181..219, its side at z 216: the tour's start)
 data.boats = { berths: [], tour: [[200, 220], [250, 220]] };
 // a track along x at z RAIL with a station at x 128: its train of four coaches stands there, from x 96.5 to 159.5,
-// from ARRIVED s of the world clock on for 25 s
-const RAIL = 240, ARRIVED = 1736, trains = () => [{ p: [[0, RAIL, G], [256, RAIL, G]], svc: [{ ref: 'RB 1', op: 'synthetic', stops: [128] }] }];
+// from ARRIVED s of the world clock on for 25 s (the track runs on past the map's edge: a coach is drawn only on its
+// track, and the walker riding off on its roof leaves the map)
+const RAIL = 240, ARRIVED = 1736, trains = () => [{ p: [[0, RAIL, G], [512, RAIL, G]], svc: [{ ref: 'RB 1', op: 'synthetic', stops: [128] }] }];
 data.traffic.trains = trains();
 const server = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, interest: 120 }, data);
 // the walk's world: flat ground, nothing in the way but a wall west of x 22 for z 90..110 (the voxels are

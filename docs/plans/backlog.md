@@ -38,6 +38,3 @@ Commits stay local.
     e. Universität Passau (the campus buildings by the Inn);
     f. Mariahilf (the pilgrimage church on the hill, the covered Mariahilfstiege).
     What drives or walks there (roads, rails, the dams' crests) must still work: the gates guarding them run.
-12. **Trains checked.** The owner often sees a train run through the town where there are no rails, and the tunnels
-    between the ZOB and the university are not continuous. Find out why (`sim/train-traffic.ts`, the rail data from
-    the pipeline) and fix it.
