@@ -60,7 +60,7 @@ export const jet = craft({
     wings: { hx: LAW.WING_X + 0.2, hz: 1.35, fwd: -0.9, y0: LAW.WING_Y - 0.25, top: LAW.WING_Y + 0.25 },
   },
   // the pilot low under the canopy
-  seats: seats('pilot', at(0, -0.3, 1.9, 1.5)),
+  seats: seats('pilot', at(0, -0.15, 1.9, 1.5)),
   air: true,
   aloft: (c) => c.flight.aloft,
 });

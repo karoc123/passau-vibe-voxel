@@ -17,9 +17,9 @@ export class Glide {
 
   stop() { this.from = null; }
 
-  // the camera to (pos, q, fov), gliding there over the transition; settle: then ease back to fov (rate 6.3/s: a tenth
-  // of the way a frame at 60 fps)
-  place(pos: THREE.Vector3, q: THREE.Quaternion, fov: number, settle: boolean, dt: number) {
+  // the camera to (pos, q, fov), gliding there over the transition, then easing to fov (rate 6.3/s: a tenth of the way
+  // a frame at 60 fps). Always: a mode's fov left unapplied once the glide was over kept the scope from zooming
+  place(pos: THREE.Vector3, q: THREE.Quaternion, fov: number, dt: number) {
     const cam = this.camera, L = this.from;
     if (L) {
       const t = Math.min(1, (performance.now() - L.t0) / L.ms), e = ease(t);
@@ -30,7 +30,7 @@ export class Glide {
     } else {
       cam.position.copy(pos);
       cam.quaternion.copy(q);
-      if (settle && Math.abs(cam.fov - fov) > 0.01) cam.fov += (fov - cam.fov) * follow(6.3, dt);
+      if (Math.abs(cam.fov - fov) > 0.01) cam.fov += (fov - cam.fov) * follow(6.3, dt);
     }
     cam.updateProjectionMatrix();
   }

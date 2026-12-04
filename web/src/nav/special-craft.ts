@@ -1,8 +1,8 @@
 import type { Help } from '../ui/help';
 import * as THREE from 'three';
 import { clamp } from '../core/num';
-import { ChaseRig, clearShare, followAngle, MouseLook } from './chase-rig';
-import { CraftLink, type CraftContext, type CraftSpot, type PlayerCraft } from './craft';
+import { ChaseRig, clearShare, followAngle } from './chase-rig';
+import { CraftLink, lookTouch, type CraftContext, type CraftSpot, type PlayerCraft } from './craft';
 import type { CraftView } from '../client/sim-client';
 import { canopyFits, craftWorld, SPAWN_HEIGHT } from '../sim/craft/craft-collision';
 import { GLIDER_HEIGHT, hoverAircraft, type CraftKind } from '../sim/craft/craft-motion';
@@ -43,8 +43,6 @@ class SpecialCraft implements PlayerCraft {
   private phase: 'off' | 'finding' | 'on' | 'landing' = 'off';
   private start: (CraftSpot & { deadline: number }) | null = null;
   private camYaw = 0;
-  // (never moved by an aircraft's pilot: craft.ts mouseTurns)
-  private readonly mouseLook = new MouseLook();
   /** the point the grappling hook holds (the paraglider's), sent with the input while the wing is reeled there */
   protected hook: { x: number; y: number; z: number } | null = null;
   /** the vehicle that point is on and where (null: the voxels): the point follows it */
@@ -56,10 +54,9 @@ class SpecialCraft implements PlayerCraft {
     this.boards = [id];
     this.model = craftLook(id);
     nav.actors.add(this.model.group);
-    this.rig = new ChaseRig(camera);
-    this.touch = new TouchSticks(canvas, {
-      camera: hoverAircraft(id) ? undefined : 'right',
-    });
+    this.rig = new ChaseRig(camera, (p, d) => this.link.col?.sweep(p, d) ?? null);
+    // (a hover aircraft flies by both thumbs: no side left for the camera's)
+    this.touch = new TouchSticks(canvas, hoverAircraft(id) ? {} : lookTouch(nav));
     this.panel = new ModePanel(host, id, cfg.name, ctx.offer);
     this.panel.el.classList.add('special-craft');
     this.action = this.panel.button({ group: 'Air', name: cfg.name, id }, () => {
@@ -75,7 +72,10 @@ class SpecialCraft implements PlayerCraft {
     this.draw();
   }
 
-  get help(): Help { const [keys, touch] = craftShow(this.id).help; return { id: this.id, keys, touch }; }
+  get help(): Help {
+    const [keys, touch] = craftShow(this.id).help;
+    return { id: this.id, keys, touch: hoverAircraft(this.id) ? touch : `${touch} Drag on the right to look round.` };
+  }
 
   enter(at?: CraftSpot) {
     if (this.id === 'paraglider' || this.phase !== 'off' || !this.link.sim || !this.ctx.nav.enterCraft(this)) return false;
@@ -136,7 +136,6 @@ class SpecialCraft implements PlayerCraft {
   private get craft() { return this.phase === 'on' || this.phase === 'landing' ? this.link.craft : null; }
 
   get mouse() { return this.phase === 'on'; }
-  turnView(dx: number, dy: number) { this.mouseLook.move(dx, dy); }
 
   // (before the sim's update, main.ts: the input sent, what happened to it; the frame it is put down it is not in yet)
   update(_dt: number) {
@@ -239,13 +238,13 @@ class SpecialCraft implements PlayerCraft {
     const c = this.craft!, collision = this.link.col!, m = c.core.drawn(this.link.alpha), cfg = craftShow(this.id).chase, group = this.model.group;
     this.model.draw(c, { dt, alpha: this.link.alpha, night: this.ctx.env.night(), now: performance.now() });
     this.camYaw = followAngle(this.camYaw, m.h, 4, dt);
-    this.mouseLook.swing(this.offset.set(-Math.sin(this.camYaw) * cfg.back, cfg.up, -Math.cos(this.camYaw) * cfg.back), dt);
+    this.offset.set(-Math.sin(this.camYaw) * cfg.back, cfg.up, -Math.cos(this.camYaw) * cfg.back);
     const eye = this.pos.copy(group.position);
     eye.y += cfg.look;
     eye.addScaledVector(this.offset, clearShare(collision.sweep(eye, this.offset), this.offset, 0.12, 0.25));
     this.look.copy(group.position);
     this.look.y += cfg.look;
-    const cam = this.rig.place(eye, this.rig.look(eye, this.look), 58, dt);
+    const cam = this.rig.place(eye, this.rig.look(eye, this.look), 58, dt, this.look);
     const line = this.ctx.nav.hookLine;
     line.show(this.hook || line.flying ? group.position : null, this.hook, dt);
     this.ctx.target.copy(cam.position).addScaledVector(cam.getWorldDirection(this.look), 10);

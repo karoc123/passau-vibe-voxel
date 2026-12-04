@@ -133,6 +133,9 @@ export interface KitWire {
   /** a bandage being put on: the s it takes (the time it has left would change the reads every tick) */
   bandaging?: number;
   injured?: 1;
+  /** down (crawling): the whole s left till they are back on their own (once a second: not a read every tick), of
+   * how many */
+  down?: [left: number, of: number];
 }
 
 export interface SeenHook extends HookLineSample { player: PlayerId; craft?: CraftId }

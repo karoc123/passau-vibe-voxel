@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Meta } from '../core/meta';
 import { clamp, el } from '../util';
 import type { Nav } from './nav';
-import { CraftLink, type CraftContext, type CraftEnv, type CraftSpot, type PlayerCraft } from './craft';
+import { CraftLink, lookTouch, type CraftContext, type CraftEnv, type CraftSpot, type PlayerCraft } from './craft';
 import type { CraftView } from '../client/sim-client';
 import { planeNose, type PlaneCore, type PlaneDrawn } from '../sim/craft/plane-core';
 import { collisionWorld, findRunwayStart, startsOnGround, type PlaneConfig } from '../sim/craft/plane-flight';
@@ -111,6 +111,7 @@ export class PlaneMode implements PlayerCraft {
   private readonly up = new THREE.Vector3();
   private readonly v3 = new THREE.Vector3();
   private readonly v4 = new THREE.Vector3();
+  private readonly pivot = new THREE.Vector3();
   private readonly bank = new THREE.Quaternion();
   private nextPanel = 0;
 
@@ -124,7 +125,7 @@ export class PlaneMode implements PlayerCraft {
     this.enterWater = P.button({ group: 'Air', name: `${first.name} on the river`, id: FIRST }, () => this.toggle(true, first));
     this.enterOthers = PLANES.slice(1).map((id) => P.button({ group: 'Air', name: AIRCRAFT[id].name, id }, () => this.toggle(false, AIRCRAFT[id], AIR_START.includes(id))));
     this.telemetry = P.line('telemetry');
-    this.rig = new ChaseRig(camera);
+    this.rig = new ChaseRig(camera, (p, d) => this.link.col?.sweep(p, d) ?? null);
     this.use(first);
     const label = el('label', 'plane-invert', '<input type="checkbox"> Invert pitch', P.details);
     this.invertBox = label.querySelector('input')!;
@@ -154,7 +155,7 @@ export class PlaneMode implements PlayerCraft {
     sl.addEventListener('pointerdown', (e) => { e.preventDefault(); sl.setPointerCapture(e.pointerId); setFrom(e); });
     sl.addEventListener('pointermove', (e) => { if (sl.hasPointerCapture(e.pointerId)) setFrom(e); });
     sl.addEventListener('contextmenu', (e) => e.preventDefault());
-    this.touch = new TouchSticks(canvas, { camera: 'right' });
+    this.touch = new TouchSticks(canvas, lookTouch(nav));
     addEventListener('keydown', (e) => {
       if (this.phase === 'off' || !gameKey(e)) return;
       if (e.code === 'KeyT') { if (!e.repeat) this.reset(); }
@@ -179,7 +180,7 @@ export class PlaneMode implements PlayerCraft {
     this.trigger = false;
   }
 
-  get help(): Help { const [keys, touch] = this.type.help; return { id: this.type.id, keys, touch }; }
+  get help(): Help { const [keys, touch] = this.type.help; return { id: this.type.id, keys, touch: `${touch} Drag on the right to look round.` }; }
 
   // ------------------------------------------------------------------ entering and leaving
   // into the floatplane at a spot (tools), else in the air where the camera is
@@ -450,7 +451,7 @@ export class PlaneMode implements PlayerCraft {
     const q = this.rig.look(want, look, up);
     if (!aero) q.multiply(this.bank.setFromAxisAngle(Z, -d.bank * 0.25));
     // (from where the map camera was to the chase pose over the entry)
-    this.rig.place(want, q, ch.fov(f.v), dt);
+    this.rig.place(want, q, ch.fov(f.v), dt, this.pivot.set(d.p.x, d.p.y, d.p.z));
     // (the shadows' fit and the fog read the target: ahead of the plane)
     this.target.copy(d.p).addScaledVector(this.v3.set(Math.sin(c.yaw), 0, Math.cos(c.yaw)), aero ? 200 : 150);
   }

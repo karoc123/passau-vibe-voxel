@@ -8,6 +8,7 @@ import type { View } from '../core/meta';
 import { clamp, coarsePointer } from '../util';
 import type { World } from '../core/world';
 import { aloft, mouseTurns, type CraftSpot, type PlayerCraft } from './craft';
+import { lookRound } from './chase-rig';
 import { Arms } from './arms';
 import { Foot, WALK_FOV } from './foot';
 import { Glide } from './glide';
@@ -107,6 +108,8 @@ export class Nav {
   private wheelT = 0;
   private walkStart: object | null = null;
   private mouseLook: { locked: boolean } | null = null;
+  // at the controls, looking round: the right button held, or a finger on the camera's side (holdLook)
+  private lookHeld = false;
   // the last input a key or the mouse (not a finger or pen: no mouse to take, the view is dragged)
   private mouseLast = true;
   private mapNear: number | null = null; // the camera's near plane before it went on foot (fitNear)
@@ -286,18 +289,26 @@ export class Nav {
     });
     // (mouse events, not pointer events: a second button pressed while one is held is no pointerdown)
     dom.addEventListener('mousedown', (e) => {
+      if (e.button === 2 && this.craft && this.inVehicle) { this.holdLook(true); return; }
       if (!this.onFoot || document.pointerLockElement !== dom) return;
       if (e.button === 0) this.arms.trigger = true;
       if (e.button === 2) this.arms.scope();
     });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.arms.trigger = false; });
+    addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.arms.trigger = false;
+      if (e.button === 2 && this.lookHeld) this.holdLook(false);
+    });
     dom.addEventListener('mousemove', e => {
       if (document.pointerLockElement !== dom) return;
       if (this.onFoot) this.lookWithMouse(e);
       else if (this.craft && this.inVehicle) {
-        // (a car's view is the ride's: turned as on foot, the mouse right to the right)
+        const turns = mouseTurns(this.craft);
+        if (turns === 'held' && !this.lookHeld) return;
+        // (a car's view is the ride's: turned as on foot, the mouse right to the right; every other craft's at the
+        // controls the chase camera's look round)
         if (this.craft.view === 'ride' && !this.craft.mountView) this.lookWithMouse(e);
-        else if (mouseTurns(this.craft)) this.craft.turnView?.(e.movementX, e.movementY);
+        else if (turns === 'held') lookRound.move(e.movementX, e.movementY);
+        else this.craft.turnView?.(e.movementX, e.movementY);
       }
     });
     dom.addEventListener('pointerdown', (e) => {
@@ -419,7 +430,27 @@ export class Nav {
   // ------------------------------------------------------------------ the view
   private look(dyaw: number, dpitch: number) {
     if (this.onFoot) this.foot.look(dyaw, dpitch);
-    else if (this.ride) { const R = this.ride; R.dyaw += dyaw; R.dpitch = clamp(R.dpitch + dpitch, -1.2, 1.2); R.idle = performance.now(); }
+    // (held: no spring back till let go)
+    else if (this.ride) { const R = this.ride; R.dyaw += dyaw; R.dpitch = clamp(R.dpitch + dpitch, -1.2, 1.2); R.idle = this.lookHeld ? Infinity : performance.now(); }
+  }
+
+  /** at the controls of what the mouse turns only while held (craft.ts mouseTurns): looking round (on: the right button
+   * held, a finger on the camera's side) or let go, the view springing back behind at once */
+  holdLook(on: boolean) {
+    const c = this.craft;
+    if (!c || mouseTurns(c) !== 'held' || on === this.lookHeld) return;
+    this.lookHeld = on;
+    if (c.view === 'ride') { if (this.ride) this.ride.idle = on ? Infinity : -Infinity; }
+    else lookRound.hold(on);
+  }
+
+  /** the driver's finger on the camera's side moved by dx, dy px (right, down +): the view dragged round, as a
+   * passenger's drag turns theirs */
+  dragLook(dx: number, dy: number) {
+    if (!this.lookHeld) return;
+    if (this.craft?.view === 'own') { lookRound.move(dx, dy); return; }
+    const k = 2.4 * (this.camera.fov * Math.PI / 180) / innerHeight;
+    this.look(dx * k, dy * k * 0.7);
   }
 
   private rememberSky() {
@@ -551,6 +582,8 @@ export class Nav {
   // whatever leaves the craft (the map, a ride, a walk, another craft): it is told once (leave())
   private dropCraft() {
     const c = this.craft;
+    this.lookHeld = false;
+    lookRound.reset();
     if (!c) return;
     this.craft = null;
     c.leave();

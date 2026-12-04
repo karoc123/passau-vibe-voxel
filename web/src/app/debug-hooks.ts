@@ -17,7 +17,7 @@ import type { NameTags } from '../ui/name-tags';
 export interface DebugHooks {
   // the city is shown (shoot.mjs waits for it)
   __ready: boolean;
-  // the camera, the controls, nav, the scene, the settings, … (main.ts; judder.mjs, shoot.mjs)
+  // three.js itself (a tool's own rays), the camera, the controls, nav, the scene, the settings, … (main.ts; judder.mjs, shoot.mjs)
   __three: object;
   __life: StreetLife;
   __sim: SimClient;

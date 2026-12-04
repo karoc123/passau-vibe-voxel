@@ -8,7 +8,8 @@
 // in the background, emulated: headless Chrome keeps every page shown), holds its world still and goes on from there
 // when shown again; its menu's Graphics set a lower detail (a lower budget, kept over a fresh load) and the
 // illustrated look (a reload, kept over a fresh load, and back), and its Time & weather 22:00 (night). A's menu's
-// Debug puts A at the wheel of an armoured car (offered there alone), its Vehicles into the bomber plane, in the air.
+// Debug puts A at the wheel of an armoured car (offered there alone), its Vehicles into the bomber plane, in the air;
+// from each of its seats C goes to the page's camera sits at the seat's eyes on the plane as drawn and sees out.
 // usage (in web/): node tools/menu.mjs [-v] [--headed]; prints PASS/FAIL lines
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +17,7 @@ import { createRequire } from 'node:module';
 import { imp } from './lib.mjs';
 import { startVite } from './page-gate.mjs';
 import { dataDir, web } from './data-dir.mjs';
+import { seatView } from './seat-view.js';
 
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP menu: no ${dataDir}/meta.json`); process.exit(0); }
 const verbose = process.argv.includes('-v'), headed = process.argv.includes('--headed');
@@ -30,6 +32,7 @@ const NAME = 'Testerin 7';
 const LAG = 60;
 
 const { serve } = await imp('src/host/ws.ts');
+const { SEATS } = await imp('src/sim/seats.ts');
 const host = serve({ dir: dataDir, host: '127.0.0.1', port: 0, query: 'seed=3', log: (l) => log(`host: ${l}`) });
 const hostPort = await host.port;
 let lagged = null;
@@ -310,6 +313,23 @@ const inBomber = await A.waitForFunction(() => {
   return c?.type === 'bomberPlane' && c.core.flight.aloft && window.__sim.seat()?.role === 'pilot' && !window.__menu.menu.isOpen() && { y: Math.round(c.core.pose.y), mode: window.__three.nav.mode };
 }, null, { timeout: 20000 }).then((h) => h.jsonValue(), () => null);
 check(!!inBomber, `the menu's Vehicles put A into the bomber plane, flying (${JSON.stringify(inBomber)})`);
+// The seats C goes to in turn (the ones with a job and a plain one: nav/board.ts), flying: from each the page's
+// camera from the seat's eyes (V where it starts in the chase view) or at its mount, where the seat is on the plane as
+// drawn this frame, and what it sees there not mostly the plane (tools/seat-view.js: rays through the camera's own
+// view). The bomb aimer's view was put where the plane had been the frame before, a fast plane's 2 m: inside its
+// hull, seeing nothing (nav/passenger.ts place)
+const views = [];
+for (let k = 0; inBomber && k < SEATS.craft.bomberPlane.length; k++) {
+  const was = await A.evaluate(() => JSON.stringify(window.__sim.seat()));
+  await A.keyboard.press('KeyC');
+  await A.waitForFunction((w) => JSON.stringify(window.__sim.seat()) !== w, was, { timeout: 15000 }).catch(() => {});
+  if (await A.evaluate(() => window.__sim.seat()?.role !== 'passenger')) break;
+  await A.waitForTimeout(600);
+  if (await A.evaluate(() => !window.__three.nav.craft?.inSeat && !window.__three.nav.craft?.mounted)) { await A.keyboard.press('KeyV'); await A.waitForTimeout(600); }
+  views.push(await A.evaluate(seatView));
+}
+check(inBomber && views.length >= 2 && views.every((v) => v && v.off !== null && v.off < 0.15 && v.blocked < 0.4),
+  `flying the bomber, from each seat C goes to (${views.length}) the camera at the seat's eyes or mount on the plane as drawn (within 0.15 m) and under 40% of its view the plane (${JSON.stringify(views)})`);
 
 await browser.close();
 const ok = results.every(Boolean);
