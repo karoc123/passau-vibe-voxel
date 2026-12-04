@@ -1,0 +1,27 @@
+{
+  "osm": {
+    "type": "way",
+    "id": 11773620,
+    "geom": "fc5f639a1e7c",
+    "tags": "21483716bdf5",
+    "osm_timestamp": "2026-11-16T21:22:36Z"
+  },
+  "note": "Schanzlbrücke (B 12), its main way from the Am Schanzl junction north over the Danube (then 315611849 and 24152667; outline 678786168, bridge:structure=beam). The bridge is a beam of one span of 149 m (de.wikipedia) with no pier in the river: on the photos from the Altstadt bank and from below, the girder runs from the junction's end over the Obere Donaulände and the whole river to the pier blocks at the water's edge on the north bank. Measured along OSM's ways that is from 3 m into this way to 3 m into 24152667 (98 + 47 + 3 m), so a pier here 3 m from its start (and none derived over the river: the 35 m of a primary road had stood one in the water 12 m off the south bank). The girder: a steel box painted grey-green (photos; the DOP20's grey sees only the deck), its depth by the builder's span rule (3.7 m at mid-span, haunched to 6.8 m over the piers, its underside kept 7 m over the water). The railing: plain steel posts and rails (photos), the default.",
+  "sources": [
+    "osm",
+    "de.wikipedia: Schanzlbrücke",
+    "commons: Schanzlbruecke Passau.jpg (Aconcagua, CC BY-SA 3.0)",
+    "commons: Schanzlbruecke Passau 2.jpg (Aconcagua, CC BY-SA 3.0)",
+    "dom20",
+    "dop20"
+  ],
+  "piers": {
+    "spans": [
+      3.0,
+      98.0
+    ]
+  },
+  "bridge": {
+    "girder": "#66756b"
+  }
+}

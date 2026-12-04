@@ -1,0 +1,30 @@
+{
+  "osm": {
+    "type": "way",
+    "id": 8027477,
+    "geom": "e6325d859d94",
+    "tags": "673cbbfe6aee",
+    "osm_timestamp": "2026-11-16T21:22:36Z"
+  },
+  "note": "Prinzregent-Luitpold-Brücke, the Hängebrücke (outline 678786169, bridge:structure=suspension): a suspension bridge of one 126 m span over the Danube, no pier in the river (de.wikipedia; photos). On the Altstadt (south) bank a riveted steel portal pylon, its two legs on the deck's edges and a deep cross beam at the top; the DOM20 sees its top 15 m over the deck 3 m before this way's first node. On the north bank only small pylons (de.wikipedia), the cables coming down low there before they run into the rock under the Veste Oberhaus (photo: their lowest point near the north end): 5 m here, so the parabola through the two tops hangs lowest there. Colours from the photos: the pylons bright grey steel, the cables and hangers pale green, the railing grey (the default). The deck's camber (299.5 m at the ends, 301.8 m mid-span) is the surface model's own.",
+  "sources": [
+    "osm",
+    "de.wikipedia: Luitpoldbrücke (Passau)",
+    "commons: Luitpoldbrücke in Passau, 2011.jpg (High Contrast, CC BY 3.0 DE)",
+    "commons: Luitpoldbrücke in Passau - Pylonen.jpg (High Contrast, CC BY 3.0 DE)",
+    "commons: GER Passau, Luitpoldbrücke 001.jpg (-wuppertaler, CC BY 4.0)",
+    "dom20"
+  ],
+  "bridge": {
+    "towers": [
+      -3.0,
+      117.0
+    ],
+    "tower_height": [
+      15.0,
+      5.0
+    ],
+    "tower": "#d4d8da",
+    "cable": "#b8d4c2"
+  }
+}

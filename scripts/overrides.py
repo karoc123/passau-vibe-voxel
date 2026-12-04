@@ -34,11 +34,15 @@ A street file:
   piers           {spans: [m, ...], from: start|end}: a bridge way's spans as its source lists them, from the way's
                   first node (start, the default) or its last; the piers stand between them, the stations scaled to
                   the way's length (an abutment's few metres more or less), as bridge:support=pier nodes on the way
-                  (voxelize.py bridge_piers: across the whole deck, its twin carriageway's too, in the river as well;
+                  (bridgeworks.py piers: across the whole deck, its twin carriageway's too, in the river as well;
                   the way and the ways beside it get no derived piers). For a bridge OSM maps no piers on
   truss           {span, height}: a through truss over span `span` (0-based, in the order `piers.spans` lists them)
-                  of the piers, `height` m over the deck's top (voxelize.py bridge_trusses: on both edges of the
+                  of the piers, `height` m over the deck's top (bridgeworks.py trusses: on both edges of the
                   deck, its twin track's too)
+  bridge          what a bridge's tags do not say, for scripts/bridgeworks.py: structure (beam, arch, suspension),
+                  towers [m from the way's first node: a suspension bridge's towers] and tower_height [m over the deck,
+                  one per tower], railing {height (1 or 2 voxels), colour}, and the colours ('#rrggbb') of its girder
+                  (and the deck's edge), its piers, towers and cables
   (left/right as the way is drawn in OSM; offset: metres from the way's centre line, default half the width + 1.5)
 A water file (a lock chamber, a basin: water whose level is its own, not the river's around it):
   level           m a.s.l. of the water surface over the whole polygon (the top water voxel: round(level - base) - 1);
@@ -230,7 +234,7 @@ def _along(d, where, extra=()):
 
 def _street(d, where):
     _keys(d, ("osm", "note", "sources", "width", "lanes", "surface", "layer", "sidewalk", "trees", "lamps", "piers",
-              "truss"), where, required=("osm",))
+              "truss", "bridge"), where, required=("osm",))
     if "layer" in d:
         _num(d["layer"], f"{where}.layer", -5, 5, integer=True)
     if "width" in d:
@@ -275,8 +279,32 @@ def _street(d, where):
             raise Invalid(f"{where}.truss: needs `piers` (its span is one of theirs)")
         _num(tr["span"], f"{where}.truss.span", 0, len(d["piers"]["spans"]) - 1, integer=True)
         _num(tr["height"], f"{where}.truss.height", 4, 30)
+    if "bridge" in d:
+        _bridge(d["bridge"], f"{where}.bridge")
     if "sources" in d and not (isinstance(d["sources"], list) and all(isinstance(s, str) for s in d["sources"])):
         raise Invalid(f"{where}.sources: a list of strings")
+
+
+def _bridge(b, where):
+    _keys(b, ("structure", "towers", "tower_height", "railing", "girder", "pier", "tower", "cable"), where)
+    if b.get("structure", "beam") not in ("beam", "arch", "suspension"):
+        raise Invalid(f"{where}.structure: beam, arch or suspension")
+    for k in ("towers", "tower_height"):
+        if k in b and not (isinstance(b[k], list) and 2 <= len(b[k]) <= 4):
+            raise Invalid(f"{where}.{k}: a list of 2 to 4 numbers (m)")
+        for j, v in enumerate(b.get(k, [])):
+            _num(v, f"{where}.{k}[{j}]", -100 if k == "towers" else 2, 5000 if k == "towers" else 60)
+    if "tower_height" in b and len(b["tower_height"]) != len(b.get("towers", [])):
+        raise Invalid(f"{where}.tower_height: one per tower (needs `towers`)")
+    if "railing" in b:
+        _keys(b["railing"], ("height", "colour"), f"{where}.railing")
+        if "height" in b["railing"]:
+            _num(b["railing"]["height"], f"{where}.railing.height", 1, 2, integer=True)
+        if "colour" in b["railing"]:
+            _colour(b["railing"]["colour"], f"{where}.railing.colour")
+    for k in ("girder", "pier", "tower", "cable"):
+        if k in b:
+            _colour(b[k], f"{where}.{k}")
 
 
 def _water(d, where):

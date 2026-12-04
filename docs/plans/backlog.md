@@ -15,8 +15,6 @@ Commits stay local.
 
 ## The map
 
-9. **A bridge builder:** decks, piers, arches and railings along OSM's bridge ways (Schanzlbrücke, Luitpoldbrücke,
-   Innsteg, Fünferlsteg first), tied to the existing deck and bridgehead logic.
 11. **Places rebuilt by hand,** as Veste Oberhaus was (`scripts/veste.py`'s way: OSM outlines and LoD2 heights at
     build time, the hand work in silhouette, roofs, openings, materials and parts; Wikimedia Commons photos credited
     in the note; no Street View). Better pictures of places the pipeline builds poorly, one agent each, in this

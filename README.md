@@ -278,6 +278,12 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
   the terrain, level, at the deck's height or on a ramp down from it (12 % at most, up to 40 m out); never under a way
   that does not come off the bridge, on railway land, by the water or under a crown (`ground.bridgehead` in
   `scripts/ground.py`).
+- **Bridges** (`scripts/bridgeworks.py`, on the decks `voxelize.py` builds from the surface model): piers by the
+  bridge's kind and length (none in the fairway), a railing along every deck's edge over a drop, a girder that deepens
+  with a long beam's span and an arch under an arch's (never into a boat's or a vehicle's room under it), a suspension
+  bridge's towers, cables and hangers; structure and material from the OSM tags (`bridge:structure`, `material`, of
+  the way or its `man_made=bridge` outline), the rest from a street override's `bridge` where photos were looked at
+  (Schanzlbrücke, Luitpoldbrücke, Innsteg).
 - **Set pieces** (`scripts/passau.py`): the Dom rebuilt (west towers with copper cupolas, front with gable and
   portal, nave and aisles with arched windows, east end and crossing drum from LoD2); Veste Oberhaus and Veste
   Niederhaus built by hand (`scripts/veste.py`: a table of each one's ranges keyed by OSM way, footprints and heights
@@ -314,8 +320,8 @@ lists them and their parameters).
   traffic and the lamps all see them; `layer` gives a bridge way a deck of its own beside another of the same layer at
   another level), `sidewalk` (paved strips left and right of the carriageway, with a kerb line),
   `trees` and `lamps` every so many metres along a side (added as OSM nodes, ids from 10^15: young trees where the
-  surface model has no crown, lamps with their poles and light); a bridge way's `piers` (its spans) and a through
-  `truss` over one of those spans.
+  surface model has no crown, lamps with their poles and light); a bridge way's `piers` (its spans), a through
+  `truss` over one of those spans, and `bridge` (its structure, a suspension bridge's towers, its railing and colours).
 - **Water** (`scripts/overrides/water/<way id>.json` or `r<relation id>.json`, a `natural=water` area): a `level` of
   its own (m a.s.l.; the polygon then leaves the river bodies whose median level the rest of the water takes), `walls`
   (the face colour of its banks, default concrete; its outline counts as a mapped wall; `false`: natural banks),
@@ -678,8 +684,8 @@ every player (also one who joins later) and kept until the host restarts.
 - Windows are procedural, generated in the shader from floor height and material, not real window positions.
 - The surface model is matched from aerial images: it is noisier than LiDAR on roofs and stands a metre or two over
   open water (cleared in `voxelize.py`).
-- Only the Dom, the two fortresses and the Poststeg have hand-made detail; the Rathaus tower, the other churches and
-  the river bridges are as the data gives them.
+- Only the Dom, the two fortresses and the Poststeg have hand-made detail; the Rathaus tower and the other churches
+  are as the data gives them, the bridges as their tags and a few overrides describe them.
 - Lit windows at night follow Warsaw's statistics (`windows.json`, see above), and the night lighting (street lights,
   floodlit landmarks) is placed by rule, not from a lighting survey.
 - Boats are simulated: berths and the excursion loop come from OSM, but the season's ship numbers, the timetable and
