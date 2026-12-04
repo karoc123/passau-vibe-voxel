@@ -29,7 +29,7 @@ Every number sits in its tuning file: tuning happens there and nowhere else.
 ## The fire mission (the first content)
 
 1. Drop and loot.
-2. Fire at the Schanzlturm by the ZOB: 5–8 fire points, no spread, light enemies at the fire. Two fire engines at
+2. Fire at the Kapfinger-Turm by the ZOB: 5–8 fire points, no spread, light enemies at the fire. Two fire engines at
    fixed sites whose routes to the fire run on wide main roads, not through old-town alleys, and differ from
    each other. Fire points within the roof cannon's reach from the street.
 3. Peak 1: the cannon's noise draws enemies to the fire.
