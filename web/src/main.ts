@@ -6,7 +6,8 @@ import { installCity } from './city';
 import { Daylight } from './daylight';
 import { loadFoliage } from './foliage';
 import { loadWindows } from './windows';
-import { LampHeads } from './lamps';
+import { LampHeads, streetHeads } from './lamps';
+import { runwayHeads, runwayOn } from './runway-lights';
 import { Fountains } from './fountains';
 import { Labels } from './labels';
 import { MapData, type MapMark, Minimap } from './minimap';
@@ -243,7 +244,7 @@ let prepass: DepthPrepass | null = null;
 let barRect: DOMRect | null = null;
 const caption = new Caption();
 let setWindows: ((hour: number, day: number) => void) | null = null;
-let lampHeads: LampHeads | null = null;
+let lampHeads: LampHeads | null = null, runwayLights: LampHeads | null = null;
 // the drawn street network (streets.ts); ?streets=0: the voxels' streets alone
 let streets: Streets | null = null;
 
@@ -518,6 +519,7 @@ async function boot() {
     mapView.setPlaces(places);
   });
   fountains = new Fountains(scene, meta.jets ?? []);
+  runwayLights = new LampHeads(scene, runwayHeads(meta.airfields ?? []), 'runwaylights', 0.5);
   fetchJson<FloodInfo>(dataUrl(CLIENT_FILES.flood)).then((info) => {
     riverPoints = info.river ?? [];
     mapView.setRiver(riverPoints);
@@ -525,7 +527,7 @@ async function boot() {
     .catch((e) => { riverPoints = []; console.warn('river points', e); });
   fetchJson<TrafficData>(dataUrl(HOST_FILES.traffic)).then(unpackTraffic).then(async (td) => {
     mapView.setRoads(td.roads);
-    streetLamps.then((placed) => { lamps.addStreets(placed); lampHeads = new LampHeads(scene, placed, meta.origin); });
+    streetLamps.then((placed) => { lamps.addStreets(placed); lampHeads = new LampHeads(scene, streetHeads(placed, meta.origin), 'lampheads'); });
     // the world sim's client, the sim in a Web Worker on its own clock
     const { client, link } = openSession({ ...session, server: await serverChoice }, { meta, edits, traffic: td, world });
     client.setName(prefs.name);
@@ -792,7 +794,8 @@ renderer.setAnimationLoop(frameLoop({
     daylight.clouds.tick(t);
     setWindows?.(daylight.hour, daylight.day);
     fountains?.update(t, daylight.night);
-    if (lampHeads) { lampHeads.night = daylight.night; lampHeads.update(camera); }
+    if (lampHeads) { lampHeads.on = daylight.night; lampHeads.update(camera); }
+    if (runwayLights) { runwayLights.on = runwayOn(daylight.night, daylight.weather); runwayLights.update(camera); }
     streets?.update(camera);
     waypoint.update(camera, nav.mapPose(), world);
     const cp = camera.position;
