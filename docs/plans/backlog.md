@@ -13,7 +13,6 @@ Commits stay local.
 6. **Vehicle models of finer blocks: drafts.** A car and the helicopter built of ~12.5 cm blocks, shown beside today's
    for the owner to judge whether detailed models are worth it. An upgrade, not a break in style. Draw cost measured.
 
-
 ## The map
 
 11. **Places rebuilt by hand,** as Veste Oberhaus was (`scripts/veste.py`'s way: OSM outlines and LoD2 heights at
