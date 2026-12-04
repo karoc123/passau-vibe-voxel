@@ -11,6 +11,9 @@ usage: uv run python scripts/tile_roundtrip.py OUT_DIR [SEED]
   OUT_DIR/tile_old.bin   the node as written before rivr: flod in its place (decodeTile: in extra, no river)
   (each with a caps section: records on ground runs and on decks, negative and positive corners, two in a column;
   and a roof section: records on last runs)
+  OUT_DIR/lines.json     lines.json as scripts/lines.py writes it (lines.encode): a curved track, a tennis court's
+                         template in a turned rectangle, a line with a step under a centimetre, and a record of a kind
+                         the viewer does not know; OUT_DIR/lines_expected.json each known line's kind and points (cm)
   OUT_DIR/expected.json  N; per column (apron included, row-major) its ground and runs [z0, len, palette] -- the runs
                          the volume was painted from, not column_runs' -- planes, buildings, the fields as
                          tile-data.ts Fields interleaves them, the room spans [column, z0, len, fill] in order, the
@@ -81,9 +84,32 @@ def rooms_of(cols, rng):
     return np.array(out, np.int64).reshape(-1, 5)
 
 
+def write_lines(out, rng):
+    from shapely import affinity
+    from shapely.geometry import LineString, box
+
+    import lines
+    names = {v: k for k, v in lines.KIND.items()}
+    a = rng.uniform(0, 2 * np.pi, 1)[0]
+    arc = LineString([(1000 + 300 * np.cos(a + t), 2000 + 300 * np.sin(a + t)) for t in np.linspace(0, 0.4, 25)])
+    pitch = affinity.rotate(box(500.123, 700.456, 536.6, 718.9), 31.7, origin="centroid")
+    court = lines.court(pitch)
+    assert court and len(court) == 9, "lines.court: no template in a rectangle of one court"
+    assert lines.court(affinity.rotate(box(500, 700, 536.6, 734), 31.7)) is None, "lines.court: a template in a rectangle of two courts"
+    tiny = LineString([(10.001, 20.002), (10.004, 20.003), (15.5, 20.5)])  # (the first two round to one point)
+    recs = [lines.encode(lines.KIND["track"], arc), lines.encode(lines.KIND["pitch"], tiny)]
+    recs += [lines.encode(lines.KIND["pitch"], l_) for l_ in court]
+    want = [dict(kind=names[r[0]], x=np.cumsum(r[1::2]).tolist(), y=np.cumsum(r[2::2]).tolist()) for r in recs]
+    assert len(want[1]["x"]) == 2, "lines.encode: a step under a centimetre kept"
+    recs.insert(1, [max(names) + 1, 0, 0, 100, 100])
+    (out / "lines.json").write_text(json.dumps({"lines": recs}, separators=(",", ":")))
+    (out / "lines_expected.json").write_text(json.dumps(dict(kinds=lines.KIND, lines=want), separators=(",", ":")))
+
+
 def main():
     out = Path(sys.argv[1])
     rng = np.random.default_rng(int(sys.argv[2]) if len(sys.argv) > 2 else 1)
+    write_lines(out, rng)
     cols = columns(rng)
     vol = np.zeros((H, S * S), np.uint16)
     for c, runs in enumerate(cols):
