@@ -28,8 +28,9 @@ const isColour = (p: PaletteEntry, hex: string) => [1, 3, 5].every((i, k) => {
   const v = parseInt(hex.slice(i, i + 2), 16) / 4, f = Math.floor(v);
   return Math.min(255, (v - f > 0.5 || (v - f === 0.5 && f % 2) ? f + 1 : f) * 4) === p[k];
 });
-// the id of the plain (SOLID) palette entry of colour hex, -1 none
-export const paletteId = (palette: readonly PaletteEntry[], hex: string) => palette.findIndex((p) => p[3] === MAT.SOLID && isColour(p, hex));
+// the id of the palette entry of colour hex and material mat (plain: SOLID), -1 none
+export const paletteId = (palette: readonly PaletteEntry[], hex: string, mat: number = MAT.SOLID) =>
+  palette.findIndex((p) => p[3] === mat && isColour(p, hex));
 export function groundClass(p: PaletteEntry) {
   if (p[3] !== MAT.SOLID) return 0;
   for (const [hex, c] of GROUND_COLOURS) if (isColour(p, hex)) return c;

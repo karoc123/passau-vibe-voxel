@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { LiveEdits } from './core/live-edits';
 import type { TileStreamer } from './stream';
 import { makeVoxelMaterial, type VoxelUniforms } from './voxelMaterial';
-import { paletteId, roadFace, pavedGround, type PaletteEntry } from './core/materials';
+import { MAT, paletteId, roadFace, pavedGround, type PaletteEntry } from './core/materials';
+import { decodeLines, type LineKind } from './core/lines-data';
 
 // The drawn street network (scripts/streets.py: streets.json): each carriageway at its class's width, with a kerb and
 // a sidewalk where the street has them, drawn as a smooth surface a few centimetres over the ground the pipeline made
@@ -13,6 +14,10 @@ import { paletteId, roadFace, pavedGround, type PaletteEntry } from './core/mate
 // vertex whose ground moved from where it lay when the node was first seen unedited (a crater, a wall knocked onto the
 // street), or that stands off the street's level (a house, a wall, a deck), takes its quads away: the voxels show there.
 // Only where the 1 m tiles are loaded (the near view); further out the distance levels' voxels as before.
+// The tracks and the pitches' white lines (scripts/lines.py: lines.json) are laid into the same nodes' meshes (no draw
+// call of their own), on the ground as the streets are: a track's two rails as low bars on its sleepers (a track on a
+// bridge on the deck, not on the ground under it), a pitch's line as a flat strip. A line's piece whose ground steps
+// (a wall, a platform's edge) or moved (an edit) is left out, as a street's quad.
 
 const LIFT = 0.03; // m over the ground: the carriageway
 const KERB_W = 0.2, KERB_H = 0.1; // m: the kerb's top and how high it stands over the carriageway's edge
@@ -21,11 +26,28 @@ const OFF = 0.6; // m: a vertex this far off its station's middle is off the str
 const MOVED = 0.25; // m: a vertex's ground moved this far since the node was seen unedited: a crater
 const REACH = 420; // m from the camera: the nodes the strips are laid in
 const BUDGET = 4; // ms of a frame for laying nodes (at least one an update)
-// the palette entries drawn where the voxel under a band is not of its kind (scripts/voxelize.py C: asphalt, paving, kerb)
-const HEX = { road: '#5f636b', walk: '#c6c2b8', kerb: '#cfc7b8' };
+// the palette entries drawn where the voxel under a band is not of its kind (scripts/voxelize.py C: asphalt, paving, kerb);
+// a rail's (C rail, metal), a sleeper's (C trambed: concrete) and a pitch's line (C pline's colour, plain: it takes the
+// snow as the ground beside it, not a road's slush)
+const HEX = { road: '#5f636b', walk: '#c6c2b8', kerb: '#cfc7b8', rail: '#55575d', sleeper: '#a9a59c', pline: '#eeede6' };
+const GAUGE = 0.75; // m: a rail off the track's centreline
+const RAIL_W = 0.12; // m: a rail's width
+export const RAIL_H = 0.1; // m: a rail's top over the ground (owner: about a kerb's)
+const SLEEPER = 1.2, SLEEPER_L = 2.4, SLEEPER_W = 0.24, SLEEPER_LIFT = 0.04; // m: spacing, length, width, top over the ground
+const PITCH_W = 0.14; // m: a pitch's line's width
+export const PITCH_LIFT = 0.02; // m: and its lift over the ground
+// A line is laid in pieces of one cell each, on the cell's ground (its cap, or its voxel's top), joined into one
+// where they continue each other on a straight
+const FLAT = 0.02; // m: pieces within this of one straight are one
+const JOIN = 0.01; // m: a piece starting this near the last one's end goes on from it
+const STEP = 0.4; // m: a sleeper's ends further apart than this (a wall, a platform's edge under one) is not laid
+const OFF_TRACK = 0.6; // m: a rail's piece this far off the ground at the track's middle (a platform's edge) is not laid
 
 interface Way { w: number; left: boolean; right: boolean; x: Float64Array; y: Float64Array; nx: Float64Array; ny: Float64Array }
 interface Chunk { mesh: THREE.Mesh | null; deps: unknown[]; base: Float32Array | null }
+// a line of lines.json: its points, the mitred normal at each (a rail's or a strip's edge offset along it meets the next
+// segment's), the length along it at each
+interface Strip { kind: LineKind; x: Float64Array; y: Float64Array; mx: Float64Array; my: Float64Array; at: Float64Array }
 type Band = 'walk' | 'kerb' | 'face' | 'road';
 
 // a way's line resampled every metre (and at its ends), with the unit normal at each station (its left: y grows south)
@@ -47,6 +69,78 @@ function stations(q: number[]): Omit<Way, 'w' | 'left' | 'right'> {
   return { x: Float64Array.from(x), y: Float64Array.from(y), nx, ny };
 }
 
+// a line as a strip: a pitch's open line reaches half its width past its ends (it meets the line it ends on)
+function strip(kind: LineKind, x0: Float64Array, y0: Float64Array): Strip {
+  const x = Float64Array.from(x0), y = Float64Array.from(y0), n = x.length;
+  const closed = n > 2 && Math.hypot(x[0] - x[n - 1], y[0] - y[n - 1]) < 0.02;
+  if (kind === 'pitch' && !closed) {
+    for (const [a, b] of [[0, 1], [n - 1, n - 2]]) {
+      const l = Math.hypot(x[a] - x[b], y[a] - y[b]) || 1;
+      x[a] += (x[a] - x[b]) / l * PITCH_W / 2; y[a] += (y[a] - y[b]) / l * PITCH_W / 2;
+    }
+  }
+  // each segment's normal (its left: y grows south), then each point's mitred from its two segments'
+  const sx = new Float64Array(n - 1), sy = new Float64Array(n - 1), at = new Float64Array(n);
+  for (let k = 0; k < n - 1; k++) {
+    const dx = x[k + 1] - x[k], dy = y[k + 1] - y[k], l = Math.hypot(dx, dy) || 1;
+    sx[k] = dy / l; sy[k] = -dx / l; at[k + 1] = at[k] + l;
+  }
+  const mx = new Float64Array(n), my = new Float64Array(n);
+  for (let k = 0; k < n; k++) {
+    const a = k > 0 ? k - 1 : closed ? n - 2 : 0, b = k < n - 1 ? k : closed ? 0 : n - 2;
+    const d = Math.max(0.25, 1 + sx[a] * sx[b] + sy[a] * sy[b]);
+    mx[k] = (sx[a] + sx[b]) / d; my[k] = (sy[a] + sy[b]) / d;
+  }
+  return { kind, x, y, mx, my, at };
+}
+
+// the part [ta, tb] of the segment from (x0, y0) by (dx, dy) in the box [bx0, bx1) x [by0, by1), null: none
+function clip(x0: number, y0: number, dx: number, dy: number, bx0: number, by0: number, bx1: number, by1: number): [number, number] | null {
+  let ta = 0, tb = 1;
+  for (const [p, q] of [[-dx, x0 - bx0], [dx, bx1 - x0], [-dy, y0 - by0], [dy, by1 - y0]]) {
+    if (p === 0) { if (q < 0) return null; continue; }
+    const t = q / p;
+    if (p < 0) ta = Math.max(ta, t); else tb = Math.min(tb, t);
+  }
+  return tb - ta > 1e-9 ? [ta, tb] : null;
+}
+
+// the parameters (0 to 1) where the straight from (ax, ay) by (dx, dy) crosses a cell's border, its ends' with them
+function cellCuts(ax: number, ay: number, dx: number, dy: number) {
+  const ts = [0, 1];
+  for (const [a, d] of [[ax, dx], [ay, dy]]) {
+    if (d === 0) continue;
+    for (let g = Math.floor(Math.min(a, a + d)) + 1; g < Math.max(a, a + d); g++) ts.push((g - a) / d);
+  }
+  return ts.sort((p, q) => p - q);
+}
+
+// pieces [t0, t1, h0, h1] (in order; null: not laid) as runs: those that go on from the one before (within JOIN) and lie
+// on one straight (within FLAT) are one
+type Piece = [number, number, number, number];
+function merge(ps: (Piece | null)[]) {
+  const out: Piece[] = [];
+  let run: Piece[] = [];
+  const fits = (list: Piece[]) => {
+    const [T0, , H0] = list[0], [, T1, , H1] = list[list.length - 1], f = (t: number) => H0 + (H1 - H0) * (t - T0) / (T1 - T0);
+    return list.every((p) => Math.abs(f(p[0]) - p[2]) <= FLAT && Math.abs(f(p[1]) - p[3]) <= FLAT);
+  };
+  const end = () => { if (run.length) out.push([run[0][0], run[run.length - 1][1], run[0][2], run[run.length - 1][3]]); };
+  for (const p of ps) {
+    if (p && run.length && Math.abs(run[run.length - 1][3] - p[2]) <= JOIN && fits([...run, p])) { run.push(p); continue; }
+    end();
+    run = p ? [p] : [];
+  }
+  end();
+  return out;
+}
+
+// a side face's vattr.x for its normal (nx, ny) in plan: the axis nearest it and its direction in 15 degree steps
+function sideFace(nx: number, ny: number) {
+  const ax = Math.abs(nx) >= Math.abs(ny) ? (nx < 0 ? 0 : 1) : ny < 0 ? 2 : 3;
+  return ax + 8 * (1 + ((Math.round(Math.atan2(ny, nx) / (Math.PI / 12)) % 24) + 24) % 24);
+}
+
 export class Streets {
   readonly group = new THREE.Group();
   private readonly ways: Way[];
@@ -54,18 +148,21 @@ export class Streets {
   private readonly inNode = new Map<string, [number, number, number][]>();
   // per 16 m cell: the segments (way, station) within reach, for "is this point on a carriageway"
   private readonly seg = new Map<number, number[]>();
+  private readonly strips: Strip[];
+  // per node: (line, segment) of lines.json's segments that pass through it
+  private readonly linesIn = new Map<string, number[]>();
   private readonly chunks = new Map<string, Chunk>();
   // the tiles' own shading (its palette entries, the ground's detail, wet, snow, night), but its own instance: the depth
   // pre-pass (prepass.ts) draws the tiles it registers with an equal depth test, which the strips, not in it, would fail
   private readonly mat: THREE.Material;
-  private readonly pal: Record<'road' | 'walk' | 'kerb', number>;
+  private readonly pal: Record<keyof typeof HEX, number>;
   private readonly palette: readonly PaletteEntry[];
 
   constructor(scene: THREE.Scene, data: { ways: number[][] }, private readonly streamer: TileStreamer, private readonly edits: LiveEdits,
-    uniforms: VoxelUniforms) {
+    uniforms: VoxelUniforms, lines: { lines: number[][] } = { lines: [] }) {
     this.palette = streamer.meta.palette as PaletteEntry[];
-    this.pal = { road: Math.max(0, paletteId(this.palette, HEX.road)), walk: Math.max(0, paletteId(this.palette, HEX.walk)),
-      kerb: Math.max(0, paletteId(this.palette, HEX.kerb)) };
+    this.pal = Object.fromEntries(Object.entries(HEX).map(([k, hex]) =>
+      [k, Math.max(0, paletteId(this.palette, hex, k === 'rail' ? MAT.METAL : MAT.SOLID))])) as Record<keyof typeof HEX, number>;
     const mat = makeVoxelMaterial(uniforms);
     Object.assign(mat, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     this.mat = mat;
@@ -88,6 +185,16 @@ export class Streets {
               (this.seg.get(c) ?? this.seg.set(c, []).get(c)!).push(i, k);
             }
         }
+      }
+    });
+    this.strips = decodeLines(lines).filter((l) => l.x.length >= 2).map((l) => strip(l.kind, l.x, l.y));
+    this.strips.forEach((l, i) => {
+      for (let k = 0; k + 1 < l.x.length; k++) {
+        for (let ty = Math.floor(Math.min(l.y[k], l.y[k + 1]) / N); ty <= Math.floor(Math.max(l.y[k], l.y[k + 1]) / N); ty++)
+          for (let tx = Math.floor(Math.min(l.x[k], l.x[k + 1]) / N); tx <= Math.floor(Math.max(l.x[k], l.x[k + 1]) / N); tx++) {
+            const key = `${tx}_${ty}`;
+            (this.linesIn.get(key) ?? this.linesIn.set(key, []).get(key)!).push(i, k);
+          }
       }
     });
     this.group.name = 'streets';
@@ -117,7 +224,7 @@ export class Streets {
     for (const n of this.streamer.nodes.values()) {
       if (n.s !== 1 || n.foliage || !n.data) continue;
       const k = `${n.tx}_${n.ty}`;
-      if (!this.inNode.has(k) || Math.hypot((n.tx + 0.5) * N - cx, (n.ty + 0.5) * N - cz) > REACH) continue;
+      if ((!this.inNode.has(k) && !this.linesIn.has(k)) || Math.hypot((n.tx + 0.5) * N - cx, (n.ty + 0.5) * N - cz) > REACH) continue;
       want.add(k);
     }
     for (const [k, c] of this.chunks) if (!want.has(k)) { this.drop(c); this.chunks.delete(k); }
@@ -159,7 +266,15 @@ export class Streets {
       if (p && (kind === 'road' ? roadFace(p) : pavedGround(p) && !roadFace(p))) return id;
       return this.pal[kind];
     };
-    for (const [i, k0, k1] of this.inNode.get(key)!) {
+    // the ground at a vertex as laid now, in the order of the node's vertices: NaN where it moved since the node was
+    // first seen unedited
+    const laid = (z: number) => {
+      const idx = v++;
+      if (base && edited && Number.isFinite(base[idx]) && Math.abs(z - base[idx]) > MOVED) z = NaN;
+      hs.push(z);
+      return z;
+    };
+    for (const [i, k0, k1] of this.inNode.get(key) ?? []) {
       const wy = this.ways[i], h = wy.w / 2, top = LIFT + KERB_H;
       // the cross-section, left to right: each vertex's offset from the line and lift over the ground, each band's kind
       // (a kerb's face: two vertices at one offset, the carriageway's edge and the kerb's top)
@@ -173,10 +288,7 @@ export class Streets {
         const x0 = wy.x[k], y0 = wy.y[k], hc = loaded(x0, y0) ? world.groundAt(x0, y0) : NaN, row: (number[] | null)[] = [];
         for (let j = 0; j < offs.length; j++) {
           const x = x0 + wy.nx[k] * offs[j], y = y0 + wy.ny[k] * offs[j];
-          let z = loaded(x, y) ? world.groundAt(x, y) : NaN;
-          const idx = v++;
-          if (base && edited && Number.isFinite(base[idx]) && Math.abs(z - base[idx]) > MOVED) z = NaN;
-          hs.push(z);
+          const z = laid(loaded(x, y) ? world.groundAt(x, y) : NaN);
           row.push(Number.isFinite(z) && Math.abs(z - hc) <= OFF ? [x, y, z + lifts[j]] : null);
         }
         rows.push(row);
@@ -190,6 +302,75 @@ export class Streets {
           if (this.onCarriageway(mx, my, kind === 'road' ? i : -1)) continue;
           quad(a, d, c, b, palAt(kind, mx, my));
         }
+      }
+    }
+    // a face of four corners [x, y, z] (map metres, z up), its vattr.x and the ground's voxel level under it
+    const face = (q: number[][], ax: number, gz: number, pal: number) => {
+      for (const j of [0, 1, 2, 0, 2, 3]) { pos.push(q[j][0], q[j][2], q[j][1]); attr.push(ax, 3, gz, 0); pals.push(pal); }
+    };
+    // a rail from a to b ([x, y, ground]): a bar RAIL_W wide, its top RAIL_H over the ground, its sides and ends
+    const bar = (a: number[], b: number[]) => {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, nx = uy * RAIL_W / 2, ny = -ux * RAIL_W / 2;
+      const P = (p: number[], s: number, dz: number) => [p[0] + s * nx, p[1] + s * ny, p[2] + dz];
+      const gz = Math.round((a[2] + b[2]) / 2), lo = -0.02, pal = this.pal.rail;
+      face([P(a, 1, RAIL_H), P(b, 1, RAIL_H), P(b, -1, RAIL_H), P(a, -1, RAIL_H)], 5, gz, pal);
+      face([P(a, 1, lo), P(b, 1, lo), P(b, 1, RAIL_H), P(a, 1, RAIL_H)], sideFace(uy, -ux), gz, pal);
+      face([P(a, -1, lo), P(b, -1, lo), P(b, -1, RAIL_H), P(a, -1, RAIL_H)], sideFace(-uy, ux), gz, pal);
+      face([P(a, 1, lo), P(a, -1, lo), P(a, -1, RAIL_H), P(a, 1, RAIL_H)], sideFace(-ux, -uy), gz, pal);
+      face([P(b, 1, lo), P(b, -1, lo), P(b, -1, RAIL_H), P(b, 1, RAIL_H)], sideFace(ux, uy), gz, pal);
+    };
+    const x0 = tx * N, y0 = ty * N, L = this.linesIn.get(key) ?? [];
+    for (let j = 0; j < L.length; j += 2) {
+      const l = this.strips[L[j]], k = L[j + 1], ax = l.x[k], ay = l.y[k], dx = l.x[k + 1] - ax, dy = l.y[k + 1] - ay;
+      const part = clip(ax, ay, dx, dy, x0, y0, x0 + N, y0 + N);
+      if (!part) continue;
+      const len = l.at[k + 1] - l.at[k], deck = l.kind === 'deck';
+      const H = (p: number[]) => laid(!loaded(p[0], p[1]) ? NaN : (deck ? world.deckTop(p[0], p[1]) : null) ?? world.groundAt(p[0], p[1]));
+      // a point along the segment, s m along its mitred normal (the normal's length grows at a kink: a parallel line)
+      const at = (t: number, s: number) => [ax + dx * t + s * (l.mx[k] + (l.mx[k + 1] - l.mx[k]) * t), ay + dy * t + s * (l.my[k] + (l.my[k + 1] - l.my[k]) * t)];
+      // the line s m off the middle in pieces of a cell each: [t0, t1, ground at t0, at t1] (each end's just inside the
+      // piece: its cell's), null where not laid; mid: the ground at the line's middle there, a rail's piece left out
+      // that far off it
+      const pieces = (s: number, mid: boolean) => {
+        const [pa, pb] = [at(part[0], s), at(part[1], s)], cuts = cellCuts(pa[0], pa[1], pb[0] - pa[0], pb[1] - pa[1]), out: (Piece | null)[] = [];
+        for (let m = 0; m + 1 < cuts.length; m++) {
+          const t0 = part[0] + (part[1] - part[0]) * cuts[m], t1 = part[0] + (part[1] - part[0]) * cuts[m + 1], e = (t1 - t0) * 1e-3;
+          if (t1 - t0 < 1e-6) continue;
+          const tm = (t0 + t1) / 2, h0 = H(at(t0 + e, s)), h1 = H(at(t1 - e, s)), hm = H(at(tm, s)), hc = mid ? H(at(tm, 0)) : hm;
+          if (!Number.isFinite(h0 + h1 + hm) || Math.abs(hm - hc) > OFF_TRACK) { out.push(null); continue; }
+          // (a cap's ground bends within its cell: there pieces by its middle, and theirs)
+          const split = (a: number, b: number, ha: number, hb: number, hab: number, n: number) => {
+            if (n === 0 || Math.abs(hab - (ha + hb) / 2) <= FLAT) { out.push([a, b, ha, hb]); return; }
+            const c = (a + b) / 2;
+            split(a, c, ha, hab, H(at((a + c) / 2, s)), n - 1);
+            split(c, b, hab, hb, H(at((c + b) / 2, s)), n - 1);
+          };
+          split(t0, t1, h0, h1, hm, 2);
+        }
+        return merge(out);
+      };
+      if (l.kind === 'pitch') {
+        const w = PITCH_W / 2, runs_ = pieces(0, false), lift = PITCH_LIFT, pal = this.pal.pline;
+        runs_.forEach(([t0, t1, h0, h1], m) => {
+          face([[...at(t0, w), h0 + lift], [...at(t1, w), h1 + lift], [...at(t1, -w), h1 + lift], [...at(t0, -w), h0 + lift]], 5, Math.round((h0 + h1) / 2), pal);
+          // (a step between two pieces: its riser, facing the lower)
+          const nx = runs_[m + 1];
+          if (nx && nx[0] === t1 && Math.abs(nx[2] - h1) > JOIN) {
+            const lo = Math.min(h1, nx[2]) + lift, hi = Math.max(h1, nx[2]) + lift, sg = nx[2] > h1 ? -1 : 1, l_ = len || 1;
+            face([[...at(t1, w), lo], [...at(t1, -w), lo], [...at(t1, -w), hi], [...at(t1, w), hi]], sideFace(sg * dx / l_, sg * dy / l_), Math.round(lo), pal);
+          }
+        });
+        continue;
+      }
+      for (const s of [-GAUGE, GAUGE]) for (const [t0, t1, h0, h1] of pieces(s, true)) bar([...at(t0, s), h0], [...at(t1, s), h1]);
+      // the sleepers: every SLEEPER m along the whole line (across the nodes' borders), across it
+      const ux = dx / (len || 1), uy = dy / (len || 1), sx = uy * SLEEPER_L / 2, sy = -ux * SLEEPER_L / 2, wx = ux * SLEEPER_W / 2, wy = uy * SLEEPER_W / 2;
+      for (let d = (Math.ceil((l.at[k] + len * part[0]) / SLEEPER - 0.5) + 0.5) * SLEEPER; d < l.at[k] + len * part[1]; d += SLEEPER) {
+        const cx = ax + ux * (d - l.at[k]), cy = ay + uy * (d - l.at[k]), ha = H([cx + sx, cy + sy]), hb = H([cx - sx, cy - sy]);
+        // (none on a carriageway drawn over it: a level crossing, a tram's street)
+        if (!Number.isFinite(ha) || !Number.isFinite(hb) || Math.abs(ha - hb) >= STEP || this.onCarriageway(cx, cy, -1)) continue;
+        face([[cx + sx - wx, cy + sy - wy, ha + SLEEPER_LIFT], [cx + sx + wx, cy + sy + wy, ha + SLEEPER_LIFT],
+          [cx - sx + wx, cy - sy + wy, hb + SLEEPER_LIFT], [cx - sx - wx, cy - sy - wy, hb + SLEEPER_LIFT]], 5, Math.round((ha + hb) / 2), this.pal.sleeper);
       }
     }
     const c: Chunk = old ?? { mesh: null, deps, base: null };

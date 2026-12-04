@@ -39,7 +39,7 @@ import math
 import numpy as np
 from scipy import ndimage
 
-from constants import M_CONCRETE, M_GRASS, M_LAMP, M_LEAF, M_METAL, M_ROOF, M_SOLID, M_WOOD
+from constants import M_CONCRETE, M_GRASS, M_LAMP, M_LEAF, M_ROOF, M_SOLID, M_WOOD
 from veste import (COPPER, GLASS, SHEET, WHITE, _face_toward, _faces, _pal, _smooth, _wall_cell,
                    smooth)
 
@@ -316,8 +316,7 @@ def _canopy(ctx, m, every):
     e = _edt(m)
     for r, c in zip(*np.nonzero(m)):
         V[slab, r, c] = ids["fascia"] if e[r, c] < 1.5 else ids["canopy"]
-    top = V[np.clip(G - 1, 0, None), np.arange(m.shape[0])[:, None], np.arange(m.shape[1])[None, :]]
-    rail = ctx["mats"][top] == M_METAL  # (the rails: the ground's only metal)
+    rail = _tracks(ctx["lines"], ctx)
     # the posts on the canopy's spine: its cells farthest from the edge, along its long axis
     rr, cc = np.nonzero(m)
     pts = np.c_[cc + 0.5, rr + 0.5]
@@ -358,6 +357,22 @@ def _drives(lines, ctx):
         if x1 + dx >= -10 and x0 + dx <= ctx["W"] + 10 and y1 + dy >= -10 and y0 + dy <= ctx["D"] + 10:
             band = translate(line, dx, dy).buffer(way_width(t) / 2 + 1.0, cap_style="flat")
             m[cells(band, ctx["D"], ctx["W"])] = True
+    return m
+
+
+def _tracks(lines, ctx):
+    """the cells of the open-air tracks' rails in the box (the viewer draws them, lines.py: they are not in the ground)"""
+    from shapely.affinity import translate
+    from lines import TRACKS
+    from ways import cells, underground
+    dx, dy = ctx["dx"], ctx["dy"]
+    m = np.zeros((ctx["D"], ctx["W"]), bool)
+    for _, t, line in lines:
+        if t.get("railway") not in TRACKS or underground(t):
+            continue
+        x0, y0, x1, y1 = line.bounds
+        if x1 + dx >= -10 and x0 + dx <= ctx["W"] + 10 and y1 + dy >= -10 and y0 + dy <= ctx["D"] + 10:
+            m[cells(translate(line, dx, dy).buffer(0.8, cap_style="flat"), ctx["D"], ctx["W"], True)] = True
     return m
 
 

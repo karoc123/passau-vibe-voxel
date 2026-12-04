@@ -1,7 +1,7 @@
-"""The thin lines the viewer draws as strips on the ground (docs/plans/lines.md): every open-air track (its centreline:
-the viewer lays its two rails and its sleepers along it) and every pitch's white line (its outline, 0.5 m inside the
-mapped edge; a pitch mapped as one tennis court: the court's lines from a template instead). The same tracks and
-pitches voxelize.py paints into the ground today.
+"""The thin lines the viewer draws as strips on the ground, not painted into the voxels: every open-air track (its
+centreline: the viewer lays its two rails and its sleepers along it; one on a bridge on the deck, not on the ground
+under it) and every pitch's white line (its outline, 0.5 m inside the mapped edge; a pitch mapped as one tennis court:
+the court's lines from a template instead). voxelize.py takes TRACKS and pitch_key from here.
 
 Writes web/public/data/lines.json: {"lines": [[kind, x0 * 100, y0 * 100, dx1 * 100, dy1 * 100, ...], ...]} in map
 cells (x: column, y: row), centimetres (a court's lines meet within a centimetre); kind: KIND below. Every line lies
@@ -17,15 +17,14 @@ from shapely.geometry import LineString, box
 
 import aoi
 from osm import OSM
-from ways import cells, underground
+from ways import cells, on_bridge, underground
 
 OUT = Path("web/public/data/lines.json")
-KIND = {"track": 0, "pitch": 1}
-# voxelize.py's rules, kept alike until it stops painting these (docs/plans/lines.md step 2): which railways are drawn,
-# which pitches get a line
+KIND = {"track": 0, "pitch": 1, "deck": 2}  # deck: a track on a bridge
+# the railways drawn (voxelize.py lays their beds by the same list)
 TRACKS = ("rail", "tram", "light_rail")
 PITCH_MIN = 150  # m2
-INSET = 0.5  # m: a pitch's line inside its mapped edge (voxelize.py paints the 1 m ring inside it)
+INSET = 0.5  # m: a pitch's line inside its mapped edge (OSM maps a pitch to its outer edge, the line lies within it)
 # a tennis court (ITF): length, doubles width, singles width, the service line from the net; a mapped pitch whose
 # rectangle holds one court and not two side by side (two take some 33 m across) is one court
 COURT = (23.77, 10.97, 8.23, 6.40)
@@ -34,7 +33,8 @@ SQUARE = 0.8  # the pitch's share of its rectangle: under it, no template
 
 
 def pitch_key(cellcol, geom, D, W):
-    """a pitch's colour as the ortho sees it (voxelize.py _pitch_key): 'paving' is an air hall's white roof"""
+    """a pitch's or a running track's colour as the ortho sees it, by which voxelize.py colours its ground: red tartan,
+    a blue court, green turf, white (an air hall's roof) or a grey or black hard court; None: too small to tell"""
     rr, cc = cells(geom, D, W, fallback=True)
     if len(rr) < 10:
         return None
@@ -44,7 +44,7 @@ def pitch_key(cellcol, geom, D, W):
 
 
 def marked(cellcol, t, geom, D, W):
-    """whether voxelize.py paints this area's white line"""
+    """whether this area is a pitch with a white line (an air hall's roof has none)"""
     if t.get("leisure") != "pitch" or underground(t) or "building" in t or "building:part" in t or geom.area < PITCH_MIN:
         return False
     inner = geom.buffer(-1) if geom.area > 60 else geom
@@ -99,7 +99,7 @@ def main():
         raise SystemExit(f"data/prep.npz cellcol is {cellcol.shape[:2]}, the map {(D, W)}: rerun scripts/prep.py")
     inside = box(0, 0, W, D)
     out, n = [], {"track": 0, "pitch": 0, "court": 0}
-    metres = {"track": 0.0, "pitch": 0.0}
+    metres = {"track": 0.0, "deck": 0.0, "pitch": 0.0}
 
     def add(kind, geom):
         geom = geom.intersection(inside)
@@ -110,7 +110,7 @@ def main():
 
     for _, t, line in sorted(osm.lines_with("railway"), key=lambda e: e[0]):
         if t["railway"] in TRACKS and not underground(t) and line.intersects(inside):
-            add("track", line)
+            add("deck" if on_bridge(t) else "track", line)
             n["track"] += 1
     for _, _, t, geom in sorted(osm.areas, key=lambda e: (e[1], e[0])):
         if not geom.intersects(inside) or not marked(cellcol, t, geom, D, W):
@@ -125,8 +125,9 @@ def main():
         for l_ in lines:
             add("pitch", l_)
     out_path.write_text(json.dumps({"lines": out}, separators=(",", ":")))
-    print(f"lines: {n['track']} tracks ({metres['track'] / 1000:.1f} km), {n['pitch']} pitches ({n['court']} as one tennis "
-          f"court; {metres['pitch'] / 1000:.1f} km of line), {len(out)} lines, {out_path.stat().st_size // 1024} kB")
+    print(f"lines: {n['track']} tracks ({metres['track'] / 1000:.1f} km on the ground, {metres['deck'] / 1000:.1f} km on "
+          f"bridges), {n['pitch']} pitches ({n['court']} as one tennis court; {metres['pitch'] / 1000:.1f} km of line), "
+          f"{len(out)} lines, {out_path.stat().st_size // 1024} kB")
 
 
 if __name__ == "__main__":
