@@ -185,7 +185,7 @@ def _church(ctx, osm, dx, dy, ways):
         t = top[r, c]
         if west[r, c] or gable[r, c]:
             col[eave:t + 1] = ids["white"]
-            col[t + 1] = ids["rose"]  # (the verge, a metre over the roof)
+            col[t] = ids["rose"]  # (the verge: in the roof line, a voxel over it steps in a sawtooth off the grid)
         else:
             col[eave:t + 1] = ids["tile"]
         if edge[r, c]:
@@ -326,8 +326,8 @@ def _front(ctx, gg, m, ax, eave, top, tower_xy):
         if h is None:
             continue
         r, c = h[:2]
-        z = top[r, c] + 2
-        V[z - 1, r, c] = ids["rose"]  # (the pedestal on the verge)
+        z = top[r, c] + 1
+        V[z - 1, r, c] = ids["rose"]  # (the pedestal over the verge)
         V[z:z + 2, r, c] = ids["stone"]
         n += 1
     return n
