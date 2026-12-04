@@ -352,7 +352,7 @@ def driver_stamp(ws):
 
 DRIVER_OUT = [OUT / "meta.json", Path("data/trees.json"), OUT / "traffic.json", Path("data/qa_roadmask.bin.gz"),
               Path("data/ground.npz"), Path("data/footprints.npz"), Path("data/crowns.npz"), Path("data/surface.npz"),
-              DBG / "report.json", DBG / "ground_passes.npz"]
+              DBG / "report.json", DBG / "ground_passes.npz", Path("data/cut_buildings.json")]
 
 
 def main(argv):
@@ -589,6 +589,13 @@ def main(argv):
         pickle.dump(dict({k: whole(v) for k, v in tin.items()}, open_cut=open_cut, walk=whole(walked.level),
                          ids=walked.ids, shifted_stairs=walked.shifted, bore=whole(bored[0]), bore_ids=bored[1]), open("data/cache/traffic_in.pkl", "wb"))
     json.dump(trafficpack.pack(traffic.build(note=note, vol=vol, open_cut=open_cut, bored=bored, walked=walked, **tin)), open(OUT / "traffic.json", "w"), separators=(",", ":"))
+    # the buildings the bound cut away (voxelize.cut_by_bound), each in the core holding its first cell: what refers to a
+    # building by its OSM key (places.py, objects.py) leaves these out (a regions' out.json from before the rule: none)
+    cuts = [res[w].get("cut_buildings", {}) for w in ws]
+    cut = sorted(k for c in cuts for k in c.get("keys", []))
+    json.dump(dict(keys=cut, parts=sorted({k for c in cuts for k in c.get("parts", [])})), open("data/cut_buildings.json", "w"),
+              indent=0)
+    note(f"buildings the bound cuts, dropped whole: {len(cut)} ({sum(k.startswith('lod2#') for k in cut)} from LoD2 alone)")
     # debug lists of the regions, one after the other
     for name in ("lod2_reverted", "thin_parts", "floating", "floating_left", "supports"):
         items = []

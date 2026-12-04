@@ -49,7 +49,7 @@ uv run python scripts/voxelize.py ${JUST:+--just $JUST}  # (reads data/raw/trees
 P=web/public/data
 M="$P/meta.json#-tiles.tris,tiles.bytes,world" # (meta.json as voxelize.py wrote it: tile_fields.py, tris.mjs and
                                                # world_id.py add these)
-bg places $S places -i $A scripts/osm.py data/raw/osm.json -o $P/places.json -- python scripts/places.py   # places.json (search index)
+bg places $S places -i $A scripts/osm.py data/raw/osm.json data/cut_buildings.json -o $P/places.json -- python scripts/places.py   # places.json (search index)
 bg flood $S flood -i $A data/ground.npz -o data/river.bin $P/flood.json \
   -- python scripts/flood.py             # data/river.bin, flood.json (where the rivers are; needs ground.npz)
 bg boats $S boats -i $A scripts/osm.py data/ground.npz data/raw/osm.json -o $P/boats.json \
@@ -59,7 +59,7 @@ bg terrain $S terrain -i $A scripts/window.py data/ground.npz $M -o $P/terrain d
 bg zones $S zones -i $A scripts/window.py scripts/osm.py scripts/lod2_ids.py data/footprints.npz data/raw/osm.json data/raw/lod2 $M \
   -o data/zones.bin $P/zones.json -- python scripts/zones.py  # data/zones.bin, zones.json (the building of each column
                                          # and each building's stable key; needs footprints.npz)
-bg objects $S objects -i $A data/raw/osm.json data/ground.npz -o $P/objects \
+bg objects $S objects -i $A data/raw/osm.json data/ground.npz data/cut_buildings.json -o $P/objects \
   -- python scripts/objects.py           # objects/ (each building's and street's box, for the viewer's ?focus=; needs ground.npz)
 bg windows $S windows -i $A scripts/osm.py data/footprints.npz data/raw/osm.json -o $P/windows.bin \
   -- python scripts/windows.py           # windows.bin (what each building is, for its lit windows; needs footprints.npz)

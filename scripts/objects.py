@@ -56,6 +56,10 @@ def boxes(els):
 def main():
     els = json.load(open(f"{aoi.RAW}/osm.json"))["elements"]
     bx = boxes(els)
+    # (the buildings the bound cut away, voxelize.py: nothing there to look at)
+    cut = json.load(open("data/cut_buildings.json"))
+    for k in cut["keys"] + cut["parts"]:
+        bx.pop(k, None)
     keys = sorted(bx)
     arr = np.array([bx[k][:4] for k in keys]).reshape(-1, 4)
     r0i, r1i = np.floor(arr[:, 1]).astype(int), np.minimum(np.ceil(arr[:, 3]).astype(int) + 1, aoi.MAP_D)

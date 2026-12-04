@@ -8,6 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from shapely.ops import unary_union
+from shapely.strtree import STRtree
 
 from aoi import is_built
 from osm import OSM
@@ -78,11 +79,15 @@ for name, lines in streets.items():
     if inside(mid.x, mid.y):
         best[(name, "street")] = [name, "street", round(mid.x, 1), round(mid.y, 1), round(u.length), ""]
 
-for _, _, t, poly in osm.areas:
-    if t.get("name"):
+# the buildings the bound cut away (voxelize.py) are not on the map: neither they nor what is mapped inside them
+CUT = set((_c := json.load(open("data/cut_buildings.json")))["keys"] + _c["parts"])
+gone = [poly for oid, typ, t, poly in osm.areas if f"{typ[0]}{oid}" in CUT]
+gone_tree = STRtree(gone)
+for oid, typ, t, poly in osm.areas:
+    if t.get("name") and f"{typ[0]}{oid}" not in CUT:
         add(t["name"], kind_of(t), poly, english(t))
 for _, t, pt in osm.nodes:
-    if t.get("name"):
+    if t.get("name") and not len(gone_tree.query(pt, predicate="within")):
         add(t["name"], kind_of(t), pt, english(t))
 
 places = sorted(best.values(), key=lambda r: (RANK.get(r[1], 6), -r[4]))

@@ -103,6 +103,19 @@ def built_shape():
     from shapely.geometry import box
     from shapely.ops import unary_union
     return unary_union([box(c0, r0, c1, r1) for r0, r1, c0, c1 in BUILT])
+
+
+def edge_cells(ra, rb, ca, cb):
+    """which map cells of rows ra..rb, columns ca..cb lie on the bound: built, with a side on a cell not built or off the
+    map (bool array). Off the map counts as not built: LoD2's footprints stop at the map's rectangle, so a house of
+    theirs the rectangle cuts ends on these cells"""
+    m = np.zeros((rb - ra + 2, cb - ca + 2), bool)
+    for r0, r1, c0, c1 in BUILT:
+        y0, y1, x0, x1 = max(r0, ra - 1), min(r1, rb + 1), max(c0, ca - 1), min(c1, cb + 1)
+        if y0 < y1 and x0 < x1:
+            m[y0 - ra + 1:y1 - ra + 1, x0 - ca + 1:x1 - ca + 1] = True
+    inner = m[1:-1, 1:-1] & m[:-2, 1:-1] & m[2:, 1:-1] & m[1:-1, :-2] & m[1:-1, 2:]
+    return m[1:-1, 1:-1] & ~inner
 # the volume's floor in metres above sea level, pinned for the project (the map's lowest terrain, 290.57 m, less the
 # 3 m slab under it): voxel z = metres above sea level - BASE wherever on the map, not the lowest point of what is built
 BASE = CONFIG["base"]

@@ -61,7 +61,7 @@ ground's stones; the lamps' colours), and `?cam=` is in them. The steps:
 | `laser.py` | `data/laser.npz`: per 1 m cell vegetation statistics from the point clouds (highest return, lowest tenth, pulses caught in the canopy, single-return pulses, ground returns); optional for `voxelize.py` (`NO_LASER=1` ignores it) |
 | `prep.py` | `data/prep.npz`: the rasters mosaicked on the grid (surface 0.5 m, terrain 1 m, each 1 m cell's colour: the median of its 5 x 5 orthophoto pixels; DGM1 stops at the Austrian border, the Inn's far bank above the Innstadt takes the laser's ground and water returns instead); `data/orto.npy`: the orthophoto at 0.2 m, for `look.py` |
 | `lod2.py` | `data/lod2.npz`: LoD2 roof planes, roof types and footprints on the grid |
-| `voxelize.py` | `web/public/data/tiles/`, `meta.json`, `traffic.json` (its polylines packed: `scripts/trafficpack.py`); `data/trees.json` (the tree register, `scripts/trees.py`: OSM and Einzelbäume), `data/qa_roadmask.bin.gz` (both not served: the viewer reads neither), `data/ground.npz`, `data/footprints.npz`, `data/crowns.npz`; region by region, only the regions that changed (`data/cache/regions/`). Stops without `data/lod2.npz` (`NO_LOD2=1` builds from the surface model and OSM alone) |
+| `voxelize.py` | `web/public/data/tiles/`, `meta.json`, `traffic.json` (its polylines packed: `scripts/trafficpack.py`); `data/trees.json` (the tree register, `scripts/trees.py`: OSM and Einzelbäume), `data/qa_roadmask.bin.gz` (both not served: the viewer reads neither), `data/ground.npz`, `data/footprints.npz`, `data/crowns.npz`, `data/cut_buildings.json` (the buildings the bound cuts, left out: places.py, objects.py); region by region, only the regions that changed (`data/cache/regions/`). Stops without `data/lod2.npz` (`NO_LOD2=1` builds from the surface model and OSM alone) |
 | `places.py` | `places.json`: the search index (streets, squares, buildings, stops) |
 | `streets.py` | `streets.json`: the drawn street network's lines (each carriageway at its class's width, `scripts/ways.py` `class_width`; its sidewalk sides), laid by the viewer as a smooth strip over the caps (`web/src/streets.ts`; `?streets=0` hides it) |
 | `flood.py` | `data/river.bin` (which cells are river, under the bridges too: the nodes' `rivr`), `flood.json` (the river's points every 24 m) |
@@ -145,7 +145,12 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
   LoD2's, otherwise the surface model; OSM's `height` wins only for spires the model
   under-samples and for buildings that went up after the survey flight. A thin tall spike in the surface model that
   neither LoD2 nor OSM has (a crane, a mast, a chimney stack; not a crown, not on a landmark) is brought down to the
-  building round it before any of this reads its height.
+  building round it before any of this reads its height. A building the bound cuts (the built blocks' edge: its
+  outline not within them, or a cell of it on their outermost ring) is left out whole, with its parts: no half-house
+  at the cliff, and a grown map's new edge drops its own while the old edge's come back. Its cells are open ground
+  (the nearest yard's, not its roof's colour; no crown on its roof); `data/cut_buildings.json` lists the OSM keys, and
+  the search index leaves them and what is mapped inside them out, `?focus=` them. `scripts/check.sh` (`edge`) checks
+  no building of the build stands on the ring.
 - **Rivers.** OSM's multipolygons of the Danube and the Ilz are cut by the map edge and do not close, so the rivers are
   taken from the terrain model: flat cells at the water's level. Each river keeps its own colour from the orthophoto
   (the Danube dark green, the Inn milky jade, the Ilz peat-dark), smoothed over ~50 m.
