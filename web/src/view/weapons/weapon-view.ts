@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import type { SimEvent } from '../../sim/contract/events';
-import type { WeaponId } from '../../sim/contract/ids';
+import type { EntityRef, WeaponId } from '../../sim/contract/ids';
 
 /** what a weapon's own events are (they name it) */
 export type WeaponEvent = Extract<SimEvent, { weapon: WeaponId }>;
+
+/** where a vehicle is drawn now (x, y, z, heading), or null: not drawn */
+export type PoseOf = (e: EntityRef) => { x: number; y: number; z: number; h: number } | null;
 
 /** a weapon package's drawing (view/weapons/<name>/, listed in index.ts) */
 export interface WeaponView {
@@ -23,6 +26,8 @@ export interface WeaponView {
   model?(): THREE.Object3D;
   /** its model is in the page's player's hands at a mount too (what they let go of there), not only on foot */
   readonly handAtMount?: true;
+  /** what draws a vehicle where (what of it rides on one is drawn with it) */
+  ride?(poseOf: PoseOf): void;
   /** Apply a player's active attack to the weapon model in their hand. */
   pose?(player: string, model: THREE.Object3D, held: boolean): void;
 }

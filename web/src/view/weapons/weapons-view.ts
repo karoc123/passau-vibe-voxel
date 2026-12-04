@@ -4,7 +4,7 @@ import type { Pose } from '../../sim/contract/pose';
 import type { WeaponId } from '../../sim/contract/ids';
 import { weaponById } from '../../sim/weapons';
 import { WEAPON_VIEWS } from './index';
-import type { WeaponEvent, WeaponView } from './weapon-view';
+import type { PoseOf, WeaponEvent, WeaponView } from './weapon-view';
 import { sound } from '../sound';
 
 // The page's own shots leave from a muzzle low and right of the eyes, so its flash and tracers neither blind nor hide
@@ -54,6 +54,9 @@ export class WeaponsView {
     this.sun.position.set(0.4, 1, 0.6);
     this.heldScene.add(this.hand, this.sun, this.sky);
   }
+
+  /** where the vehicles are drawn (main.ts): what rides on one (a charge stuck to it) is drawn with it */
+  set poseOf(f: PoseOf) { for (const v of this.views.values()) v.ride?.(f); }
 
   /** how far (m) the page's own last hit shakes the eyes now */
   get punch() {

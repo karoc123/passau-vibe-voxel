@@ -34,8 +34,8 @@ export type SwingStyle = 'sweep' | 'dash';
  *                     voxels, null nothing within its range)
  *   volley            pellets from at along a shared aim, stops in cm (0: full range, -1: unloaded)
  *   launch            a player's weapon let go a projectile at at with velocity v (m/s): it flies as its weapon's
- *                     package says until its blast; bounce: one bounced on from at (v 0: lying there); a charge set
- *                     at at (v 0) till its blast
+ *                     package says until its blast; bounce: one bounced on from at (v 0: lying there); a thrown
+ *                     charge stuck at at (bounce, v 0) till its blast, on: on that vehicle, riding with it
  *   projectileEnd     a bolt stopped at at or expired (hit: none); from is where it was fired
  *   blast             an explosion of a player's weapon at at, radius r (m): the crater it leaves follows as an
  *                     edit of the world's
@@ -56,7 +56,7 @@ export type SimEvent =
   | { tick: number; kind: 'swing'; weapon: WeaponId; player: PlayerId; at: Vec3; style: SwingStyle; hits: EntityRef[] }
   | { tick: number; kind: 'shot'; weapon: WeaponId; player: PlayerId; mounted?: true; at: Vec3; to: Vec3; hit: EntityRef | 'world' | null }
   | { tick: number; kind: 'volley'; weapon: WeaponId; player: PlayerId; at: Vec3; h: number; pitch: number; stops: number[]; hits: EntityRef[] }
-  | { tick: number; kind: 'launch'; weapon: WeaponId; player: PlayerId; projectile: number; mounted?: true; bounce?: true; at: Vec3; v: Vec3 }
+  | { tick: number; kind: 'launch'; weapon: WeaponId; player: PlayerId; projectile: number; mounted?: true; bounce?: true; on?: EntityRef; at: Vec3; v: Vec3 }
   | { tick: number; kind: 'projectileEnd'; weapon: WeaponId; player: PlayerId; projectile: number; at: Vec3; from: Vec3; hit: EntityRef | 'world' | null }
   | { tick: number; kind: 'blast'; weapon: WeaponId; player: PlayerId; projectile: number; at: Vec3; r: number }
   | { tick: number; kind: 'fall'; at: Vec3; col: number; row: number; z: number; drop: number; sinks: boolean }

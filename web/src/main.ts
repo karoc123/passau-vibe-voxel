@@ -572,6 +572,9 @@ async function boot() {
     pageTime = new PageTime(client);
     life = nav.life = new StreetLife(scene, client);
     nav.arms.view = weapons = new WeaponsView(scene, client);
+    // (a car as the street life draws it, a craft as its core does this frame)
+    weapons.poseOf = (e) => e.kind === 'car' ? life?.pose({ kind: 'car', id: e.id }) ?? null
+      : e.kind === 'craft' ? (client.crafts().find((c) => c.id === e.id)?.core.drawn(client.time.alpha) as { x: number; y: number; z: number; h: number } | undefined) ?? null : null;
     loot = new LootView(scene, client);
     zoneView = new ZoneView(scene, () => client.held('zone'), () => world);
     strikeView = new StrikeView(scene, client, () => world);
