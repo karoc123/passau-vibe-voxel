@@ -16,7 +16,7 @@ from collections import defaultdict
 import numpy as np
 from pyproj import Transformer
 from scipy.ndimage import grey_closing, maximum_filter1d
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Point
 
 from aoi import BOXES, CRS, D, RAW, W, to_grid
 from ways import layer_of, level_of, num, underground, unlit
@@ -867,13 +867,18 @@ def members(rel, way_by_id, nodes):
     return ws
 
 
-def train_tracks(osm, note):
+def train_tracks(osm, note, carved=frozenset(), floor=None):
     """rail routes: real route relations (PTv2, one relation per direction), chained and clipped; one path per track
-    with the services on it and the arc lengths of their stops. Adds the railways' nodes to osm.nodes."""
+    with the services on it, the arc lengths of their stops and where a service ends at a station on the map (a, b: its
+    terminus at the start, at the end). carved: the ids of the tunnels the volume has carved (tunnels.py), floor:
+    their floor (Bored.floor) -- a route runs on through such a tunnel, at its floor. Adds the railways' nodes to
+    osm.nodes."""
     data, nodes = osm.data, osm.nodes
     way_by_id = {e["id"]: e for e in data["elements"] if e["type"] == "way"}
-    # under the ground a piece ends: a train goes into a tunnel at its portal
-    tunnel_nodes = set()
+    # under the ground a piece ends at a tunnel's portal, unless the tunnel is carved (the Passauer Tunnel between the
+    # Hbf and the Inn bridge: the line was cut at its portals, and a train ran on along the straight beyond them, over
+    # the Innstadt and the Inn)
+    tunnel_nodes, bore_edges = set(), set()
     for e in data["elements"]:
         tg = e.get("tags", {})
         if e["type"] == "way" and "railway" in tg:
@@ -882,24 +887,38 @@ def train_tracks(osm, note):
                     x, y = _T.transform(p_["lon"], p_["lat"])
                     i, j = to_grid(x, y)
                     nodes[nid] = (float(i), float(j))
-            if tg.get("tunnel") not in (None, "no") or tg.get("covered") == "yes" or layer_of(tg) < 0:
+            if e["id"] in carved:
+                bore_edges.update(zip(e["nodes"], e["nodes"][1:]))
+                bore_edges.update(zip(e["nodes"][1:], e["nodes"]))
+            elif tg.get("tunnel") not in (None, "no") or tg.get("covered") == "yes" or layer_of(tg) < 0:
                 tunnel_nodes.update(e["nodes"][1:-1])
-    # ---------------- trains: the route=train relations (one per direction), on the open-air track only -- a piece
-    # ends where the line goes into a tunnel or leaves the map. Routes on the
-    # same track share one path; each keeps the stations it stops at (its stop members on the path)
+    # ---------------- trains: the route=train relations (one per direction), on the open-air track and through the
+    # carved tunnels -- a piece ends where the line goes into a tunnel not carved, leaves the map or the route ends.
+    # Routes on the same track share one path; each keeps the stations it stops at (its stop members on the path) and
+    # whether each of its ends goes on (off the map, into a tunnel) or is its terminus (a station on the map: the train
+    # starts and ends there standing; it ran in and out along the straight beyond, through the town)
     by_track = {}
     for rel in data["elements"]:
         t = rel.get("tags", {})
         if rel["type"] != "relation" or t.get("route") != "train":
             continue
         stops = {m["ref"] for m in rel.get("members", []) if m["type"] == "node" and str(m.get("role", "")).startswith("stop")}
-        for piece in runs(osm, chain(members(rel, way_by_id, nodes)), tunnel_nodes):
+        seq, at = chain(members(rel, way_by_id, nodes)), 0
+        for piece in runs(osm, seq, tunnel_nodes):
+            # (an end goes on where it is the map's edge -- runs' edge points, negative ids -- or a portal)
+            real = [n for n in piece if n >= 0]
+            i = seq.index(real[0], at)
+            at = j = seq.index(real[-1], i)
+            open0 = piece[0] < 0 or (i > 0 and seq[i - 1] in tunnel_nodes)
+            open1 = piece[-1] < 0 or (j + 1 < len(seq) and seq[j + 1] in tunnel_nodes)
             tr = by_track.setdefault(tuple(piece), dict(nodes=piece, svc=[]))
             tr["svc"].append(dict(ref=t.get("ref") or t.get("name", "?"), op=t.get("operator", ""),
-                                  stops=[k for k, n_ in enumerate(piece) if n_ in stops]))
+                                  stops=[k for k, n_ in enumerate(piece) if n_ in stops],
+                                  ends=(None if open0 else nodes[piece[0]], None if open1 else nodes[piece[-1]])))
     # one path per track: routes that part only at a set of points (the long-distance track's two ways out at the
     # map's east edge) ran on paths of their own over the same rails, and their trains through one another -- a
-    # train keeps its distance on its own path. They take the path most routes use
+    # train keeps its distance on its own path. They take the path most routes use, each from and to where its own
+    # piece lies on it (the routes ending at the Hbf ran on with the long-distance track's to its end)
     def span(es):
         return sum(math.dist(nodes[a], nodes[b]) for a, b in es)
     tracks = []
@@ -926,10 +945,28 @@ def train_tracks(osm, note):
             while k < len(pp) and (abs(pp[k][0] - round(x, 1)) > 0.05 or abs(pp[k][1] - round(y, 1)) > 0.05):
                 k += 1
             k_of[i_] = min(k, len(pp) - 1)
-        svc = [dict(ref=v["ref"], op=v["op"], stops=sorted({round(cum[k_of[i_]], 1) for i_ in v["stops"]})) for v in tr["svc"]]
+        if floor is not None:  # (through a carved tunnel at its floor, not on the street over it)
+            for i_, ab in enumerate(zip(tr["nodes"], tr["nodes"][1:])):
+                if ab in bore_edges:
+                    for q in range(k_of[i_], k_of[i_ + 1] + 1):
+                        z = int(floor[min(max(int(pp[q][1]), 0), D - 1), min(max(int(pp[q][0]), 0), W - 1)])
+                        if z >= 0:
+                            pp[q][2] = z
+        # a terminus: where the track comes nearest the route's end (its own platform's track can part from the
+        # track it shares before the station); an end that goes on runs on to the track's end (one parting from it
+        # near the map's edge)
+        line, svc = LineString([q[:2] for q in pp]), []
+        for v in tr["svc"]:
+            sv = dict(ref=v["ref"], op=v["op"], stops=sorted({round(cum[k_of[i_]], 1) for i_ in v["stops"]}))
+            for key, xy in zip("ab", v["ends"]):
+                if xy is not None:
+                    sv[key] = round(line.project(Point(xy)), 1)
+            svc.append(sv)
         trains.append(dict(p=pp, L=round(length(pp), 1), svc=svc))
     note(f"traffic: {len(trains)} train tracks inside the AOI ({sum(len(t['svc']) for t in trains)} route pieces, "
-         f"{round(sum(t['L'] for t in trains) / 1000, 1)} km), operators {sorted({v['op'] for t in trains for v in t['svc']})}")
+         f"{round(sum(t['L'] for t in trains) / 1000, 1)} km, "
+         f"{sum(('a' in v) + ('b' in v) for t in trains for v in t['svc'])} termini on the map), "
+         f"operators {sorted({v['op'] for t in trains for v in t['svc']})}")
     return trains
 
 
@@ -962,6 +999,7 @@ def fit_to_volume(roads, trains, peds, shifted_edges, vol, solid, csolid, surf, 
             L_ = length(p_)
             for v in tr["svc"]:
                 v["stops"] = [round(s_ * L_ / tr["L"], 1) for s_ in v["stops"]]
+                v.update({e: round(v[e] * L_ / tr["L"], 1) for e in ("a", "b") if e in v})
             tr["L"] = round(L_, 1)
         tr["p"] = p_
         n_lift += lift
@@ -1019,7 +1057,7 @@ def build(g, nd_mean, note, surf=None, water=None, vol=None, solid=None, csolid=
     pn = node_list(pidx, osm.nodes)
 
     heads = signal_heads(roads, surf, osm)
-    trains = train_tracks(osm, note)
+    trains = train_tracks(osm, note, bore_ids, floor)
 
     if vol is not None:
         peds = fit_to_volume(roads, trains, peds, shifted_edges, vol, solid, csolid, surf, g, note)

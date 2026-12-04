@@ -75,8 +75,9 @@ export function run(d: Drive, seconds: number, input: (d: Drive) => CarInput, un
 export const cruise = (kmh: number) => (d: Drive): CarInput => ({ gas: d.kmh < kmh ? 1 : 0, brake: 0, steer: 0, handbrake: false });
 export const said = (d: Drive, text: string) => d.notes.some((n) => n.text.startsWith(text));
 const street = (): Col => ({ g: 10, mat: 1 });
+// (on well past the test street: a coach is drawn only on its track)
 const testTrack = (start: number, stops: number[]): TrainPathData[] =>
-  [{ p: [[start, 50, 10], [start + 1200, 50, 10]], svc: [{ ref: 'R', op: '', stops }] }];
+  [{ p: [[start, 50, 10], [start + 2400, 50, 10]], svc: [{ ref: 'R', op: '', stops }] }];
 
 // the traffic's clock set to the first time the head coach of the trains' timetable (and it 10 s on) is as wanted
 function clockWhen(d: Drive, ok: (head: CoachBox, later: CoachBox) => boolean) {

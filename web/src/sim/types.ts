@@ -19,7 +19,8 @@ interface PedData extends PathData { a: number; b: number; w: number; x?: Signal
 export interface PedEdge extends PedData, Path { i: number }
 
 // a railway track and the routes on it (view/trains.ts)
-interface TrainService { ref: string; op: string; stops: number[] }
+// a, b: where the route starts and ends at a station on the map, its terminus (none: it goes on beyond the track's end)
+export interface TrainService { ref: string; op: string; stops: number[]; a?: number; b?: number }
 export interface TrainPathData extends PathData { svc: TrainService[] }
 
 export interface TrafficData {
