@@ -796,6 +796,13 @@ def bridge_way(ctx):
 
 
 # the order they run in: (name, phase, pass)
+def airfield(ctx):
+    """the airfields' strips and aprons levelled, the ground round them sloped back (scripts/airfields.py); last on the
+    terrain: a road the bank meets keeps the level grade gave it only outside the bank"""
+    import airfields
+    return airfields.level(ctx)
+
+
 GROUND_PASSES = [
     ("walls", "terrain", walls),
     ("pits", "terrain", pits),
@@ -806,6 +813,7 @@ GROUND_PASSES = [
     ("sag", "terrain", sag),
     ("open_cut", "terrain", open_cut),
     ("grade", "terrain", grade),
+    ("airfield", "terrain", airfield),
     ("bridgehead", "decks", bridgehead),
     ("bridge_way", "decks", bridge_way),
 ]

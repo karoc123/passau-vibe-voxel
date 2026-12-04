@@ -163,7 +163,8 @@ for (const type of PLANES) {
 }
 
 // a bump is no crash: each craft that can go slowly, driven into the wall at 30 km/h or more, is whole after, as is
-// whoever flies it; a plane skimming the ground (its law's bounce, 15 % of its speed gone in a tick) likewise
+// whoever flies it; a plane skimming the ground (its law's bounce, 15 % of its speed gone in a tick), or landing on its
+// wheels, likewise
 const whole = (P) => sim.lives.hp(`craft:${P.craft.id}`) === undefined && hp(P.name) === HEALTH.player.max;
 {
   const BUMP = { helicopter: { y: 10, input: { turn: 0, drive: 0.2, lift: 0, side: 0 } }, gunship: { y: 10, input: { turn: 0, drive: 0.25, lift: 0, side: 0 } },
@@ -182,9 +183,11 @@ const whole = (P) => sim.lives.hp(`craft:${P.craft.id}`) === undefined && hp(P.n
     const P = await fly(type, { x: 150, y: G + 5, z: 440, h: Math.PI / 2 }), f = P.craft.core.flight, since = sim.tick;
     const skim = () => P.c.eventsSince(since).some((e) => e.kind === 'craft' && e.e.type === 'skim');
     let v = 0, sink = 0;
-    const met = await until(P, { turn: 0, pitch: -0.03, throttle: 1 }, () => { if (!skim()) { v = f.v; sink = -f.v * Math.sin(f.gamma); } return skim() || f.state !== 'air'; }, 400);
+    const met = await until(P, { turn: 0, pitch: -0.03, throttle: 1 }, () => { if (!skim() && f.state === 'air') { v = f.v; sink = -f.v * Math.sin(f.gamma); } return skim() || f.state !== 'air'; }, 400);
     await tick(5);
-    check(met && skim() && f.state === 'air' && whole(P), `a ${type} skims the ground at ${Math.round(v * 3.6)} km/h, sinking ${f1(sink)} m/s, and flies on (${f.state}): whole, as is its pilot`);
+    // (one on wheels met gently enough for them lands on them instead)
+    const landed = !!P.craft.core.cfg.GEAR && f.state === 'ground' && P.c.eventsSince(since).some((e) => e.kind === 'craft' && e.e.type === 'groundTouchdown');
+    check(met && (skim() && f.state === 'air' || landed) && whole(P), `a ${type} ${landed ? 'lands on its wheels' : 'skims the ground'} at ${Math.round(v * 3.6)} km/h, sinking ${f1(sink)} m/s, and ${landed ? 'rolls' : 'flies'} on (${f.state}): whole, as is its pilot`);
     sim.removeCraft(P.craft.id);
     await tick(2);
   }

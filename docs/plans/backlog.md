@@ -17,10 +17,6 @@ Commits stay local.
 
 9. **A bridge builder:** decks, piers, arches and railings along OSM's bridge ways (Schanzlbrücke, Luitpoldbrücke,
    Innsteg, Fünferlsteg first), tied to the existing deck and bridgehead logic.
-10. **Two airfields inland,** so planes are not only at the water, and not alike: one a grass strip with a hangar
-    and a small tower (gyroplane, paraglider, jet), one a longer paved strip (the fighter, the bomber). In the outer part of the map,
-    on big flat meadows, apart from each other, no houses in the approach. 3-4 candidates written down with reasons
-    for the owner; two picked by us and built, with stands for the planes (the owner may switch later).
 11. **Places rebuilt by hand,** as Veste Oberhaus was (`scripts/veste.py`'s way: OSM outlines and LoD2 heights at
     build time, the hand work in silhouette, roofs, openings, materials and parts; Wikimedia Commons photos credited
     in the note; no Street View). Better pictures of places the pipeline builds poorly, one agent each, in this

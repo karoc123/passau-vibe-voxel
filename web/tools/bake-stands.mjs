@@ -20,7 +20,8 @@ const t0 = performance.now();
 const data = readHostData(dir), meta = data.meta;
 if (!meta.world?.buildId) throw new Error(`${dir}/meta.json has no world.buildId (scripts/world_id.py): no stands to tie to it`);
 // (the roads as the host's traffic has them: the finder samples their lanes)
-const finder = new StandFinder({ roads: new RoadNet(data.traffic).roads, berths: data.boats?.berths ?? [], boat: DEFAULT_TUNING.crafts.boat.law });
+const finder = new StandFinder({ roads: new RoadNet(data.traffic).roads, berths: data.boats?.berths ?? [], boat: DEFAULT_TUNING.crafts.boat.law,
+  airfields: meta.airfields ?? [] });
 const cache = nodeTileCache(dir, meta.tiles.N), now = () => performance.now();
 const { side: S, nx, nz } = blocksOf(meta), stands = [];
 for (let bz = 0; bz < nz; bz++) for (let bx = 0; bx < nx; bx++) {
@@ -33,4 +34,4 @@ for (let bz = 0; bz < nz; bz++) for (let bx = 0; bx < nx; bx++) {
 }
 fs.writeFileSync(out, JSON.stringify({ buildId: meta.world.buildId, finder: FINDER_VERSION, stands }));
 const n = (k) => stands.filter((s) => (k === 'car' ? s.c : s.t === k)).length;
-console.log(`stands: ${stands.length} over ${nx * nz} blocks (${['car', 'helicopter', 'boat', 'hovercraft', 'floatplane', 'fighter', 'paraglider'].map((k) => `${n(k)} ${k}`).join(', ')}) in ${((performance.now() - t0) / 1000).toFixed(1)} s -> ${out}`);
+console.log(`stands: ${stands.length} over ${nx * nz} blocks (${['car', 'helicopter', 'boat', 'hovercraft', 'floatplane', 'fighter', 'paraglider', 'gyroplane', 'jet', 'bomberPlane'].map((k) => `${n(k)} ${k}`).join(', ')}) in ${((performance.now() - t0) / 1000).toFixed(1)} s -> ${out}`);

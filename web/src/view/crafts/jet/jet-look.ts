@@ -2,15 +2,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CraftView } from '../../../client/sim-client';
 import { clamp } from '../../../core/num';
-import type { CoreOf } from '../../../sim/crafts';
+import { craftOf, type CoreOf } from '../../../sim/crafts';
 import { box, orient, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
 
 // A small two-seat aerobatic trainer in red and
-// white, ~9 m long, 7.6 m span, nose +z, its belly at y = -1.3 (the flight's point is the fuselage's cube's centre).
+// white, ~9 m long, 7.6 m span, nose +z, its belly at y = -1.3 and its wheels' bottoms at -GEAR.height (the flight's point is the fuselage's cube's centre).
 // One merged body with vertex colours; the exhaust a glow (basic materials, additive: no new shader) that grows into
 // an afterburner's flame over the last 15 % of the throttle; the lights as the floatplane's, and a landing light.
 
 const WHITE = 0xf2f2ee, RED = 0xc4202a, GLASS = 0x1a2430, DARK = 0x2a2c30, METAL = 0x5a5e66;
+const WHEELS = craftOf('jet').tuning.law.GEAR!.height;
 const AB_FROM = 0.85; // the throttle where the afterburner's flame starts (drawn only: the thrust is the lever's)
 
 class JetLook implements CraftLook<'jet'> {
@@ -50,6 +51,10 @@ class JetLook implements CraftLook<'jet'> {
       box(0.1, 1.45, 1.3, 0, 1.05, -3.45, RED, 0.45),
       // the nozzle
       box(0.56, 0.56, 0.3, 0, 0.04, -4.25, METAL),
+      // the gear: a nose leg and two main legs under the wing roots, their wheels' bottoms GEAR.height under the point
+      ...[[0, 3.1], [1.0, -0.6], [-1.0, -0.6]].flatMap(([x, z]) => [
+        box(0.12, WHEELS - 0.75, 0.12, x, -0.4 - (WHEELS - 0.75) / 2, z, METAL),
+        box(0.22, 0.6, 0.6, x, -WHEELS + 0.3, z, DARK)]),
     ];
     // the wings' sweep: the halves' boxes turned about y (built straight, merged turned)
     const sweep = (g: THREE.BufferGeometry, a: number, x: number) => g.translate(-x, 0, 0).rotateY(a).translate(x, 0, 0);
