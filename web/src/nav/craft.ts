@@ -84,6 +84,8 @@ export interface CraftContext {
   host: HTMLElement;
   /** its buttons (in, out), where the page offers the vehicles */
   offer: Offer;
+  /** a button of one offered in the menu's Debug alone */
+  debug: Offer;
   canvas: HTMLCanvasElement;
   env: CraftEnv;
   /** the world sim's client, once the traffic is loaded: the crafts' commands go to it (its session's player's: the

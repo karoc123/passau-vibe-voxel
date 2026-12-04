@@ -1,6 +1,7 @@
 // The one list of the weapon packages' drawings (sim/weapons/index.ts lists their sims): one line each.
 import { axeView } from './axe/axe-view';
 import { batView } from './bat/bat-view';
+import { bombView } from './bomb/bomb-view';
 import { chargeView } from './charge/charge-view';
 import { crossbowView } from './crossbow/crossbow-view';
 import { crowbarView } from './crowbar/crowbar-view';
@@ -17,4 +18,4 @@ import { sniperView } from './sniper/sniper-view';
 import { waterView } from './water/water-view';
 import type { WeaponView } from './weapon-view';
 
-export const WEAPON_VIEWS: readonly (() => WeaponView)[] = [mgView, launcherView, revolverView, pumpgunView, crossbowView, sniperView, katanaView, crowbarView, batView, axeView, fistsView, flareView, grenadeView, chargeView, fuelView, waterView];
+export const WEAPON_VIEWS: readonly (() => WeaponView)[] = [mgView, launcherView, revolverView, pumpgunView, crossbowView, sniperView, katanaView, crowbarView, batView, axeView, fistsView, flareView, grenadeView, chargeView, fuelView, waterView, bombView];

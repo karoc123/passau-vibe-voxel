@@ -12,7 +12,7 @@ The words the owner and the code use for the same thing. One name per thing; use
   the eyes at about 1.28 m (owner 2026-11-27); it climbs a block's step all the same.
 - **Ride**: following a person or a car, or driving a car (the car driven is a craft on the ride's camera).
 - **Craft**: a vehicle that owns the camera and the input: drone, boat, jet ski, hovercraft, helicopter, military
-  helicopter, airship, floatplane, jet, combat plane, gyroplane, paraglider.
+  helicopter, airship, floatplane, jet, combat plane, bomber plane, gyroplane, paraglider.
 - **Family**: the core a craft runs, so its law, events and wire state: boat, special (hovercraft, helicopters,
   airship, paraglider), drone, plane. One kind of shell flies a family's crafts.
 - **Helicopter**: the light, unarmed one, a two-seater (pilot and one passenger).
@@ -21,6 +21,9 @@ The words the owner and the code use for the same thing. One name per thing; use
   or "armed helicopter".
 - **Combat plane**: the craft on the floatplane's flight with its own numbers and an MG fixed in its nose; its pilot
   aims by flying. `fighter` in code. Not "warplane" or "armed floatplane".
+- **Bomber plane**: a twin-engined plane on wheels for two: its pilot flies, the **bomb sight** in its glazed nose (the
+  second seat, a gunner's) drops the air strike's bombs, without end. Reached from the menu's Debug. `bomberPlane` in code.
+  Not "bomber" alone (the zombie that bursts).
 - **Passenger**: riding along in a car or craft another player drives or flies; steers nothing.
 - **Opened car**: a car drawn with someone in it: its windows see-through (**panes**), its cabin hollowed. Every other
   car keeps a solid cabin with dark glass in the same places.

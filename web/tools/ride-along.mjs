@@ -253,6 +253,8 @@ const AIRCRAFT_ENTRY = {
   gyroplane: { button: /^Gyroplane$/, target: meadow, ground: true },
   jet: { button: /^Jet$/ },
   fighter: { button: /^Combat plane$/ },
+  // (in the menu's Debug alone)
+  bomberPlane: { button: /^Bomber plane$/, debug: true },
 };
 const unknown = AIRCRAFT.filter((t) => !AIRCRAFT_ENTRY[t]);
 if (unknown.length) check(false, `every aircraft has its button in this gate (missing: ${unknown.join(', ')})`);
@@ -292,8 +294,11 @@ const enter = async (type) => {
   const entry = AIRCRAFT_ENTRY[type];
   if (!entry) return false;
   await P.evaluate((d) => { const T = window.__three; T.controls.target.set(d.x, d.y, d.z); T.camera.position.set(d.x, d.y + 60, d.z + 60); T.camera.lookAt(T.controls.target); }, entry.target ?? cathedral);
-  await vehiclesMenu();
-  await P.locator('#menu button.tile', { has: P.locator('.tile-name', { hasText: entry.button }) }).click({ timeout: 10000 }).catch((e) => log(`${type} button: ${e.message}`));
+  if (entry.debug) {
+    await P.evaluate(() => window.__menu.menu.open());
+    await P.locator('#menu [role=tab]', { hasText: /^Debug/ }).click({ timeout: 10000 });
+  } else await vehiclesMenu();
+  await P.locator(entry.debug ? '#menu button.menu-entry' : '#menu button.tile', { has: P.locator('.tile-name', { hasText: entry.button }) }).click({ timeout: 10000 }).catch((e) => log(`${type} button: ${e.message}`));
   const inIt = await P.waitForFunction((t) => window.__sim.craftOf()?.type === t && window.__sim.craftOf().placed && window.__three.nav.craft?.mouse === true, type, { timeout: 30000 }).then(() => true, () => false);
   // (the glide in from the map's view over)
   await wait(1200);

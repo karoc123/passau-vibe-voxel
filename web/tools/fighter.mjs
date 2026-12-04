@@ -19,6 +19,7 @@ const { aimPoint } = await imp('src/nav/gunner.ts');
 const { Arms } = await imp('src/nav/arms.ts');
 const FIGHTER = (await imp('src/sim/crafts/index.ts')).craftOf('fighter').tuning.law;
 const { weaponById } = await imp('src/sim/weapons/index.ts');
+const { BOMB } = await imp('src/sim/air-strike.ts');
 
 const log = process.argv.includes('--log');
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
@@ -76,10 +77,10 @@ async function world(ping) {
 
 // the plane put down at spot (in the air, or afloat), flown a while with input till its tiles are in and the page
 // runs it ahead
-async function start(w, spot, input, focus) {
+async function start(w, spot, input, focus, type = 'fighter') {
   w.T.send({ kind: 'view', view: { focus } });
   w.A.send({ kind: 'view', view: { focus } });
-  w.link.open();
+  w.link.open(type);
   w.link.spawn(spot);
   for (let i = 0; i < 2000; i++) {
     if (w.link.craft) w.link.input(input);
@@ -163,6 +164,54 @@ check(wide.shots === 30 && wide.hits === 0, `the same run with the nose 10° to 
   }
   check(!!off && f.state === 'air' && f.p.y > G + 60 && events.includes('takeoff') && !events.includes('crash'),
     `from the water at full throttle it lifts off after ${off?.x.toFixed(0)} m (${off?.s.toFixed(1)} s) and climbs to ${(f.p.y - G).toFixed(0)} m (the page told: ${[...new Set(events)].join(', ')})`);
+  w.host.dispose?.();
+}
+
+// The bomber plane: A flies it, T takes its second seat on the ground beside it, then up 120 m it flies level; T's sight
+// drops a bomb (nav/arms.ts, as the page sends it) that falls on ahead with the plane's speed and bursts on the ground
+// as the air strike's bomb does: a crater, the blast on both pages; the pilot's seat drops none
+{
+  const w = await world(0.15), X0 = 150, Z0 = 250, SIGHT = mountOf(SEATS.craft.bomberPlane, { role: 'passenger', index: 0 });
+  const GEAR = (await imp('src/sim/crafts/index.ts')).craftOf('bomberPlane').tuning.law.GEAR;
+  const level = { turn: 0, pitch: 0, throttle: 0.8 };
+  const plane = await start(w, { x: X0, y: G + GEAR.height, z: Z0, h: Math.PI / 2, ground: true }, { turn: 0, pitch: 0, throttle: 0 }, { x: X0, z: Z0 }, 'bomberPlane');
+  w.T.send({ kind: 'request', request: { kind: 'walk', pose: { x: X0, y: G, z: Z0 + 4, h: 0, moving: false } } });
+  for (let i = 0; i < 20; i++) { w.frame(); await settle(); }
+  w.T.send({ kind: 'enterSeat', entity: { kind: 'craft', id: plane.id }, role: 'passenger' });
+  for (let i = 0; i < 20; i++) { w.frame(); await settle(); }
+  const seat = w.T.seat();
+  check(plane.type === 'bomberPlane' && w.A.seat()?.role === 'pilot' && seat?.role === 'passenger' && seat.index === 0 && SIGHT?.weapon === 'bomb',
+    `a bomber plane made, A at its controls, T boarding from beside it takes its bomb sight (${JSON.stringify(seat)})`);
+  w.link.place({ x: X0, y: G + 120, z: Z0, h: Math.PI / 2, speed: 55 });
+  const fly = async (n, each = () => {}) => { for (let i = 0; i < n; i++) { w.link.input(level); each(); w.frame(); w.link.frame(); await settle(); } };
+  await fly(30);
+  const p0 = { ...plane.core.pose };
+  await fly(5 * 60);
+  const p1 = plane.core.pose, f = plane.core.flight;
+  check(f.state === 'air' && p1.x - p0.x > 220 && Math.abs(p1.z - p0.z) < 10 && p1.y > G + 90 && p1.y < G + 160 && w.T.seat()?.role === 'passenger',
+    `it flies: ${(p1.x - p0.x).toFixed(0)} m in 5 s level at ${(p1.y - G).toFixed(0)} m up, T still at the sight`);
+  const t0 = w.host.sim.tick, A = new Arms();
+  w.A.send({ kind: 'fire', slot: 0, h: p1.h, pitch: -0.5, to: { x: p1.x + 200, y: G, z: p1.z } });
+  // T's sight on a point 200 m ahead on the ground, the trigger pulled once
+  A.pull();
+  await fly(1, () => {
+    const p = plane.core.pose, from = mountPoint(SIGHT, p), to = { x: p.x + 200, y: G, z: p.z };
+    const h = Math.atan2(to.x - from.x, to.z - from.z), pitch = Math.atan2(to.y - from.y, Math.hypot(to.x - from.x, to.z - from.z));
+    A.update(FRAME, w.T, h, pitch, null, false, { weapon: SIGHT.weapon, to: () => to });
+  });
+  const events = (c) => c.eventsSince(t0);
+  let end = null;
+  for (let i = 0; i < 12 * 60 && !end; i++) { await fly(1); end = events(w.host.sim).find((e) => e.kind === 'projectileEnd' && e.weapon === 'bomb'); }
+  await fly(10);
+  const all = events(w.host.sim), launches = all.filter((e) => e.kind === 'launch' && e.weapon === 'bomb'), launch = launches[0];
+  const blast = end && all.find((e) => e.kind === 'blast' && Math.hypot(e.at.x - end.at.x, e.at.z - end.at.z) < 1);
+  check(launches.length === 1 && launch.player === 'T' && launch.mounted && Math.hypot(launch.v.x, launch.v.z) > 40,
+    `T's sight drops one bomb (${launches.length}), the pilot's seat none; it leaves with the plane's speed (${launch ? Math.hypot(launch.v.x, launch.v.z).toFixed(0) : '-'} m/s)`);
+  check(!!end && end.hit === 'world' && end.at.y < G + 0.5 && end.at.x - launch.at.x > 100 && !!blast && blast.r === BOMB.crater,
+    `it falls on ahead and bursts on the ground ${end ? (end.at.x - launch.at.x).toFixed(0) : '-'} m on, the air strike's blast (r ${blast?.r})`);
+  const down = { x: 0, y: -1, z: 0 }, depth = end ? w.host.sim.voxels.raycast({ x: end.at.x, y: G + 20, z: end.at.z }, down, 40) - 20 : 0;
+  check(depth > BOMB.crater - 1.5 && [w.A, w.T].every((c) => events(c).some((e) => e.kind === 'blast' && blast && e.at.x === blast.at.x)),
+    `it blows a crater ${depth.toFixed(1)} m deep into the ground; both pages are told the blast`);
   w.host.dispose?.();
 }
 

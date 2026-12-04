@@ -50,8 +50,8 @@ export interface Projectile {
   v: Vec3;
   seconds: number;
   /** blast: a burst of radius r (m) where it ends; bounce: it bounces off what it meets and bursts when its seconds
-   * are up (a thrown grenade's fuse) */
-  effect: { kind: 'direct' } | { kind: 'blast'; radius: number; bounce?: true };
+   * are up (a thrown grenade's fuse); bomb: the air strike's bomb bursts there (the host's, its blast and crater) */
+  effect: { kind: 'direct' } | { kind: 'blast'; radius: number; bounce?: true } | { kind: 'bomb' };
   /** come to rest at `at` (a bouncing one): it lies there till its seconds are up */
   rest?: true;
 }
@@ -102,6 +102,8 @@ export interface Weapon {
   /** how far (m, on the map) its shot gets from where it left at most: there it ends, having hit nothing. A shot
    * without an end costs the host its whole flight, and the voxels kept loaded round every shooter reach this far */
   range: number;
+  /** it is let go, not fired: its projectile leaves with the speed of the vehicle it falls from (the bomb) */
+  drops?: true;
   /** the share of a full tank it pours into a vehicle it hits (the fuel can) */
   fills?: number;
   /** a shot of it wets the fires where it ends, by its share of a second (the water cannon: sim/fires.ts) */
