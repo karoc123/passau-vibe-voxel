@@ -31,8 +31,10 @@ function body() {
   // the cabin: a blue band under a row of windows, a door aft each side, the roof; the wheelhouse forward on it
   g.push(box(4.2, 0.8, 6.6, 0, 0.9, 0.7, HULL), box(4.22, 0.18, 6.62, 0, 1.2, 0.7, LIVERY),
     box(4.2, 0.55, 6.6, 0, 2.325, 0.7, HULL), box(4.22, 0.08, 6.62, 0, 2.1, 0.7, LIVERY), box(4.0, 0.12, 6.4, 0, 2.66, 0.7, ROOF));
-  for (const z of [-2.53, -1.0, -0.15, 0.7, 1.55, 2.4, 3.25, 3.93]) g.push(box(4.24, 0.75, 0.14, 0, 1.675, z, HULL));
-  for (const x of [-2.03, -1.0, 0, 1.0, 2.03]) g.push(box(0.14, 0.75, 0.04, x, 1.675, 4.01, HULL));
+  // (the window frames' posts in the sides and across both ends: a frame across the cabin was a wall before each row's
+  // eyes, who rode along saw nothing)
+  for (const z of [-2.53, -1.0, -0.15, 0.7, 1.55, 2.4, 3.25, 3.93]) for (const x of [-2.04, 2.04]) g.push(box(0.16, 0.75, 0.14, x, 1.675, z, HULL));
+  for (const z of [-2.61, 4.01]) for (const x of [-1.0, 0, 1.0]) g.push(box(0.14, 0.75, 0.04, x, 1.675, z, HULL));
   for (const x of [-2.12, 2.12]) {
     g.push(box(0.04, 1.8, 0.9, x, 1.45, -1.95, LIVERY), box(0.05, 0.45, 0.5, x * 1.005, 1.85, -1.95, GLASS),
       box(0.05, 0.08, 0.2, x * 1.005, 1.35, -1.62, METAL), box(0.06, 0.5, 0.5, x * 1.01, 0.95, 3.3, ORANGE));

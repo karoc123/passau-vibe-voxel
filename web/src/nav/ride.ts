@@ -101,8 +101,13 @@ class RideCamera {
 // where the camera sits: at the eyes (first person) or behind and above (chase)
 const RIG = {
   person: { eye: [EYE, 0.2], back: 4.5, up: 2.2, fov: 65 }, // (a passer-by's eyes: the figure's)
-  car: { eye: [1.3, 2.45], fov: 62 }, // dashcam just past the bonnet
+  car: { fov: 62 },
 };
+
+/** a car's first-person view, every seat's (m ahead of its middle, up from its wheels' ground): a dashcam just past its
+ * nose, by its length (at a car's length for all, it was inside the nose of a van, a camper, a fire engine and the
+ * armoured car); a bus's over its windscreen */
+export const carEyes = (car: { len: number; bus?: boolean }) => ({ ahead: car.len / 2 + (car.bus ? 0.25 : 0.15), up: car.bus ? 2.3 : 1.3 });
 
 function rideCamera(R: Ride, agent: Readonly<Rideable>, pose: Pose, world: World | null, driving: boolean, dt: number) {
   const rig = RIG[R.ref.kind], h = pose.h;
@@ -113,8 +118,7 @@ function rideCamera(R: Ride, agent: Readonly<Rideable>, pose: Pose, world: World
   const yaw = h + R.dyaw, pitch = (R.view === 'eyes' ? -0.04 : -0.22) + R.dpitch;
   const look = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
   if (R.view === 'eyes') {
-    const bus = agent.kind === 'car' && agent.bus ? agent : null;
-    const ahead = bus ? bus.len / 2 + 0.25 : rig.eye[1], up = bus ? 2.3 : rig.eye[0];
+    const { ahead, up } = agent.kind === 'car' ? carEyes(agent) : { ahead: RIG.person.eye[1], up: RIG.person.eye[0] };
     return { pos: base.clone().addScaledVector(fw, ahead).setY(base.y + up), look, fov: rig.fov };
   }
   // (zoomed: further back and higher up alike, the same angle down)

@@ -58,7 +58,7 @@ export const bomberPlane = craft({
   },
   // the pilot under the canopy on top; the bomb aimer low in the glazed nose, at the sight; two passengers side by side
   // under the blister behind the wing (the look's)
-  seats: seats('pilot', at(0, 0.25, 2.8, 1.4), [{ mount: SIGHT, legs: 0.6 }, at(0.36, 0.2, -1.0, 1.4), at(-0.36, 0.2, -1.0, 1.4)]),
+  seats: seats('pilot', at(0, 0.5, 2.8, 1.4), [{ mount: SIGHT, legs: 0.6 }, at(0.36, 0.37, -1.0, 1.4), at(-0.36, 0.37, -1.0, 1.4)]),
   air: true,
   aloft: (c) => c.flight.aloft,
 });

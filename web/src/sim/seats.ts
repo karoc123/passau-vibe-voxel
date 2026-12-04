@@ -8,8 +8,9 @@ import { at, rows, seats, spec, type Mount, type SeatPlace, type SeatSpec } from
 
 const WATER_CANNON: Mount = Object.freeze({ weapon: 'water', at: Object.freeze({ x: 0, y: 3.3, z: -0.86 }), yaw: 0, arc: Math.PI,
   pitch: Object.freeze([-25 * DEG, 40 * DEG]) as readonly [number, number] });
-// (the gunner's head and shoulders out of the turret's hatch, over the gun behind its shield; the turret goes all round)
-const TURRET: Mount = Object.freeze({ weapon: 'mg', at: Object.freeze({ x: 0, y: 2.95, z: -0.62 }), yaw: 0, arc: Math.PI,
+// (the gunner's head and shoulders out of the turret's hatch, over the gun behind its shield, the eyes high enough over
+// the shield to see the street ahead below the horizon; the turret goes all round)
+const TURRET: Mount = Object.freeze({ weapon: 'mg', at: Object.freeze({ x: 0, y: 3.15, z: -0.62 }), yaw: 0, arc: Math.PI,
   pitch: Object.freeze([-12 * DEG, 45 * DEG]) as readonly [number, number] });
 
 /** The seats of each vehicle type, declared once: which there are, each one's role, place and mount. Everything else
