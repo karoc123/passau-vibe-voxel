@@ -72,13 +72,13 @@ knockback; the zombies' bystanders).
 - Step 5, a plan of its own (owner 2026-12-02): the gamemaster through the controls (`gamemaster.md`): the director (kinds weighted by escalation), waves
   (bells, sirens), the outbreak's timer and escalation (crowd thinned, street lights out by sector).
 
-## Now: the server (target-architecture.md, owner 2026-11-26)
+## Now: the server (ADR 0041)
 
-- **Step 8** of target-architecture.md.
+- Measure a host on a Raspberry Pi; only then compact the wire or move a hot part to Rust.
 
 ## Later, in this order of likelihood
 
-- Overload (target-architecture.md): all three steps built (host/overload.ts), but the third cuts a whole session's
+- Overload (ADR 0041): all three steps built (host/overload.ts), but the third cuts a whole session's
   snapshots to every second tick (not for a player in a vehicle or firing), not the others' agents inside one: that
   needs AgentWire to keep what a snapshot leaves out. Cars given back refill slowly (from sources).
 - Bandwidth (owner 2026-11-26: <= 20 kB/s mean, 50 peak, phones over the internet): at the cathedral, deflated per
