@@ -1,7 +1,6 @@
 # 0008 The server the engine is built towards
 
-Status: accepted as direction (owner, 2026-11-23). Nothing of it is built yet; it decides how the engine packages
-(E1–E5) are cut. Builds on [ADR 0006](0006-world-sim-seam.md) and
+Status: accepted. Amended by [ADR 0041](0041-cost-follows-players.md) (player numbers, persistence). Builds on [ADR 0006](0006-world-sim-seam.md) and
 [ADR 0007](0007-player-control-in-world-sim.md).
 
 ## Context
