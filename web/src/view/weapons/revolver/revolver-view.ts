@@ -22,4 +22,4 @@ function revolverModel() {
   return g;
 }
 
-export const revolverView = () => bulletView('revolver', revolverModel, 2.2);
+export const revolverView = () => bulletView('revolver', revolverModel, [0, 0.065, 0.48], 2.2);

@@ -43,7 +43,7 @@ function boltModel() {
 export function crossbowView(): WeaponView {
   const group = new THREE.Group(), bolts = new ProjectileView(group, 20, boltModel, BOLT_SECONDS);
   return {
-    id: 'crossbow', group, recoil: 0.42, model: crossbowModel,
+    id: 'crossbow', group, recoil: 0.42, model: crossbowModel, fire: { muzzle: [0, 0.075, 0.64], flash: 'puff' },
     event(e) {
       if (e.kind === 'launch') bolts.launch(e);
       else if (e.kind === 'projectileEnd') bolts.stop(e.projectile, e.at, e.hit === 'world' ? 0.35 : 0);

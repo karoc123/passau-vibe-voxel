@@ -83,7 +83,7 @@ try {
   seen.update(0.03, [], camera.position, false);
   const expected = launch && flight(launch.at, launch.v, 0.03);
   let streak = null;
-  scene.traverse((o) => { if (o.name === 'sniper-bullet' && o.visible) streak = o; });
+  scene.traverse((o) => { if (o.name === 'sniper-tracer' && o.visible) streak = o; });
   check(launch && streak && streak.position.distanceTo(expected) < 0.01 && JSON.stringify(events(O, near, start)) === JSON.stringify(events(near, near, start)),
     'a nearby player is sent the same shot and sees the bullet in flight on its path');
   await tick(5);

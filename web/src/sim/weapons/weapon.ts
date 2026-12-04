@@ -50,8 +50,9 @@ export interface Projectile {
   v: Vec3;
   seconds: number;
   /** blast: a burst of radius r (m) where it ends; bounce: it bounces off what it meets and bursts when its seconds
-   * are up (a thrown grenade's fuse); bomb: the bomber plane's bomb bursts there (the host's, its blast and crater) */
-  effect: { kind: 'direct' } | { kind: 'blast'; radius: number; bounce?: true } | { kind: 'bomb' };
+   * are up (a thrown grenade's fuse); bomb: the bomber plane's bomb bursts there (the host's, its blast and crater);
+   * stick: it sticks to the first wall, ground or vehicle it meets (the demolition charge, set off by its next fire) */
+  effect: { kind: 'direct' } | { kind: 'blast'; radius: number; bounce?: true } | { kind: 'bomb' } | { kind: 'stick' };
   /** come to rest at `at` (a bouncing one): it lies there till its seconds are up */
   rest?: true;
 }
@@ -110,8 +111,8 @@ export interface Weapon {
   wets?: true;
   /** a shot of it that came down burns there for s s, the zombies within lure m going to it (the flare gun) */
   burns?: { readonly s: number; readonly lure: number };
-  /** set on the wall it is aimed at within its range, then set off by its next fire: a blast of its damage there and a
-   * crater of r m (the demolition charge) */
+  /** thrown (its fire a projectile that sticks), then set off by its next fire wherever it stuck: a blast of its
+   * damage there and a crater of r m (the demolition charge) */
   sets?: { readonly crater: number };
   /** what it does to what it hits: points of a kind (a blast's at its middle, none at reach m from it); head: the
    * points of a hit on a figure's head, if they are not the same */

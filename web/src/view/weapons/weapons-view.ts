@@ -4,11 +4,13 @@ import type { Pose } from '../../sim/contract/pose';
 import type { WeaponId } from '../../sim/contract/ids';
 import { weaponById } from '../../sim/weapons';
 import { WEAPON_VIEWS } from './index';
-import type { WeaponEvent, WeaponView } from './weapon-view';
+import type { FireSign, PoseOf, WeaponEvent, WeaponView } from './weapon-view';
+import { MuzzleFlashes } from './muzzle-flash';
+import { aimDir } from '../../sim/weapons/weapon';
 import { sound } from '../sound';
 
-// The page's own shots leave from a muzzle low and right of the eyes, so its flash and tracers neither blind nor hide
-// the crosshair; the gun in the hand is drawn there, small, its tip at the muzzle.
+// The gun in the page's player's hand is drawn low and right of the eyes, small, so its flash and tracers neither
+// blind nor hide the crosshair; a weapon without a muzzle is seen to fire from AHEAD before the hand.
 const RIGHT = 0.22, DOWN = 0.2, AHEAD = 0.6;
 const HELD_SCALE = 0.55, HAND_AHEAD = 0.25;
 // the kick of a shot (m back, rad up), gone at RECOIL_BACK per s
@@ -27,6 +29,8 @@ export interface ArmedAvatar { player: string; pose: Readonly<Pose>; arm?: Weapo
  * hand and in the others' */
 export class WeaponsView {
   private readonly views = new Map<WeaponId, WeaponView>();
+  // every weapon's flash: the one place a muzzle flash is drawn
+  private readonly flashes = new MuzzleFlashes();
   private seen: number;
   // where the page's player last fired from (null: not yet, in this view)
   private muzzle: { weapon: WeaponId; point: THREE.Vector3 } | null = null;
@@ -46,6 +50,7 @@ export class WeaponsView {
   private readonly carried = new Map<string, { weapon: WeaponId; obj: THREE.Object3D }>();
 
   constructor(scene: THREE.Scene, private readonly client: SimClient) {
+    scene.add(this.flashes.group);
     for (const make of WEAPON_VIEWS) { const v = make(); this.views.set(v.id, v); scene.add(v.group); }
     this.seen = client.tick;
     this.hand.position.set(RIGHT, -DOWN, -HAND_AHEAD);
@@ -54,6 +59,9 @@ export class WeaponsView {
     this.sun.position.set(0.4, 1, 0.6);
     this.heldScene.add(this.hand, this.sun, this.sky);
   }
+
+  /** where the vehicles are drawn (main.ts): what rides on one (a charge stuck to it) is drawn with it */
+  set poseOf(f: PoseOf) { for (const v of this.views.values()) v.ride?.(f); }
 
   /** how far (m) the page's own last hit shakes the eyes now */
   get punch() {
@@ -64,19 +72,50 @@ export class WeaponsView {
 
   /** the page's player fired weapon, looking as camera does */
   fired(weapon: WeaponId, camera: THREE.Camera) {
-    const v = this.views.get(weapon);
-    if (!v || (!v.fired && v.recoil === undefined)) return;
-    const dir = camera.getWorldDirection(new THREE.Vector3()), right = new THREE.Vector3().crossVectors(dir, camera.up).normalize();
-    const up = new THREE.Vector3().crossVectors(right, dir);
-    const point = camera.position.clone().addScaledVector(right, RIGHT).addScaledVector(up, -DOWN).addScaledVector(dir, AHEAD);
+    const v = this.views.get(weapon), sign = v?.fire;
+    if (!v || !sign || (!v.fired && v.recoil === undefined && !('muzzle' in sign))) return;
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    const point = this.ownMuzzle('muzzle' in sign && v.model ? sign.muzzle : [0, 0, (AHEAD - HAND_AHEAD) / HELD_SCALE], camera);
     this.muzzle = { weapon, point };
     v.fired?.(point.clone(), dir);
+    if ('muzzle' in sign) this.flashes.flash(weapon, sign.flash, point, dir, true);
     this.kick = v.recoil ?? 1;
+  }
+
+  // where point m of the model in the page's player's hand (the hand's frame) is seen: the point of the world camera
+  // looks at on the screen where the held gun's camera draws it, as far from the eyes
+  private ownMuzzle(m: readonly [number, number, number], camera: THREE.Camera) {
+    const p = new THREE.Vector3(RIGHT - HELD_SCALE * m[0], -DOWN + HELD_SCALE * m[1], -HAND_AHEAD - HELD_SCALE * m[2]);
+    const fov = (camera as THREE.PerspectiveCamera).fov;
+    if (fov) p.multiply(new THREE.Vector3(1, 1, 0).multiplyScalar(Math.tan(fov * Math.PI / 360) / Math.tan(this.heldCamera.fov * Math.PI / 360)).setZ(1));
+    return camera.localToWorld(p);
   }
 
   /** Flash from the mount as drawn while its shot is on the way to the host. */
   firedFromMount(weapon: WeaponId, at: THREE.Vector3Like, dir: THREE.Vector3Like) {
-    this.views.get(weapon)?.fired?.(new THREE.Vector3().copy(at), new THREE.Vector3().copy(dir), true);
+    const v = this.views.get(weapon), a = new THREE.Vector3().copy(at), d = new THREE.Vector3().copy(dir);
+    v?.fired?.(a.clone(), d.clone(), true);
+    if (v && 'muzzle' in v.fire) this.flashes.flash(weapon, v.fire.flash, a, d, true, true);
+  }
+
+  // another's fire seen: its flash at the muzzle of the gun in their figure's hand (none drawn: before their eyes), a
+  // mount's at the mount; where their shot is drawn from (undefined: as the host has it)
+  private theirFire(e: WeaponEvent, sign: FireSign) {
+    if (!('muzzle' in sign)) return undefined;
+    const dir = new THREE.Vector3();
+    if (e.kind === 'shot') dir.set(e.to.x - e.at.x, e.to.y - e.at.y, e.to.z - e.at.z);
+    else if (e.kind === 'volley') dir.copy(aimDir(e.h, e.pitch));
+    else if (e.kind === 'launch') dir.copy(e.v);
+    else return undefined;
+    if (dir.lengthSq() < 1e-12) dir.set(0, 0, 1);
+    dir.normalize();
+    const mounted = 'mounted' in e && !!e.mounted, c = this.carried.get(e.player);
+    const inHand = !mounted && c?.weapon === e.weapon && !!c.obj.parent;
+    let at: THREE.Vector3;
+    if (inHand) { c.obj.updateWorldMatrix(true, false); at = c.obj.localToWorld(new THREE.Vector3(...sign.muzzle)); }
+    else at = new THREE.Vector3().copy(e.at).addScaledVector(dir, mounted ? 0 : AHEAD);
+    this.flashes.flash(e.weapon, sign.flash, at, dir, false, mounted);
+    return inHand ? at : undefined;
   }
 
   /** the frame's events and effects; avatars: the others on foot as drawn, each given the gun in their hand; eye:
@@ -94,12 +133,14 @@ export class WeaponsView {
         if (held?.weapon === e.weapon) this.fired(e.weapon, held.camera);
         else own = false;
       }
-      const muzzle = own && footFire && this.muzzle?.weapon === e.weapon ? this.muzzle.point : undefined;
+      const v = this.views.get(e.weapon), firing = e.kind === 'shot' || e.kind === 'volley' || (e.kind === 'launch' && !e.bounce);
+      const muzzle = own ? (footFire && this.muzzle?.weapon === e.weapon ? this.muzzle.point : undefined) : v && firing ? this.theirFire(e, v.fire) : undefined;
       // Projectiles and volleys reconstruct their path from the authoritative origin.
       const drawn = muzzle && e.kind === 'shot' ? { ...e, at: muzzle.clone() } as WeaponEvent : e;
-      this.views.get(e.weapon)?.event(drawn, own, muzzle);
+      v?.event(drawn, own, muzzle);
     }
     this.seen = C.tick;
+    this.flashes.update(dt, eye);
     for (const v of this.views.values()) v.update(dt, eye);
     this.kick *= Math.exp(-RECOIL_BACK * dt);
     const across = dt > 0 ? Math.hypot(eye.x - this.lastEye.x, eye.z - this.lastEye.z) / dt : 0;

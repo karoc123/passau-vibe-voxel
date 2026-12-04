@@ -7,6 +7,7 @@ import { Daylight } from './daylight';
 import { loadFoliage } from './foliage';
 import { loadWindows } from './windows';
 import { LampHeads, streetHeads } from './lamps';
+import { LampPosts, POST_RANGE } from './lamp-posts';
 import { runwayHeads, runwayOn } from './runway-lights';
 import { Fountains } from './fountains';
 import { Labels } from './labels';
@@ -244,7 +245,7 @@ let prepass: DepthPrepass | null = null;
 let barRect: DOMRect | null = null;
 const caption = new Caption();
 let setWindows: ((hour: number, day: number) => void) | null = null;
-let lampHeads: LampHeads | null = null, runwayLights: LampHeads | null = null;
+let lampPosts: LampPosts | null = null, lampHeads: LampHeads | null = null, runwayLights: LampHeads | null = null;
 // ?showroom[=x,z]: the finer vehicle looks beside their far ones round that point of the project grid, else round the
 // view's first target (view/showroom.ts)
 let showroom: import('./view/showroom').Showroom | null = null;
@@ -535,7 +536,9 @@ async function boot() {
     .catch((e) => { riverPoints = []; console.warn('river points', e); });
   fetchJson<TrafficData>(dataUrl(HOST_FILES.traffic)).then(unpackTraffic).then(async (td) => {
     mapView.setRoads(td.roads);
-    streetLamps.then((placed) => { lamps.addStreets(placed); lampHeads = new LampHeads(scene, streetHeads(placed, meta.origin), 'lampheads'); });
+    streetLamps.then((placed) => { lamps.addStreets(placed); lampPosts = new LampPosts(scene, placed, meta.origin);
+      lampHeads = new LampHeads(scene, streetHeads(placed, meta.origin), 'lampheads', 0.6, [0.75 * POST_RANGE, POST_RANGE]);
+    });
     // the world sim's client, the sim in a Web Worker on its own clock
     const { client, link } = openSession({ ...session, server: await serverChoice }, { meta, edits, traffic: td, world });
     client.setName(prefs.name);
@@ -569,6 +572,9 @@ async function boot() {
     pageTime = new PageTime(client);
     life = nav.life = new StreetLife(scene, client);
     nav.arms.view = weapons = new WeaponsView(scene, client);
+    // (a car as the street life draws it, a craft as its core does this frame)
+    weapons.poseOf = (e) => e.kind === 'car' ? life?.pose({ kind: 'car', id: e.id }) ?? null
+      : e.kind === 'craft' ? (client.crafts().find((c) => c.id === e.id)?.core.drawn(client.time.alpha) as { x: number; y: number; z: number; h: number } | undefined) ?? null : null;
     loot = new LootView(scene, client);
     zoneView = new ZoneView(scene, () => client.held('zone'), () => world);
     strikeView = new StrikeView(scene, client, () => world);
@@ -803,6 +809,7 @@ renderer.setAnimationLoop(frameLoop({
     daylight.clouds.tick(t);
     setWindows?.(daylight.hour, daylight.day);
     fountains?.update(t, daylight.night);
+    lampPosts?.update(camera, world, daylight.night, dt);
     if (lampHeads) { lampHeads.on = daylight.night; lampHeads.update(camera); }
     if (runwayLights) { runwayLights.on = runwayOn(daylight.night, daylight.weather); runwayLights.update(camera); }
     streets?.update(camera);
