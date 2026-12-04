@@ -275,6 +275,9 @@ CROWN_ROOFS_MAX = 12.0  # building cells per 10 000 standing 6 m or more over th
 # difference per metre, p99, cm), linked capped neighbours whose shared corners differ (altstadt: 0.984, 8.6, 0.0035)
 CAPS = dict(road_share=0.95, rough_p99_cm=12.0, mismatch_share=0.01)
 MATCH_SHARE = 0.40    # matched OSM outlines moved onto their LoD2 footprints (0.493)
+# drawn trunks of the register and the canopy tops nearer to one another than trees.spacing allows (by the lower of the
+# two trees, 1 m slack: the build spaces them by the taller), per trunk (region 5120_5120: 0.000; 0.58 before the rule)
+CLOSE_TRUNKS_MAX = 0.02
 SURFACE = {"road": dict(sunk=0.015, hover=0.005),  # (0.0090, 0.0022)
            "ped": dict(sunk=0.015, hover=0.015)}  # shares of the metres walked, see surface() (0.0078, 0.0075)
 WET_MAX = 3           # m: a carriageway's or a railway's centreline on water (culvert.py; 9 m on the B 8 before it)
@@ -442,6 +445,23 @@ def defect_checks(ws, fx):
     return bad
 
 
+def close_trunks(trees):
+    """(the drawn trunks of the register and the canopy tops with another such trunk nearer than trees.spacing of the
+    lower tree's height (the register's, else its crown's top) less 1 m, how many there are): a dense stand drawn trunk beside trunk. OSM's trees stand as mapped"""
+    from scipy.spatial import cKDTree
+    import trees as treedb
+    t = [x for x in trees if x.get("drawn") == "lidar" and x.get("src") != "osm"]
+    if not t:
+        return 0, 0
+    xy = np.array([(x["x"], x["y"]) for x in t])
+    h = np.array([x.get("h_bv") or x.get("h", 0) for x in t], float)
+    close = np.zeros(len(t), bool)
+    for i, j in cKDTree(xy).query_pairs(treedb.SPACING_MAX, output_type="ndarray"):
+        if np.hypot(*(xy[i] - xy[j])) < treedb.spacing(min(h[i], h[j])) - 1:
+            close[i] = close[j] = True
+    return int(close.sum()), len(t)
+
+
 def verify(fx, jobs, ws=None):
     """the hard checks on the fixture's workspace; returns the failures"""
     ws = ws or base(fx, jobs, after=False)
@@ -499,6 +519,11 @@ def verify(fx, jobs, ws=None):
         if per > CROWN_ROOFS_MAX:
             bad.append(f"crowns over roofs: {left} building cells 6 m or more over their LoD2 roof under a crown "
                        f"({per:.1f} per 10 000, more than {CROWN_ROOFS_MAX})")
+    close, n = close_trunks(json.loads((ws / "data/trees.json").read_text())["trees"])
+    print(f"  trunks in dense stands: {close} of {n} drawn closer than trees.spacing ({close / max(n, 1):.4f}, "
+          f"at most {CLOSE_TRUNKS_MAX})")
+    if close > CLOSE_TRUNKS_MAX * n:
+        bad.append(f"trunks in dense stands: {close} of {n} drawn closer than trees.spacing (trunk beside trunk)")
     shifts = [r["osm_lod2"]["mean_shift_m"] for r in regions if r.get("osm_lod2", {}).get("mean_shift_m") is not None]
     worst = max((max(abs(dx), abs(dy)) for dx, dy in shifts), default=None)
     print(f"  OSM outlines' mean shift onto LoD2: up to {worst} m (at most {SHIFT_MAX})")

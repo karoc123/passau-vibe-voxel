@@ -79,12 +79,12 @@ export const FOCUS_SHOTS = {
 const HELP = `usage: node tools/shoot.mjs --out DIR [--shots a,b,name=query] [--set ${Object.keys(SETS).join('|')}]
   [--compare REFDIR] [--fail PCT] [--q "extra=query"] [--crop METRES] [--size WxH] [--phone] [--focus bld:ID|street:ID]
   [--url http://host:port/] [--port 5194] [--no-build] [--no-shoot] [--wait MS] [--timeout MS]
-  [--gl llvmpipe|swiftshader|gpu] [--eval "JS expression"] [--list]
+  [--gl llvmpipe|swiftshader|gpu] [--eval "JS expression"] [--frames N] [--list]
 shots: ${Object.keys(SHOTS).join(', ')}; with --focus: ${Object.keys(FOCUS_SHOTS).join(', ')}`;
 
 function args(argv) {
   const o = { shots: null, set: null, out: null, compare: null, fail: 0.5, q: '', crop: null, size: '1280x800', phone: false,
-    url: null, port: 5194, build: true, wait: 1500, timeout: 600000, gl: 'llvmpipe', list: false, shoot: true, eval: null, focus: null };
+    url: null, port: 5194, build: true, wait: 1500, timeout: 600000, gl: 'llvmpipe', list: false, shoot: true, eval: null, focus: null, frames: 3 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = () => argv[++i];
     if (a === '--shots') o.shots = v().split(/,(?=[a-z][\w-]*(?:=|,|$))/); // (a comma before a name: ad-hoc shots' cam=x,y,z,... stay whole)
@@ -105,6 +105,7 @@ function args(argv) {
     else if (a === '--list') o.list = true;
     else if (a === '--no-shoot') o.shoot = false;
     else if (a === '--eval') o.eval = v();
+    else if (a === '--frames') o.frames = Math.max(1, +v());
     else if (a === '--focus') o.focus = v();
     else if (a === '-h' || a === '--help') { console.log(HELP); process.exit(0); }
     else { console.error('unknown argument', a, '\n' + HELP); process.exit(2); }
@@ -226,11 +227,16 @@ try {
     });
     const frozen = Date.now() - t0;
     await page.waitForTimeout(opt.wait);
-    // a frame's time now (median of 3 animation frames: in SwiftShader this, not the loading, often dominates)
-    const frameMs = await page.evaluate(() => new Promise((res) => {
-      const t = []; const f = (now) => { t.push(now); if (t.length < 4) requestAnimationFrame(f); else res(Math.round([t[1] - t[0], t[2] - t[1], t[3] - t[2]].sort((x, y) => x - y)[1])); };
+    // a frame's time now (median of --frames animation frames: in SwiftShader this, not the loading, often dominates;
+    // more frames for a cost compared: a frame that redraws the shadow map whole is ten times the triangles)
+    const frameMs = await page.evaluate((n) => new Promise((res) => {
+      const t = []; const f = (now) => {
+        t.push(now);
+        if (t.length <= n) requestAnimationFrame(f);
+        else res(Math.round(t.slice(1).map((x, i) => x - t[i]).sort((x, y) => x - y)[n >> 1]));
+      };
       requestAnimationFrame(f);
-    }));
+    }), opt.frames);
     const file = path.join(opt.out, `${name}.png`);
     const before = Date.now() - t0;
     await page.screenshot({ path: file });

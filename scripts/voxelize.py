@@ -2560,12 +2560,44 @@ def vegetation(ctx):
     trunk_rec = []  # per trunk: its record in the tree register (trees.json), None for the canopy tops' (added below)
     trunk_broad = []  # per trunk: known to be broadleaved (species, leaf_type): never a conifer by the laser
 
-    def put_trunk(r, c, thick=False, conifer=False, rec=None):
+    # the trunks drawn, binned by 10 m (treedb.SPACING_MAX), with their tree's height: a trunk the register or a canopy
+    # top gives stands no nearer to another than treedb.spacing of the taller one's height (OSM's trees all stand). The
+    # tree's own height, not the canopy's round it: in a mixed stand the tall crowns stand and the low ones under them go
+    _bins = {}
+
+    def spaced(r, c, h):
+        br, bc = r // 10, c // 10
+        for dr in (-1, 0, 1):
+            for dc in (-1, 0, 1):
+                for r2, c2, h2 in _bins.get((br + dr, bc + dc), ()):
+                    if (r - r2) ** 2 + (c - c2) ** 2 < treedb.spacing(max(h, h2)) ** 2:
+                        return False
+        return True
+
+    def put_trunk(r, c, h, thick=False, conifer=False, rec=None):
         trunks.append((r, c, thick))
         trunk_conifer.append(conifer)
         trunk_rec.append(rec)
         trunk_broad.append(rec is not None and treedb.is_broadleaf(rec))
         trunk_at[r, c] = True
+        _bins.setdefault((r // 10, c // 10), []).append((r, c, h))
+
+    def tree_h(t, r, c):
+        # the register's height (its own crown in the 2024 surface model), else the canopy's top at its trunk
+        return float(t.get("bv_height") or crown_top[r, c])
+
+    def put_known(t, r, c):
+        # a big tree (circumference 2.5 m and up, or 24 m tall in the register) on a trunk of 2 x 2
+        put_trunk(r, c, tree_h(t, r, c), thick=(t.get("trunk_cm") or 0) >= 250 or (t.get("bv_height") or 0) >= 24,
+                  conifer=treedb.is_conifer(t), rec=t)
+        t["drawn"] = "lidar"
+        # where the trunk stands (moved under its crown or to the kerb): phenology.py finds each crown's tree by
+        # its nearest trunk, so a broadleaf crown beside a conifer must not take the conifer's evergreen class
+        t["x"], t["y"] = float(c) + 0.5, float(r) + 0.5
+        t["z"] = int(g[r, c])
+        t["h"] = int(crown_top[r, c])
+
+    reg_cands = []  # the register's trees under a crown: (tree, row, col), thinned once OSM's stand
 
     for t in all_trees:
         c, r = int(t["x"]), int(t["y"])
@@ -2583,16 +2615,11 @@ def vegetation(ctx):
             if veg[r, c] and trunk_at[max(0, r - 1):r + 2, max(0, c - 1):c + 2].any():  # a trunk beside it already
                 t["drawn"] = "none"
                 continue
+            if veg[r, c] and t["src"] == "bv":
+                reg_cands.append((t, r, c))
+                continue
             if veg[r, c]:
-                # a big tree (circumference 2.5 m and up, or 24 m tall in the register) on a trunk of 2 x 2
-                put_trunk(r, c, thick=(t.get("trunk_cm") or 0) >= 250 or (t.get("bv_height") or 0) >= 24,
-                          conifer=treedb.is_conifer(t), rec=t)
-                t["drawn"] = "lidar"
-                # where the trunk stands (moved under its crown or to the kerb): phenology.py finds each crown's tree by
-                # its nearest trunk, so a broadleaf crown beside a conifer must not take the conifer's evergreen class
-                t["x"], t["y"] = float(c) + 0.5, float(r) + 0.5
-                t["z"] = int(g[r, c])
-                t["h"] = int(crown_top[r, c])
+                put_known(t, r, c)
                 n_trunk += 1
                 continue
             t["drawn"] = "none"  # under another tree's crown edge: its own crown is not resolved
@@ -2607,19 +2634,27 @@ def vegetation(ctx):
         landmarks.small_tree(vol, g, r, c, stable_hash(t["id"]), LEAVES, C["trunk"], height=t.get("height"))
         t["drawn"] = "procedural"
         t["z"] = int(g[r, c])
+    # the register's trees, the tallest first (equal: by the project grid's cell, the same in every region)
+    reg_cands.sort(key=lambda trc: (-tree_h(*trc), trc[1] + R0, trc[2] + C0))
+    n_thinned = 0
+    for t, r, c in reg_cands:
+        if spaced(r, c, tree_h(t, r, c)):
+            put_known(t, r, c)
+            n_trunk += 1
+        else:
+            t["drawn"] = "none"  # its canopy is its neighbours' crowns
+            n_thinned += 1
     note("trunks under LiDAR crowns at known trees:", n_trunk)
+    note("register trees thinned out of dense stands (treedb.spacing):", n_thinned, "of", len(reg_cands))
     note("known trees without a crown in the surface model -> procedural:", n_new)
-    # crowns no database tree stands under: a trunk at each canopy top >= 5 m from any trunk
+    # crowns no database tree stands under: a trunk at each canopy top as far from every trunk as treedb.spacing says
     peak = veg & (nd_mean >= ndimage.maximum_filter(np.where(veg, nd_mean, 0), size=7)) & (nd_mean >= 4)
     _td = ndimage.distance_transform_edt(~trunk_at)
-    pr_, pc_ = np.nonzero(peak & (_td >= 5))
+    pr_, pc_ = np.nonzero(peak & (_td >= treedb.SPACING_MIN))
     order = np.argsort(-nd_mean[pr_, pc_], kind="stable")  # (equal heights: row by row, as in every region)
-    taken = np.zeros((D, W), bool)
     n_peak = 0
     for k in order:
         r, c = int(pr_[k]), int(pc_[k])
-        if taken[max(0, r - 4):r + 5, max(0, c - 4):c + 5].any():
-            continue
         if not trunk_ok_peak[r, c]:  # the crown's top over a path or a road: the trunk on the nearest soft ground under it,
             if _okd[r, c] <= 4:      # else on the pavement (a street tree), never on the carriageway
                 r, c = int(_okr[r, c]), int(_okc[r, c])
@@ -2627,9 +2662,11 @@ def vegetation(ctx):
                 if _dbd[r, c] > 3:
                     continue
                 r, c = int(_dbr[r, c]), int(_dbc[r, c])
-        put_trunk(r, c, rec=dict(id=f"lidar:{r + R0}_{c + C0}", src="lidar", x=float(c) + 0.5, y=float(r) + 0.5, drawn="lidar",
+        h_ = float(nd_mean[int(pr_[k]), int(pc_[k])])
+        if not spaced(r, c, h_):
+            continue
+        put_trunk(r, c, h_, rec=dict(id=f"lidar:{r + R0}_{c + C0}", src="lidar", x=float(c) + 0.5, y=float(r) + 0.5, drawn="lidar",
                                  z=int(g[r, c]), peak=float(nd_mean[int(pr_[k]), int(pc_[k])])))
-        taken[r, c] = True
         n_peak += 1
     note("trunks at canopy tops with no known tree under them:", n_peak)
     # crowns, one per trunk: every canopy cell belongs to its nearest trunk (Voronoi). The LiDAR gives only a noisy top

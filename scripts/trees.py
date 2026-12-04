@@ -79,6 +79,18 @@ def load(osm_trees, buildings=None):
     return out
 
 
+SPACING_K, SPACING_MIN, SPACING_MAX = 0.4, 5.0, 10.0
+
+
+def spacing(h):
+    """the least distance (m) between two drawn trunks in a stand, the taller of the two trees h m high.
+    The register finds a crown at every bump of a closed canopy (150 and more per hectare, 5 m apart under 25 m
+    crowns): drawn one dome, trunk and set of limbs each, a dense stand is a wall of narrow green pillars, trunk beside
+    trunk, its limbs hidden in the mass. A crown about 0.4 of its height across reads as a tree of its own; the canopy
+    between them is the kept crowns', so the stand stays closed."""
+    return min(max(SPACING_K * h, SPACING_MIN), SPACING_MAX)
+
+
 CONIFER = ("Pinus", "Picea", "Abies", "Taxus", "Thuja", "Larix", "Pseudotsuga", "Juniperus", "Chamaecyparis", "Metasequoia",
            "Tsuga", "Cupressocyparis")  # (phenology.py CONIFERS: these and the larches)
 
