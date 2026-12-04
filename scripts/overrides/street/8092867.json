@@ -1,0 +1,43 @@
+{
+  "osm": {
+    "type": "way",
+    "id": 8092867,
+    "geom": "5c4f53592cdf",
+    "tags": "0cac87cd13fc",
+    "osm_timestamp": "2026-11-16T21:22:36Z"
+  },
+  "note": "Innsteg, the Fünferlsteg (official name Hindenburgsteg; outline 1498992367, bridge:structure=suspension): the footbridge of 1916 over the Inn, 170 m in three openings, 2.5 m wide (de.wikipedia). A suspension bridge on two tall square concrete piers in the river, each with a steel portal tower on top (two cross beams); the cables hang from the towers over the main span and down to the deck's ends on the banks over the side spans, hangers every few metres (photos). The DOM20 sees the towers' tops 49 and 124 m along this way (309.7-309.9 m, the deck at 303.5 m): the piers there, the towers 7 m over the deck (the portal's top beam, the LiDAR's thin returns). Riveted grey steel throughout, the railing a lattice girder about 1.6 m high (photos: two voxels, a rail on posts); the piers pale concrete.",
+  "sources": [
+    "osm",
+    "de.wikipedia: Innsteg",
+    "commons: Fünferlsteg, Passau.JPG (High Contrast, CC BY 3.0 DE)",
+    "commons: Fünferlsteg von Westen.jpeg (Aisano, CC BY-SA 4.0)",
+    "commons: Fünferlsteg - Detail.JPG (High Contrast, CC BY 3.0 DE)",
+    "commons: Passau Fuenferlsteg-02.JPG (Radler59, CC BY-SA 4.0)",
+    "dom20"
+  ],
+  "piers": {
+    "spans": [
+      49.0,
+      75.0,
+      69.0
+    ]
+  },
+  "bridge": {
+    "towers": [
+      49.0,
+      124.0
+    ],
+    "tower_height": [
+      7.0,
+      7.0
+    ],
+    "railing": {
+      "height": 2,
+      "colour": "#9da5a9"
+    },
+    "tower": "#9da5a9",
+    "cable": "#9da5a9",
+    "pier": "#b3b0a6"
+  }
+}

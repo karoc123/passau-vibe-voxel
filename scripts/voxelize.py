@@ -38,6 +38,7 @@ from aoi import BOXES as _BOXES, CORE as _RCORE
 import constants as K  # (the ground colours, the ground classes)
 from constants import (M_BRONZE, M_CAR, M_CLASSIC, M_CLOCK, M_CONCRETE, M_FLOODLIT, M_GLASS, M_GRASS, M_JET, M_LAMP,
                        M_LEAF, M_MARK, M_METAL, M_ROOF, M_SIGN, M_SOIL, M_SOLID, M_TENEMENT, M_WALL, M_WATER, M_WOOD)
+import bridgeworks
 import culvert
 import debris
 import ground
@@ -603,7 +604,7 @@ def ground_classes(ctx):
     # ways unlit unless tagged lit=yes: a field track under the Alte Poststraße's bridge over the A 3 (no lit tag) ran
     # 4 m from one of its lamps, nearer than the bridge way, and the lamp stood on the ground under the deck
     UNLIT = ("track",)
-    bridge_ways = []  # (OSM id, tags, line, half width) of every way on a bridge: where its piers stand (bridge_piers)
+    bridge_ways = []  # (OSM id, tags, line, half width) of every way on a bridge: where its piers stand (bridgeworks.py)
     _paved = [(g_, t_["surface"]) for _, _, t_, g_ in osm.areas
               if t_.get("surface") in SURF and ("area:highway" in t_ or (t_.get("highway") and t_.get("area") == "yes"))]
     _ptree = STRtree([g_ for g_, _ in _paved])
@@ -3601,22 +3602,6 @@ def bridges(ctx):
                      deck_lay=deck_lay, deck_own=deck_own, g=g, is_road=is_road, water_=water_)
 
 
-def pier_span(t, struct):
-    """metres between the piers of a bridge way (tags t, its bridge:structure), or None: no piers"""
-    if struct in ("suspension", "cable-stayed", "cable_stayed", "arch", "simple-suspension", "floating"):
-        return None  # (an arch, too: it stands on its springings at the banks)
-    if struct == "truss":
-        return 60.0
-    if t.get("railway"):
-        return 30.0
-    base = (t.get("highway") or "").replace("_link", "")
-    if base in ("motorway", "trunk"):
-        return 45.0
-    if base in ("footway", "path", "cycleway", "steps", "pedestrian", "bridleway", "track"):
-        return 20.0
-    return 35.0
-
-
 def piers_vehicles(ctx):
     """The bridges' piers and the lamps by their ways; the cars frozen from the surface model and the ortho."""
     (LAMP_KEYS, SACRED, bmask, bridge_area, bridge_lamps, bridge_roads, bridge_ways, cellcol, deck, deck_col,
@@ -3626,237 +3611,9 @@ def piers_vehicles(ctx):
         ctx.bridge_ways, ctx.cellcol, ctx.deck, ctx.deck_col, ctx.deck_h, ctx.deck_lay, ctx.g, ctx.is_road,
         ctx.kerb_near, ctx.lamp_xy, ctx.lamps, ctx.nd_max, ctx.nd_mean, ctx.osm, ctx.parking_mask, ctx.render,
         ctx.topi, ctx.veg, ctx.vol, ctx.water_)
-    # ---------------------------------------------------------------- bridge piers
-    # The decks stood on nothing between their abutments: the A 3's kilometre over the Danube at Schalding, the rail and
-    # road bridges, the footbridges over the Ilz floated over the water and the valleys. A pier is a wall across the deck
-    # (as wide as the deck less PIER_INSET at each edge, PIER_T metres thick along the way) from the deck's underside down
-    # to the ground, or through the river to its bed. Where OSM maps them (bridge:support=pier nodes: the Marienbrücke),
-    # or a street override lists the way's spans (overrides.py `piers`, as such nodes: the A 3's Donaubrücke Schalding),
-    # they stand there (in the river too), and the ways near them get no others. Elsewhere every span metres along each bridge way (by
-    # bridge:structure -- of the way, or of the man_made=bridge outline it lies in -- and the way's kind; a suspension or
-    # cable-stayed bridge none, a way shorter than 1.5 spans none: one span), evenly over its length. A pier is left out
-    # where it would stand in the river more than PIER_WATER metres from the bank (the fairway: the cruise ships, the
-    # boats, boats.py, keep further out than that), where a pier already stands within a third of a span (twin decks,
-    # the sidewalks beside a carriageway: one pier under all of them), and cell by cell on a building, on a road, path or
-    # track under the bridge (with PIER_CLEAR metres beside it: the traffic, the trains and the car pass), under a lower
-    # bridge's way, and where the deck stands less than PIER_MIN metres over the ground or the water. (The surface models
-    # do not show piers under the decks: the laser and the DOM see the deck.) Region-local: a way's stations come from its
-    # whole OSM line, a pier from the cells within PIER_REACH of its station.
-    PIER_INSET, PIER_WATER, PIER_CLEAR, PIER_MIN, PIER_REACH = 0.75, 25.0, 1.0, 2, 30.0
-    _rail_kinds = ("rail", "tram", "light_rail", "narrow_gauge", "subway")
-
-    deck_top = np.where(deck, np.round(g + deck_h), 0).astype(np.int32)  # the first free voxel over the deck
-
-    def at(x, y):
-        c, r = int(math.floor(x)), int(math.floor(y))
-        return (r, c) if 0 <= r < D and 0 <= c < W else None
-
-    def deck_section(line, dist, layer):
-        """the deck across line at dist: (the point, the way's direction t, its normal n, the first free voxel over
-        the deck there, [metres of deck towards -n, towards +n]), or None where the way has no deck of its layer"""
-        p, q = line.interpolate(max(dist - 1, 0)), line.interpolate(min(dist + 1, line.length))
-        P = line.interpolate(dist)
-        tx, ty = q.x - p.x, q.y - p.y
-        tl = math.hypot(tx, ty)
-        if tl < 1e-6:
-            return None
-        tx, ty = tx / tl, ty / tl
-        nx, ny = -ty, tx
-        ref = None
-        for a in (0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2):
-            rc = at(P.x + nx * a, P.y + ny * a)
-            if rc and deck[rc] and deck_lay[rc] == layer + 1:
-                ref = int(deck_top[rc]); break
-        if ref is None:
-            return None
-        # as far as deck of this level goes, over gaps of up to 6 m (between twin carriageways)
-        ext = [0.0, 0.0]
-        for k, sgn in enumerate((-1, 1)):
-            gap = 0.0
-            for a in np.arange(0.5, PIER_REACH, 0.5):
-                rc = at(P.x + nx * a * sgn, P.y + ny * a * sgn)
-                if rc and deck[rc] and abs(int(deck_top[rc]) - ref) <= 2:
-                    ext[k], gap = a, 0.0
-                else:
-                    gap += 0.5
-                    if gap > 6:
-                        break
-        return P, (tx, ty), (nx, ny), ref, ext
-
-    def bridge_piers():
-        wd = ndimage.distance_transform_edt(water_)  # metres from the bank (0 on land)
-        clr = np.zeros((D, W), np.uint8)  # ways on the ground (and their margins)
-        burn(clr, [(l_.buffer(max(way_width(t_) if t_.get("highway") else 3.8, 2.0) / 2 + PIER_CLEAR), 1)
-                   for _, t_, l_ in osm.lines if (t_.get("highway") or t_.get("railway") in _rail_kinds)
-                   and not on_bridge(t_) and not underground(t_)])
-        burn(clr, [(g_, 1) for _, _, t_, g_ in osm.areas if t_.get("railway") == "platform"])
-        blay = np.zeros((D, W), np.uint16)  # the lowest layer of a bridge way over the cell (+1)
-        for oid_, t_, l_, hw_ in sorted(bridge_ways, key=lambda x: -int(layer_of(x[1]) or 1)):
-            burn(blay, [(l_.buffer(hw_ + PIER_CLEAR), int(layer_of(t_) or 1) + 1)])
-        outlines = [(g_, t_.get("bridge:structure")) for _, _, t_, g_ in osm.areas_with("man_made", ("bridge",))]
-        pier = np.zeros((D, W), bool)
-
-        def place(line, dist, layer, span, thick, mapped=False):
-            """a pier across the deck at dist along line (mapped: OSM's, wherever it stands); False where none stands"""
-            sec = deck_section(line, dist, layer)
-            if sec is None:
-                return False
-            P, (tx, ty), (nx, ny), ref, ext = sec
-            rc = at(P.x, P.y)
-            if rc is None or (water_[rc] and wd[rc] > PIER_WATER and not mapped):
-                return False
-            a0, a1 = -ext[0] + PIER_INSET, ext[1] - PIER_INSET
-            if a1 - a0 < 1:
-                a0, a1 = (a0 + a1) / 2 - 0.5, (a0 + a1) / 2 + 0.5
-            # a pier within a third of a span already (another way on the same deck)
-            for b in np.arange(-span / 3, span / 3 + 0.01, 1.0):
-                for a in np.arange(a0, a1 + 0.01, 1.0):
-                    rc = at(P.x + nx * a + tx * b, P.y + ny * a + ty * b)
-                    if rc and pier[rc]:
-                        return False
-            cells = set()
-            for a in np.arange(a0, a1 + 0.01, 0.5):
-                for b in np.arange(-thick / 2 + 0.25, thick / 2, 0.5):
-                    rc = at(P.x + nx * a + tx * b, P.y + ny * a + ty * b)
-                    if rc and deck[rc] and abs(int(deck_top[rc]) - ref) <= 2:
-                        cells.add(rc)
-            cells = [rc for rc in sorted(cells) if not bmask[rc] and not clr[rc] and not (0 < blay[rc] < layer + 1)
-                     and deck_top[rc] - 2 - g[rc] >= PIER_MIN]
-            if not cells:
-                return False
-            for rc in cells:
-                pier[rc] = True
-            return True
-
-        n_osm = n_der = 0
-        supports = [p_ for _, t_, p_ in osm.nodes if t_.get("bridge:support") == "pier"]
-        mapped = set()
-        for p_ in supports:
-            near = [(l_.distance(p_), i, oid_, t_, l_, hw_) for i, (oid_, t_, l_, hw_) in enumerate(bridge_ways)
-                    if l_.distance(p_) <= hw_ + 10]
-            for _, i, *_ in near:
-                mapped.add(i)
-            if near:
-                _, i, oid_, t_, l_, hw_ = min(near, key=lambda x: (x[0], x[2]))
-                n_osm += place(l_, l_.project(p_), int(layer_of(t_) or 1), 20.0, 2.0, True)
-        order = sorted(range(len(bridge_ways)), key=lambda i: (-bridge_ways[i][2].length, bridge_ways[i][0]))
-        for i in order:
-            if i in mapped:
-                continue
-            oid_, t_, l_, hw_ = bridge_ways[i]
-            struct = t_.get("bridge:structure")
-            if struct is None:
-                mid = l_.interpolate(0.5, normalized=True)
-                struct = next((s_ for o_, s_ in outlines if s_ and o_.contains(mid)), None)
-            span = pier_span(t_, struct)
-            if span is None or l_.length < 1.5 * span:
-                continue
-            n = int(round(l_.length / span))
-            thick = 2.0 if span >= 30 else 1.0
-            for k in range(1, n):
-                n_der += place(l_, l_.length * k / n, int(layer_of(t_) or 1), span, thick)
-        # down from the deck's underside through the air and the river to the ground or the bed
-        rr, cc = np.nonzero(pier)
-        top = deck_top[rr, cc] - 2
-        z = top - 1
-        act = z >= 0
-        n_vox = 0
-        while act.any():
-            v = vol[np.maximum(z, 0), rr, cc]
-            ok = act & ((v == 0) & (z >= g[rr, cc]) | (v == C["water"]))
-            vol[z[ok], rr[ok], cc[ok]] = C["pier"]
-            n_vox += int(ok.sum())
-            act = ok & (z > 0)
-            z = z - 1
-        note(f"bridge piers: {n_osm} from OSM, {n_der} derived; {len(rr)} cells, {n_vox} voxels")
-        return pier
-
-    def bridge_trusses():
-        # A through truss (a street override's `truss`: one span between the override's piers, its height over the
-        # rails) stands on both edges of the deck of its way's level, so a twin-track bridge's trusses take both
-        # tracks between them. The surface model sees only a truss's top, so the rest is the common riveted rail
-        # truss: parallel chords, a vertical at each panel point (panels about as long as the truss is high), the
-        # diagonals falling towards mid-span, a cross beam and a cross of bracing over the tracks in each panel, a
-        # deeper portal over each end. The sides follow the deck's median edges over the span: its edge cells are
-        # ragged by a cell
-        TRUSS = pal("#788084", M_METAL)
-        leaf = {i for i, e in enumerate(pal.entries) if e[3] == M_LEAF}  # (a crown by the bridge gives way to it)
-        n_tr = n_vox = 0
-        for oid_, t_, l_, hw_ in bridge_ways:
-            o = overrides.streets().get(("way", oid_))
-            if not o or "truss" not in o["data"]:
-                continue
-            s0, s1 = overrides.truss_stretch(l_.length, o["data"])
-            H = int(round(o["data"]["truss"]["height"]))
-            ss = np.arange(s0, s1 + 0.01, 0.5)
-            secs = [deck_section(l_, s, int(layer_of(t_) or 1)) for s in ss]
-            if not any(secs):
-                continue
-            # (half a metre in: a side on the edge's last sample stood a cell off the deck along a slanted way)
-            lo = -float(np.median([x[4][0] for x in secs if x])) + 0.5
-            hi = float(np.median([x[4][1] for x in secs if x])) - 0.5
-            ref = int(np.median([x[3] for x in secs if x]))  # (straight chords over a deck a voxel off here and there)
-
-            def member(p, q):
-                """voxels from p to q, each (metres along the way, across it towards +n, voxels over the rails), joined
-                face to face: one touching the next by an edge or a corner only fell apart into pieces that float
-                (debris.support_floating)"""
-                nonlocal n_vox
-                n = int(math.ceil(max(abs(q[0] - p[0]), abs(q[1] - p[1]), abs(q[2] - p[2])) * 4)) + 1
-                last = None
-                for f in np.linspace(0, 1, n):
-                    s, a, h = (p[i] + (q[i] - p[i]) * f for i in range(3))
-                    k = min(max(int(round((s - s0) / 0.5)), 0), len(secs) - 1)
-                    if secs[k] is None:
-                        last = None
-                        continue
-                    P, (tx, ty), (nx, ny), _, _ = secs[k]
-                    b = s - ss[k]
-                    rc = at(P.x + tx * b + nx * a, P.y + ty * b + ny * a)
-                    if rc is None:
-                        last = None
-                        continue
-                    cur = (ref + int(round(h)),) + rc
-                    path = [cur]
-                    if last is not None:  # (one axis at a time from the last voxel)
-                        path, v = [], list(last)
-                        for ax in range(3):
-                            while v[ax] != cur[ax]:
-                                v[ax] += 1 if cur[ax] > v[ax] else -1
-                                path.append(tuple(v))
-                    for z, r, c in path:
-                        if z < vol.shape[0] and (vol[z, r, c] == 0 or int(vol[z, r, c]) in leaf):
-                            vol[z, r, c] = TRUSS
-                            n_vox += 1
-                    last = cur
-
-            n_p = max(1, int(round((s1 - s0) / H)))
-            sp = [s0 + (s1 - s0) * i / n_p for i in range(n_p + 1)]
-            top = H - 1
-            for a in (lo, hi):
-                member((s0, a, 0), (s1, a, 0))
-                member((s0, a, top - 1), (s1, a, top - 1))
-                member((s0, a, top), (s1, a, top))
-                for s in sp:
-                    member((s, a, 0), (s, a, top))
-                for i in range(n_p):  # (the middle panel of an odd count gets both diagonals)
-                    if 2 * i + 1 <= n_p:
-                        member((sp[i], a, top), (sp[i + 1], a, 0))
-                    if 2 * i + 1 >= n_p:
-                        member((sp[i], a, 0), (sp[i + 1], a, top))
-            for s in sp:
-                member((s, lo, top), (s, hi, top))
-            for s in (s0, s1):
-                for h in (top - 2, top - 1):
-                    member((s, lo, h), (s, hi, h))
-            for i in range(n_p):
-                member((sp[i], lo, top), (sp[i + 1], hi, top))
-                member((sp[i], hi, top), (sp[i + 1], lo, top))
-            n_tr += 1
-        note(f"bridge trusses: {n_tr}, {n_vox} voxels")
-
-    bridge_piers()
-    bridge_trusses()
+    # ---------------------------------------------------------------- bridges: piers, trusses, girders, railings, cables
+    bridgeworks.build(vol, g, deck, deck_h, deck_lay, bmask, water_, osm, bridge_ways, pal, C, burn, on_bridge,
+                  ctx.GCTX.corridor_clear, note)
     # bridge pylons (a cable-stayed bridge's mast): compact LiDAR blobs far above the deck inside a bridge
     pyl = (bridge_area > 0) & (nd_max > np.where(deck_h > 0, deck_h, nd_mean) + 45) & ~bmask  # the stays fan out low; only the mast stands this high
     pyl = ndimage.binary_opening(pyl, iterations=2)  # the cable-stay fan is a thin sheet in the LiDAR; the mast is thick

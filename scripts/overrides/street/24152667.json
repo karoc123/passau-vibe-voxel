@@ -1,0 +1,27 @@
+{
+  "osm": {
+    "type": "way",
+    "id": 24152667,
+    "geom": "ef595e566590",
+    "tags": "54a6591e9b29",
+    "osm_timestamp": "2026-11-16T21:22:36Z"
+  },
+  "note": "Schanzlbrücke (B 12), its north way (see 11773620): the pier blocks of the main span's north end stand at the water's edge, 3 m along this way from its first node, with the Angerstraße's passage behind them under the deck (photo from the south bank).",
+  "sources": [
+    "osm",
+    "de.wikipedia: Schanzlbrücke",
+    "commons: Schanzlbruecke Passau.jpg (Aconcagua, CC BY-SA 3.0)",
+    "commons: Schanzlbruecke Passau 2.jpg (Aconcagua, CC BY-SA 3.0)",
+    "dom20",
+    "dop20"
+  ],
+  "piers": {
+    "spans": [
+      3.0,
+      27.0
+    ]
+  },
+  "bridge": {
+    "girder": "#66756b"
+  }
+}

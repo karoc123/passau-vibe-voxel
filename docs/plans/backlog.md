@@ -17,8 +17,6 @@ Commits stay local.
 
 ## The map
 
-9. **A bridge builder:** decks, piers, arches and railings along OSM's bridge ways (Schanzlbrücke, Luitpoldbrücke,
-   Innsteg, Fünferlsteg first), tied to the existing deck and bridgehead logic.
 10. **Two airfields inland,** so planes are not only at the water, and not alike: one a grass strip with a hangar
     and a small tower (gyroplane, paraglider, jet), one a longer paved strip (the fighter, the bomber). In the outer part of the map,
     on big flat meadows, apart from each other, no houses in the approach. 3-4 candidates written down with reasons
