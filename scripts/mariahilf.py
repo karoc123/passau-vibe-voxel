@@ -37,7 +37,8 @@ from scipy import ndimage
 
 from constants import M_LAMP, M_LEAF, M_ROOF, M_SOLID, M_WOOD
 from station import _buildings, _clear, _edt, _outline, _vz
-from veste import CLOCK, COPPER, GLASS, GOLD, HANDS, STONE, WHITE, _faces, _pal, _wall_cell
+from veste import (CLOCK, COPPER, GLASS, GOLD, HANDS, STONE, WHITE, _faces, _outer_corners, _pal, _smooth, _wall_cell,
+                   smooth)
 
 CREDITS = ("Wikimedia Commons: 'Wallfahrtskirche Mariahilf (Passau).jpg' (Ricardalovesmonuments, CC BY-SA 4.0), "
            "'Passau-Innstadt, Maria-Hilf (1).jpg' (Cmcmcm1, CC BY-SA 4.0), '20230213 Wallfahrtskirche Mariahilf "
@@ -195,6 +196,8 @@ def _gallery(ctx, osm, dx, dy, keep, level):
 
 
 def _church(ctx, osm, dx, dy):
+    import shapely
+    from shapely.geometry import LineString
     V, G, Z, ids, D, W = ctx["V"], ctx["G"], ctx["Z"], ctx["ids"], ctx["D"], ctx["W"]
     ch = ctx["shape"](CHURCH)
     if ch is None:
@@ -211,8 +214,13 @@ def _church(ctx, osm, dx, dy):
         r, c = int(cy), int(cx)
         towers.append((r, c, s_[2]))
         tm[r - TOWER_HALF:r + TOWER_HALF + 1, c - TOWER_HALF:c + TOWER_HALF + 1] = True
+    # (OSM's outline rasterized with one-cell bumps and notches: on the long faces off the grid each was a block or a
+    # hole in the steps the viewer joins into one slanted wall)
     nave = m & ~tm
-    ctx["church_cells"] = m | tm
+    _smooth({"nave": (gg, nave)})
+    nave &= ~tm
+    m = nave | tm
+    ctx["church_cells"] = m
     others = _buildings(osm, {CHURCH, *TOWERS}, dx, dy, D, W)
     n_clear = _clear(ctx, ndimage.binary_dilation(m | tm, iterations=2) & ~(others & ~m & ~tm))
     # the nave's heights: the ridge LoD2's top over its inner cells; the eaves its lower quarter, but at least 60 % of
@@ -237,7 +245,13 @@ def _church(ctx, osm, dx, dy):
         ext |= sh
     ee = _edt(ext)
     em = float(ee[nave].max())
+    # the gable: the west face's cells (the outline's edge facing west; along the long faces off the grid that edge is
+    # every step of them, and the gable's white went up through the roof's eave there in a sawtooth)
     west = nave & ~(ndimage.shift(nave.astype(np.uint8), (ax[1] * 1.2, ax[0] * 1.2), order=0) > 0)
+    wf = max(_faces(gg, 4.0), key=lambda f: f[2][0] * ax[0] + f[2][1] * ax[1])  # (inward normal most east)
+    seg = LineString([wf[0], (wf[0][0] + wf[1][0] * wf[3], wf[0][1] + wf[1][1] * wf[3])])
+    rr, cc = np.nonzero(west)
+    west[rr, cc] = shapely.distance(seg, shapely.points(cc + 0.5, rr + 0.5)) < 2.0
     edge = nave & (e < 1.5)
     for r, c in zip(*np.nonzero(nave)):
         col = V[:, r, c]
@@ -255,6 +269,7 @@ def _church(ctx, osm, dx, dy):
             col[eave:top + 1] = ids["slate"]
     n_win = _windows(ctx, gg, nave, gz, eave)
     _corners(ctx, gg, nave, eave)
+    smooth("Mariahilf: the nave", V, G, gg, nave, m, eave, BOX[::2])
     # the towers: the shafts' cornice 3 m over the nave's ridge (the photographs: a clock and a louvre over it); LoD2's
     # top over them (its building there ends at the lower bulb) for the note
     shaft = ridge + 3
@@ -296,18 +311,15 @@ def _windows(ctx, gg, m, gz, eave):
 
 
 def _corners(ctx, gg, m, eave):
-    """yellow pilasters up the outer corners of the outline"""
+    """yellow pilasters up the outer corners of the outline: the corner's cell and the wall's cells either side"""
     V, G, ids = ctx["V"], ctx["G"], ctx["ids"]
-    e = _edt(m)
     D, W = m.shape
-    poly = gg if gg.geom_type == "Polygon" else max(gg.geoms, key=lambda q: q.area)
-    for x, y in list(poly.simplify(1.2).exterior.coords)[:-1]:
-        for dr in (-2, -1, 0, 1):
-            for dc in (-2, -1, 0, 1):
-                r, c = int(math.floor(y)) + dr, int(math.floor(x)) + dc
-                if 0 <= r < D and 0 <= c < W and m[r, c] and e[r, c] < 1.5 and math.hypot(r + .5 - y, c + .5 - x) < 1.6:
-                    seg = V[G[r, c]:eave, r, c]
-                    seg[seg == ids["white"]] = ids["yellow"]
+    edge = m & (_edt(m) < 1.5)
+    for r0, c0 in _outer_corners(gg, m):
+        for r, c in ((r0, c0), (r0 - 1, c0), (r0 + 1, c0), (r0, c0 - 1), (r0, c0 + 1)):
+            if 0 <= r < D and 0 <= c < W and edge[r, c]:
+                seg = V[G[r, c]:eave, r, c]
+                seg[seg == ids["white"]] = ids["yellow"]
 
 
 def _tower(ctx, r, c, shaft):

@@ -242,9 +242,7 @@ def build(vol, g, pal, osm, lod2, note, castle):
         _stump(V, G, stump, int(round(castle["stump"]["top"] + off)), ids)
         parts.append(f"the tower's stump ({int(stump.sum())} cells)")
     for oid, (gg, m) in shapes.items():
-        bad = _rough(V, G, gg, m, union, heights[oid][0])
-        assert not bad, f"{name}: range {oid}'s faces off the grid have one-cell bumps or notches at (z, row, col) " \
-                        f"{bad[:5]} (of {len(bad)}), box rows {r0}.., cols {c0}.."
+        smooth(f"{name}: range {oid}", V, G, gg, m, union, heights[oid][0], (r0, c0))
     note(f"{name}: {len(shapes)} ranges and towers on their outlines ({n_clear} columns of the surface model's "
          f"mass cleared first), {n_win} windows, {', '.join(parts)}; after {castle['credits']}")
     gone = sorted(k for k in ranges if k not in shapes)
@@ -383,27 +381,26 @@ def _off_grid(ux, uy):
     return min(abs(ux), abs(uy)) > 0.05
 
 
-def _reveal(m, n4, r, c, ux, uy):
-    """whether a window in wall cell (r, c) of a face running (ux, uy) is set a metre in: only on a face along the
-    grid and between two cells of the same straight wall (beside a corner or a step the reveal would leave that cell
-    standing alone)"""
-    if _off_grid(ux, uy):
-        return False
-    dr, dc = int(round(uy)), int(round(ux))
-    D, W = m.shape
-    return all(0 <= rr < D and 0 <= cc < W and m[rr, cc] and n4[rr, cc] >= 3
-               for rr, cc in ((r - dr, c - dc), (r + dr, c + dc)))
+def smooth(what, V, G, gg, m, union, eave, at):
+    """asserts that a hand-built wall's faces off the grid step evenly (_rough): every set piece that builds walls on
+    an outline calls it on each (at: the box's first row and column, for the message)"""
+    bad = _rough(V, G, gg, m, union, eave)
+    assert not bad, f"{what}: the faces off the grid have one-cell bumps or notches at (z, row, col) " \
+                    f"{bad[:5]} (of {len(bad)}), box rows {at[0]}.., cols {at[1]}.."
 
 
 def _rough(V, G, gg, m, union, eave):
     """the one-cell bumps, notches and holes of the range's walls along its faces off the grid, from a metre over
-    each column's ground to under the eaves (union: every range's cells, a notch between two is one too):
-    [(z, r, c)]"""
+    each column's ground to under the eaves (union: every range's cells, a notch between two is one too; eave: a
+    height, or one per column of the box): [(z, r, c)]"""
     from shapely.geometry import LineString, Point
-    poly = gg if gg.geom_type == "Polygon" else max(gg.geoms, key=lambda p: p.area)
-    cs = list(poly.simplify(1.2).exterior.coords)
-    segs = [(LineString([a, b]), _off_grid((b[0] - a[0]) / L, (b[1] - a[1]) / L))
-            for a, b in zip(cs, cs[1:]) if (L := math.hypot(b[0] - a[0], b[1] - a[1])) > 0]
+    segs = []
+    for poly in [gg] if gg.geom_type == "Polygon" else list(gg.geoms):  # (a courtyard's walls too)
+        poly = poly.simplify(1.2)
+        for ring in [poly.exterior, *poly.interiors]:
+            cs = list(ring.coords)
+            segs += [(LineString([a, b]), _off_grid((b[0] - a[0]) / L, (b[1] - a[1]) / L))
+                     for a, b in zip(cs, cs[1:]) if (L := math.hypot(b[0] - a[0], b[1] - a[1])) > 0]
     band = ndimage.binary_dilation(m) & ~ndimage.binary_erosion(m)
     D, W = m.shape
     bad = []
@@ -411,7 +408,7 @@ def _rough(V, G, gg, m, union, eave):
         p = Point(c + 0.5, r + 0.5)
         if not min(segs, key=lambda s: s[0].distance(p))[1]:
             continue
-        for z in range(int(G[r, c]) + 1, eave - 1):
+        for z in range(int(G[r, c]) + 1, int(eave[r, c] if np.ndim(eave) else eave) - 1):
             nb = [(V[z, rr, cc] != 0, bool(union[rr, cc]))
                   for rr, cc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)) if 0 <= rr < D and 0 <= cc < W]
             own = sum(s and o for s, o in nb)  # (the rock is no range's step)
@@ -446,16 +443,25 @@ def _faces(gg, min_len=5.0):
 
 
 def _wall_cell(m, x, y, nx, ny):
-    """the outermost cell of the outline at (x, y) along the inward normal: (r, c, the cell behind it if the outline
-    holds it, the cell in front)"""
+    """the outermost cell of the outline at (x, y) along the inward normal: (r, c, the cell behind it where a window
+    may be set a metre into it, the cell in front). Every set piece's windows and recesses go into that cell, so this
+    decides for all of them: only on a face along the grid and between two cells of the same straight wall. On a face
+    off the grid the viewer joins the steps' outer corners into one slanted wall (chamfer.ts), and a reveal there is a
+    hole in the steps it cannot join; beside a corner or a step it would leave that cell standing alone"""
     D, W = m.shape
     f = lambda o: (int(math.floor(y + ny * o)), int(math.floor(x + nx * o)))  # noqa: E731
     ok = lambda rc: 0 <= rc[0] < D and 0 <= rc[1] < W  # noqa: E731
+    straight = lambda rc: ok(rc) and m[rc] and sum(  # noqa: E731
+        ok(q) and m[q] for q in ((rc[0] - 1, rc[1]), (rc[0] + 1, rc[1]), (rc[0], rc[1] - 1), (rc[0], rc[1] + 1))) >= 3
     for o in np.arange(-1.5, 2.6, 0.5):
         rc = f(o)
         if ok(rc) and m[rc]:
             inner, front = f(o + 1), f(o - 1)
-            return rc[0], rc[1], inner if ok(inner) and m[inner] else None, front if ok(front) and front != rc else None
+            dr, dc = int(round(nx)), int(round(-ny))  # (along the face)
+            if not (ok(inner) and m[inner]) or _off_grid(-ny, nx) or not (
+                    straight((rc[0] - dr, rc[1] - dc)) and straight((rc[0] + dr, rc[1] + dc))):
+                inner = None
+            return rc[0], rc[1], inner, front if ok(front) and front != rc else None
     return None
 
 
@@ -472,7 +478,6 @@ def _windows(V, G, gg, m, eave, spec, ids):
     bay, storey = spec["win"]
     painted = spec.get("painted")
     n_storeys = spec.get("storeys", 99)
-    n4 = _n4(m)
     n = 0
     for (x0, y0), (ux, uy), (nx, ny), L in _faces(gg):
         nb = int((L - 3.0) // bay) + 1
@@ -485,8 +490,6 @@ def _windows(V, G, gg, m, eave, spec, ids):
             if hit is None:
                 continue
             r, c, inner, front = hit
-            if not _reveal(m, n4, r, c, ux, uy):
-                inner = None
             g0 = G[r, c]
             k = 0
             while True:
@@ -515,14 +518,24 @@ def _windows(V, G, gg, m, eave, spec, ids):
 
 
 def _quoins(V, G, gg, m, eave, ochre):
-    """the painted corner stones: every other metre up each outer corner where two faces meet (not on a step of the
-    wall a short edge makes, nor in an inner corner), in the corner's outermost cell"""
+    """the painted corner stones: every other metre up each outer corner, in the corner's outermost cell"""
+    for r, c in _outer_corners(gg, m):
+        for z in range(G[r, c] + 1, eave - 1):
+            if (z - G[r, c]) % 2 == 0:
+                V[z, r, c] = ochre
+
+
+def _outer_corners(gg, m):
+    """the outermost cell of each outer corner of the outline where two faces meet: not on a step of the wall a short
+    edge makes, nor in an inner corner, nor at a bend of a face (a quoin or pilaster there is a stripe down the
+    middle of a wall): [(r, c)]"""
     from shapely.geometry import Point
     poly = gg if gg.geom_type == "Polygon" else max(gg.geoms, key=lambda p: p.area)
     poly = poly.simplify(1.2)
     D, W = m.shape
     n4 = _n4(m)
     pts = list(poly.exterior.coords)[:-1]
+    out = []
     for k, (x, y) in enumerate(pts):
         (xa, ya), (xb, yb) = pts[k - 1], pts[(k + 1) % len(pts)]
         la, lb = math.hypot(xa - x, ya - y), math.hypot(xb - x, yb - y)
@@ -535,13 +548,9 @@ def _quoins(V, G, gg, m, eave, ochre):
             continue  # an inner corner
         cand = [(int(math.floor(y)) + dr, int(math.floor(x)) + dc) for dr in (-1, 0) for dc in (-1, 0)]
         cand = [(r, c) for r, c in cand if 0 <= r < D and 0 <= c < W and m[r, c]]
-        if not cand:
-            continue
-        best = min(cand, key=lambda rc: n4[rc])
-        r, c = best
-        for z in range(G[r, c] + 1, eave - 1):
-            if (z - G[r, c]) % 2 == 0:
-                V[z, r, c] = ochre
+        if cand:
+            out.append(min(cand, key=lambda rc: n4[rc]))
+    return out
 
 
 def _face_toward(gg, want):
