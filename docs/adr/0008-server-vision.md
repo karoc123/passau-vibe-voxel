@@ -12,8 +12,7 @@ The goal is a world in Passau, hosted by a server and played by several people a
 - **One world per server.** Module-level world state is acceptable; world instances are not threaded through the code.
 - **The server is authoritative.** It simulates traffic, physics and every player's vehicle or walker. Clients send
   input and draw snapshots; they may predict their own vehicle with the same sim code. So everything a player controls
-  runs on the world clock in the sim, never in a viewer shell.
-- **Nothing assumes one local player or one focus.**
+  runs on the world clock in the sim, never in a viewer shell. Nothing assumes one local player or one focus.
 - **Edits live on the server, by presence.** A changed node is kept while a player is near it and may be dropped when
   none is. The renderer never decides whether an edit exists.
 - **Edits are bounded.** Not a block-building game: damage is temporary by default; a house a player builds is likely
@@ -29,7 +28,6 @@ The goal is a world in Passau, hosted by a server and played by several people a
   rule.
 - **A player on foot is always an avatar of their own**, never a person of the crowd. Following a crowd person is an
   observer camera.
-- **No player accounts** for now.
 - **TypeScript.** Server and client share the sim, and Rapier runs as WebAssembly. The sim stays free of three.js and
   the DOM so a hot part can be moved to Rust behind the same interface, only after a measurement shows the need.
 
