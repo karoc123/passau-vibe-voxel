@@ -1,7 +1,6 @@
 # To do
 
-Open work only. When something lands, delete its line. Owner questions are in `FRAGEN.md`. Agreed tasks sized for
-one agent each: `backlog.md`.
+Open work only. When something lands, delete its line.
 
 ## Game building blocks (owner)
 
@@ -39,8 +38,7 @@ expensive.
 
 ## Airfields
 
-- The two built strips (Oberstadel, paved; Schalding by the A3 rest area, grass) are for the owner to look at; he may
-  switch them.
+- Helipads on roofs (with ladders up to them), once the airfields are seen and lit.
 
 ## The gamemaster (owner)
 
@@ -70,7 +68,8 @@ expensive.
 
 ## On hold until the game is decided (owner)
 
-- Once a concept is picked: player building and destruction (FRAGEN 7, 8), round length. Decided: a lobby later.
+- Once a concept is picked: player building (anywhere, or own plots only; may players rebuild or tear down the
+  imported houses for good?). Destruction resets at a round's end (`gamemaster.md`).
 - Creative mode (the map maintained by hand, kept apart from a round's damage): who may write (the team only, never
   in a deployed build), where the edits live, how they survive a pipeline rebuild. A concept first.
 - Enterable houses: probed, on hold (`building-looks.md`).
@@ -103,3 +102,10 @@ expensive.
   slow CPU.
 - A coloured light at night at voxel 1005,79,2339 (a car park in the forest; nothing in the map data lights there):
   look at it in the viewer some time (low priority).
+
+## Owner questions (asked in chat when they matter)
+
+- The viewer's credits line: iNaturalist (tree species) and the Bundeswaldinventur in it, or the sources file enough?
+- The Grubweg label sits 10 m inside the map's east edge: move it 100–200 m west?
+- Winter: the old town's sett carriageways keep the pavements' patchy snow (the page cannot tell sett road from sett
+  square); an even slush cover would need a colour of their own.

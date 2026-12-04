@@ -59,7 +59,7 @@ export class Rider {
 
   /** a frame of the ride after the sim's update and the street's drawing (driving: the car driven): the camera placed
    * on the pose drawn this frame (placed before it, the camera trails the drawn car by a frame's distance, which
-   * jumps on an uneven frame: docs/plans/smooth-motion-and-lag.md). What is followed left the map: the nearest one of
+   * jumps on an uneven frame). What is followed left the map: the nearest one of
    * its kind to follow instead, or 'off' (none: onto the street) */
   place(dt: number, driving: boolean): Picked | 'off' | null {
     const R = this.ride!, H = this.host, life = H.life();
