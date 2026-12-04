@@ -19,6 +19,8 @@ added up over the windows (whole numbers: the same centroid whatever the cover).
 band.
 
 usage: uv run python scripts/zones.py [--windows NXxNY | --window-size METRES]
+       uv run python scripts/zones.py --edge-check: no building of the build stands on a cell of the bound (the gate of
+       voxelize.cut_by_bound, scripts/check.sh: a house there is one the bound cuts, drawn halved at the cliff)
 """
 import gzip
 import json
@@ -112,5 +114,24 @@ def main():
     print("wrote data/zones.bin, zones.json", (OUT / "zones.json").stat().st_size // 1024, "KB")
 
 
+def edge_check():
+    """the buildings of data/zones.bin with a column on the bound (aoi.edge_cells), by key; exit 1 if any"""
+    import aoi
+    keys = json.load(open(OUT / "zones.json"))["keys"]
+    on = {}
+    with gzip.open(TMP / "zones.bin", "rb") as fh:
+        for r0 in range(0, D, 256):
+            r1 = min(r0 + 256, D)
+            band = np.frombuffer(fh.read((r1 - r0) * W * 2), np.uint16).reshape(r1 - r0, W)
+            e = aoi.edge_cells(r0, r1, 0, W)
+            for b, n in zip(*np.unique(band[e & (band > 0)], return_counts=True)):
+                on[int(b)] = on.get(int(b), 0) + int(n)
+    edge = int(aoi.edge_cells(0, D, 0, W).sum())
+    print(f"cells on the bound: {edge}; buildings standing on it: {len(on)}")
+    for b, n in sorted(on.items(), key=lambda kv: -kv[1])[:20]:
+        print(f"  {keys[b - 1]} (id {b}): {n} cells on the bound")
+    sys.exit(1 if on else 0)
+
+
 if __name__ == "__main__":
-    main()
+    edge_check() if "--edge-check" in sys.argv else main()

@@ -38,6 +38,7 @@ from aoi import BOXES as _BOXES, CORE as _RCORE
 import constants as K  # (the ground colours, the ground classes)
 from constants import (M_BRONZE, M_CAR, M_CLASSIC, M_CLOCK, M_CONCRETE, M_FLOODLIT, M_GLASS, M_GRASS, M_JET, M_LAMP,
                        M_LEAF, M_MARK, M_METAL, M_ROOF, M_SIGN, M_SOIL, M_SOLID, M_TENEMENT, M_WALL, M_WATER, M_WOOD)
+import aoi
 import airfields
 import bridgeworks
 import culvert
@@ -308,6 +309,50 @@ def decided(ctx, geom, decide, shape_=None, fid=None):
         if not piece.is_empty:
             out.append((piece, decide(sr, sc)))
     return out
+
+
+def cut_by_bound(feats):
+    """The buildings the bound (the built blocks' edge, aoi.BUILT) cuts, whole: each outline with its parts, or a
+    building from LoD2 alone, whose outline is not within what is built or whose cells reach a cell on the bound (an
+    outline moved onto LoD2's, a LoD2 footprint the map's rectangle cuts). A house halved at the cliff read as a
+    sliced model, and the rule moves with the blocks when the map grows. Decided over the whole outline, as the region
+    sees it whole within its halo. Returns ({id(feature)} of everything dropped, the cells they leave: ctx.cut_mask,
+    open ground)."""
+    from shapely.affinity import translate
+    built = aoi.built_shape()
+    edge = aoi.edge_cells(MR0, MR0 + D, MC0, MC0 + W)
+    root = lambda f: f.get("parent") or f if f["part"] else f
+
+    def crosses(f):
+        if len(f["rr"]) and edge[f["rr"], f["cc"]].any():
+            return True
+        return not translate(f["geom"], MC0, MR0).within(built)
+
+    roots = {id(root(f)): root(f) for f in feats if crosses(f)}
+    cut = {id(f) for f in feats if id(root(f)) in roots}
+    mask = np.zeros((D, W), bool)
+    for f in feats:
+        if id(f) in cut:
+            mask[f["rr"], f["cc"]] = True
+    # (each counted once over the map: by the core holding the first of its built cells)
+    _b = window.built_mask(aoi.BOXES, (MR0, MR0 + D, MC0, MC0 + W))
+    mine, parts = [], []
+    for f in roots.values():
+        rr, cc = np.r_[f["rr"]], np.r_[f["cc"]]
+        for p in feats:
+            if p.get("parent") is f:
+                rr, cc = np.r_[rr, p["rr"]], np.r_[cc, p["cc"]]
+        k = np.ones(len(rr), bool) if _b is None else _b[rr, cc]
+        if not k.any():
+            continue
+        i = np.lexsort((cc[k], rr[k]))[0]
+        if in_core(int(rr[k][i]), int(cc[k][i])):
+            mine.append(f"{f['typ'][0]}{f['id']}" if f["typ"] != "lod2" else f"lod2#{-f['id']}")
+            parts += [f"{p['typ'][0]}{p['id']}" for p in feats if p.get("parent") is f]
+    RESULT["cut_buildings"] = dict(keys=sorted(mine), parts=sorted(set(parts)))
+    note(f"buildings the bound cuts, dropped whole: {len(roots)} in the region ({len(mine)} counted in its core),",
+         f"{len(cut) - len(roots)} parts with them, {int(mask.sum())} cells left open")
+    return cut, mask
 
 
 def burn(target, shapes, all_touched=False):
@@ -1325,6 +1370,10 @@ def buildings(ctx):
         roofs.simplify_outlines(render, _street, nd_max_b, LOD2, RULE_SITES, set(landmarks.LABELS), overrides._own, R0, C0,
                                 core_slice, note, report)
 
+    cut, cut_mask = cut_by_bound(feats)
+    feats[:] = [f for f in feats if id(f) not in cut]
+    render[:] = [f for f in render if id(f) not in cut]
+
     bmask = np.zeros((D, W), bool)
     for f in render:
         bmask[f["rr"], f["cc"]] = True
@@ -2007,7 +2056,7 @@ def buildings(ctx):
     note("volume height", H)
     vol = np.zeros((H, D, W), np.uint16)
     vars(ctx).update(CORE=CORE, H=H, ROOF_GX=ROOF_GX, ROOF_GY=ROOF_GY, SACRED=SACRED, roof_exact=roof_exact, bmask=bmask,
-                     boti=boti, cell_maxh=cell_maxh, feats=feats, over=over, pitched_m=pitched_m, render=render,
+                     boti=boti, cell_maxh=cell_maxh, cut_mask=cut_mask, feats=feats, over=over, pitched_m=pitched_m, render=render,
                      top=top, topi=topi, vol=vol)
 
 
@@ -2081,6 +2130,13 @@ def natural_ground(ctx):
     # quay's foot); within 3 m of the water a bank is rip-rap unless plainly green
     _edge = (ndimage.distance_transform_edt(~_water) <= 3) & ~_water & (_ex3 < 0.08)
     _nat[_edge] = C["shore"]
+    # where a house the bound cut away stood the ortho shows its roof: the ground there is its yard's, the nearest open
+    # cell's beyond it (within 16 m)
+    _cut = ctx.cut_mask & _open
+    if _cut.any():
+        _d, (_ir, _ic) = ndimage.distance_transform_edt(~(_open & ~ctx.cut_mask), return_indices=True)
+        _k = _cut & (_d <= 16)
+        _nat[_k] = _nat[_ir[_k], _ic[_k]]
     _nat[~_open] = C["paving"]
     # a 3 x 3 majority among the open cells: no single pale cell in a meadow, no single green cell on a courtyard
     _NAT = ("paving", "shore", "dirt", "dirt2", "grass", "grass2", "garden", "stubble", "gravel", "parking")
@@ -2430,7 +2486,7 @@ def vegetation(ctx):
     veg = (~bmask) & (nd_mean > 2.2) & ((exg > 0.025) | (near_tree & (exg > -0.03)))
     # nor inside any building's outline: one drawn only through its parts (a church) left the cells between its
     # parts out of bmask, and its green copper roof grew 1 800 leaf voxels, pillars up its front
-    _allb = np.zeros((D, W), bool)
+    _allb = ctx.cut_mask.copy()  # (a house the bound cut away left its roof in the surface model: no crown)
     for f in feats:
         if not f["part"] and f["tags"].get("building") not in ("roof", "carport", "canopy"):
             _allb[f["rr"], f["cc"]] = True
@@ -2454,12 +2510,12 @@ def vegetation(ctx):
     sizes = ndimage.sum(veg, lab, range(1, n + 1))
     veg &= np.isin(lab, np.nonzero(sizes >= 4)[0] + 1)
     # image-matched surface (DOM20) leaves pinholes and frayed rims in crowns: close them, fill holes up to 30 m2
-    _vc = ndimage.binary_closing(veg, iterations=1) & ~bmask & (nd_mean > 1.5)
+    _vc = ndimage.binary_closing(veg, iterations=1) & ~bmask & ~ctx.cut_mask & (nd_mean > 1.5)
     _holes = ndimage.binary_fill_holes(_vc) & ~_vc
     _hl, _hn = ndimage.label(_holes)
     if _hn:
         _hs = ndimage.sum(_holes, _hl, range(1, _hn + 1))
-        _vc |= np.isin(_hl, np.nonzero(_hs <= 30)[0] + 1) & ~bmask & ~(gcol == C["water"])
+        _vc |= np.isin(_hl, np.nonzero(_hs <= 30)[0] + 1) & ~bmask & ~ctx.cut_mask & ~(gcol == C["water"])
     note("canopy cells added by closing / hole filling:", int((_vc & ~veg).sum()))
     veg = _vc
     veg_laser = np.zeros((D, W), bool)  # canopy cells whose height the laser measured

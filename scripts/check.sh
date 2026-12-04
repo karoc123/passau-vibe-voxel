@@ -13,6 +13,8 @@
 #   traffic     scripts/traffic.py --test: the synthetic check of a deck's lanes kept as mapped over a road under it
 #   water       scripts/water_steps.py: no step in the water's top across open water, over the whole map (needs the
 #               map's build, data/ground.npz; steps at weirs and the river stretches' cuts are listed, not failed)
+#   edge        scripts/zones.py --edge-check: no building stands on the bound, the built blocks' edge (needs the map's
+#               build, data/zones.bin: the bound cuts no house, voxelize.py drops such a house whole)
 # --fixture adds scripts/check.py verify: the hard checks on the fixture map's build (builds its workspace
 # data/check/<fixture>/base first where code or inputs changed: ~5 min from nothing, seconds when it is up to date).
 # usage: scripts/check.sh [--fixture]; a PASS / FAIL table with times, exit code 1 if a gate fails
@@ -23,7 +25,7 @@ fixture=0
 for a in "$@"; do
   case "$a" in
     --fixture) fixture=1 ;;
-    -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $a" >&2; exit 2 ;;
   esac
 done
@@ -49,6 +51,7 @@ gate sites uv run python scripts/sites.py --test
 gate lanes uv run python scripts/traffic.py --lane-check
 gate traffic uv run python scripts/traffic.py --test
 gate water uv run python scripts/water_steps.py --max 0
+gate edge uv run python scripts/zones.py --edge-check
 if [ $fixture -eq 1 ]; then
   gate fixture-verify uv run python scripts/check.py verify
 fi
