@@ -22,10 +22,23 @@ const LINES: Record<VehicleId | CraftType, string> = {
   bus: 'long and heavy', moto: 'quick, leans into turns',
   boat: 'a speedboat', jetski: 'quick, nimble',
   floatplane: 'a light plane', gyroplane: 'slow, open rotor', jet: 'very fast', fighter: 'armed, a machine gun',
+  bomber: 'two seats: one flies, one drops bombs',
   drone: 'acro, quick to crash', hovercraft: 'over land and water', helicopter: 'hovers anywhere', gunship: 'armed, hovers',
   airship: 'slow and high', paraglider: 'glides down',
   aaGun: 'stands where put, fires at the sky',
 };
+
+/** a vehicle's button among the menu's Debug entries in box (one offered there alone); close: the menu's */
+export function debugTiles(box: HTMLElement, close: () => void): Offer {
+  return (tile, run) => {
+    const b = el('button', 'menu-entry', '', box);
+    b.type = 'button';
+    const name = el('span', 'tile-name', '', b);
+    name.textContent = tile.name;
+    b.addEventListener('click', () => { close(); run(); });
+    return { el: b, name };
+  };
+}
 
 /** the garage in box; close: the menu's */
 export function makeGarage(box: HTMLElement, close: () => void): Offer {

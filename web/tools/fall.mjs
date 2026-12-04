@@ -15,7 +15,7 @@ const { nodeHost } = await imp('src/host/node.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { frameOf, mapToGrid, cellToAbsZ } = await imp('src/core/layers.ts');
 const { CRAFT_TYPES } = await imp('src/sim/crafts/index.ts');
-const GYROPLANE = (await imp('src/sim/crafts/index.ts')).craftOf('gyroplane').tuning.law;
+const { craftOf } = await imp('src/sim/crafts/index.ts');
 const { Foot } = await imp('src/nav/foot.ts');
 const { MoveKeys } = await imp('src/nav/move-keys.ts');
 const { Glide } = await imp('src/nav/glide.ts');
@@ -102,13 +102,14 @@ const types = CRAFT_TYPES.filter((t) => t !== 'boat' && t !== 'jetski'), plane =
 const crashed = [];
 types.forEach((type, k) => {
   for (const asleep of plane(type) ? [false] : [false, true]) {
-    const x = 56 + k * 31, z = asleep ? ROW + 13 : ROW, c = sim.addCraft(type);
-    const at = type === 'gyroplane' ? { y: DECK + GYROPLANE.GEAR.height, ground: true } : { y: DECK };
+    // (a row along the deck, short of the NPC's place at its end)
+    const x = 56 + k * 26, z = asleep ? ROW + 13 : ROW, c = sim.addCraft(type), gear = craftOf(type).tuning.law?.GEAR;
+    const at = gear ? { y: DECK + gear.height, ground: true } : { y: DECK };
     sim.placeCraft(c.id, { x, z, h: Math.PI / 2, ...at });
     const state = sim.crafts.get(c.id);
     if (asleep) { state.asleep = true; state.collision.release(); }
     if (plane(type)) crashed.push(c);
-    things.push([`${asleep ? 'an asleep' : plane(type) ? 'a crashed' : 'an empty'} ${type}`, { x, z }, () => sim.crafts.get(c.id)?.core.pose.y ?? NaN]);
+    things.push([`${asleep ? 'an asleep' : plane(type) ? 'a crashed' : 'an empty'} ${type}`, { x, z }, () => (sim.crafts.get(c.id)?.core.pose.y ?? NaN) - (gear?.height ?? 0)]); // (one on wheels: their foot)
   }
 });
 

@@ -7,7 +7,8 @@
 // 30 holds the frames near 30; A's menu's Back to orbit mode takes A up to orbit mode. A page alone, hidden (its tab
 // in the background, emulated: headless Chrome keeps every page shown), holds its world still and goes on from there
 // when shown again; its menu's Graphics set a lower detail (a lower budget, kept over a fresh load) and the
-// illustrated look (a reload, kept over a fresh load, and back), and its Time & weather 22:00 (night).
+// illustrated look (a reload, kept over a fresh load, and back), and its Time & weather 22:00 (night). A's menu's
+// Debug puts A into the bomber plane, in the air (it is offered there alone).
 // usage (in web/): node tools/menu.mjs [-v] [--headed]; prints PASS/FAIL lines
 import fs from 'node:fs';
 import path from 'node:path';
@@ -286,6 +287,17 @@ await A.click('#menu >> text=Back to orbit mode');
 await A.waitForTimeout(500);
 const back = await A.evaluate(() => ({ mode: window.__three.nav.mode, open: window.__menu.menu.isOpen() }));
 check(back.mode === 'orbit' && !back.open, `the menu's Back to orbit mode: ${JSON.stringify(back)}`);
+
+// the bomber plane from the menu's Debug (there alone, not among the Vehicles): A in it, in the air where the view is
+await A.keyboard.press('Escape');
+await A.click('#menu [role=tab]:has-text("Debug")');
+await A.click('#menu [role=tabpanel]:not([hidden]) button:has-text("Bomber plane")');
+const inVehicles = await A.evaluate(() => [...document.querySelectorAll('#menu .garage button')].some((b) => b.textContent.includes('Bomber plane')));
+const bomber = await A.waitForFunction(() => {
+  const c = window.__sim.craftOf();
+  return c?.type === 'bomber' && c.core.flight.aloft && window.__sim.seat()?.role === 'pilot' && !window.__menu.menu.isOpen() && { y: Math.round(c.core.pose.y), mode: window.__three.nav.mode };
+}, null, { timeout: 20000 }).then((h) => h.jsonValue(), () => null);
+check(bomber && !inVehicles, `the menu's Debug puts A into the bomber plane, flying (${JSON.stringify(bomber)}); the Vehicles offer none`);
 
 await browser.close();
 const ok = results.every(Boolean);

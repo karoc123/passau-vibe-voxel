@@ -91,7 +91,7 @@ import type { DamageKind, Toughness } from './toughness';
 import type { Shape } from './shape';
 import { besideSolids, bodyClear, carried, carShape, COACH_SHAPE, craftSolids, headroom, lightSolids, meetShapes, meetSolids, onRoof, overlap, pushOut, roofSpot, roofUnder, solidAt, vesselShape, WALKER_R, WALKER_STEP, type Solid, type Walls } from './solids';
 import { WRECK_COL, type BoatPose } from './contract/agents';
-import { bounced, stepProjectile } from './weapons/projectile';
+import { bounced, flight, stepProjectile } from './weapons/projectile';
 import { aimDir, Trigger, type Body, type Projectile, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
 
 /** the parts of an update, in order (WorldSim.lap) */
@@ -1094,6 +1094,8 @@ export class WorldSim {
       }
       case 'projectile': {
         const projectile = this.nextProjectile++;
+        const motion = w.drops && own.kind === 'craft' ? this.crafts.get(own.id)?.core.velocity : undefined;
+        if (motion) { shot.v.x += motion.x; shot.v.y += motion.y; shot.v.z += motion.z; }
         this.flying.push({ id: projectile, player: by, weapon: w.id, damage: w.damage, own, p: shot, t: 0 });
         this.due.push({ kind: 'launch', weapon: w.id, player: by, projectile, ...(mounted && { mounted: true }), at: { ...shot.at }, v: { ...shot.v } });
         if (w.loud) break;
@@ -1137,7 +1139,10 @@ export class WorldSim {
         this.due.push({ kind: 'launch', weapon: f.weapon, player: f.player, projectile: f.id, bounce: true, at: { ...f.p.at }, v: { ...f.p.v } });
         return true;
       }
-      if (effect.kind === 'blast') this.explode(f.player, f.weapon, f.id, at, effect.radius, f.damage);
+      if (effect.kind === 'bomb') {
+        this.due.push({ kind: 'projectileEnd', weapon: f.weapon, player: f.player, projectile: f.id, at: to(at, 100), from: to(f.p.at, 100), hit });
+        this.burst(at, BOMB);
+      } else if (effect.kind === 'blast') this.explode(f.player, f.weapon, f.id, at, effect.radius, f.damage);
       else {
         this.due.push({ kind: 'projectileEnd', weapon: f.weapon, player: f.player, projectile: f.id,
           at: to(at, 100), from: to(f.p.at, 100), hit });
@@ -1236,7 +1241,8 @@ export class WorldSim {
     const at: { x: number; z: number }[] = [];
     for (const P of this.players.values()) if (P.walk && P.seat?.role === 'walker') at.push(P.walk.pose);
     for (const n of this.npcs.all.values()) at.push(n.pose);
-    for (const f of this.flying) at.push(f.p.at);
+    // (where each projectile is now: a bomb carried on by its plane lands far from where it left)
+    for (const f of this.flying) at.push(f.p.rest ? f.p.at : flight(f.p.at, f.p.v, f.t));
     if (this.spawners) at.push(...this.spawners.awake());
     // (an enemy plane up: round every player it may attack, so its sight and its shots meet their cover)
     if ([...this.enemies.values()].some((e) => e !== 'lost')) for (const q of this.prey()) if (!this.players.get(q.player)?.walk) at.push(q.at);

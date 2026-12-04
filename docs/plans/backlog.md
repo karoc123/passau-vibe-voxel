@@ -10,8 +10,6 @@ Commits stay local.
 
 ## Vehicles
 
-4. **A two-seat bomber.** A new plane package, clearly unlike the other planes to look at (shape, colour). The pilot
-   flies, the second seat drops bombs (the air strike's bomb, `sim/air-strike.ts`); bombs unlimited for now. Reached from the Debug menu (enough, owner); a stand later at an airfield.
 5. **An armoured car.** On wheels, four seats, a turret MG for a passenger. Rifle and MG fire does it no harm; the
    launcher, a grenade, a charge and bombs do. Reached from the Debug menu.
 6. **Vehicle models of finer blocks: drafts.** A car and the helicopter built of ~12.5 cm blocks, shown beside today's

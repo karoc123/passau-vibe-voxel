@@ -58,6 +58,9 @@ const AIRCRAFT = Object.fromEntries(PLANES.map((id): [AircraftId, Aircraft] => {
 })) as Record<AircraftId, Aircraft>;
 // the first in the panel: in the air where the camera is, or afloat on the river nearest the view
 const FIRST = PLANES[0];
+// offered in the menu's Debug alone, in the air where the camera is (owner 2026-12-03: its stand at an airfield later;
+// in town no field near the view is long enough for its takeoff)
+const DEBUG_ONLY: readonly AircraftId[] = ['bomber'];
 
 const readInvert = () => { try { return localStorage.getItem(INVERT_KEY) === '1'; } catch { return false; } };
 
@@ -101,7 +104,7 @@ export class PlaneMode implements PlayerCraft {
   private throttle = 0.6;
   private invert = readInvert();
   private phase: 'off' | 'loading' | 'flying' = 'off';
-  private start: { x: number; z: number; y: number; heading: number; water: boolean; at: number } | null = null;
+  private start: { x: number; z: number; y: number; heading: number; water: boolean; ground: boolean; at: number } | null = null;
   private crashAt = -1e9;
   private readonly cam = { yaw: 0, pitch: 0, fwd: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0) };
   private readonly fwd = new THREE.Vector3();
@@ -119,7 +122,9 @@ export class PlaneMode implements PlayerCraft {
     const first = AIRCRAFT[FIRST];
     this.enterButton = P.button({ group: 'Air', name: first.name, id: FIRST }, () => this.toggle(false, first));
     this.enterWater = P.button({ group: 'Air', name: `${first.name} on the river`, id: FIRST }, () => this.toggle(true, first));
-    this.enterOthers = PLANES.slice(1).map((id) => P.button({ group: 'Air', name: AIRCRAFT[id].name, id }, () => this.toggle(false, AIRCRAFT[id])));
+    this.enterOthers = PLANES.slice(1).map((id) => DEBUG_ONLY.includes(id)
+      ? ctx.debug({ group: 'Air', name: AIRCRAFT[id].name, id }, () => this.toggle(false, AIRCRAFT[id], true))
+      : P.button({ group: 'Air', name: AIRCRAFT[id].name, id }, () => this.toggle(false, AIRCRAFT[id])));
     this.telemetry = P.line('telemetry');
     this.rig = new ChaseRig(camera);
     this.use(first);
@@ -187,22 +192,23 @@ export class PlaneMode implements PlayerCraft {
     return this.phase !== 'off';
   }
 
-  // the panel's buttons: in (on the river nearest the view, or in the air where the camera is), or out
-  private toggle(water: boolean, type: Aircraft) {
+  // the panel's buttons: in (on the river nearest the view, or in the air where the camera is; one on wheels on the
+  // ground under the view unless air), or out
+  private toggle(water: boolean, type: Aircraft, air = false) {
     if (this.phase !== 'off') { this.nav.flyUp(); return; }
     const pos = this.camera.position, look = this.target.clone().sub(pos);
     let x = pos.x, z = pos.z, heading = Math.atan2(look.x, look.z);
     // (one on wheels starts on the ground under the view)
-    if (type.cfg.GEAR) ({ x, z } = this.target);
+    if (type.cfg.GEAR && !air) ({ x, z } = this.target);
     if (water) {
       const r = nearestRiver(this.env.river() ?? [], this.target.x, this.target.z);
       if (!r) { this.panel.say('No river near the view', 2500); return; }
       ({ x, z } = r);
     }
-    this.startAt({ x, z, y: pos.y, h: heading, water, type: type.id });
+    this.startAt({ x, z, y: pos.y, h: heading, water, air, type: type.id });
   }
 
-  private startAt(s: { x: number; y?: number; z: number; h?: number; water?: boolean; type?: AircraftId }) {
+  private startAt(s: { x: number; y?: number; z: number; h?: number; water?: boolean; air?: boolean; type?: AircraftId }) {
     if (this.phase === 'off') {
       if (!this.link.sim || !this.nav.enterCraft(this)) return false;
       const id = s.type ?? FIRST;
@@ -211,8 +217,8 @@ export class PlaneMode implements PlayerCraft {
       this.rig.begin(ENTER_MS);
     }
     // (clear of the map's wall: ~5 s of flight at the start's speed)
-    const c = this.type.cfg, m = c.EDGE + (c.GEAR ? 5 : Math.max(230, 5 * c.RESPAWN_SPEED));
-    this.start = { x: clamp(s.x, m, this.meta.W - m), z: clamp(s.z, m, this.meta.D - m), y: s.y ?? 200, heading: s.h ?? 0, water: !!s.water && c.WATER_SPEED > 0, at: performance.now() };
+    const c = this.type.cfg, ground = !!c.GEAR && !s.air, m = c.EDGE + (ground ? 5 : Math.max(230, 5 * c.RESPAWN_SPEED));
+    this.start = { x: clamp(s.x, m, this.meta.W - m), z: clamp(s.z, m, this.meta.D - m), y: s.y ?? 200, heading: s.h ?? 0, water: !!s.water && c.WATER_SPEED > 0, ground, at: performance.now() };
     if (s.water) { this.start.x = s.x; this.start.z = s.z; }
     this.phase = 'loading';
     this.keys.clear();
@@ -233,7 +239,7 @@ export class PlaneMode implements PlayerCraft {
       if (!found) { this.panel.say('No open water here: starting in the air', 3000); s.water = false; return; }
       this.link.put({ x: found.x, y: found.water + this.type.cfg.FLOAT_H, z: found.z, h: found.heading, water: true });
       this.throttle = 0;
-    } else if (this.type.cfg.GEAR) {
+    } else if (s.ground) {
       const t = this.link.sim!.tuning.crafts[this.type.id].law;
       const found = findRunwayStart(collisionWorld(col, this.meta.H), s.x, s.z, s.heading, t);
       if (found === null && performance.now() - s.at < 8000) return;
