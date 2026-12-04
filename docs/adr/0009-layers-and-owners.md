@@ -35,4 +35,5 @@ One owner per piece of state:
 Every client checks the host's hello (protocol, data build) before it sends or draws anything; its tuning is the
 host's. The host owns the time of day, the same for everyone. The page draws from snapshots in every mode. Edits
 cross as columns, not ops, so the client needs no determinism.
+
 A new transport is a new link and a new host entry; nothing below them changes.
