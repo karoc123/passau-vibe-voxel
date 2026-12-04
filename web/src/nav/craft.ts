@@ -47,6 +47,8 @@ export interface PlayerCraft {
   readonly mouse: boolean;
   /** the mouse taken moved by dx, dy px (right, down +): the chase or seat view turned, or the gun aimed */
   turnView?(dx: number, dy: number): void;
+  /** at the controls, looking round (on: the right button held) or let go (the view swings back behind: mouseTurns) */
+  lookHold?(on: boolean): void;
   /** get in: at a spot (tools; later F2, walking up to it) or, without one, where the view is. false: not now */
   enter(at?: CraftSpot): boolean;
   /** the types of the world's crafts it flies (board) */
@@ -100,10 +102,13 @@ export interface CraftContext {
 
 /** the types a player sits in in the air (a gate takes each) */
 export const AIRCRAFT = CRAFT_TYPES.filter((t) => craftOf(t).aloft);
-/** the mouse taken turns this shell's view (Nav alone asks). Not a pilot's of an aircraft: the view stays behind
- * what they steer by (owner 2026-11-28: a chase view swung round a banking aircraft read as broken); the mouse is
- * still taken there, for the trigger */
-export const mouseTurns = (shell: PlayerCraft) => !shell.boards?.some((t) => AIRCRAFT.includes(t));
+/** how the mouse taken turns this shell's view (Nav alone asks): always for a passenger looking round or a gunner
+ * aiming; at the controls only while the right button is held, the view swinging back behind on letting go, so the
+ * camera follows what is driven by itself (owner 2026-12-04: the mouse turned the driver's view); never a pilot's of an
+ * aircraft: the view stays behind what they steer by (owner 2026-11-28: a chase view swung round a banking aircraft
+ * read as broken); the mouse is still taken there, for the trigger */
+export const mouseTurns = (shell: PlayerCraft): 'always' | 'held' | 'never' =>
+  shell.id === 'passenger' ? 'always' : shell.boards?.some((t) => AIRCRAFT.includes(t)) ? 'never' : 'held';
 /** craft c in the air (its package's aloft) */
 export const aloft = (c: CraftView) => (craftOf(c.type).aloft as ((core: CraftView['core']) => boolean) | undefined)?.(c.core) ?? false;
 

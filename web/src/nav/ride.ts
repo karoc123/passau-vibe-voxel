@@ -91,7 +91,7 @@ class RideCamera {
       this.y = y == null || Math.abs(pose.y - y) > 40 ? pose.y : y + (pose.y - y) * (1 - Math.exp(-9 * dt));
       pose.y = this.y;
     } else this.y = null;
-    const { pos, look, fov } = rideCamera(R, agent, pose, world, dt);
+    const { pos, look, fov } = rideCamera(R, agent, pose, world, driving, dt);
     if (driving) pos.add(this.shake);
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, pos.clone().add(look), new THREE.Vector3(0, 1, 0)));
     return { pos, q, look, fov };
@@ -104,12 +104,12 @@ const RIG = {
   car: { eye: [1.3, 2.45], fov: 62 }, // dashcam just past the bonnet
 };
 
-function rideCamera(R: Ride, agent: Readonly<Rideable>, pose: Pose, world: World | null, dt: number) {
+function rideCamera(R: Ride, agent: Readonly<Rideable>, pose: Pose, world: World | null, driving: boolean, dt: number) {
   const rig = RIG[R.ref.kind], h = pose.h;
   const fw = new THREE.Vector3(Math.sin(h), 0, Math.cos(h)), base = new THREE.Vector3(pose.x, pose.y, pose.z);
-  // looking around springs back to straight ahead a few seconds after letting go (vehicles turn under you): at
-  // 1.2 /s, as 2 % a frame at 60 fps
-  if (R.ref.kind !== 'person' && performance.now() - R.idle > 5000) { const k = Math.exp(-1.2 * dt); R.dyaw *= k; R.dpitch *= k; }
+  // looking around springs back to straight ahead a few seconds after the drag (vehicles turn under you): at 1.2 /s,
+  // as 2 % a frame at 60 fps; the driver's at once on letting go of the right button (Nav.holdLook), faster
+  if (R.ref.kind !== 'person' && performance.now() - R.idle > 5000) { const k = Math.exp(-(driving ? 3 : 1.2) * dt); R.dyaw *= k; R.dpitch *= k; }
   const yaw = h + R.dyaw, pitch = (R.view === 'eyes' ? -0.04 : -0.22) + R.dpitch;
   const look = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
   if (R.view === 'eyes') {

@@ -37,7 +37,7 @@ export class DriveMode implements PlayerCraft {
   private readonly focus: Vector3;
   private readonly touch: TouchSticks;
   // on a touch screen: one stick on the left (up gas, down brake then reverse, sideways steer), the handbrake under the
-  // right thumb (held), and the right side's fingers pinch the camera (style.css #handbrake-button)
+  // right thumb (held), and a finger on the right side drags the view round (style.css #handbrake-button)
   private readonly handbrake = new HoldButton('handbrake-button', 'Hand<br>brake', 'Handbrake (hold)');
   private readonly keys = new HeldKeys(KEYS);
   private readonly signalButton = makeSignalButton(() => this.toggleSignal());
@@ -61,8 +61,9 @@ export class DriveMode implements PlayerCraft {
   constructor({ nav, target, sim, host, canvas, offer, debug }: CraftContext) {
     this.nav = nav; this.focus = target;
     sim.then((world) => { this.world = world; }, () => {});
-    // (the right side is the camera's: no stick, so a drive never steers from the right thumb)
-    this.touch = new TouchSticks(canvas, { camera: 'right' });
+    // (the right side is the camera's: no stick, so a drive never steers from the right thumb; dragged, it looks round
+    // and lifted, the view springs back behind, as the right button held with the mouse)
+    this.touch = new TouchSticks(canvas, { camera: 'right', look: (dx, dy) => { nav.holdLook(true); nav.dragLook(dx, dy); }, lookEnd: () => nav.holdLook(false) });
     const P = this.panel = new ModePanel(host, 'drive', 'Drive a car', offer);
     this.park = P.button({ group: 'Road', name: '' }, () => { if (this.driving) this.nav.leaveCraft(); });
     this.tiles = VEHICLE_IDS.map((id) => {
@@ -118,8 +119,8 @@ export class DriveMode implements PlayerCraft {
     if (sink > 0) offset.y -= 1.6 * Math.sin(Math.min(1, (1 - sink) * 4) * Math.PI / 2);
   }
 
-  readonly help: Help = { id: 'drive', keys: 'W/S accelerate and brake/reverse · A/D steer · Space handbrake · B blue lights and siren · G horn · T back on the road · E get out',
-    touch: 'Left thumb: drag up for gas, down to brake/reverse, sideways to steer. Hold the right button for the handbrake. In the police car or the fire engine, tap the light above it for the blue lights and siren. The menu\'s Back to a safe spot puts the car back on the road.' };
+  readonly help: Help = { id: 'drive', keys: 'W/S accelerate and brake/reverse · A/D steer · Space handbrake · B blue lights and siren · G horn · T back on the road · Right button held: look round · E get out',
+    touch: 'Left thumb: drag up for gas, down to brake/reverse, sideways to steer. Drag on the right to look round. Hold the right button for the handbrake. In the police car or the fire engine, tap the light above it for the blue lights and siren. The menu\'s Back to a safe spot puts the car back on the road.' };
 
   reset() { if (this.driving) this.world?.send({ kind: 'request', request: { kind: 'resetDriver' } }); }
 

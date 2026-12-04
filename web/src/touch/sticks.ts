@@ -21,6 +21,9 @@ interface StickEvents {
   onInterrupted?: () => void;
   /** a side whose finger is no stick but the camera's: drawn without rings */
   camera?: Side;
+  /** the camera's finger moved by dx, dy px since its last move (right, down +), and lifted (or the touch lost) */
+  look?: (dx: number, dy: number) => void;
+  lookEnd?: () => void;
 }
 
 export function stickAxis(offset: number, radius: number) {
@@ -69,8 +72,10 @@ export class TouchSticks {
       const side = this.sideOf(e.pointerId);
       if (!side) return;
       const stick = this.sticks[side]!;
-      stick.dx = e.clientX - stick.startX;
-      stick.dy = stick.startY - e.clientY;
+      const dx = e.clientX - stick.startX, dy = stick.startY - e.clientY;
+      if (side === this.events.camera) events.look?.(dx - stick.dx, stick.dy - dy);
+      stick.dx = dx;
+      stick.dy = dy;
       if (side !== this.events.camera) this.rings[side].show(stick);
       events.onMove?.(side, stick);
     });
@@ -80,6 +85,7 @@ export class TouchSticks {
       const stick = this.sticks[side]!;
       this.sticks[side] = null;
       this.rings[side].hide();
+      if (side === events.camera) events.lookEnd?.();
       events.onEnd?.(side, stick);
     });
     const interrupt = () => {
@@ -109,6 +115,7 @@ export class TouchSticks {
 
   clear() {
     const { left, right } = this.sticks;
+    if (this.events.camera && this.sticks[this.events.camera]) this.events.lookEnd?.();
     this.sticks.left = this.sticks.right = null;
     this.rings.left.hide();
     this.rings.right.hide();

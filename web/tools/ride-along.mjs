@@ -185,20 +185,26 @@ const gunCycle = async (refuse) => {
   const v1 = sim.crafts.get(boatId)?.core.motion.speed ?? 0, kept = await locked();
   check(back && kept && v1 > v0 + 1, `C again: P back at the wheel, the mouse kept (${kept}: the boat's view turns with it), W drives the boat (${v0.toFixed(1)} -> ${v1.toFixed(1)} m/s in ${sim.tick - w0} host ticks)`);
 };
-// how far a mouse move of 250 px turns the chase view round the craft piloted (the view's bearing against the craft's
-// heading, so its own turning does not count), rad
+// how far a mouse move of 250 px (right: with the right button held) turns the chase view round the craft piloted (the
+// view's bearing against the craft's heading, so its own turning does not count), rad; let go, how far off its bearing
+// before after 2 s
 const yaw = () => P.evaluate(() => { const d = window.__three.camera.getWorldDirection(window.__three.camera.position.clone()); return Math.atan2(d.x, d.z) - (window.__sim.craftOf()?.core.pose.h ?? 0); });
-const swung = async () => {
+const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+const swung = async (right) => {
   const y0 = await yaw();
+  if (right) await P.mouse.down({ button: 'right' });
   for (let i = 1; i <= 10; i++) { await P.mouse.move(480 + i * 25, 320); await wait(20); }
   await wait(200);
   const y1 = await yaw();
+  if (right) await P.mouse.up({ button: 'right' });
   await P.mouse.move(480, 320);
-  return Math.abs(Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)));
+  await wait(2000);
+  return { turn: apart(y1, y0), back: apart(await yaw(), y0) };
 };
 await gunCycle(false);
-const boatTurn = await locked() ? await swung() : -1;
-check(boatTurn > 0.3, `at the speedboat's wheel the mouse moved swings the chase view (${boatTurn.toFixed(2)} rad)`);
+const free = await locked() ? await swung(false) : null, held = free && await swung(true);
+check(free && held && free.turn < 0.05 && held.turn > 0.3 && held.back < 0.1,
+  `at the speedboat's wheel the mouse alone leaves the chase view behind (${free?.turn.toFixed(2)} rad), with the right button held it swings it (${held?.turn.toFixed(2)} rad), let go it springs back (${held?.back.toFixed(2)} rad off after 2 s)`);
 await gunCycle(true);
 const hull = await P.evaluate(() => { const p = window.__sim.craftOf().core.pose; return { x: p.x, z: p.z }; });
 await P.keyboard.press('KeyE');

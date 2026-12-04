@@ -76,7 +76,8 @@ export class BoatMode implements PlayerCraft {
     this.models = Object.fromEntries(WATERCRAFT.map((t) => [t, craftLook(t)])) as Record<Watercraft, CraftLook<Watercraft>>;
     for (const model of Object.values(this.models)) nav.actors.add(model.group);
     this.rig = new ChaseRig(camera);
-    this.touch = new TouchSticks(canvas, { camera: 'right' });
+    // (a finger on the right side drags the view round, lifted it swings back: the right button held with the mouse)
+    this.touch = new TouchSticks(canvas, { camera: 'right', look: (dx, dy) => { this.mouseLook.hold(true); this.mouseLook.move(dx, dy); }, lookEnd: () => this.mouseLook.hold(false) });
     const P = this.panel = new ModePanel(host, 'boat', 'Drive a boat', ctx.offer);
     this.actions = Object.fromEntries(WATERCRAFT.map((t) => [t, P.button({ group: 'Water', name: name(t), id: t }, () => this.toggle(t))])) as Record<Watercraft, TileButton>;
     this.speed = P.line('speed');
@@ -94,6 +95,7 @@ export class BoatMode implements PlayerCraft {
 
   get mouse() { return this.phase === 'on'; }
   turnView(dx: number, dy: number) { this.mouseLook.move(dx, dy); }
+  lookHold(on: boolean) { this.mouseLook.hold(on); }
   get pose() { return this.craft?.core.pose ?? null; }
   get mapPose() { return this.pose; }
 
@@ -197,13 +199,14 @@ export class BoatMode implements PlayerCraft {
     this.touch.setActive(false);
     this.keys.clear();
     this.drift.release();
+    this.mouseLook.reset();
     this.rig.end();
   }
 
   get help(): Help {
     const type = this.link.type, gun = GUN[type] ? ' · C: to the gun' : '';
-    return { id: type, keys: `W/S throttle and reverse · A/D steer · Space drift${gun} · T unstick · E get out`,
-      touch: "Left thumb: drag up for throttle, down to reverse, sideways to steer. Hold the right button to drift. The menu's Back to a safe spot puts you back on open water." };
+    return { id: type, keys: `W/S throttle and reverse · A/D steer · Space drift${gun} · T unstick · Right button held: look round · E get out`,
+      touch: "Left thumb: drag up for throttle, down to reverse, sideways to steer. Drag on the right to look round. Hold the right button to drift. The menu's Back to a safe spot puts you back on open water." };
   }
 
   reset() {

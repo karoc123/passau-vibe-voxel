@@ -2,7 +2,7 @@ import type { Help } from '../ui/help';
 import * as THREE from 'three';
 import { clamp } from '../core/num';
 import { ChaseRig, clearShare, followAngle, MouseLook } from './chase-rig';
-import { CraftLink, type CraftContext, type CraftSpot, type PlayerCraft } from './craft';
+import { CraftLink, mouseTurns, type CraftContext, type CraftSpot, type PlayerCraft } from './craft';
 import type { CraftView } from '../client/sim-client';
 import { canopyFits, craftWorld, SPAWN_HEIGHT } from '../sim/craft/craft-collision';
 import { GLIDER_HEIGHT, hoverAircraft, type CraftKind } from '../sim/craft/craft-motion';
@@ -57,8 +57,12 @@ class SpecialCraft implements PlayerCraft {
     this.model = craftLook(id);
     nav.actors.add(this.model.group);
     this.rig = new ChaseRig(camera);
+    // (where the right side is the camera's, a finger there drags the view round, lifted it swings back: the right
+    // button held with the mouse; not an aircraft's pilot's, craft.ts mouseTurns)
     this.touch = new TouchSticks(canvas, {
       camera: hoverAircraft(id) ? undefined : 'right',
+      look: (dx, dy) => { if (mouseTurns(this) !== 'held') return; this.mouseLook.hold(true); this.mouseLook.move(dx, dy); },
+      lookEnd: () => this.mouseLook.hold(false),
     });
     this.panel = new ModePanel(host, id, cfg.name, ctx.offer);
     this.panel.el.classList.add('special-craft');
@@ -75,7 +79,10 @@ class SpecialCraft implements PlayerCraft {
     this.draw();
   }
 
-  get help(): Help { const [keys, touch] = craftShow(this.id).help; return { id: this.id, keys, touch }; }
+  get help(): Help {
+    const [keys, touch] = craftShow(this.id).help, look = mouseTurns(this) === 'held' && !hoverAircraft(this.id);
+    return { id: this.id, keys: look ? `${keys} · Right button held: look round` : keys, touch: look ? `${touch} Drag on the right to look round.` : touch };
+  }
 
   enter(at?: CraftSpot) {
     if (this.id === 'paraglider' || this.phase !== 'off' || !this.link.sim || !this.ctx.nav.enterCraft(this)) return false;
@@ -110,6 +117,7 @@ class SpecialCraft implements PlayerCraft {
     this.model.hide();
     this.touch.setActive(false);
     this.keys.clear();
+    this.mouseLook.reset();
     this.rig.end();
     this.link.close(this.id === 'paraglider');
   }
@@ -137,6 +145,7 @@ class SpecialCraft implements PlayerCraft {
 
   get mouse() { return this.phase === 'on'; }
   turnView(dx: number, dy: number) { this.mouseLook.move(dx, dy); }
+  lookHold(on: boolean) { this.mouseLook.hold(on); }
 
   // (before the sim's update, main.ts: the input sent, what happened to it; the frame it is put down it is not in yet)
   update(_dt: number) {
