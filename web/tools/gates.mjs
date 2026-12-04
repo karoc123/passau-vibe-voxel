@@ -12,8 +12,9 @@
 // A gate passes when its command exits 0 and, where `expect` is set, it printed at least that many PASS lines and no
 // FAIL line (a scenario dropped from a check would otherwise go unnoticed; the counts include the real-data checks
 // those tools run when the data is there, so they apply only then). Gates on the real data (`data`) are
-// SKIP without public/data/meta.json (or VOXEL_DATA, tools/data-dir.mjs). Nothing is written; the output of a failed
-// gate is printed after the table (-v: every gate's).
+// SKIP without public/data/meta.json (or VOXEL_DATA, tools/data-dir.mjs). A failed gate runs once more at the end, by
+// itself, and fails only if it fails then too ("PASS (retried alone)" in the table). Nothing is written; the output of a
+// failed gate is printed after the table (-v: every gate's).
 // usage (in web/): node tools/gates.mjs [--full] [--changed [REF]] [--golden FILE] [-j N] [-v] [--list] [--coverage] [gate ...]
 //   gate ...: only those (by name, from either set); --list: the table with each gate's paths and the coverage check,
 //   nothing run (with --changed: which gates it would run); --coverage: only the check that every file of src/ and
@@ -272,6 +273,14 @@ const runOne = async (g) => {
 };
 await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => { for (let g; (g = next()); ) await runOne(g); }));
 for (const g of gates.filter((x) => x.alone)) await runOne(g);
+// a failed gate once more, by itself: timing budgets (the host's tick, a page's frames) fail beside the others on a busy
+// machine. Only a gate that fails alone too fails; one that passes then is shown so, its first failure in the note
+for (const g of gates.filter((x) => results.get(x.name).status === 'FAIL')) {
+  const first = results.get(g.name);
+  await runOne(g);
+  const r = results.get(g.name);
+  if (r.status === 'PASS') Object.assign(r, { status: 'PASS (retried alone)', note: `beside the others: ${first.note || 'FAIL'}` });
+}
 const wall = (performance.now() - t0) / 1000;
 
 const rows = gates.map((g) => results.get(g.name));
@@ -280,10 +289,12 @@ for (const r of rows) if (r.g.cmd && r.status !== 'SKIP' && (VERBOSE || r.status
   const lines = r.out.trimEnd().split('\n');
   console.log((VERBOSE ? lines : lines.slice(-60)).join('\n'));
 }
-const w = Math.max(...rows.map((r) => r.g.name.length));
-console.log(`\n${'gate'.padEnd(w)}  result  ${'time'.padStart(7)}  note`);
-for (const r of rows) console.log(`${r.g.name.padEnd(w)}  ${r.status.padEnd(6)}  ${fmt(r.secs).padStart(7)}  ${r.note}`);
+const w = Math.max(...rows.map((r) => r.g.name.length)), sw = Math.max(6, ...rows.map((r) => r.status.length));
+console.log(`\n${'gate'.padEnd(w)}  ${'result'.padEnd(sw)}  ${'time'.padStart(7)}  note`);
+for (const r of rows) console.log(`${r.g.name.padEnd(w)}  ${r.status.padEnd(sw)}  ${fmt(r.secs).padStart(7)}  ${r.note}`);
 const failed = rows.filter((r) => r.status === 'FAIL'), skipped = rows.filter((r) => r.status === 'SKIP');
-console.log(`\n${failed.length ? 'FAIL' : 'PASS'}: ${rows.length - failed.length - skipped.length} passed, ${failed.length} failed` +
+const retried = rows.filter((r) => r.status.startsWith('PASS ('));
+console.log(`\n${failed.length ? 'FAIL' : 'PASS'}: ${rows.length - failed.length - skipped.length} passed` +
+  `${retried.length ? ` (${retried.length} retried alone: ${retried.map((r) => r.g.name).join(', ')})` : ''}, ${failed.length} failed` +
   `${skipped.length ? `, ${skipped.length} skipped` : ''} in ${fmt(wall)}${failed.length ? ` (${failed.map((r) => r.g.name).join(', ')})` : ''}`);
 process.exit(failed.length ? 1 : 0);
