@@ -8,7 +8,7 @@
 // in the background, emulated: headless Chrome keeps every page shown), holds its world still and goes on from there
 // when shown again; its menu's Graphics set a lower detail (a lower budget, kept over a fresh load) and the
 // illustrated look (a reload, kept over a fresh load, and back), and its Time & weather 22:00 (night). A's menu's
-// Debug puts A into the bomber plane, in the air (it is offered there alone).
+// Debug puts A at the wheel of an armoured car, then into the bomber plane, in the air (each offered there alone).
 // usage (in web/): node tools/menu.mjs [-v] [--headed]; prints PASS/FAIL lines
 import fs from 'node:fs';
 import path from 'node:path';
@@ -287,6 +287,18 @@ await A.click('#menu >> text=Back to orbit mode');
 await A.waitForTimeout(500);
 const back = await A.evaluate(() => ({ mode: window.__three.nav.mode, open: window.__menu.menu.isOpen() }));
 check(back.mode === 'orbit' && !back.open, `the menu's Back to orbit mode: ${JSON.stringify(back)}`);
+
+// the armoured car from the menu's Debug (there alone, not among the Vehicles): A at the wheel of the car nearest the
+// view, made an armoured car
+await A.keyboard.press('Escape');
+await A.click('#menu [role=tab]:has-text("Debug")');
+await A.click('#menu [role=tabpanel]:not([hidden]) button:has-text("Armoured car")');
+const carInVehicles = await A.evaluate(() => [...document.querySelectorAll('#menu .garage button')].some((b) => b.textContent.includes('Armoured car')));
+const inArmoured = await A.waitForFunction(() => {
+  const s = window.__sim.seat(), car = s?.entity.kind === 'car' && window.__three.nav.life?.agent(s.entity);
+  return s?.role === 'driver' && car?.vt === 'armouredCar' && !window.__menu.menu.isOpen() && { mode: window.__three.nav.mode, car: s.entity.id };
+}, null, { timeout: 30000 }).then((h) => h.jsonValue(), () => null);
+check(inArmoured && !carInVehicles, `the menu's Debug puts A at the wheel of an armoured car (${JSON.stringify(inArmoured)}); the Vehicles offer none`);
 
 // the bomber plane from the menu's Debug (there alone, not among the Vehicles): A in it, in the air where the view is
 await A.keyboard.press('Escape');

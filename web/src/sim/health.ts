@@ -43,6 +43,8 @@ export const HEALTH: HealthTuning = frozen({
     classic: tough(145, 0.4, 1, 1, 0.25, 11), van: tough(180, 0.4, 1, 1, 0.25, 11),
     pickup: tough(180, 0.4, 1, 1, 0.25, 11), bus: tough(300, 0.3, 0.8, 0.8, 0.15, 11), moto: tough(60, 0.8, 1, 1, 0.8, 10),
     fireEngine: tough(260, 0.33, 1, 1, 0.25, 11), tractor: tough(195, 0.5, 1, 1, 0.5, 11), ape: tough(100, 0.55, 1, 1, 0.4, 10),
+    // (armour: bullets and blades do it no harm, and so none to those in it; a blast does, a little of it reaching them)
+    armouredCar: tough(400, 0, 1, 0.6, 0.1, 13),
     police: tough(175, 0.4, 1, 1, 0.25, 11), electric: tough(165, 0.4, 1, 1, 0.25, 11), camper: tough(200, 0.4, 1, 1, 0.25, 11), offroad: tough(190, 0.4, 1, 1, 0.25, 11),
   }),
   craft: byCraft((c) => c.health),

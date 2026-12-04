@@ -200,8 +200,8 @@ for (const duty of ['guard', 'patrol', 'lookout'] as const) {
   });
 }
 const enemyMenu = makeEnemyMenu(debugBox, (cmd) => sim?.send(cmd), () => sim?.seat()?.role === 'walker', toast);
-// (the planes offered in Debug alone, the bomber plane, in one row with the enemy plane: Debug stays one scroll on a
-// small phone)
+// (the vehicles offered in Debug alone, the bomber plane and the armoured car, in one row with the enemy plane: Debug
+// stays one scroll on a small phone)
 const debugAir = el('div', 'menu-pair', '', debugBox);
 {
   // (an enemy plane comes from out of sight, ~20 s off: from wherever the player is, flying too)

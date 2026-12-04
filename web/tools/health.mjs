@@ -5,7 +5,8 @@
 // left); a player shot to 0 is down (a crawl), then back at full health where they crawled to, told by the event, or
 // sooner at low health by another holding E beside them for long enough, one down in a vehicle put out beside it
 // first; a fall of 20 m on foot hurts, one of 2 m does not;
-// a fire and the poison cloud harm those in them. The pages see the wreck as one (CraftView.wreck) and draw
+// a fire and the poison cloud harm those in them; MG and rifle hits leave the armoured car whole, a launcher's hit
+// takes from it. The pages see the wreck as one (CraftView.wreck) and draw
 // it so (view/crafts/wreck.ts): charred, its rotors still, smoke over it, one draw call more for any number of wrecks.
 // usage (in web/): node tools/health.mjs; prints PASS lines, or FAIL and exit 1
 import { cpuMs, imp, sessionLink, synthData } from './lib.mjs';
@@ -322,6 +323,30 @@ check(Math.abs(took - wantBurn) <= FIRE_POINTS / 2 && sim.lives.hp('player:a') =
   run(true); run(false);
   const [whole, wholeMs] = run(false), [wrecks, wrecksMs] = run(true);
   check(wrecks === whole + 1, `10 wrecks in view: ${wrecks} draw calls, ${whole} whole (the smoke one more); CPU ${wrecksMs.toFixed(3)} ms a frame, ${wholeMs.toFixed(3)} whole`);
+}
+
+// the armoured car: armour (its toughness' take, sim/health.ts): MG and rifle hits leave its health whole, a launcher's
+// blast takes from it
+{
+  const id = 9500, X = 260, Z = 200, life = `car:${id}`;
+  sim.traffic.detachedCars.push({ kind: 'car', id, vt: 'armouredCar', e: 0, lane: 0, s: 0, ds: 0, off: 0, dOff: 0, prev: -1, prevOff: 0, next: -1, len: 5.8, bus: false,
+    col: '#888888', brake: 0, v: 0, wait: 0, why: 'free', by: null, block: null, geo: { px: 0, py: 0, cx: X, cy: Z, z: G, fx: 0, fy: 1 },
+    detachedPose: { x: X, y: G, z: Z, h: 0, pitch: 0, roll: 0 } });
+  const S = add('s');
+  walk(S, X - 25, Z);
+  await tick(10);
+  const t0 = sim.tick;
+  for (const weapon of ['mg', 'mg', 'mg', 'mg', 'mg', 'sniper', 'sniper']) { fireAt(S, weapon, X, G + 1.4, Z); await tick(40); }
+  const hits = sim.eventsSince(t0).filter((e) => (e.kind === 'shot' || e.kind === 'projectileEnd') && e.player === 's' && e.hit?.kind === 'car' && e.hit.id === id).length;
+  check(hits === 7 && sim.lives.hp(life) === undefined && hp(S.c, life) === null,
+    `MG and rifle hits on the armoured car leave its health whole (${hits} of 7 hit; ${sim.lives.hp(life) ?? 'full'} on the host, ${hp(S.c, life) ?? 'full'} on the page)`);
+  walk(S, X - 12, Z);
+  await tick(5);
+  fireAt(S, 'launcher', X, G + 1.4, Z, 0.02);
+  await tick(60);
+  const max = HEALTH.car.armouredCar.max, left = sim.lives.hp(life);
+  check(left !== undefined && left < max && left > 0 && hp(S.c, life) === Math.ceil(left) && !sim.wrecked({ kind: 'car', id }),
+    `a launcher's hit takes from it (${Math.round(left)}/${max} on the host, ${hp(S.c, life)} on the page), no wreck yet`);
 }
 
 host.dispose();

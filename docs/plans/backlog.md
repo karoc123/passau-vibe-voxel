@@ -10,8 +10,6 @@ Commits stay local.
 
 ## Vehicles
 
-5. **An armoured car.** On wheels, four seats, a turret MG for a passenger. Rifle and MG fire does it no harm; the
-   launcher, a grenade, a charge and bombs do. Reached from the Debug menu.
 6. **Vehicle models of finer blocks: drafts.** A car and the helicopter built of ~12.5 cm blocks, shown beside today's
    for the owner to judge whether detailed models are worth it. An upgrade, not a break in style. Draw cost measured.
 

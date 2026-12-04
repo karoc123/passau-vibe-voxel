@@ -3,7 +3,8 @@
 // hovercraft another flies takes a passenger's seat; another page sees their body gone and them aboard; their input
 // steers nothing; flown far off, their own page still has the craft where the host has it; out onto foot beside it;
 // back in; the pilot gets out and the passenger stays aboard, the pilot's seat free for the next; a helicopter takes
-// three passengers and refuses a fourth; a player without a body (orbit mode) is refused; the craft taken away puts its
+// three passengers and refuses a fourth; the armoured car seats four (driver, turret, two more), not five, and drives
+// on with them; a player without a body (orbit mode) is refused; the craft taken away puts its
 // passengers on foot beside where it was, on the ground under it. What the players see of it (view/life.ts and
 // view/avatars.ts drawing another page's street life, sim/seats.ts, three.js in Node, no renderer): a passenger sits
 // in their seat in the cabin, legs forward, a place for the name over the head, following the craft as it is flown
@@ -492,6 +493,33 @@ for (const [id, vt, X, type = vt, Z = 200] of [[9003, 'van', 340], [9004, 'campe
     check(seatOf(D)?.role === 'passenger' && signal() === false && !light(), 'leaving the wheel stops the signal even while the former driver remains a passenger');
   }
 
+}
+
+// the armoured car (taken as the menu's Debug takes it: a parked car's wheel with the type chosen) seats four: its
+// driver, the turret's gunner, two more; a fifth refused; it drives on with all four aboard
+{
+  const id = 9030, X = 380, Z = 100, ref = { kind: 'car', id };
+  host.sim.traffic.detachedCars.push({ kind: 'car', id, vt: 'car', e: 0, lane: 0, s: 0, ds: 0, off: 0, dOff: 0, prev: -1, prevOff: 0, next: -1, len: VEHICLES.car.len, bus: false,
+    col: '#888888', brake: 0, v: 0, wait: 0, why: 'free', by: null, block: null, geo: { px: 0, py: 0, cx: X, cy: Z, z: G, fx: 0, fy: 1 },
+    detachedPose: { x: X, y: G, z: Z, h: 0, pitch: 0, roll: 0 } });
+  const crew = ['AD', 'AG', 'AP', 'AQ', 'AR'].map((n, i) => { const p = add(n); walk(p, X + (i % 2 ? -2 : 2), Z - 2 + i); return p; });
+  await tick(5);
+  await host.sim.loadPhysics({ x: X, z: Z });
+  crew[0].c.send({ kind: 'enterSeat', entity: ref, role: 'driver', choice: 'armouredCar' });
+  await tick(6);
+  for (const p of crew.slice(1)) { p.c.send({ kind: 'enterSeat', entity: ref, role: 'passenger' }); await tick(4); }
+  await tick(4);
+  const held = crew.map((p) => { const q = seatOf(p); return q ? `${q.role} ${q.index}` : 'none'; });
+  const vt = crew[4].c.traffic.detachedCars.find((c) => c.id === id)?.vt;
+  const z0 = host.sim.traffic.detachedCars.find((c) => c.id === id)?.detachedPose?.z ?? Z;
+  for (let i = 0; i < 40; i++) { crew[0].c.send({ kind: 'seatInput', role: 'driver', input: { gas: 1, brake: 0, steer: 0, handbrake: false } }); await tick(1); }
+  const moved = (host.sim.traffic.detachedCars.find((c) => c.id === id)?.detachedPose?.z ?? Z) - z0;
+  const aboard = crew.slice(0, 4).every((p) => seatOf(p)?.entity.id === id);
+  check(vt === 'armouredCar' && JSON.stringify(held) === JSON.stringify(['driver 0', 'passenger 0', 'passenger 1', 'passenger 2', 'walker 0']) && moved > 3 && aboard,
+    `four players board the armoured car (the driver, the turret's gunner, two more), a fifth refused, and it drives on with them (${vt}: ${held.join(', ')}; ${moved.toFixed(1)} m in 2 s)`);
+  crew[0].c.send({ kind: 'seatInput', role: 'driver', input: { gas: 0, brake: 1, steer: 0, handbrake: true } });
+  for (const p of crew) p.c.send({ kind: 'leaveSeat' });
+  await tick(3);
 }
 
 // the crafts' pilots seen by another page through the glass round them: the helicopter's front glass, the hovercraft's
