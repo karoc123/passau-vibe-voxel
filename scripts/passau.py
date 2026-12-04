@@ -13,6 +13,7 @@ import campus
 import dams
 import mariahilf
 import station
+import stpaul
 import veste
 from constants import M_CLASSIC as CLASSIC, M_METAL as METAL, M_ROOF as ROOF, M_WINDOW as WINDOW
 
@@ -20,7 +21,7 @@ from constants import M_CLASSIC as CLASSIC, M_METAL as METAL, M_ROOF as ROOF, M_
 SET_PIECES = dict(dom=(675, 815, 1880, 2085), niederhaus=veste.CASTLES["niederhaus"]["box"], oberhaus=veste.BOX,
                   poststeg=(810, 950, 968, 1048), **{k: d["box"] for k, d in dams.DAMS.items()},
                   **{k: d["box"] for k, d in station.PLACES.items()}, **{k: d["box"] for k, d in campus.PLACES.items()},
-                  mariahilf=mariahilf.BOX)
+                  mariahilf=mariahilf.BOX, stpaul=stpaul.BOX)
 
 
 # the mapped streets and paths on the ground (and through a building), as a Project view of a bool raster: the set
@@ -826,6 +827,10 @@ def build(vol, g, pal, note, osm=None):
         _HAND[0][r0:r1, c0:c1] |= built
         _WALK[0][0].add(mariahilf.STEPS)
         _WALK[0][1][r0:r1, c0:c1] = np.maximum(_WALK[0][1][r0:r1, c0:c1], level)
+    if here("stpaul") and osm is not None:
+        r0, r1, c0, c1 = stpaul.BOX
+        ways = _WAYS[0][r0:r1, c0:c1] if _WAYS[0] is not None else np.zeros((r1 - r0, c1 - c0), bool)
+        _HAND[0][r0:r1, c0:c1] |= stpaul.build(vol, g, pal, osm, _lod2_abs(stpaul.BOX), ways, note)
     if here("poststeg"):
         poststeg(vol, g, note)
     if osm is not None:

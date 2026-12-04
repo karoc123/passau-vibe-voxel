@@ -36,7 +36,7 @@ export const SEATS: {
     tractor: seats('driver', at(0, 1.44, -0.92)),
     ape: seats('driver', at(0, 0.62, 0.64)),
     van: seats('driver', at(0.55, 0.9, 1.4), [at(0, 0.9, 1.4), at(-0.55, 0.9, 1.4)]),
-    pickup: seats('driver', at(0.4, 0.6, 0.6), [at(-0.4, 0.6, 0.6)]),
+    pickup: seats('driver', at(0.4, 0.85, 0.6), [at(-0.4, 0.85, 0.6)]),
     offroad: seats('driver', at(0.42, 0.83, 0.22), [at(-0.42, 0.83, 0.22), at(0.42, 0.83, -0.99), at(-0.42, 0.83, -0.99)]),
     bus: seats('driver', at(0.75, 1.0, 5.0), rows(30, [0.85, 0.4, -0.4, -0.85], 1.0, 3.6, 1.15)),
     // (the hips on its saddle, not lifted, the rider where the traffic's sits)
