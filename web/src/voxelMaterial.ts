@@ -302,19 +302,20 @@ const FRAG_PARS = `
   // light surround, z = the window's frame and glazing bars inside it, w = the sill. Close up a window is a frame with a
   // cross of bars; the bars and the sill are faded in (det) only where they are a few pixels wide, so from afar the
   // facade is what it was: plain openings in a surround
-  vec4 facadeTap(float x, float lv, vec2 w, float P, float SH, float G, float det) {
+  vec4 facadeTap(float x, float lv, vec2 w, float P, float SH, float G, vec2 go, float det) {
     float up = lv - G;
     float cu = band(x, w.x, P, 0.0, 1.0), fu = band(x, w.x, P, -0.15, 1.15);
     bool gf = up < 0.0;
-    float cv = gf ? span(lv, w.y, 0.35, 2.9) : band(up, w.y, SH, 0.9, 2.7);
+    float cv = gf ? span(lv, w.y, go.x, go.y) : band(up, w.y, SH, 0.9, 2.7);
     float fv = gf ? cv : band(up, w.y, SH, 0.75, 2.8);
     float win = cu * cv, bar = 0.0, sill = 0.0;
     if (det > 0.0) {
       // the glass inside a 7 cm frame, less a mullion and (upstairs) a transom at two thirds of the height
       float iu = band(x, w.x, P, 0.07, 0.93);
-      float iv = gf ? span(lv, w.y, 0.42, 2.83) : band(up, w.y, SH, 0.97, 2.63);
+      float iv = gf ? span(lv, w.y, go.x + 0.07, go.y - 0.07) : band(up, w.y, SH, 0.97, 2.63);
       float mu = band(x, w.x, P, 0.475, 0.525);
-      float tv = gf ? span(lv, w.y, 2.25, 2.3) : band(up, w.y, SH, 2.1, 2.15);
+      float gt = go.y - 0.65;
+      float tv = gf ? span(lv, w.y, gt, gt + 0.05) : band(up, w.y, SH, 2.1, 2.15);
       float glass = max(iu * iv - mu * iv - iu * tv + mu * tv, 0.0);
       bar = det * max(win - glass, 0.0);
       sill = gf ? 0.0 : det * fu * band(up, w.y, SH, 0.78, 0.9);
@@ -323,7 +324,7 @@ const FRAG_PARS = `
   }
   // ... sampled along the longer side of the pixel's footprint: at a glancing angle a pixel is long along the wall and
   // short up it, and one box over both (fwidth) smeared each row of windows into a grey band from storey to storey
-  vec4 facade(float x, float lv, vec2 dx, vec2 dy, float P, float SH, float G) {
+  vec4 facade(float x, float lv, vec2 dx, vec2 dy, float P, float SH, float G, vec2 go) {
     bool xm = dot(dx, dx) > dot(dy, dy);
     vec2 maj = xm ? dx : dy, mnr = xm ? dy : dx;
     float n = clamp(ceil(length(maj) / max(length(mnr), 1e-4)), 1.0, 4.0);
@@ -333,7 +334,7 @@ const FRAG_PARS = `
     for (int i = 0; i < 4; i++) {
       if (float(i) >= n) break;
       vec2 o = maj * ((float(i) + 0.5) / n - 0.5);
-      s += facadeTap(x + o.x, lv + o.y, w, P, SH, G, det);
+      s += facadeTap(x + o.x, lv + o.y, w, P, SH, G, go, det);
     }
     return s / n;
   }
@@ -523,9 +524,14 @@ const SURFACE = `
       float P = hash12(vec2(vBid * 0.618, 1.7)) < 0.75 ? 3.0 : 4.0;
       float x = uc - floor(hash12(vec2(vBid * 0.37, 5.3)) * P);
       float SH = 3.3 + 0.4 * hash12(vec2(vBid * 0.71, 2.9)), G = 4.2, up = lv - G, st = floor(up / SH);
-      vec4 fc = facade(x, lv, dUVx, dUVy, P, SH, G);
+      // the ground floor's openings (doors and shop windows, 0.35-2.9 m), but on a house of one low storey (its wall
+      // ending under 3 m: a bungalow's under its flat roof's voxel) windows that end 0.35 m under it: the doors had
+      // run into the roof and every such house stood blank, a garage (a garage, windows.bin's none, stays blank)
+      vec2 go = vWTop < 3.0 && (winOf() & 7) != 0 ? vec2(0.6, vWTop - 0.35) : vec2(0.35, 2.9);
+      vec4 fc = facade(x, lv, dUVx, dUVy, P, SH, G, go);
       // no window whose top would run past the wall's end here (an eave, a gable's slope: vWTop, metres over the ground)
-      if (vWTop < 900.0 && (up < 0.0 ? 2.9 : G + st * SH + 2.8) > vWTop - 0.1) fc = vec4(0.0);
+      if (vWTop < 900.0 && (up < 0.0 ? go.y : G + st * SH + 2.8) > vWTop - 0.1) fc = vec4(0.0);
+      if (go.y - go.x < 0.8) fc = vec4(0.0);
       // nor one that would begin under the wall's foot, where it stands on a roof (vWFoot)
       float fcode = floor(vWFoot + 0.5);
       if (fcode > 0.5 && (up < 0.0 ? 0.35 : G + st * SH + 0.75) < wallFoot(fcode, lv) - 0.05) fc = vec4(0.0);
@@ -539,7 +545,7 @@ const SURFACE = `
       gEmissive = glassSky(wN) * gw;
       if (gw > 0.0 && uNight > 0.0) {
         float k = floor(x / P);
-        if (up < 0.0) { if (hash12(vec2(k, wpos * 3.7)) < 0.75 * uShop) gEmissive += vec3(1.0, 0.8, 0.55) * 1.5 * uNight * gw; }
+        if (up < 0.0 && go.x < 0.5) { if (hash12(vec2(k, wpos * 3.7)) < 0.75 * uShop) gEmissive += vec3(1.0, 0.8, 0.55) * 1.5 * uNight * gw; }
         else gEmissive += windowLight(cell, vec2(k + wpos * 17.31 + wN.x * 3.1, st + wN.z * 5.7), st) * uNight * gw;
       }
     }

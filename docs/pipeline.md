@@ -143,7 +143,9 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
   with the surface model or a crown the laser saw stands over them (walls and a tower's rim return as vegetation too,
   so not beside LoD2's own higher part) or where the surface model's step between two roofs lies a cell or two off
   LoD2's, otherwise the surface model; OSM's `height` wins only for spires the model
-  under-samples and for buildings that went up after the survey flight.
+  under-samples and for buildings that went up after the survey flight. A thin tall spike in the surface model that
+  neither LoD2 nor OSM has (a crane, a mast, a chimney stack; not a crown, not on a landmark) is brought down to the
+  building round it before any of this reads its height.
 - **Rivers.** OSM's multipolygons of the Danube and the Ilz are cut by the map edge and do not close, so the rivers are
   taken from the terrain model: flat cells at the water's level. Each river keeps its own colour from the orthophoto
   (the Danube dark green, the Inn milky jade, the Ilz peat-dark), smoothed over ~50 m.
