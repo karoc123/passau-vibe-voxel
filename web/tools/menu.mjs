@@ -293,11 +293,11 @@ await A.keyboard.press('Escape');
 await A.click('#menu [role=tab]:has-text("Debug")');
 await A.click('#menu [role=tabpanel]:not([hidden]) button:has-text("Bomber plane")');
 const inVehicles = await A.evaluate(() => [...document.querySelectorAll('#menu .garage button')].some((b) => b.textContent.includes('Bomber plane')));
-const bomber = await A.waitForFunction(() => {
+const inBomber = await A.waitForFunction(() => {
   const c = window.__sim.craftOf();
-  return c?.type === 'bomber' && c.core.flight.aloft && window.__sim.seat()?.role === 'pilot' && !window.__menu.menu.isOpen() && { y: Math.round(c.core.pose.y), mode: window.__three.nav.mode };
+  return c?.type === 'bomberPlane' && c.core.flight.aloft && window.__sim.seat()?.role === 'pilot' && !window.__menu.menu.isOpen() && { y: Math.round(c.core.pose.y), mode: window.__three.nav.mode };
 }, null, { timeout: 20000 }).then((h) => h.jsonValue(), () => null);
-check(bomber && !inVehicles, `the menu's Debug puts A into the bomber plane, flying (${JSON.stringify(bomber)}); the Vehicles offer none`);
+check(inBomber && !inVehicles, `the menu's Debug puts A into the bomber plane, flying (${JSON.stringify(inBomber)}); the Vehicles offer none`);
 
 await browser.close();
 const ok = results.every(Boolean);

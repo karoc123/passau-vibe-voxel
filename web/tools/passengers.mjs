@@ -28,7 +28,7 @@ globalThis.addEventListener ??= () => {};
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { craftOf } = await imp('src/sim/crafts/index.ts');
-const GYROPLANE = craftOf('gyroplane').tuning.law, BOMBER = craftOf('bomber').tuning.law;
+const GYROPLANE = craftOf('gyroplane').tuning.law, BOMBER = craftOf('bomberPlane').tuning.law;
 const { STEP } = await imp('src/sim/road-net.ts');
 const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
 const { fromBox } = await imp('src/sim/walk-bounds.ts');
@@ -623,7 +623,7 @@ for (const [id, vt, X, type = vt, Z = 200] of [[9003, 'van', 340], [9004, 'campe
         boat: [470, 30, 0, G - 1],
         gyroplane: [X, Z, 0, G + GYROPLANE.GEAR.height, { ground: true }],
         // (out of the row: its wings are wider than the others' spacing)
-        bomber: [X, Z + 40, 0, G + BOMBER.GEAR.height, { ground: true }],
+        bomberPlane: [X, Z + 40, 0, G + BOMBER.GEAR.height, { ground: true }],
       };
       const c = await spawn(S, type, ...(starts[type] ?? [X, Z, 0]));
       id = c?.id;

@@ -22,7 +22,7 @@ const LINES: Record<VehicleId | CraftType, string> = {
   bus: 'long and heavy', moto: 'quick, leans into turns',
   boat: 'a speedboat', jetski: 'quick, nimble',
   floatplane: 'a light plane', gyroplane: 'slow, open rotor', jet: 'very fast', fighter: 'armed, a machine gun',
-  bomber: 'two seats: one flies, one drops bombs',
+  bomberPlane: 'two seats: one flies, one drops bombs',
   drone: 'acro, quick to crash', hovercraft: 'over land and water', helicopter: 'hovers anywhere', gunship: 'armed, hovers',
   airship: 'slow and high', paraglider: 'glides down',
   aaGun: 'stands where put, fires at the sky',

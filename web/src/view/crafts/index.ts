@@ -3,7 +3,7 @@ import type { CraftType } from '../../sim/contract/ids';
 import { show as aaGun } from './aaGun/aaGun-look';
 import { show as airship } from './airship/airship-look';
 import { show as boat } from './boat/boat-look';
-import { show as bomber } from './bomber/bomber-look';
+import { show as bomberPlane } from './bomber-plane/bomber-plane-look';
 import type { CraftLook, CraftShow } from './craft-look';
 import { show as drone } from './drone/drone-look';
 import { show as fighter } from './fighter/fighter-look';
@@ -18,7 +18,7 @@ import { show as paraglider } from './paraglider/paraglider-look';
 import { wrecked } from './wreck';
 
 const SHOWS: { readonly [K in CraftType]: CraftShow<K> } = {
-  boat, jetski, hovercraft, helicopter, paraglider, drone, floatplane, gyroplane, jet, fighter, bomber, gunship, airship, aaGun,
+  boat, jetski, hovercraft, helicopter, paraglider, drone, floatplane, gyroplane, jet, fighter, bomberPlane, gunship, airship, aaGun,
 };
 
 /** what a craft of type is to the page */

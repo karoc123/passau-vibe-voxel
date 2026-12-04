@@ -171,17 +171,17 @@ check(wide.shots === 30 && wide.hits === 0, `the same run with the nose 10° to 
 // drops a bomb (nav/arms.ts, as the page sends it) that falls on ahead with the plane's speed and bursts on the ground
 // as the air strike's bomb does: a crater, the blast on both pages; the pilot's seat drops none
 {
-  const w = await world(0.15), X0 = 150, Z0 = 250, SIGHT = mountOf(SEATS.craft.bomber, { role: 'passenger', index: 0 });
-  const GEAR = (await imp('src/sim/crafts/index.ts')).craftOf('bomber').tuning.law.GEAR;
+  const w = await world(0.15), X0 = 150, Z0 = 250, SIGHT = mountOf(SEATS.craft.bomberPlane, { role: 'passenger', index: 0 });
+  const GEAR = (await imp('src/sim/crafts/index.ts')).craftOf('bomberPlane').tuning.law.GEAR;
   const level = { turn: 0, pitch: 0, throttle: 0.8 };
-  const plane = await start(w, { x: X0, y: G + GEAR.height, z: Z0, h: Math.PI / 2, ground: true }, { turn: 0, pitch: 0, throttle: 0 }, { x: X0, z: Z0 }, 'bomber');
+  const plane = await start(w, { x: X0, y: G + GEAR.height, z: Z0, h: Math.PI / 2, ground: true }, { turn: 0, pitch: 0, throttle: 0 }, { x: X0, z: Z0 }, 'bomberPlane');
   w.T.send({ kind: 'request', request: { kind: 'walk', pose: { x: X0, y: G, z: Z0 + 4, h: 0, moving: false } } });
   for (let i = 0; i < 20; i++) { w.frame(); await settle(); }
   w.T.send({ kind: 'enterSeat', entity: { kind: 'craft', id: plane.id }, role: 'passenger' });
   for (let i = 0; i < 20; i++) { w.frame(); await settle(); }
   const seat = w.T.seat();
-  check(plane.type === 'bomber' && w.A.seat()?.role === 'pilot' && seat?.role === 'passenger' && seat.index === 0 && SIGHT?.weapon === 'bomb',
-    `a bomber made, A at its controls, T boarding from beside it takes its bomb sight (${JSON.stringify(seat)})`);
+  check(plane.type === 'bomberPlane' && w.A.seat()?.role === 'pilot' && seat?.role === 'passenger' && seat.index === 0 && SIGHT?.weapon === 'bomb',
+    `a bomber plane made, A at its controls, T boarding from beside it takes its bomb sight (${JSON.stringify(seat)})`);
   w.link.place({ x: X0, y: G + 120, z: Z0, h: Math.PI / 2, speed: 55 });
   const fly = async (n, each = () => {}) => { for (let i = 0; i < n; i++) { w.link.input(level); each(); w.frame(); w.link.frame(); await settle(); } };
   await fly(30);

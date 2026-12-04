@@ -45,8 +45,8 @@ const LAW: PlaneConfig = frozen({
   RESPAWN_THROTTLE: 0.7,
 });
 
-export const bomber = craft({
-  type: 'bomber',
+export const bomberPlane = craft({
+  type: 'bomberPlane',
   family: 'plane',
   tuning: { law: LAW, tank: frozen({ full: 300, idle: 0.1 }) },
   core: (t) => new PlaneCore(t.law, t.tank),

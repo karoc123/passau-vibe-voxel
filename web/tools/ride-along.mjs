@@ -254,7 +254,7 @@ const AIRCRAFT_ENTRY = {
   jet: { button: /^Jet$/ },
   fighter: { button: /^Combat plane$/ },
   // (in the menu's Debug alone)
-  bomber: { button: /^Bomber plane$/, debug: true },
+  bomberPlane: { button: /^Bomber plane$/, debug: true },
 };
 const unknown = AIRCRAFT.filter((t) => !AIRCRAFT_ENTRY[t]);
 if (unknown.length) check(false, `every aircraft has its button in this gate (missing: ${unknown.join(', ')})`);

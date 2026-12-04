@@ -60,7 +60,7 @@ const AIRCRAFT = Object.fromEntries(PLANES.map((id): [AircraftId, Aircraft] => {
 const FIRST = PLANES[0];
 // offered in the menu's Debug alone, in the air where the camera is (owner 2026-12-03: its stand at an airfield later;
 // in town no field near the view is long enough for its takeoff)
-const DEBUG_ONLY: readonly AircraftId[] = ['bomber'];
+const DEBUG_ONLY: readonly AircraftId[] = ['bomberPlane'];
 
 const readInvert = () => { try { return localStorage.getItem(INVERT_KEY) === '1'; } catch { return false; } };
 

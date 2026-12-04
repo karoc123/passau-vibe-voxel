@@ -12,11 +12,11 @@ import { box, orient, type CraftFrame, type CraftLook, type CraftShow } from '..
 
 const SAND = 0xc9a86b, BROWN = 0x6e4c2c, BELLY = 0xa3bccb, GLASS = 0x1c2630, DARK = 0x26282b, METAL = 0x4a4d52, RED = 0xa8281f;
 
-const LAW = craftOf('bomber').tuning.law, WHEELS = LAW.GEAR!.height;
+const LAW = craftOf('bomberPlane').tuning.law, WHEELS = LAW.GEAR!.height;
 // the engines' nacelles across, the wing's height and middle along
 const ENGINE_X = 3.0, WY = LAW.WING_Y, WZ = LAW.WING_Z;
 
-class BomberLook implements CraftLook<'bomber'> {
+class BomberPlaneLook implements CraftLook<'bomberPlane'> {
   readonly group = new THREE.Group();
   private readonly props: THREE.Group[] = [];
   private readonly lamps: { mesh: THREE.Mesh; base: THREE.Color; strobe?: boolean }[] = [];
@@ -101,7 +101,7 @@ class BomberLook implements CraftLook<'bomber'> {
     this.group.visible = false;
   }
 
-  draw(c: CraftView<CoreOf<'bomber'>>, { dt, alpha, night, now }: CraftFrame) {
+  draw(c: CraftView<CoreOf<'bomberPlane'>>, { dt, alpha, night, now }: CraftFrame) {
     const f = c.core.flight, d = c.core.drawn(alpha);
     this.group.visible = true;
     orient(this.group, d.p, this.fwd.copy(d.fwd), this.up.copy(d.up));
@@ -119,8 +119,8 @@ class BomberLook implements CraftLook<'bomber'> {
   hide() { this.group.visible = false; }
 }
 
-export const show: CraftShow<'bomber'> = {
-  look: () => new BomberLook(),
+export const show: CraftShow<'bomberPlane'> = {
+  look: () => new BomberPlaneLook(),
   name: 'Bomber plane',
   icon: 'plane',
   chase: { back: 22, up: 6, look: 40, lag: 3, rollLag: 2.5, fov: (v) => clamp(58 + (v - 30) * 0.3, 58, 72) },

@@ -39,7 +39,7 @@ export interface CraftFamilies {
   boat: 'boat'; jetski: 'boat';
   hovercraft: 'special'; helicopter: 'special'; paraglider: 'special'; gunship: 'special'; airship: 'special';
   drone: 'drone';
-  floatplane: 'plane'; gyroplane: 'plane'; jet: 'plane'; fighter: 'plane'; bomber: 'plane';
+  floatplane: 'plane'; gyroplane: 'plane'; jet: 'plane'; fighter: 'plane'; bomberPlane: 'plane';
   aaGun: 'stand';
 }
 /** a player craft's type */

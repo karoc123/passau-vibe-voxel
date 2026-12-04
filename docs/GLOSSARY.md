@@ -22,8 +22,8 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Combat plane**: the craft on the floatplane's flight with its own numbers and an MG fixed in its nose; its pilot
   aims by flying. `fighter` in code. Not "warplane" or "armed floatplane".
 - **Bomber plane**: a twin-engined plane on wheels for two: its pilot flies, the **bomb sight** in its glazed nose (the
-  second seat, a gunner's) drops the air strike's bombs, without end. Reached from the menu's Debug. `bomber` in code
-  (a craft type; the zombie that bursts is the enemy kind `bomber`). Not "bomber" alone.
+  second seat, a gunner's) drops the air strike's bombs, without end. Reached from the menu's Debug. `bomberPlane` in code.
+  Not "bomber" alone (the zombie that bursts).
 - **Passenger**: riding along in a car or craft another player drives or flies; steers nothing.
 - **Opened car**: a car drawn with someone in it: its windows see-through (**panes**), its cabin hollowed. Every other
   car keeps a solid cabin with dark glass in the same places.
