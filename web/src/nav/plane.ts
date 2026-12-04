@@ -6,7 +6,7 @@ import type { Nav } from './nav';
 import { CraftLink, type CraftContext, type CraftEnv, type CraftSpot, type PlayerCraft } from './craft';
 import type { CraftView } from '../client/sim-client';
 import { planeNose, type PlaneCore, type PlaneDrawn } from '../sim/craft/plane-core';
-import { collisionWorld, findRunwayStart, type PlaneConfig } from '../sim/craft/plane-flight';
+import { collisionWorld, findRunwayStart, startsOnGround, type PlaneConfig } from '../sim/craft/plane-flight';
 import type { CraftFamilies, CraftType } from '../sim/contract/ids';
 import { CRAFT_TYPES, craftOf } from '../sim/crafts';
 import { mountOf, mountPoint, SEATS } from '../sim/seats';
@@ -27,8 +27,8 @@ import './plane.css';
 // The plane mode: the glue round the world sim's plane (CraftLink of the plane family: its core,
 // sim/craft/plane-core.ts round plane-flight.ts, stepped on the world's clock with its collision; the local player its
 // pilot): the panel, the input (keyboard, touch, gamepad), the chase camera, the model, the crash's tint and shake. A
-// button for each aircraft of the family: in the air where the camera is (one on wheels on the ground under the
-// view), the first also afloat on the river nearest the view. An aerobatic one's stick rolls and pitches it and the
+// button for each aircraft of the family: in the air where the camera is (one whose takeoff roll is short, on its
+// wheels on the ground under the view), the first also afloat on the river nearest the view. An aerobatic one's stick rolls and pitches it and the
 // chase camera rolls with it through loops; one with a gun fixed in its nose is aimed by flying it (the gunsight's
 // dot where the nose points at the gun's range; the left mouse button, the gamepad's A or the touch button fires).
 // Entered from orbit only.
@@ -58,8 +58,8 @@ const AIRCRAFT = Object.fromEntries(PLANES.map((id): [AircraftId, Aircraft] => {
 })) as Record<AircraftId, Aircraft>;
 // the first in the panel: in the air where the camera is, or afloat on the river nearest the view
 const FIRST = PLANES[0];
-// offered in the menu's Debug alone, in the air where the camera is (owner 2026-12-03: its stand at an airfield later;
-// in town no field near the view is long enough for its takeoff)
+// offered in the menu's Debug alone, in the air where the camera is (owner 2026-12-03); else it is met at its stand on
+// an airfield's runway
 const DEBUG_ONLY: readonly AircraftId[] = ['bomberPlane'];
 
 const readInvert = () => { try { return localStorage.getItem(INVERT_KEY) === '1'; } catch { return false; } };
@@ -199,7 +199,7 @@ export class PlaneMode implements PlayerCraft {
     const pos = this.camera.position, look = this.target.clone().sub(pos);
     let x = pos.x, z = pos.z, heading = Math.atan2(look.x, look.z);
     // (one on wheels starts on the ground under the view)
-    if (type.cfg.GEAR && !air) ({ x, z } = this.target);
+    if (startsOnGround(type.cfg) && !air) ({ x, z } = this.target);
     if (water) {
       const r = nearestRiver(this.env.river() ?? [], this.target.x, this.target.z);
       if (!r) { this.panel.say('No river near the view', 2500); return; }
@@ -217,7 +217,7 @@ export class PlaneMode implements PlayerCraft {
       this.rig.begin(ENTER_MS);
     }
     // (clear of the map's wall: ~5 s of flight at the start's speed)
-    const c = this.type.cfg, ground = !!c.GEAR && !s.air, m = c.EDGE + (ground ? 5 : Math.max(230, 5 * c.RESPAWN_SPEED));
+    const c = this.type.cfg, ground = startsOnGround(c) && !s.air, m = c.EDGE + (ground ? 5 : Math.max(230, 5 * c.RESPAWN_SPEED));
     this.start = { x: clamp(s.x, m, this.meta.W - m), z: clamp(s.z, m, this.meta.D - m), y: s.y ?? 200, heading: s.h ?? 0, water: !!s.water && c.WATER_SPEED > 0, ground, at: performance.now() };
     if (s.water) { this.start.x = s.x; this.start.z = s.z; }
     this.phase = 'loading';

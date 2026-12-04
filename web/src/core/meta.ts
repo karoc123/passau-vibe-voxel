@@ -61,9 +61,25 @@ export interface Meta {
   jets?: [number, number, number][];
   labels: Label[];
   views: Record<string, View>;
+  // the airfields (scripts/airfields.py), absent on a map without them: the planes' stands (sim/stand-finder.ts)
+  airfields?: Airfield[];
   sources: { osm: string };
   // the world's identity (scripts/world_id.py; docs/adr/0001-world-layers.md): what edits are checked against
   world?: WorldId;
+}
+
+/** an airfield: its strip from its take-off end (start) to its far end (map cells), its width (m), its ground's top
+ * (m over the volume's floor), its take-off heading (rad), its planes' stands (type, place, heading) */
+export interface Airfield {
+  key: string;
+  name: string;
+  kind: 'grass' | 'paved';
+  start: [number, number];
+  end: [number, number];
+  width: number;
+  y: number;
+  heading: number;
+  planes: { t: string; x: number; z: number; h: number }[];
 }
 
 // meta.json world: buildId hashes the contents of tiles/1 and 1f (the L0 base build); edits are addressed in the project

@@ -7,7 +7,8 @@
 // launched off its cliff. With every player gone far, the untouched vehicles go at once and the used ones once the
 // keeping has run out. On the real data (when there): cars and crafts stocked round the cathedral, off the roads (no
 // car of the traffic stops for one), a car taken from its stand, nothing sent again of what stands; every craft
-// type taken from a stand there and round the Veste Oberhaus moves off it, the ones stocked on land clear of the voxels.
+// type taken from a stand there and round the Veste Oberhaus moves off it, the ones stocked on land clear of the voxels;
+// each airfield's planes taken from their stands lift off before their strip's end and climb away.
 // The data build's stands (tools/bake-stands.mjs): baked on the synthetic world they are those the host found there;
 // a host given them stocks only near a player, the page (view/stands-view.ts) draws the far ones itself, and a player
 // coming at 45 m/s from 400 m sees the helicopter all the way (its stand drawn, then the real one at the same pose,
@@ -279,6 +280,49 @@ else {
     moved.push(`${type} ${A.c.seat()?.entity.id === id && d > 8 ? '' : 'NOT '}off, ${d.toFixed(0)} m`); if (verbose) console.log(type, JSON.stringify(s.spot), JSON.stringify(p1), JSON.stringify(A.c.seat()), JSON.stringify(sim.crafts.get(id)?.core.save?.()).slice(0, 600));
   }
   check(moved.every((m) => !m.includes('NOT') && !m.includes('none')), `every craft type taken from its stand moves off it in 3 s (${moved.join(', ')})`);
+
+  // Each airfield's planes (meta.json airfields), taken from their stands and flown straight on at full throttle, the
+  // stick pulled from their takeoff speed on and then held to a gentle climb: each is off its strip before the strip's
+  // end and 30 m over it within 600 m past that, whole
+  for (const f of data.meta.airfields ?? []) {
+    const len = Math.hypot(f.end[0] - f.start[0], f.end[1] - f.start[1]);
+    const ux = (f.end[0] - f.start[0]) / len, uz = (f.end[1] - f.start[1]) / len, mx = (f.start[0] + f.end[0]) / 2, mz = (f.start[1] + f.end[1]) / 2;
+    const along = (p) => (p.x - f.start[0]) * ux + (p.z - f.start[1]) * uz;
+    const flown = [];
+    for (const pl of f.planes) {
+      A.c.send({ kind: 'leaveSeat' });
+      // (beside the strip's middle, away from the planes' side of it)
+      walk(A, mx - uz * 40, f.y, mz + ux * 40);
+      let s;
+      for (let i = 0; i < 40 && !s; i++) {
+        await P.tick(15);
+        s = [...sim.stands.all()].find((t) => t.type === pl.t && t.vehicle !== null && Math.hypot(t.spot.x - pl.x, t.spot.z - pl.z) < 3);
+      }
+      if (!s) { flown.push(`${pl.t} NOT stocked`); continue; }
+      const id = s.vehicle, p0 = { ...sim.crafts.get(id).core.pose }, q = beside(craftBox(pl.t, p0));
+      walk(A, q.x, p0.y, q.z);
+      await P.tick(5);
+      A.c.send({ kind: 'enterSeat', entity: { kind: 'craft', id }, role: 'pilot' });
+      await P.tick(3);
+      const c = sim.crafts.get(id), fl = c.core.flight, law = c.core.cfg, since = sim.tick;
+      let off = null, top = -Infinity, at = 0;
+      for (let i = 0; i < 2400 && sim.crafts.get(id) === c && fl.state !== 'crashed'; i++) {
+        // (on the ground the stick pulled from the takeoff speed on; then the path held 8 deg up, as plane-checks' holdPath)
+        const pitch = fl.state === 'ground' ? (fl.v >= law.V_TAKEOFF ? 0.7 : 0) : Math.max(-1, Math.min(1, (0.14 - fl.gamma) * 4 / law.PITCH_RATE));
+        A.c.send({ kind: 'seatInput', role: 'pilot', input: { turn: 0, pitch, throttle: 1 } });
+        await P.tick(1);
+        if (off === null && fl.state === 'air') off = along(fl.p);
+        at = along(fl.p);
+        if (off !== null) top = Math.max(top, fl.p.y - f.y);
+        if (top >= 30) break;
+      }
+      const whole = sim.crafts.get(id) === c && fl.state === 'air' && sim.lives.hp(`craft:${id}`) === undefined;
+      const ok = whole && off !== null && off < len && top >= 30 && at < len + 600;
+      const crash = A.c.eventsSince(since).find((e) => e.kind === 'craft' && e.e.type === 'crash')?.e;
+      flown.push(`${pl.t} ${ok ? '' : 'NOT '}off at ${off === null ? '-' : off.toFixed(0)} m, 30 m up at ${at.toFixed(0)} m (${fl.state}${crash ? ` into ${crash.what}` : ''})`);
+    }
+    check(flown.length > 0 && flown.every((m) => !m.includes('NOT')), `${f.name} (${f.kind}, ${len.toFixed(0)} m): each plane taken from its stand lifts off before the strip's end and climbs away whole (${flown.join(', ')})`);
+  }
   host.dispose();
 
   // The cost: 4 players arriving by the cathedral at once on a host as the network's (its node files read off its

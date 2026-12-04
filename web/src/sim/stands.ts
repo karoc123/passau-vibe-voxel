@@ -84,7 +84,7 @@ export class Stands {
   /** baked: the stands the data build found (sim/stands-file.ts readStands), null: found here */
   constructor(private readonly w: StandWorld, baked: readonly StandSpot[] | null) {
     if (baked) for (const s of baked) this.add({ ...s, vehicle: null, due: 0 });
-    this.finder = baked ? null : new StandFinder({ roads: w.roads, berths: [], boat: w.tuning.crafts.boat.law });
+    this.finder = baked ? null : new StandFinder({ roads: w.roads, berths: [], boat: w.tuning.crafts.boat.law, airfields: w.meta.airfields ?? [] });
   }
 
   get tuning() { return this.w.tuning.stands; }
