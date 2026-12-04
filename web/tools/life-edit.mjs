@@ -16,7 +16,8 @@
 //          (two nodes) stays while one focus of several is near either node, and both go together once none has been
 //          for the delay; a blast's crater stays with no focus near.
 // In every one, every tick: nothing drawn in an edited box stands more than 1 m over the ground there without coming
-// down for more than HOVER_S s (cars: their kinematic pose, or their body's; people: on their path); no body tracks a
+// down for more than HOVER_S s (cars: their kinematic pose, or their body's, over the ground under any point of their
+// lowest face: a wreck lodged across a crater narrower than it is on its rim; people: on their path); no body tracks a
 // car further than NEAR * 1.15 from an edit. Before the edit (WARM s): no body, no collider, nothing stepped (zero cost).
 //   players  two players by id, each through a session (sim/server/sim-server.ts SimServer.connect: the host stamps the player
 //          on its commands; follow, enterSeat, seatInput, leaveSeat; no physics): the commands wait for
@@ -71,7 +72,7 @@ const { SimServer } = await load('sim/server/sim-server.ts');
 // (a client's own hello for a bare SimServer: no build, as the server says none)
 const { hello } = await load('sim/hello.ts'), ownHello = hello(null);
 const sessionsOf = (sim, ...players) => { const server = new SimServer(sim, null); return Object.fromEntries(players.map((p) => [p, server.connect(p)])); };
-const LP = await load('physics/rapier/life-phys.ts'), VH = await load('sim/vehicles.ts');
+const LP = await load('physics/rapier/life-phys.ts'), VH = await load('sim/vehicles.ts'), V = await load('core/vec.ts');
 const WE = LP.worldEdits, LY = await load('core/layers.ts'), TC = await load('core/tile-cache.ts');
 const td = unpackTraffic(JSON.parse(fs.readFileSync(`${DATA}traffic.json`, 'utf8')));
 const RAPIER = (await import('@dimforge/rapier3d-compat')).default;
@@ -158,8 +159,26 @@ function drawn(ctx, c) {
   return P.get(c.id);
 }
 
-// how far a car's lowest edge is under its drawn ground point (m, <= 0): 0 on its wheels; lying on its side (a van
-// fallen into a hole) its flank is the bottom, half its width under the point (its model's box, sim/vehicles.ts)
+// the lowest face of a car's model box (sim/vehicles.ts) as drawn, its corners and centre (map metres): its bottom on
+// its wheels, its flank lying on its side (a van fallen into a hole). Its drawn rotation as the body's (heading,
+// then pitch, then roll: physics/rapier/life-phys.ts poseRotation), its ground point the box's bottom's centre.
+function underside(ctx, c) {
+  const d = rp(ctx, c), m = VH.modelHalf(VH.vehicleOf(c));
+  const q = V.axisAngle(V.quat(), V.vec3(0, 1, 0), d.h ?? 0);
+  V.quatMul(q, q, V.axisAngle(V.quat(), V.vec3(1, 0, 0), -(d.pitch ?? 0)));
+  V.quatMul(q, q, V.axisAngle(V.quat(), V.vec3(0, 0, 1), d.roll ?? 0));
+  const axes = [[V.rotate(V.vec3(1, 0, 0), q), m.x], [V.rotate(V.vec3(0, 1, 0), q), m.y], [V.rotate(V.vec3(0, 0, 1), q), m.z]];
+  const k = axes.reduce((b, a, i) => (Math.abs(a[0].y) > Math.abs(axes[b][0].y) ? i : b), 0);
+  const [n, hn] = axes[k], s = n.y > 0 ? -hn : hn, [[u, hu], [v, hv]] = axes.filter((_, i) => i !== k), up = axes[1][0];
+  const f = { x: d.x + up.x * m.y + n.x * s, y: d.y + up.y * m.y + n.y * s, z: d.z + up.z * m.y + n.z * s };
+  const pts = [f];
+  for (const a of [-1, 1]) for (const b of [-1, 1]) pts.push({ x: f.x + u.x * hu * a + v.x * hv * b, y: f.y + u.y * hu * a + v.y * hv * b, z: f.z + u.z * hu * a + v.z * hv * b });
+  return pts;
+}
+const lowest = (pts) => Math.min(...pts.map((p) => p.y));
+// how far a car's lowest edge across its roll is under its drawn ground point (m, <= 0): 0 on its wheels, lying on its
+// side half its width under it (its pitch's ends left out: a wreck's nose pushed through the ground's shell of voxels
+// lies under the ground there)
 function lowEdge(ctx, c) {
   const d = rp(ctx, c), m = VH.modelHalf(VH.vehicleOf(c)), r = d.roll ?? 0, k = Math.cos(d.pitch ?? 0);
   let low = 0;
@@ -173,9 +192,11 @@ function watcher(ctx) {
   let farBody = 0, farWhat = '';
   const P = { x: 0, y: 0, z: 0 };
   const inBox = (x, z) => T.edits.some((b) => x >= b[0] - 2 && z >= b[1] - 2 && x < b[2] + 2 && z < b[3] + 2);
-  const look = (k, o, x, y, z) => {
+  // (at: where it is drawn; pts: the points it stands on, over the ground under the nearest of them)
+  const look = (k, o, at, pts = [at]) => {
+    const { x, z } = at;
     if (!inBox(x, z)) { hover.delete(o); return; }
-    const over = y - W.support(x, z, y + 0.5), down = lastY.has(o) && y < lastY.get(o) - 1e-3;
+    const y = lowest(pts), over = Math.min(...pts.map((p) => p.y - W.support(p.x, p.z, p.y + 0.5))), down = lastY.has(o) && y < lastY.get(o) - 1e-3;
     lastY.set(o, y);
     if (over > 1 && !down) {
       const h = (hover.get(o) ?? 0) + STEP;
@@ -185,8 +206,8 @@ function watcher(ctx) {
   };
   return {
     tick() {
-      for (const c of [...T.cars, ...T.detachedCars]) { const p = drawn(ctx, c); look(`car ${c.id}${phys.owns(c) ? ' (body)' : ''}`, c, p.x, p.y + lowEdge(ctx, c), p.z); }
-      for (const p of [...T.people, ...T.riders]) { T.personPoint(p, 0, P); look('person', p, P.x, P.z, P.y); }
+      for (const c of [...T.cars, ...T.detachedCars]) look(`car ${c.id}${phys.owns(c) ? ' (body)' : ''}`, c, drawn(ctx, c), underside(ctx, c));
+      for (const p of [...T.people, ...T.riders]) { T.personPoint(p, 0, P); look('person', p, { x: P.x, y: P.z, z: P.y }); }
       for (const b of phys.bodies.values()) {
         if (b.state !== 'track') continue;
         const d = phys.editDist(b.car.geo.cx, b.car.geo.cy);
