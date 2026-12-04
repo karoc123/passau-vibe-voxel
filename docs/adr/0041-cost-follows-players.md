@@ -18,13 +18,11 @@ a wish. A host that simulates the whole city cannot grow with the map.
   dynamic spacing, worked out by every page.
 - **Overload order.** Over its tick the host first thins the ambient people, then the cars, then lowers the send rate
   of other players' agents. It never touches the player's own vehicle, and the clock never goes into slow motion.
-- **Solo play always runs in a Web Worker.** The page talks to its own worker the way it talks to a remote host. No
-  in-thread mode exists beside it.
+- **Solo play always runs in a Web Worker.** The page talks to its own worker the way it talks to a remote host.
 - **No bit-exact determinism.** Runs must agree within tolerances, not bit for bit. Nothing replays a run.
 - **WebSocket first.** Snapshots are self-contained and inputs are sent redundantly, so datagrams (WebTransport)
   become a transport swap later, not a redesign.
-- **No persistence.** A host restart starts the world afresh. Edits and left vehicles are kept by presence, in
-  memory.
+- **No persistence.** A host restart starts the world afresh; edits and left vehicles are kept by presence.
 - **Orbit mode counts as a presence**, unseen by the others.
 
 ## Why
