@@ -376,8 +376,8 @@ def defect_checks(ws, fx):
     Boxes are half-open [x0, z0, x1, z1] on the project grid. Road and water heights are metres above
     the map base (a road's: its surface, over a bore or a covered passage the street, not the floor under it,
     data/ground.npz g). Deck height is clearance above the water; bridge: a deck over land, its surface above the map
-    base. Dry: no water in the box (land the rivers from the terrain model must not take). Every column must have the
-    expected surface.
+    base; paved_deck: the same, its top voxel no lawn, soil or leaves. Dry: no water in the box (land the rivers from
+    the terrain model must not take). Every column must have the expected surface.
     """
     checks = json.loads((SCRIPTS / "fixtures/road-defects.json").read_text()).get(fx.name, [])
     if not checks:
@@ -417,10 +417,18 @@ def defect_checks(ws, fx):
                 height, present, top = d, np.isfinite(d), np.rint(np.nan_to_num(d))
             elif kind == "dry":  # land, no water: ground of any height
                 height, present, top = g, ~water[r, c], g
+            elif kind == "paved_deck":  # a deck over land, its face paved: no lawn or soil on it
+                d = deck[r, c]
+                height, present, top = d, np.isfinite(d), np.rint(np.nan_to_num(d))
             else:
                 raise Failed(f"{check['name']}: unknown surface {kind!r}")
             # A raster can mark a surface even if the finished volume has a hole in it.
-            present &= (top > 0) & (top <= meta["H"]) & (vol[np.clip(top.astype(int) - 1, 0, meta["H"] - 1), r, c] != 0)
+            face = vol[np.clip(top.astype(int) - 1, 0, meta["H"] - 1), r, c]
+            present &= (top > 0) & (top <= meta["H"]) & (face != 0)
+            if kind == "paved_deck":
+                from constants import M_GRASS, M_LEAF, M_SOIL
+                mat = np.array([e[3] for e in json.loads((ws / "scripts/palette.json").read_text())["palette"]])
+                present &= ~np.isin(mat[face], (M_GRASS, M_SOIL, M_LEAF))
             low, high = patch.get("min_m", -np.inf), patch.get("max_m", np.inf)
             failed = ~present | (height < low) | (height > high)
             if failed.any():

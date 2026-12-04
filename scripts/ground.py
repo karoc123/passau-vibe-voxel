@@ -29,7 +29,7 @@ from scipy import ndimage
 from shapely.geometry import Point
 from shapely.strtree import STRtree
 
-from ways import MAIN_ROADS, ROADS, layer_of, num, underground, way_width
+from ways import MAIN_ROADS, ROADS, layer_of, level_of, num, underground, way_width
 
 T = dict(
     # walls: the terrain's drop within a cell's neighbours that makes a wall (m); the share of it within 3 x 3 (else a
@@ -46,8 +46,9 @@ T = dict(
     # sag: the depth of a carriageway's trench under the surface model (m), the widest stretch (m), the rim taken with it
     # (m) from the depth (m), the surface model's spread over 3 x 3 (m), no lift within this of a tunnel's portal (m)
     sag_depth=(1, 7), sag_span=150, sag_side=6, sag_rim=0.4, sag_smooth=0.6, sag_portal=12,
-    # open cut: a layer -1 way this far under the ground (m) this far to its sides (m), at least this long (m)
-    cut_depth=2, cut_side=(6, 24), cut_len=10,
+    # open cut: a layer or level -1 way this far under the ground (m) this far to its sides (m), at least this long
+    # (m); a minor road's line with ground returns on this share of its cells at least
+    cut_depth=2, cut_side=(6, 24), cut_len=10, cut_open=0.6,
     # bridgehead: the ramp down from the deck (rise per metre), grown at most this far (m) from a bridge's end within
     # bh_seed (m); the terrain this far under the surface model (m), level within bh_flat over 3 x 3 (m); a piece of at
     # least bh_cells cells
@@ -100,12 +101,18 @@ def _node(p_):
     return round(p_[0], 3), round(p_[1], 3)
 
 
+def on_ground(t):
+    """a carriageway on the ground: a road class, not on a bridge nor underground (ways.underground: a tunnel, covered,
+    a layer or a level below 0 ...; an open cut has its layer and level set to 0 by then). A level -1 ramp down to an
+    underground car park had been graded by its own test (the layer's, not the level's) while the volume left it out:
+    the ground beside it banked down into its trench, a fountain's basin by it stepped down with it"""
+    return t.get("highway") in ROADS and t.get("bridge") in (None, "no") and not underground(t) and way_width(t) > 0
+
+
 def carriageway_mask(ctx):
-    """the carriageways on the ground: road classes, not in a tunnel, covered or on a bridge, their drawn width"""
+    """the carriageways on the ground (on_ground), their drawn width"""
     m = np.zeros((ctx.D, ctx.W), np.uint8)
-    ctx.burn(m, [(l_.buffer(way_width(t_) / 2, cap_style="flat"), 1) for _, t_, l_ in ctx.osm.lines
-                 if t_.get("highway") in ROADS and t_.get("tunnel") in (None, "no") and t_.get("covered") in (None, "no")
-                 and t_.get("bridge") in (None, "no") and layer_of(t_) >= 0 and way_width(t_)])
+    ctx.burn(m, [(l_.buffer(way_width(t_) / 2, cap_style="flat"), 1) for _, t_, l_ in ctx.osm.lines if on_ground(t_)])
     return m
 
 
@@ -356,24 +363,37 @@ def sag(ctx):
 
 
 def open_cut(ctx):
-    """A carriageway or a railway tagged one layer down but with no tunnel is an open cut (a sunken expressway, a
-    railway cutting): it had been left out as if underground. Where the ground along it stands 2 m or more under the
-    ground 6-24 m to its sides (a dual carriageway's cut is 30 m wide), it is drawn and driven: its id in ctx.open_cut,
-    and its layer set to 0 in the tags (every later test of voxelize.py, ways.underground included, sees a way on the
-    ground). The ground is not changed"""
-    g, (w0, w1) = ctx.g, T["cut_side"]
+    """A carriageway or a railway tagged a layer or a level down but with no tunnel is an open cut (a sunken expressway,
+    a railway cutting, a ramp down to an underground car park): it had been left out as if underground, and the
+    terrain model's trench along it stood unpaved, its contours stepping down in whatever the land round it was
+    painted. Where the ground along it stands 2 m or more under the ground 6-24 m to its sides (a dual carriageway's
+    cut is 30 m wide), it is drawn, graded and driven: its id in ctx.open_cut, and its layer and level set to 0 in the
+    tags (every later test of voxelize.py, ways.underground included, sees a way on the ground). A minor road (a
+    service road's ramp) also needs the laser to have seen the ground on most of its line: open to the sky, not a
+    garage's aisle under a building. The ground is not changed"""
+    g, (w0, w1), ng = ctx.g, T["cut_side"], ctx.n_ground
     for oid, t, line in ctx.osm.lines:
-        if not ((t.get("highway") or "").replace("_link", "") in MAIN_ROADS or t.get("railway") == "rail"):
+        hw = (t.get("highway") or "").replace("_link", "")
+        if not (t.get("highway") in ROADS or t.get("railway") == "rail"):
             continue
-        if layer_of(t) >= 0 or t.get("tunnel") not in (None, "no") or t.get("covered") not in (None, "no") \
-                or t.get("location") == "underground" or t.get("indoor") == "yes" or line.length < T["cut_len"]:
+        if (layer_of(t) >= 0 and level_of(t) >= 0) or t.get("tunnel") not in (None, "no") \
+                or t.get("covered") not in (None, "no") or t.get("location") == "underground" \
+                or t.get("indoor") == "yes" or line.length < T["cut_len"]:
             continue
+        minor = hw not in MAIN_ROADS and t.get("railway") != "rail"
         rr_, cc_ = ctx.cells_of(line.buffer(1.5, cap_style="flat"))
         sr, sc = ctx.cells_of(line.buffer(w1, cap_style="flat").difference(line.buffer(w0, cap_style="flat")))
-        if len(rr_) and len(sr) and np.percentile(g[sr, sc], 85) - np.median(g[rr_, cc_]) >= T["cut_depth"]:
-            ctx.open_cut.add(oid)
-            t["layer"] = "0"
-    ctx.note("open cuts (layer -1, no tunnel) drawn:", len(ctx.open_cut))
+        # (a ramp's trench deepens along it: its deep end, not its middle)
+        if not (len(rr_) and len(sr) and np.percentile(g[sr, sc], 85) - np.percentile(g[rr_, cc_], 15 if minor else 50)
+                >= T["cut_depth"]):
+            continue
+        if minor and (ng is None or (ng[rr_, cc_] > 0).mean() < T["cut_open"]):
+            continue
+        ctx.open_cut.add(oid)
+        t["layer"] = "0"
+        if level_of(t) < 0:
+            t["level"] = "0"
+    ctx.note("open cuts (a layer or level below 0, no tunnel) drawn:", len(ctx.open_cut))
     return g
 
 
@@ -602,7 +622,7 @@ def grade(ctx):
     Beside it (gr_side m past its edge: the sidewalk's or the shoulder's strip) the ground takes the nearest graded
     cell's level, and over gr_bank m past that it runs back to the terrain on a smooth bank; where the terrain stands
     more than gr_wall m off the street, a retaining wall a metre past the strip instead (the drop or the rise whole,
-    not a steep slope of stairs). Not under a building, a bridge, a railway or another carriageway.
+    not a steep slope of stairs). Not under a building, a bridge, a railway, a pool or another carriageway.
 
     The made levels are the caps' source there (ctx.rsrc, data/surface.npz rsrc; the voxels: them rounded): what is
     drawn and driven is the made street, not the terrain model's cross-slope under it."""
@@ -626,9 +646,7 @@ def grade(ctx):
         hw_ = t_.get("highway", "")
         return GR_RANK.get(hw_.replace("_link", ""), 0) * 2 - hw_.endswith("_link")
 
-    ways_ = sorted(((o_, t_, l_) for o_, t_, l_ in osm.lines
-                    if t_.get("highway") in ROADS and t_.get("tunnel") in (None, "no") and t_.get("covered") in (None, "no")
-                    and t_.get("bridge") in (None, "no") and layer_of(t_) >= 0 and way_width(t_) and l_.length >= 2),
+    ways_ = sorted(((o_, t_, l_) for o_, t_, l_ in osm.lines if on_ground(t_) and l_.length >= 2),
                    key=lambda w_: (-rank(w_[1]), w_[0]))
     n_bent = 0
     for _, t_, l_ in ways_:
@@ -685,14 +703,16 @@ def grade(ctx):
     rsrc = np.where(ok, to, np.nan)
     # the strip and the bank beside the carriageways: each cell by the nearest graded cell's level
     side, bank = T["gr_side"], T["gr_bank"]
-    rails = np.zeros((D, W), np.uint8)
-    ctx.burn(rails, [(l_.buffer(3), 1) for _, t_, l_ in osm.lines if t_.get("railway") in RAILS])
+    apart = np.zeros((D, W), np.uint8)
+    ctx.burn(apart, [(l_.buffer(3), 1) for _, t_, l_ in osm.lines if t_.get("railway") in RAILS])
+    # (nor a pool's ground: a fountain's basin beside a ramp's trench had stepped down into it, its water in terraces)
+    ctx.burn(apart, [(a_, 1) for _, _, t_, a_ in osm.areas if t_.get("natural") == "water" or "water" in t_])
     if ok.any():
         dist, (ir, ic) = ndimage.distance_transform_edt(~ok, return_indices=True)
         e = dist - 0.5  # (m past the carriageway's edge, near enough: from the nearest graded cell's middle)
         with np.errstate(invalid="ignore"):
             band = (dist > 0) & (e <= side + bank) & ~np.isfinite(to) & (keep == 0) & ~bm & ~ctx.corridor \
-                & (rails == 0) & (g > riv + 1)
+                & (apart == 0) & (g > riv + 1)
         pv = to[ir, ic]
         dz = h0 - pv
         f = np.clip((e - side) / bank, 0, 1)
@@ -871,7 +891,7 @@ def _test():
                 osm=types.SimpleNamespace(lines=list(lines), areas=list(areas)), note=lambda *a: None, burn=burn,
                 cells_of=lambda geom, all_touched=False, fallback=True: cells(geom, D, W, all_touched, fallback),
                 river_level=lambda r, c_: np.full((D, W), -100.0), src=np.full((D, W), np.nan, np.float32),
-                corridor=np.zeros((D, W), bool))
+                corridor=np.zeros((D, W), bool), open_cut=set())
         c.g = np.round(dtm).astype(np.int32)
         return c
 
@@ -1016,6 +1036,35 @@ def _test():
     check("a deck over a road under it leaves the road's clearance under its slab, the full slab elsewhere",
           (lo[98:104, 95:107] - g[98:104, 95:107] >= T["ub_clear"]["road"]).all() and (lo[70, 95:107] == 11).all(),
           np.unique(lo[98:104, 95:107] - g[98:104, 95:107]).tolist())
+
+    # a ramp down to an underground car park, mapped level -1 (no tunnel): from a square at 20 m down 3 m along 30 m in
+    # a trench 5 m wide, its end at the garage's portal; a fountain's basin along its side; and the garage's aisle,
+    # level -1 too, under the square (the laser sees the square's ground over it)
+    dtm = np.full((200, 200), 20.0)
+    dtm[97:103, 60:90] = 20 - 3 * (cols[97:103, 60:90] - 60) / 30
+    ramp = {"highway": "service", "level": "-1", "incline": "down"}
+    aisle = {"highway": "service", "service": "parking_aisle", "level": "-1"}
+    basin = (5, "way", {"natural": "water", "water": "basin"}, box(60, 103, 90, 106))
+    c = ctx_of(dtm, dtm, np.full((200, 200), 5), lines=[(1, ramp, LineString([(55, 100), (90, 100)])),
+                                                         (2, aisle, LineString([(90, 100), (140, 100)]))],
+               areas=[basin])
+    open_cut(c)
+    g0 = c.g.copy()
+    g = grade(c)
+    check("a ramp down to a car park, mapped a level down but open to the sky, is drawn and graded (an open cut); the "
+          "garage's aisle under the square stays underground", c.open_cut == {1} and not underground(ramp)
+          and underground(aisle) and np.isfinite(c.rsrc[99:102, 62:88]).all()
+          and np.isnan(c.rsrc[99:102, 100:140]).all(),
+          (sorted(c.open_cut), ramp))
+    check("... a pool beside it keeps its ground (no bank stepping down into the trench)",
+          (g[103:106, 60:90] == g0[103:106, 60:90]).all(), int(np.abs(g[103:106, 60:90] - g0[103:106, 60:90]).max()))
+    # the same ramp under a building's roof: the laser saw no ground on it; not an open cut, not graded
+    c = ctx_of(dtm, dtm, np.where(np.abs(rows - 100) < 4, 0, 5),
+               lines=[(1, {"highway": "service", "level": "-1"}, LineString([(55, 100), (90, 100)]))])
+    open_cut(c)
+    g0 = c.g.copy()
+    check("a minor road a level down that the laser saw no ground on stays underground, and its trench as it was",
+          not c.open_cut and (grade(c) == g0).all() and np.isnan(c.rsrc).all())
     return ok
 
 

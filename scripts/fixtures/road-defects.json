@@ -6,6 +6,18 @@
         {"kind": "dry", "box": [1228, 622, 1262, 646], "max_m": 9},
         {"kind": "bridge", "box": [1236, 628, 1256, 644], "min_m": 17, "max_m": 18}
       ]
+    },
+    {
+      "name": "Schanzlbrücke's deck paved where a crossing tagged surface=grass runs over its asphalt (no strip of lawn and earth on it)",
+      "patches": [
+        {"kind": "paved_deck", "box": [1248, 630, 1262, 650], "min_m": 17, "max_m": 18}
+      ]
+    },
+    {
+      "name": "Ramp down to the car park under the Klostergarten (level -1, open to the sky) drawn as a carriageway down its trench",
+      "patches": [
+        {"kind": "road", "box": [1318, 1034, 1321, 1036], "min_m": 16, "max_m": 21}
+      ]
     }
   ],
   "b85": [
