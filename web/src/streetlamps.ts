@@ -3,7 +3,7 @@ import { Built } from './core/built';
 
 // OSM maps few of Passau's street lamps (123, most on the bridges), so the lanes and alleys stood dark. Every street and
 // footway in the built-up town is lit: a pool every ~26 m along it, unless a lamp (mapped or placed) is already within
-// 16 m -- a road mapped both ways, or a pavement beside it, gets one row. Only the light is drawn; there is no lamp post.
+// 16 m -- a road mapped both ways, or a pavement beside it, gets one row. Each stands where it is drawn (lamp-posts.ts).
 // Out of town they stay dark: a footpath through the woods or the grass (the Oberhaus slope, the parks), with next to no
 // building beside it and not along a river (the promenades, the Dreiflüsseeck's, stay lit), and a road through the
 // woods or the fields.

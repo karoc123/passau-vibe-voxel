@@ -1,31 +1,34 @@
 import * as THREE from 'three';
 import { lampColour } from './lamplight';
 import { cutFogGlsl, FOG_CUT } from './daylight';
+import { LAMP_TOP } from './lamp-posts';
 
 /** a point of light: where (world: x, height, z) and its colour (sRGB 0..255) */
 export type Head = { x: number; y: number; z: number; rgb: readonly [number, number, number] };
 
-/** the street lamps' heads (x, y, ground: map cells), 4.5 m over the street */
+/** the street lamps' far dots (x, y, ground: map cells), at their housings' height over the street */
 export const streetHeads = (lamps: [number, number, number][], origin: readonly [number, number] = [0, 0]): Head[] =>
-  lamps.map(([x, y, z]) => ({ x, y: z + 4.5, z: y, rgb: lampColour(x, y, origin) }));
+  lamps.map(([x, y, z]) => ({ x, y: z + LAMP_TOP, z: y, rgb: lampColour(x, y, origin) }));
 
-// The heads of the street lamps placed along the streets (lamplight.ts: their pools are in the lamp
-// map, and they have no post): a soft point of light 4.5 m over the street, in the lamp's colour, bright enough at night
-// for the bloom to give it a halo; the airfields' runway lights (runway-lights.ts) the same, smaller. A point sprite
+// The street lamps placed along the streets seen from afar, where their posts (lamp-posts.ts) are not drawn: a soft
+// point of light at the housing's height, in the lamp's colour, bright enough at night for the bloom to give it a halo,
+// faded out towards the eyes where the lamp itself is drawn (near: no point floats where a lamp stands); the airfields'
+// runway lights (runway-lights.ts) the same, smaller, near too. A point sprite
 // ~0.75 m across (uSize), never under ~2.5 pixels (its light spread over them
 // instead, so a far street is a string of faint dots, not of sparks). Drawn after the city, tested against its depth
 // and writing none; added to the colour only, so the scene's alpha (the reflections' and the AO's marks) is untouched.
 // (beyond the view distance, daylight.ts, the lamps fade with the city: they are drawn without fog)
 const VERT = `${cutFogGlsl('viewMatrix')}
 attribute vec3 color;
-uniform float uScale; uniform float uOn; uniform float uSize;
+uniform float uScale; uniform float uOn; uniform float uSize; uniform vec2 uNear;
 varying vec3 vCol;
 void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
   float px = uSize * uScale / max(-mv.z, 1.0), s = max(px, 2.5);
   gl_PointSize = min(s, 64.0);
-  vCol = color * uOn * 5.0 * (px / s) * mix(1.0, px / s, 0.5) * (1.0 - cutFog(mv.xyz));
+  float near = uNear.y > 0.0 ? smoothstep(uNear.x, uNear.y, length(mv.xyz)) : 1.0;
+  vCol = color * uOn * near * 5.0 * (px / s) * mix(1.0, px / s, 0.5) * (1.0 - cutFog(mv.xyz));
 }`;
 const FRAG = `
 varying vec3 vCol;
@@ -48,9 +51,9 @@ export class LampHeads {
   private readonly cells = new Map<number, THREE.Points>();
   private windowKey = '';
 
-  // size: a head's width (m)
-  constructor(scene: THREE.Scene, heads: Head[], name: string, size = 0.75) {
-    this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { uScale: { value: 500 }, uOn: { value: 0 }, uSize: { value: size }, fogCut: { value: FOG_CUT } },
+  // size: a head's width (m); near: from and to how far (m) from the eyes it fades in (none: drawn at any distance)
+  constructor(scene: THREE.Scene, heads: Head[], name: string, size = 0.75, near: readonly [number, number] = [0, 0]) {
+    this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { uScale: { value: 500 }, uOn: { value: 0 }, uSize: { value: size }, uNear: { value: new THREE.Vector2(...near) }, fogCut: { value: FOG_CUT } },
       depthWrite: false, transparent: true, fog: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
       blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
     const scale = (renderer: THREE.WebGLRenderer, _s: THREE.Scene, camera: THREE.Camera) => {
