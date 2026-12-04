@@ -79,6 +79,25 @@ def rdir(w):
     return CACHE / f"{w.r0}_{w.c0}"
 
 
+LINKED = ("core.npz", "vol.npz")  # a region's large files, which only its own build writes
+
+
+def own_regions(ws):
+    """an agent worktree's regions linked to the main checkout's (tools/wt.sh setup) made its own before anything
+    writes them: its small files copied, its core.npz and vol.npz still linked until it is built here (build)"""
+    import shutil
+    for w in ws:
+        d = rdir(w)
+        if not d.is_symlink():
+            continue
+        src = d.resolve()
+        d.unlink()
+        shutil.copytree(src, d, ignore=lambda _, names: [n for n in names if n in LINKED])
+        for n in LINKED:
+            if (src / n).exists():
+                (d / n).symlink_to(src / n)
+
+
 FTABLE = Path("data/cache/features.json")  # the large features' decisions (features.py), what the regions look up
 
 
@@ -167,6 +186,9 @@ def build(ws, jobs, fpass=False, budget=None):
             ra, rb, ca, cb = (w.r0, w.r1, w.c0, w.c1) if fpass else w.region(region.HALO, nodes=False)
             out = rdir(w) / "fpass" if fpass else rdir(w)
             out.mkdir(parents=True, exist_ok=True)
+            for n in LINKED:  # (the main checkout's, own_regions: the build writes its own)
+                if (out / n).is_symlink():
+                    (out / n).unlink()
             env = dict(os.environ, VOXEL_REGION=f"{ra},{rb},{ca},{cb}", VOXEL_CORE=f"{w.r0},{w.r1},{w.c0},{w.c1}",
                        VOXEL_OUT=str(out), VOXEL_OSM=str(rdir(w) / "osm.json"), PYTHONUNBUFFERED="1")
             if fpass:
@@ -350,9 +372,12 @@ def main(argv):
     DBG.mkdir(parents=True, exist_ok=True)
     levels = tiles.manifest(aoi.MAP_D, aoi.MAP_W)
     tiles.remove_stale(OUT / "tiles", levels, note, split=True, boxes=aoi.BOXES)
+    own_regions(ws)
     osm_hashes = region_inputs.cut_osm(ws, rdir)
     import sidecar
     for p in region_inputs.RASTERS:  # (uncompressed copies of the map-sized inputs: what the regions read of them)
+        if sidecar._dir(p).is_symlink() and sidecar.fresh(p) is None:  # (the main checkout's, of its own input)
+            sidecar._dir(p).unlink()
         sidecar.ensure(p)
     just = pick(ws, argv[argv.index("--just") + 1], "--just") if "--just" in argv else None
     if just is not None and ("--only" in argv or "--force" in argv):

@@ -433,8 +433,10 @@ Page globals for the console and agent tools (none needed by the viewer): `windo
 
 ## Agent tools (checking a change)
 
-All run from `web/` with no GPU. `npm` is not on PATH: use `tools/wt.sh` (`setup` first in a git worktree; it links
-the main checkout's `node_modules` and data; `tools/wt.sh vite-own PORT` serves the worktree's own `web/public`, a
+All run from `web/` with no GPU. `npm` is not on PATH: use `tools/wt.sh` (`setup` first in a git worktree; it
+fast-forwards the branch to main where it can and links the main checkout's `node_modules`, data and the pipeline's
+large inputs under `data/`: a region rebuilt there, `voxelize.py --only`, needs no copy, and what the build writes stays
+in the worktree; `tools/wt.sh vite-own PORT` serves the worktree's own `web/public`, a
 branch's rebuilt data). Each tool's header says what it checks and its options.
 
 **Gates: `node tools/gates.mjs`** (`tools/wt.sh gates`). tsc and the headless checks in parallel, a PASS / FAIL table,
