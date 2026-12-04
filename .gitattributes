@@ -1,0 +1,2 @@
+# appends from two branches keep both sides' lines (each appended entry is a line of its own: regions.py _write_palette)
+scripts/palette.json merge=union

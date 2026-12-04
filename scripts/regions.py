@@ -415,7 +415,7 @@ def main(argv):
         known = {tuple(e) for e in reg["palette"]}
         add = [list(e) for e in new if e not in known]
         note(f"palette: {len(add)} new colours added to scripts/palette.json")
-        _write_palette(reg, add)
+        _write_palette(add)
         again = [w for w in ws if res[w]["new_palette"]]
         stats.update(build(again, jobs, budget=budget))
         res.update({w: json.load(open(rdir(w) / "out.json")) for w in again})
@@ -648,8 +648,9 @@ def hist_median(hists):
     return (lo_v + hi_v) / 2
 
 
-def _write_palette(reg, add):
-    pal = reg["palette"] + add
-    s = '{"about": ' + json.dumps(reg["about"], ensure_ascii=False) + ',\n "palette": [\n'
-    s += ",\n".join("  " + json.dumps(e) for e in pal) + "\n ]\n}\n"
-    (HERE / "palette.json").write_text(s)
+def _write_palette(add):
+    """the new colours, each a line of its own before the registry's closing bracket, beginning with its comma: no line
+    already there changes, so two branches' appends merge line by line (.gitattributes merge=union)"""
+    f = HERE / "palette.json"
+    head, tail = f.read_text().rsplit("\n ]", 1)
+    f.write_text(head + "".join(f"\n  ,{json.dumps(e)}" for e in add) + "\n ]" + tail)

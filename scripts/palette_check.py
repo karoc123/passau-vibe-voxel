@@ -1,12 +1,13 @@
-"""Check that the palette registry (scripts/palette.json) is append-only against a git revision: every entry the
-revision has keeps its id and its value, new ones only follow them (docs/adr/0002-addressing.md: an edit's palette id
-must mean the same colour in every build). Also that web/public/data/meta.json's palette is the registry's first
-entries, where there is one.
+"""Check that the palette registry (scripts/palette.json) parses and is append-only against git revisions (HEAD and
+where the branch left main, or REV): every entry a revision has keeps its id and its value, new ones only follow them
+(docs/adr/0002-addressing.md: an edit's palette id must mean the same colour in every build), and no colour is there
+twice (two branches' appends put together by merge=union, .gitattributes). Also that web/public/data/meta.json's
+palette is the registry's first entries, where there is one. Run by the gate tile-roundtrip and scripts/check.sh.
 
 Not part of overrides.py check: overrides.py is loaded by the region builds (region_inputs.deps_of_process), and any
 change to it would rebuild every region.
 
-usage: uv run python scripts/palette_check.py [REV]     (REV: default HEAD)
+usage: uv run python scripts/palette_check.py [REV]     (REV: default HEAD and the merge-base with main)
        uv run python scripts/palette_check.py --paved-ids  the registry's ids of paved ground (paved_ids)
 """
 import json
@@ -17,9 +18,16 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 
-def check(rev="HEAD"):
+def check(rev=None):
+    if rev is None:
+        base = subprocess.run(["git", "merge-base", "main", "HEAD"], cwd=HERE, capture_output=True, text=True)
+        return all([check("HEAD")] + ([check(base.stdout.strip())] if base.returncode == 0 else []))
     errs = []
-    now = json.loads((HERE / "palette.json").read_text())["palette"]
+    try:
+        now = json.loads((HERE / "palette.json").read_text())["palette"]
+    except ValueError as e:
+        print(f"palette_check: scripts/palette.json does not parse ({e}): two appends merged without a comma between?")
+        return False
     r = subprocess.run(["git", "show", f"{rev}:scripts/palette.json"], cwd=HERE, capture_output=True, text=True)
     if r.returncode:
         print(f"palette_check: no scripts/palette.json at {rev}, nothing to compare")
@@ -33,6 +41,10 @@ def check(rev="HEAD"):
         errs.append(f"id {i} changed: {old[i]} -> {now[i]}")
     if len(bad) > 10:
         errs.append(f"... {len(bad)} changed in all")
+    seen = {}
+    for i, e in enumerate(now):
+        if (j := seen.setdefault(tuple(e), i)) != i:
+            errs.append(f"id {i} is id {j}'s colour again: {e}")
     meta = HERE.parent / "web/public/data/meta.json"
     if meta.exists():
         mp = json.loads(meta.read_text()).get("palette", [])

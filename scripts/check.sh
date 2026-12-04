@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The pipeline's quick gates, run from anywhere; the web's are web/tools/gates.mjs.
-#   palette     scripts/palette_check.py: the palette registry is append-only against HEAD
+#   palette     scripts/palette_check.py: the palette registry parses and is append-only against HEAD and main
 #   overrides   scripts/overrides.py check: every per-object override valid (needs data/raw/osm.json; stale ones are
 #               printed, not failed)
 #   interiors   scripts/interiors.py --test: the synthetic checks of carving rooms

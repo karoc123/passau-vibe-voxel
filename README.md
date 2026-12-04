@@ -208,7 +208,8 @@ blocks where they look. What makes
 a region's core independent of what lies beyond its halo: the volume's floor and the rivers' level pinned per project
 (`aoi.BASE`, `aoi.RIVER_LEVEL`), noise and hashes on the project grid's coordinates (fixed to EPSG:25832, `aoi.py`),
 a palette registry (`scripts/palette.json`: ids never depend on the order colours are met; a build adds new colours
-to it, sorted), a feature decided over its whole outline when it spans under 192 m, and beyond that (a long lawn,
+to it, sorted, each a line of its own after the last that begins with its comma, so that two branches' appends merge
+line by line), a feature decided over its whole outline when it spans under 192 m, and beyond that (a long lawn,
 car park or untagged path) over its whole outline too, from counts made by every region over its core in a feature
 pass before the regions and added up by the driver (`scripts/features.py`, `data/cache/features.json`), sizes
 and levels of connected areas (the rivers' bodies, straw fields) counted within a window of 192 m, nearest-cell fills

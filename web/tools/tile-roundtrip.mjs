@@ -5,6 +5,7 @@
 // interpret (two unknown tags, the reserved brik, the retired flod) to the same plus those, raw, in extra; a node
 // written before rivr (flod in its place) to the same with flod in extra and no river; and the registries
 // (tilefile.SECTIONS, core/tile-sections.ts TILE_SECTIONS) list the same tags in the same order, the same reserved.
+// And the palette registry append-only (scripts/palette_check.py).
 // Files in a temp dir, removed unless a check fails.
 // usage: node tools/tile-roundtrip.mjs [SEED]; exit code 1 on a mismatch
 import { imp } from './lib.mjs';
@@ -114,6 +115,15 @@ for (const [file, withRooms, withExtra] of [['tile.bin', true, false], ['tile_no
   if (RF.roofField(2, { counts, runs: new Uint16Array(runs), roofCaps: null }) !== null) fail('roofField without a section: not null');
 }
 
+// the ids the tiles hold: the palette registry parses, keeps every colour it had at its id and has none twice
+// (scripts/palette_check.py, against HEAD and where the branch left main)
+try {
+  execFileSync('uv', ['run', '--quiet', 'python', 'scripts/palette_check.py'], { cwd: repo, encoding: 'utf8' });
+} catch (e) {
+  for (const l of `${e.stdout}`.trim().split('\n')) fail(l);
+  process.exit(1);
+}
+
 // the paved ground in two languages: the ids whose ground scripts/voxelize.py classes paved (its class raster, which
 // scripts/caps.py caps) are those core/semantics.ts calls PAVED by colour
 {
@@ -139,4 +149,4 @@ if (bad.length) {
   process.exit(1);
 }
 fs.rmSync(dir, { recursive: true, force: true });
-console.log(`tile round trip: ok (${S * S} columns, ${nruns} runs, ${exp.rooms.length / 4} room spans; without the room section; written before rivr; with extra sections ${Object.keys(exp.extra).sort().join(' ')}; caps and their liveness; roof; registries agree; paved and road ids agree)`);
+console.log(`tile round trip: ok (${S * S} columns, ${nruns} runs, ${exp.rooms.length / 4} room spans; without the room section; written before rivr; with extra sections ${Object.keys(exp.extra).sort().join(' ')}; caps and their liveness; roof; registries agree; paved and road ids agree; palette append-only)`);
