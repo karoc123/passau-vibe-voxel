@@ -434,7 +434,8 @@ Page globals for the console and agent tools (none needed by the viewer): `windo
 ## Agent tools (checking a change)
 
 All run from `web/` with no GPU. `npm` is not on PATH: use `tools/wt.sh` (`setup` first in a git worktree; it links
-the main checkout's `node_modules` and data). Each tool's header says what it checks and its options.
+the main checkout's `node_modules` and data; `tools/wt.sh vite-own PORT` serves the worktree's own `web/public`, a
+branch's rebuilt data). Each tool's header says what it checks and its options.
 
 **Gates: `node tools/gates.mjs`** (`tools/wt.sh gates`). tsc and the headless checks in parallel, a PASS / FAIL table,
 exit code 1 on a failure. A gate that failed runs once more at the end, alone, and fails only if it fails then too

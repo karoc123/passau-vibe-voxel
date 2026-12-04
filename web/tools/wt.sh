@@ -6,6 +6,8 @@
 #   tools/wt.sh gates [args]     tools/gates.mjs
 #   tools/wt.sh vite [port] [lan]  dev server on 127.0.0.1, or every interface with lan (default port: the first free
 #                                from 5230)
+#   tools/wt.sh vite-own [port] [lan]  the same, serving this checkout's own web/public (a branch's rebuilt data),
+#                                with a vite cache in web/.run/
 #   tools/wt.sh serve [args]     the world as a network host for ?server= pages (tools/serve.mjs; default port 5300)
 #   tools/wt.sh <script> [args]  node <script>, e.g. tools/judder.mjs 5230 --what car
 set -euo pipefail
@@ -25,6 +27,9 @@ case "$cmd" in
     echo "linked node_modules; data: $VOXEL_PUBLIC" ;;
   tsc) exec node node_modules/typescript/bin/tsc --noEmit -p . ;;
   gates) exec node tools/gates.mjs "$@" ;;
+  vite-own)
+    export VOXEL_PUBLIC="$web/public" VOXEL_DATA="$web/public/data" VOXEL_VITE_CACHE="$web/.run/vite-cache"
+    echo "data: $VOXEL_PUBLIC" ;&
   vite)
     port="${1:-}" bind=127.0.0.1
     [ "${2:-}" = lan ] && bind=0.0.0.0
@@ -35,6 +40,6 @@ case "$cmd" in
     echo "vite on http://$bind:$port/"
     exec node node_modules/vite/bin/vite.js --host "$bind" --port "$port" --strictPort ;;
   serve) exec node tools/serve.mjs "$@" ;;
-  '') sed -n '2,10p' "$0" | sed 's/^# //'; exit 1 ;;
+  '') sed -n '2,12p' "$0" | sed 's/^# //'; exit 1 ;;
   *) exec node "$cmd" "$@" ;;
 esac
