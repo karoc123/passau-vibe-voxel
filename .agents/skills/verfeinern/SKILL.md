@@ -13,7 +13,7 @@ or `street`, ID the id as given, FOCUS `bld:ID` or `street:ID`, FILE `scripts/ov
 You run unattended: decide from the data, never ask. Your whole result is FILE, committed on your own branch. Touch
 no other tracked file: many agents refine other objects in parallel and their branches must merge cleanly. The
 override format is documented in the docstring of `scripts/overrides.py`, the parts in `scripts/parts.py` (`uv run
-python scripts/parts.py` prints them with their parameters); README.md "Per-object overrides" is the overview.
+python scripts/parts.py` prints them with their parameters); docs/pipeline.md "Per-object overrides" is the overview.
 (A third kind, `water/<way id>.json`, gives a water area its own level, wall faces and lock gates; it is written by
 hand from the LiDAR, not by this skill: see the docstring.)
 
