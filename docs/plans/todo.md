@@ -17,12 +17,12 @@ one agent each: `backlog.md` (owner 2026-12-02).
   lines, noise) built in small steps. A helicopter lands anywhere: that stays (owner 2026-11-27). Wind and weather noted
   for later. "Only on foot" needs no block. Order (the owner leaves it to us): NPCs on foot (built, ADR 0017, 0018:
   guard or patrol, sight, MG, search, lives, their samples; spawners built, ADR 0022: at the Oberhaus and the Racklau
-  harbour, hits, hearing, alarms, leash; left: flanking, more spawners, the numbers tried in play); a fuel tank (built,
+  harbour, hits, hearing, alarms, leash; left: more spawners, the numbers tried in play); a fuel tank (built,
   ADR 0020, with the fuel can; the minutes halved again after play; left: the minutes tried in play); the gunner built
   (ADR 0019; left: the swing's numbers tried in play), no scout; the grappling hook built (ADR 0029; left: the numbers
   tried in play); NPCs in vehicles only once enemies on foot have been seen and played; air defence (owner 2026-11-27):
   no zones, a gun with a sight line, manned by an NPC, a player may take a gun won, it fires at whatever its mount can
-  aim at, a reaction time and tracers warn (concept in the scratchpad's konzept-geschuetze-flugabwehr.md; owner: at a
+  aim at, a reaction time and tracers warn (owner: at a
   chosen place such as the Feste Oberhaus, not spread over the map; built: ADR 0023's lookout, and ADR 0038's
   anti-aircraft gun in its place at the Oberhaus; left: their numbers tried in play). The combat plane built for a
   player (ADR 0021; left: its numbers and the swing tried in play; dogfights later, not ruled out; bombs and rockets not
@@ -51,19 +51,14 @@ only); meadows and roofs are never smoothed; the world ticks at 30 Hz.
 ## The map's look (owner 2026-12-03)
 
 Goal: plays well and looks good, Passau recognisable on a meta level; "prettier" means drawn differently, not more
-expensive. Studies on agent branches, not merged, waiting for the owner:
-- Veste Oberhaus by hand (`worktree-agent-af7c74e340f347e00`, `scripts/veste.py`): merge, then region 2048_8192
-- Streets graded and drawn (`worktree-agent-a65f20e1a63034ff1`): map-wide needs a full rebuild and `road-drive`'s
-  budgets set again.
-- Trees as instanced voxel models (`worktree-agent-a052213154dc4281c`, research `docs/plans/trees.md` on it): costs
-  more triangles than today so far; next the budget, per-tile culling, impostors far. A hit tree goes, a stump stays.
+expensive.
+- Trees as instanced voxel models, a study on an agent branch waiting for the owner: costs more triangles so far; next the budget, per-tile culling, impostors far. A hit tree goes, a stump stays.
 Then: the play places (6-10, proposed, the owner votes); the house kit at the owner's street once the style is
 picked; the quarters' identity after that (not every settlement a highlight).
 
 ## Airfields (candidates; two built in `scripts/airfields.py`, the owner may switch; strips levelled, 1:2 banks)
 - Built, paved: **Oberstadel** (-1992,-723), 500 m, runway 06/24, 1.8 % (relief 14 m), no trees, no house in either approach, a power line 440 m past the WSW end, a farm ~60 m off the middle; 4.2 km from the Dom. `?cam=-1992,260,-403,-1992,98,-723`
 - Built, grass: **Schalding r. d. Donau** by the A3 rest area (-5713,-796), 400 m, runway 15/33, 2.5 % (relief 14 m), houses 195 m past the NNW end and 315 m past the SSE end, a farm ~80 m off the SSE end, map edge 495 m NNW; 7.8 km from the Dom, 3.7 km from Oberstadel. `?cam=-5713,224,-476,-5713,64,-796`
-- Not built: **Englbolding** (-2407,-1486), 420 m, runway 01/19, 2.1 %, a hamlet's houses beside the north threshold, map edge 345 m N, 0.8 km from Oberstadel `?cam=-2407,274,-1166,-2407,114,-1486`; **Königschalding** (-5282,864), 420 m, runway 16/34, 2.0 %, 22 trees' cells to fell, houses 183 m N and 279 m S, map edge 333 m S; 7.3 km out `?cam=-5282,243,1184,-5282,83,864`; **Stelzlhof** (-1312,414), flattest (1.6 %) but a house 24 m and a power line at its west end.
 
 ## The zombies branch taken over, step by step (owner 2026-12-01)
 
@@ -95,13 +90,12 @@ knockback; the zombies' bystanders).
   ~1.5, sent to the mesher ~1), 16 shooters ~30 ms/s and no frame held up by them, 32 ~60 ms/s with the worst frame's
   edits 26–50 ms. Next if it shows: the columns made in the mesher worker instead of on the page (they are copied
   there anyway), not before a real phone shows hitches.
-- E20: a headless probe mode (no city, players placed, an item, a round end), once E15/E16 exist.
-- M7–M10: wire compaction, lag compensation for hits (with the first weapon).
+- A headless probe mode (no city, players placed, an item, a round end).
+- Lag compensation for hits.
 - Host lags, once a dump (`./voxel dump`) points at the host and not at what part: a CPU profile on demand
   (`./voxel profile S`, Node's own inspector, no package); bots that walk, drive and fire against a remote host (the
   `load` gate's clients, aimed at a URL).
-- Gates: 66 fast (~14 min one after another), many guarding `src/sim/**`, so a sim change starts 30+ of them, the
-  browser ones the slowest (`ride-along` 150 s). Merge those guarding the same, narrow the paths, drop what no longer
+- Gates: many guard `src/sim/**`, so a sim change starts most of them, the browser ones the slowest. Merge those guarding the same, narrow the paths, drop what no longer
   guards what a player notices.
 
 ## On hold until the game is decided (owner 2026-11-24)
@@ -109,10 +103,7 @@ knockback; the zombies' bystanders).
 - Once a concept is picked: player building and destruction (FRAGEN 7, 8), round length. Decided: a lobby later.
 - Creative mode (the map maintained by hand, kept apart from a round's damage): who may write (the team only, never
   in a deployed build), where the edits live, how they survive a pipeline rebuild. A concept first.
-- E15 health and items, E16 spawn/despawn/keep.
 - Enterable houses: probed, on hold (owner 2026-11-27, `building-looks.md`).
-- M2 `?pace=1`: real frame times and judder on the owner's machine.
-- Debug spawning of crafts and car type stays client-trusted until placed vehicles replace it.
 
 ## Pipeline and city
 
