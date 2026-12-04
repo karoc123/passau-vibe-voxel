@@ -41,6 +41,7 @@ export const PITCH_LIFT = 0.02; // m: and its lift over the ground
 const FLAT = 0.02; // m: pieces within this of one straight are one
 const JOIN = 0.01; // m: a piece starting this near the last one's end goes on from it
 const STEP = 0.4; // m: a sleeper's ends further apart than this (a wall, a platform's edge under one) is not laid
+const ABUT = 30, LEVEL = 3; // m: see onDeck (a road over the track stands higher: a coach passes under it)
 const OFF_TRACK = 0.6; // m: a rail's piece this far off the ground at the track's middle (a platform's edge) is not laid
 
 interface Way { w: number; left: boolean; right: boolean; x: Float64Array; y: Float64Array; nx: Float64Array; ny: Float64Array }
@@ -325,7 +326,25 @@ export class Streets {
       const part = clip(ax, ay, dx, dy, x0, y0, x0 + N, y0 + N);
       if (!part) continue;
       const len = l.at[k + 1] - l.at[k], deck = l.kind === 'deck';
-      const H = (p: number[]) => laid(!loaded(p[0], p[1]) ? NaN : (deck ? world.deckTop(p[0], p[1]) : null) ?? world.groundAt(p[0], p[1]));
+      // a track on a bridge on its deck. A track OSM does not put on a bridge where a deck stands over its ground (a
+      // railway bridge's deck runs on past its way, over the abutments; the roof of a passage under the tracks) lies on
+      // it where the deck is at the track's level: within LEVEL m of the ground the track stands on before or after it
+      // along the line (within ABUT m); under a road's deck over the track it stays on the ground
+      const ux = dx / (len || 1), uy = dy / (len || 1);
+      const level = (p: number[], d: number) => {
+        for (const sg of [1, -1]) for (let s = 1; s <= ABUT; s++) {
+          const x = p[0] + ux * s * sg, y = p[1] + uy * s * sg;
+          if (!loaded(x, y)) break;
+          if (world.deckTop(x, y) === null) { if (Math.abs(world.groundAt(x, y) - d) <= LEVEL) return true; break; }
+        }
+        return false;
+      };
+      const onDeck = (p: number[]) => {
+        if (l.kind === 'pitch') return null;
+        const d = world.deckTop(p[0], p[1]);
+        return d !== null && (deck || level(p, d)) ? d : null;
+      };
+      const H = (p: number[]) => laid(!loaded(p[0], p[1]) ? NaN : onDeck(p) ?? world.groundAt(p[0], p[1]));
       // a point along the segment, s m along its mitred normal (the normal's length grows at a kink: a parallel line)
       const at = (t: number, s: number) => [ax + dx * t + s * (l.mx[k] + (l.mx[k + 1] - l.mx[k]) * t), ay + dy * t + s * (l.my[k] + (l.my[k + 1] - l.my[k]) * t)];
       // the line s m off the middle in pieces of a cell each: [t0, t1, ground at t0, at t1] (each end's just inside the
@@ -364,7 +383,7 @@ export class Streets {
       }
       for (const s of [-GAUGE, GAUGE]) for (const [t0, t1, h0, h1] of pieces(s, true)) bar([...at(t0, s), h0], [...at(t1, s), h1]);
       // the sleepers: every SLEEPER m along the whole line (across the nodes' borders), across it
-      const ux = dx / (len || 1), uy = dy / (len || 1), sx = uy * SLEEPER_L / 2, sy = -ux * SLEEPER_L / 2, wx = ux * SLEEPER_W / 2, wy = uy * SLEEPER_W / 2;
+      const sx = uy * SLEEPER_L / 2, sy = -ux * SLEEPER_L / 2, wx = ux * SLEEPER_W / 2, wy = uy * SLEEPER_W / 2;
       for (let d = (Math.ceil((l.at[k] + len * part[0]) / SLEEPER - 0.5) + 0.5) * SLEEPER; d < l.at[k] + len * part[1]; d += SLEEPER) {
         const cx = ax + ux * (d - l.at[k]), cy = ay + uy * (d - l.at[k]), ha = H([cx + sx, cy + sy]), hb = H([cx - sx, cy - sy]);
         // (none on a carriageway drawn over it: a level crossing, a tram's street)

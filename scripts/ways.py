@@ -49,6 +49,7 @@ def underground(t):
 
 
 def on_bridge(t):
+    """whether the way is mapped on a bridge (its deck carries it: lines.py draws a track there on the deck)"""
     return t.get("bridge") not in (None, "no") or t.get("man_made") == "bridge"
 
 

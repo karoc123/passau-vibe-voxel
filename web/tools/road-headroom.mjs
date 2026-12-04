@@ -135,13 +135,15 @@ for (const [name, ways] of Object.entries(UNDER)) {
       }
     }
   }
-  // the ground under the drawn rail nearest (x, r) within d m: [its distance, the rail's ground there], null none
-  const railAt = (x, r, d) => {
+  // the ground under the drawn rail nearest (x, r) within d m: [its distance, the rail's ground there], null none;
+  // ok(ground): only a rail whose ground passes
+  const railAt = (x, r, d, ok = () => true) => {
     let best = null;
     for (let dx = -1; dx <= 1; dx++) for (let dr = -1; dr <= 1; dr++) for (const i of railGrid.get(rc(x, r) + dx * 65536 + dr) ?? []) {
       const b = bars[i], ux = b[3] - b[0], ur = b[4] - b[1], L2 = ux * ux + ur * ur || 1;
       const t = Math.max(0, Math.min(1, ((x - b[0]) * ux + (r - b[1]) * ur) / L2)), e = Math.hypot(x - b[0] - t * ux, r - b[1] - t * ur);
-      if (e <= d && (!best || e < best[0])) best = [e, b[2] + (b[5] - b[2]) * t - RAIL_H];
+      const g = b[2] + (b[5] - b[2]) * t - RAIL_H;
+      if (e <= d && (!best || e < best[0]) && ok(g)) best = [e, g];
     }
     return best;
   };
@@ -155,12 +157,13 @@ for (const [name, ways] of Object.entries(UNDER)) {
   // the tracks on a bridge (lines.json deck), every 5 m where a deck stands 2 m or more over the ground: a rail within
   // 1 m on it, over the ground by 1 m and more (beside the centreline the deck's top may be a voxel higher or lower)
   let onDeck = 0;
-  const below = [];
+  const below = [], bridgeCells = new Set();
   for (const q of read('lines.json').lines) {
     if (q[0] !== 2) continue;
     let x = q[1] / 100, r = q[2] / 100;
     for (let j = 3; j + 1 < q.length; j += 2) {
       const dx = q[j] / 100, dr = q[j + 1] / 100, L = Math.hypot(dx, dr);
+      for (let s = 0; s < L; s += 1) bridgeCells.add(rc(x + dx * s / L, r + dr * s / L));
       for (let s = 0; s < L; s += 5) {
         const px = x + dx * s / L, pr = r + dr * s / L, d = W.hasColumn(px, pr) ? W.deckTop(px, pr) : null;
         if (d === null || d - W.groundAt(px, pr) < 2) continue;
@@ -187,13 +190,16 @@ for (const [name, ways] of Object.entries(UNDER)) {
   };
   // (the rail is the voxel under the track's level; between two of its points on a grade the level is in between)
   const onRail = (x, r, y) => {
-    const d = railAt(x, r, RAIL_NEAR);
-    if (d && d[1] > y - 2.5 && d[1] < y + 0.5) return true;
+    if (railAt(x, r, RAIL_NEAR, (g) => g > y - 2.5 && g < y + 0.5)) return true;
     for (let z = Math.floor(y) - 2; z <= Math.ceil(y) - 1; z++) for (let dx = -RAIL_NEAR; dx <= RAIL_NEAR; dx++) for (let dr = -RAIL_NEAR; dr <= RAIL_NEAR; dr++) {
       if (dx * dx + dr * dr <= RAIL_NEAR * RAIL_NEAR && rail.has(idAt(x + dx, r + dr, z))) return true;
     }
     return false;
   };
+  // a bridge's track where the volume has no deck (the bridge not built: a stream's culvert under an embankment the
+  // terrain model dips at): the rail on the ground, the train at the track's level over it; counted, not failed
+  const unbuilt = (x, r, y) => bridgeCells.has(rc(x, r)) && W.deckTop(x, r) === null && railAt(x, r, RAIL_NEAR, (g) => g < y);
+  let gaps = 0;
   const off = [], grid = new Map(), cell = (x, z) => Math.floor(x / 2) * 65536 + Math.floor(z / 2), P = { x: 0, y: 0, z: 0 };
   let metres = 0;
   for (const [i, t] of tracks.entries()) {
@@ -204,13 +210,15 @@ for (const [name, ways] of Object.entries(UNDER)) {
       const k = cell(P.x, P.y);
       if (!grid.has(k)) grid.set(k, []);
       grid.get(k).push([P.x, P.y]);
-      const why = !W.inside(P.x, P.y) ? 'off the built map' : !onRail(P.x, P.y, P.z) ? 'no rail'
+      const rail_ = W.inside(P.x, P.y) && onRail(P.x, P.y, P.z), gap = !rail_ && W.inside(P.x, P.y) && unbuilt(P.x, P.y, P.z);
+      gaps += gap ? 1 : 0;
+      const why = !W.inside(P.x, P.y) ? 'off the built map' : !rail_ && !gap ? 'no rail'
         : W.blocked(P.x, P.y, Math.ceil(P.z), P.z + COACH_UP) ? 'no room' : null;
       if (why) off.push(`track ${i} at ${d} m, ${P.x.toFixed(0)},${P.y.toFixed(0)},${P.z.toFixed(0)}: ${why}`);
     }
   }
   if (verbose) for (const o of off) console.log(`  ${o}`);
-  check(tracks.length > 0 && !off.length, `trains: ${tracks.length} tracks, ${metres} m, every metre on a drawn rail (within ${RAIL_NEAR} m) on the built map with ${COACH_UP} m free over it`
+  check(tracks.length > 0 && !off.length, `trains: ${tracks.length} tracks, ${metres} m, every metre on a drawn rail (within ${RAIL_NEAR} m) on the built map with ${COACH_UP} m free over it (${gaps} m over a bridge the volume has no deck for)`
     + (off.length ? ` -- ${off.length} m not: ${off.slice(0, 6).join('; ')}` : ''));
   const table = new Timetable(tracks), away = [];
   let coaches = 0;
