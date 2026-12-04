@@ -2258,7 +2258,11 @@ export class WorldSim {
   // The driver's car: the road physics' (loadPhysics)
   /** the player's car now, or null while they drive none (what its driver is to be told: the car's drive events) */
   /** the player's kit as their page is told it (undefined: they have never carried anything) */
-  kit(player: PlayerId) { return this.players.get(player)?.kit?.wire(this.clock); }
+  kit(player: PlayerId) {
+    const k = this.players.get(player)?.kit?.wire(this.clock), until = this.lives.down.get(player);
+    if (k && until !== undefined) k.down = [Math.max(0, Math.ceil(until - this.clock - 1e-9)), this.tuning.health.downMs / 1000];
+    return k;
+  }
 
   driverSnapshot(player: PlayerId): DriverSnapshot | null { return this.phys?.driverSnapshot(player) ?? null; }
 

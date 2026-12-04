@@ -204,7 +204,8 @@ export class Avatars {
         this.drawnBy.set(av.id, d);
       }
       d.frame = this.frame;
-      d.arm = av.pose.arm;
+      // (lying down: nothing in hand, the gun not drawn in it either)
+      d.arm = av.pose.down ? undefined : av.pose.arm;
       d.down = av.pose.down;
       d.crouch = av.pose.crouch;
       easeAvatar(d, to, dt);

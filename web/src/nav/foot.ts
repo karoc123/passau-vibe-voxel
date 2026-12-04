@@ -123,7 +123,7 @@ export class Foot extends Walker<THREE.Vector3> {
     if (down && !this.swimming) this.pos.y = this.feet + CRAWL_EYES;
     else if (this.crouching) this.pos.y -= CROUCH_DOWN;
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch, this.yaw + Math.PI, 0, 'YXZ'));
-    this.glide.place(this.pos, q, fov, false, dt);
+    this.glide.place(this.pos, q, fov, dt);
     const look = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     this.controls.target.copy(this.camera.position).addScaledVector(look, 10);
   }

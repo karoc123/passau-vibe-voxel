@@ -20,6 +20,7 @@ const { Arms } = await imp('src/nav/arms.ts');
 const FIGHTER = (await imp('src/sim/crafts/index.ts')).craftOf('fighter').tuning.law;
 const { weaponById } = await imp('src/sim/weapons/index.ts');
 const { BOMB, BOMBER_BOMB } = await imp('src/sim/air-strike.ts');
+const { THROW } = await imp('src/sim/weapons/bomb/bomb.ts');
 
 const log = process.argv.includes('--log');
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
@@ -183,14 +184,19 @@ check(wide.shots === 30 && wide.hits === 0, `the same run with the nose 10° to 
   check(plane.type === 'bomberPlane' && w.A.seat()?.role === 'pilot' && seat?.role === 'passenger' && seat.index === 0 && SIGHT?.weapon === 'bomb',
     `a bomber plane made, A at its controls, T boarding from beside it takes its bomb sight (${JSON.stringify(seat)})`);
   w.link.place({ x: X0, y: G + 120, z: Z0, h: Math.PI / 2, speed: 55 });
-  const fly = async (n, each = () => {}) => { for (let i = 0; i < n; i++) { w.link.input(level); each(); w.frame(); w.link.frame(); await settle(); } };
+  // (the events of the host and both pages gathered as they come: a bomb run outlasts what they keep)
+  const logs = new Map([w.host.sim, w.A, w.T].map((s) => [s, new Map()]));
+  let t0 = Infinity;
+  const gather = () => { if (t0 < Infinity) for (const [s, l] of logs) for (const e of s.eventsSince(t0)) l.set(JSON.stringify(e), e); };
+  const fly = async (n, each = () => {}) => { for (let i = 0; i < n; i++) { w.link.input(level); each(); w.frame(); w.link.frame(); await settle(); gather(); } };
   await fly(30);
   const p0 = { ...plane.core.pose };
   await fly(5 * 60);
   const p1 = plane.core.pose, f = plane.core.flight;
   check(f.state === 'air' && p1.x - p0.x > 220 && Math.abs(p1.z - p0.z) < 10 && p1.y > G + 90 && p1.y < G + 160 && w.T.seat()?.role === 'passenger',
     `it flies: ${(p1.x - p0.x).toFixed(0)} m in 5 s level at ${(p1.y - G).toFixed(0)} m up, T still at the sight`);
-  const t0 = w.host.sim.tick, A = new Arms();
+  t0 = w.host.sim.tick;
+  const A = new Arms();
   w.A.send({ kind: 'fire', slot: 0, h: p1.h, pitch: -0.5, to: { x: p1.x + 200, y: G, z: p1.z } });
   // T's sight on a point 200 m ahead on the ground, the trigger pulled once
   A.pull();
@@ -199,14 +205,29 @@ check(wide.shots === 30 && wide.hits === 0, `the same run with the nose 10° to 
     const h = Math.atan2(to.x - from.x, to.z - from.z), pitch = Math.atan2(to.y - from.y, Math.hypot(to.x - from.x, to.z - from.z));
     A.update(FRAME, w.T, h, pitch, null, false, { weapon: SIGHT.weapon, to: () => to });
   });
-  const events = (c) => c.eventsSince(t0);
-  let end = null;
-  for (let i = 0; i < 12 * 60 && !end; i++) { await fly(1); end = events(w.host.sim).find((e) => e.kind === 'projectileEnd' && e.weapon === 'bomb'); }
+  // two more a little over a second apart, the sight held on points 150 m ahead and 90 m to either side of its track
+  // (the plane's velocity kept at each host tick, for the throw on top of it)
+  const vel = new Map();
+  let dz = 90;
+  const keep = () => {
+    vel.set(w.host.sim.tick, { ...plane.core.velocity });
+    const p = plane.core.pose, from = mountPoint(SIGHT, p), to = { x: p.x + 150, y: G, z: p.z + dz };
+    A.update(FRAME, w.T, Math.atan2(to.x - from.x, to.z - from.z), Math.atan2(to.y - from.y, Math.hypot(to.x - from.x, to.z - from.z)), null, false, { weapon: SIGHT.weapon, to: () => to });
+  };
+  const track = plane.core.pose.z;
+  await fly(70, keep); A.pull(); await fly(70, keep); dz = -90; await fly(10, keep); A.pull(); await fly(10, keep);
+  const events = (c) => [...logs.get(c).values()], ends = () => events(w.host.sim).filter((e) => e.kind === 'projectileEnd' && e.weapon === 'bomb');
+  for (let i = 0; i < 14 * 60 && ends().length < 3; i++) await fly(1);
   await fly(10);
-  const all = events(w.host.sim), launches = all.filter((e) => e.kind === 'launch' && e.weapon === 'bomb'), launch = launches[0];
+  const end = ends()[0], all = events(w.host.sim), launches = all.filter((e) => e.kind === 'launch' && e.weapon === 'bomb'), launch = launches[0];
   const blast = end && all.find((e) => e.kind === 'blast' && Math.hypot(e.at.x - end.at.x, e.at.z - end.at.z) < 1);
-  check(launches.length === 1 && launch.player === 'T' && launch.mounted && Math.hypot(launch.v.x, launch.v.z) > 40,
-    `T's sight drops one bomb (${launches.length}), the pilot's seat none; it leaves with the plane's speed (${launch ? Math.hypot(launch.v.x, launch.v.z).toFixed(0) : '-'} m/s)`);
+  // (each bomb's throw: its velocity less the plane's at the tick it left; where it fell off the plane's track)
+  const thrown = launches.map((l) => { const v = vel.get(l.tick) ?? vel.get(l.tick - 1); return v ? Math.hypot(l.v.x - v.x, l.v.y - v.y, l.v.z - v.z) : -1; });
+  const fell = launches.slice(1).map((l) => ends().find((e) => e.projectile === l.projectile)?.at.z - track);
+  check(launches.length === 3 && launches.every((l) => l.player === 'T' && l.mounted) && Math.hypot(launch.v.x, launch.v.z) > 40 && thrown.every((t) => Math.abs(t - THROW) < 1),
+    `T's sight drops three bombs (${launches.length}), the pilot's seat none; each leaves with the plane's speed (${launch ? Math.hypot(launch.v.x, launch.v.z).toFixed(0) : '-'} m/s) and a throw along the sight on top (${thrown.map((t) => t.toFixed(1)).join(', ')} m/s; ${THROW})`);
+  check(fell[0] > 25 && fell[1] < -25,
+    `the sight places them: aimed 90 m to one side of the track and the other, they fall ${fell.map((z) => z?.toFixed(0)).join(' and ')} m off it`);
   check(!!end && end.hit === 'world' && end.at.y < G + 0.5 && end.at.x - launch.at.x > 100 && !!blast && blast.r === BOMBER_BOMB.crater,
     `it falls on ahead and bursts on the ground ${end ? (end.at.x - launch.at.x).toFixed(0) : '-'} m on, its own blast (r ${blast?.r}, the air strike's ${BOMB.crater})`);
   const down = { x: 0, y: -1, z: 0 }, depth = end ? w.host.sim.voxels.raycast({ x: end.at.x, y: G + 20, z: end.at.z }, down, 40) - 20 : 0;

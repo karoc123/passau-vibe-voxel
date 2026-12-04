@@ -30,6 +30,17 @@ export function withSeatSwitch(h: Help): Help {
 }
 let switched: { of: string; help: Help } | null = null;
 
+/** h at the controls of any vehicle: the one look round (nav/craft.ts mouseTurns) told once for every vehicle, before
+ *  the way out */
+export function withLookRound(h: Help): Help {
+  if (looked?.of === h.keys) return looked.help;
+  const keys = h.keys.split(' · '), out = keys.findIndex((k) => /^E (get )?out/.test(k));
+  keys.splice(out < 0 ? keys.length : out, 0, 'Right button held: look round');
+  looked = { of: h.keys, help: { ...h, keys: keys.join(' · ') } };
+  return looked.help;
+}
+let looked: { of: string; help: Help } | null = null;
+
 // The keys are read by their place on the keyboard (KeyboardEvent.code), so a help's {KeyZ} is named by the letter
 // printed there (Y on a German keyboard). Until the layout is known, or without the Keyboard API (Firefox, Safari),
 // the US letter.

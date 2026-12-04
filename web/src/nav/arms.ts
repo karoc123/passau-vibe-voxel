@@ -35,8 +35,8 @@ export class Arms {
 
   private get held() { return this.sim?.kit()?.held ?? NOTHING; }
 
-  /** the weapon in hand, or null: an empty slot */
-  get weapon(): Weapon | null { return weaponIn(this.held, this.slot); }
+  /** the weapon in hand, or null: an empty slot, or the player down (crawling: nothing in hand, none drawn) */
+  get weapon(): Weapon | null { return this.sim?.kit()?.down ? null : weaponIn(this.held, this.slot); }
 
   select(slot: number) {
     if (weaponIn(this.held, slot)) this.to(slot);
