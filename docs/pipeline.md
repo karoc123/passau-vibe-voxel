@@ -188,6 +188,11 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
   (`docs/SOURCES.md` lists their authors and licences); Street View is never used.
 - **Airfields** (`scripts/airfields.py`): four strips inland, which no open data holds, levelled into the terrain
   after the set pieces, so that every plane but the seaplanes stands on one.
+- **Building sites** (`scripts/sites.py`): every OSM `landuse=construction` gets by rule a tower crane, an excavator,
+  site containers and material piles on its free ground, by its area (`uv run python scripts/sites.py` lists what
+  each site gets). The surface model's cranes come down with the other thin spikes, and a block a site replaced is no
+  LoD2 building any more (OSM's site over it says it is gone), so the crane is the rule's. Its mast is a stair
+  tower a player climbs to the jib's tip.
 - **Labels and camera presets**: `scripts/landmarks.py` (`LABELS`, `EXTRA_LABELS`, `make_views`), plus named parks
   over 2.5 ha (`scripts/labels.py`).
 - **Per-object overrides** (see below). Prefer fixing `building:colour`, `height`, `building:part`, `width` and
