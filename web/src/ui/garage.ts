@@ -19,7 +19,7 @@ const LINES: Record<VehicleId | CraftType, string> = {
   car: 'the everyday one', city: 'small, nippy', coupe: 'fast, low, grippy', classic: 'rear drive, slides',
   police: 'blue lights, siren', electric: 'the fastest on the road', fireEngine: 'big, blue lights', tractor: 'slow, big wheels',
   ape: 'tiny, slow', van: 'heavy, slow, soft', camper: 'a house on wheels', pickup: 'a load bed behind', offroad: 'off-road',
-  bus: 'long and heavy', moto: 'quick, leans into turns',
+  bus: 'long and heavy', moto: 'quick, leans into turns', armouredCar: 'a turret MG, shrugs off bullets',
   boat: 'a speedboat', jetski: 'quick, nimble',
   floatplane: 'a light plane', gyroplane: 'slow, open rotor', jet: 'very fast', fighter: 'armed, a machine gun',
   bomberPlane: 'two seats: one flies, one drops bombs',

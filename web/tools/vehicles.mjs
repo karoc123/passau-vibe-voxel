@@ -27,7 +27,7 @@
 // and the mix:
 //   mix         -- the types over 400 000 ids (counted up as the traffic's, and as the flow's, 64 a road): driving,
 //                  each at its share within 10 % (MIX); parked, the same and the tractor, the Ape and the fire engine
-//                  at theirs (taken from the cars); none of those three or a bus ever driving
+//                  at theirs (taken from the cars); none of those three or a bus ever driving, the armoured car never in it
 // The default car's own scenarios stay tools/rapier-car.mjs's.
 // usage (in web/): node tools/vehicles.mjs [-v] [type ...]; one line a check, exit code 1 if one fails
 import { load } from './real-city.mjs';
@@ -43,7 +43,7 @@ const RAPIER = (await import('@dimforge/rapier3d-compat')).default;
 await RAPIER.init();
 
 // km/h: the top speed each type should reach on the flat
-const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], classic: [122, 132], police: [137, 147], electric: [185, 196], fireEngine: [96, 106], tractor: [24, 31], ape: [32, 39], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150] };
+const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], classic: [122, 132], police: [137, 147], electric: [185, 196], fireEngine: [96, 106], tractor: [24, 31], ape: [32, 39], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150], armouredCar: [84, 96] };
 // the share of the driving vehicles each type has (the rest cars), and of the parked those which never drive
 const MIX = { city: 1 / 10, van: 1 / 12, coupe: 1 / 14, pickup: 1 / 16, moto: 1 / 20, electric: 1 / 25, offroad: 1 / 30, camper: 1 / 56, classic: 1 / 60, police: 1 / 80 };
 const PARKED_ONLY = { tractor: 1 / 40, ape: 1 / 40, fireEngine: 1 / 80 };
@@ -341,6 +341,8 @@ for (const [id, t] of Object.entries(VEHICLES)) {
     ...Object.entries(MIX).filter(([t, p]) => !near(driven[t], p) || !near(parked[t], p)).map(([t]) => t),
     ...Object.entries(PARKED_ONLY).filter(([t, p]) => !near(parked[t], p)).map(([t]) => `parked ${t}`),
     ...[...Object.keys(PARKED_ONLY), 'bus'].filter((t) => driven[t]).map((t) => `driving ${t}`),
+    // (the armoured car is the menu's Debug's alone)
+    ...['armouredCar'].filter((t) => driven[t] || parked[t]).map((t) => `in the traffic ${t}`),
   ];
   const pct = (n) => Object.entries(n).map(([t, p]) => `${t}:${(p * 100).toFixed(2)}`).join(',');
   check('mix', wrong.length === 0, { wrong: wrong.join(',') || 'none', driven: pct(driven), parked: pct(parked) });
