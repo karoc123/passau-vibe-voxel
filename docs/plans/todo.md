@@ -74,12 +74,12 @@ expensive.
 - Creative mode (the map maintained by hand, kept apart from a round's damage): who may write (the team only, never
   in a deployed build), where the edits live, how they survive a pipeline rebuild. A concept first.
 - Enterable houses: probed, on hold (`building-looks.md`).
+- Owner question: does a house undercut by blasts fall (a rule of the game, `house-interiors.md`)?
 
 ## Pipeline and city
 
 - A house blown open shows plain blocks inside (ADR 0031): the owner picks the tones and whether the storeys' bands
-  stay, on desktop and phone. Not done: a filled eave step's fascia into a crater keeps the roof's look. Then the
-  collapse, `house-interiors.md`.
+  stay, on desktop and phone. Not done: a filled eave step's fascia into a crater keeps the roof's look.
 - Road spots the general fixes leave: `roads.md`.
 - `voxelize.py` stage split (each stage a function over a context, one per commit under the golden check): only when a
   pipeline feature needs it.
