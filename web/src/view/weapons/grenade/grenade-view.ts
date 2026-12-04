@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GRENADE_FUSE } from '../../../sim/weapons/grenade/grenade';
 import { Blasts } from '../blast-view';
 import { ProjectileView } from '../projectile-view';
+import { Throws } from '../throw-view';
 import { boxModel, type WeaponView } from '../weapon-view';
 
 const GRENADES = 8, BLASTS = 8;
@@ -24,12 +25,14 @@ export function grenadeView(): WeaponView {
     m.name = 'hand-grenade';
     return m;
   }, GRENADE_FUSE);
-  const blasts = new Blasts(group, BLASTS);
+  const blasts = new Blasts(group, BLASTS), throws = new Throws();
   return {
-    id: 'grenade', group, recoil: 0.2, model: grenadeModel,
+    id: 'grenade', group, recoil: 0.2, fire: { by: 'throw' },
+    // (under a pivot of its own: the throw turns that)
+    model: () => { const g = new THREE.Group(), m = grenadeModel(); m.name = 'grenade-pivot'; g.add(m); return g; },
     event(e, _own, muzzle) {
       if (e.kind === 'launch') {
-        if (!e.bounce) { grenades.launch(e, muzzle); return; }
+        if (!e.bounce) { grenades.launch(e, muzzle); throws.start(e.player); return; }
         grenades.stop(e.projectile);
         grenades.launch(e);
         // (at rest: lying there till it goes off)
@@ -40,8 +43,14 @@ export function grenadeView(): WeaponView {
       }
     },
     update(dt) {
+      throws.update(dt);
       grenades.update(dt);
       blasts.update(dt);
+    },
+    // (the throw; let go, the hand empty till it is down: the next grenade, if any, then in it)
+    pose(player, model) {
+      const pivot = model.children[0];
+      pivot.visible = throws.pose(player, pivot) ? !throws.empty(player) : true;
     },
   };
 }

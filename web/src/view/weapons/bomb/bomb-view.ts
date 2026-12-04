@@ -28,7 +28,7 @@ export function bombView(): WeaponView {
   }, BOMB_SECONDS);
   let dropped = -Infinity;
   return {
-    id: 'bomb', group, handAtMount: true,
+    id: 'bomb', group, handAtMount: true, fire: { by: 'drop' },
     event(e: WeaponEvent) {
       if (e.kind === 'launch') bombs.launch(e);
       else if (e.kind === 'projectileEnd') bombs.stop(e.projectile);

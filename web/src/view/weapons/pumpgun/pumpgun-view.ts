@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { smooth } from '../../../core/num';
 import { PUMP_CYCLE, PUMP_RANGE, pumpDirections } from '../../../sim/weapons/pumpgun/pumpgun';
-import { aimDir } from '../../../sim/weapons/weapon';
 import { bulletView } from '../bullet-view';
 import { boxModel, type WeaponView } from '../weapon-view';
 
@@ -33,7 +32,7 @@ function pumpgunModel() {
 }
 
 export function pumpgunView(): WeaponView {
-  const view = bulletView('pumpgun', pumpgunModel, 2.8);
+  const view = bulletView('pumpgun', pumpgunModel, [0, 0.085, 1.175], 2.8);
   const pumping = new Map<string, number>();
   return {
     ...view,
@@ -41,7 +40,6 @@ export function pumpgunView(): WeaponView {
       if (e.kind !== 'volley') return;
       pumping.set(e.player, 0);
       const origin = new THREE.Vector3().copy(e.at), from = muzzle ?? origin;
-      if (!own) view.fired?.(origin, new THREE.Vector3().copy(aimDir(e.h, e.pitch)));
       const directions = pumpDirections(e.h, e.pitch);
       e.stops.forEach((distance, i) => {
         if (distance < 0 || !directions[i]) return;

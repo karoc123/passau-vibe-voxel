@@ -92,7 +92,7 @@ import type { Shape } from './shape';
 import { besideSolids, bodyClear, carried, carShape, COACH_SHAPE, craftSolids, headroom, lightSolids, meetShapes, meetSolids, onRoof, overlap, pushOut, roofSpot, roofUnder, solidAt, vesselShape, WALKER_R, WALKER_STEP, type Solid, type Walls } from './solids';
 import { WRECK_COL, type BoatPose } from './contract/agents';
 import { bounced, flight, stepProjectile } from './weapons/projectile';
-import { aimDir, Trigger, type Body, type Projectile, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
+import { aimDir, Trigger, type Body, type Projectile, type Shot, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
 
 /** the parts of an update, in order (WorldSim.lap) */
 export const TICK_PARTS = ['frame', 'commands', 'settle', 'shots', 'walks', 'voxels', 'keeper', 'stands', 'loot', 'enemies', 'crafts', 'traffic', 'npcs', 'harm', 'events'] as const;
@@ -123,6 +123,8 @@ export interface Walk { pose: WalkPose; at: number; from: WalkPose; fromAt: numb
 const GUESS_S = 0.1;
 // a horn's blast (s) and how far it draws the zombies (m); a parked car's alarm, set off by a shot, likewise
 const HORN = 0.6, HORN_LURE = 80, ALARM = 30, ALARM_LURE = 100;
+// a thrown charge stuck this far (m) off the face it met, back along its flight: on it, not in it
+const STUCK_OFF = 0.05;
 
 // (a player craft, Craft: sim/craft/craft-core.ts)
 // (asleep: a stand's, untouched: not stepped, its collision let go, until a seat is taken or it is harmed; on: the solid
@@ -186,8 +188,10 @@ export class WorldSim {
   private readonly runs = new Map<string, number>();
   private blows: { player: PlayerId; w: Weapon; own: EntityRef; dir: Vec3; run?: { x: number; z: number }; at: number }[] = [];
   private nextProjectile = 1;
-  // the demolition charges set, by player (one each: the one in their slot), and the projectile id each was set as
-  private readonly charges = new Map<PlayerId, { id: number; at: Vec3 }>();
+  // the demolition charges thrown, by player (one each: the one in their slot): the projectile id each was thrown as,
+  // where it is; flying: not yet stuck; into: the way into what it stuck to (its blast's middle in that, not in the air
+  // before it); on: the vehicle it stuck to, where on it (along its heading, across, up)
+  private readonly charges = new Map<PlayerId, { id: number; at: Vec3; flying?: true; into?: Vec3; on?: { entity: EntityRef; u: number; v: number; y: number } }>();
   // the blasts' craters not yet taken by the host (takeDamage), which holds their nodes in before they are applied
   private damaged: { player: PlayerId; op: WorldOp }[] = [];
   // the tick's carves (whose: the first's player), asked after its commands what they cut free
@@ -595,6 +599,7 @@ export class WorldSim {
     if (this.landing.length) this.landing = this.landing.filter((l) => l.tick > t0 || (this.damaged.push(l), false));
     this.lap?.('settle');
     this.fly();
+    this.rideCharges();
     if (this.sounding.size) this.hush();
     this.lap?.('shots');
     for (const P of this.players.values()) {
@@ -933,20 +938,77 @@ export class WorldSim {
     else this.shoot(player, a.own, a.w, a.from, a.dir, this.run(P.walk));
   }
 
-  // a demolition charge's fire: the one set goes off (and is used), else one is set on the wall within its reach
+  // a demolition charge's fire: the one stuck goes off where it is now (and is used), else one is thrown (none while
+  // the one thrown flies)
   private setCharge(player: PlayerId, w: Weapon, r: number, kit: Kit, own: EntityRef, from: Vec3, dir: Vec3) {
     const set = this.charges.get(player);
+    if (set?.flying) return;
     if (set) {
       this.charges.delete(player);
       kit.spend(w, this.clock);
-      this.explode(player, w.id, set.id, set.at, r, w.damage);
+      const k = set.into && !set.on ? 2 * STUCK_OFF : 0, i = set.into;
+      this.explode(player, w.id, set.id, i ? { x: set.at.x + i.x * k, y: set.at.y + i.y * k, z: set.at.z + i.z * k } : set.at, r, w.damage);
       return;
     }
     const shot = w.fire(this.shotWorld(own), from, dir);
-    if (shot.kind !== 'ray' || shot.hit !== 'world') return;
+    if (shot.kind !== 'projectile') return;
     const id = this.nextProjectile++;
-    this.charges.set(player, { id, at: { ...shot.to } });
-    this.due.push({ kind: 'launch', weapon: w.id, player, projectile: id, at: { ...shot.to }, v: { x: 0, y: 0, z: 0 } });
+    this.flying.push({ id, player, weapon: w.id, damage: w.damage, own, p: shot, t: 0 });
+    this.charges.set(player, { id, at: { ...shot.at }, flying: true });
+    this.due.push({ kind: 'launch', weapon: w.id, player, projectile: id, at: { ...shot.at }, v: { ...shot.v } });
+  }
+
+  // a thrown charge f come down (stop: what it met, where, when): stuck to a wall, the ground or a vehicle (riding
+  // with it), a hair off the face it met; off a figure it drops; its time up, it is put down on what is under it.
+  // Whether it flies on
+  private stick(f: Flying, stop: { at: Vec3; hit: Shot['hit']; t: number }) {
+    const set = this.charges.get(f.player);
+    if (set?.id !== f.id) {
+      // (its thrower gone, or the charge put down meanwhile)
+      this.due.push({ kind: 'projectileEnd', weapon: f.weapon, player: f.player, projectile: f.id, at: to(stop.at, 100), from: to(f.p.at, 100), hit: null });
+      return false;
+    }
+    const { hit } = stop, at = { ...stop.at };
+    if (hit && hit !== 'world' && hit.kind !== 'car' && hit.kind !== 'craft') {
+      f.p = { ...f.p, at, v: { x: 0, y: -0.5, z: 0 }, seconds: Math.max(1, f.p.seconds - stop.t) };
+      f.own = hit;
+      f.t = 0;
+      this.due.push({ kind: 'launch', weapon: f.weapon, player: f.player, projectile: f.id, bounce: true, at: { ...at }, v: { ...f.p.v } });
+      return true;
+    }
+    let into: Vec3 | undefined;
+    if (hit) {
+      const a = flight(f.p.at, f.p.v, Math.max(0, stop.t - 0.01)), b = flight(f.p.at, f.p.v, stop.t), d = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+      if (d > 1e-9) {
+        into = { x: (b.x - a.x) / d, y: (b.y - a.y) / d, z: (b.z - a.z) / d };
+        at.x -= into.x * STUCK_OFF; at.y -= into.y * STUCK_OFF; at.z -= into.z * STUCK_OFF;
+      }
+    } else { at.y = this.ground?.support(at.x, at.z, at.y) ?? at.y; into = { x: 0, y: -1, z: 0 }; }
+    const body = hit && hit !== 'world' ? this.boxOf(hit) : null;
+    let on;
+    if (body && hit && hit !== 'world') {
+      const s = Math.sin(body.h), c = Math.cos(body.h), px = at.x - body.x, pz = at.z - body.z;
+      on = { entity: hit, u: px * s + pz * c, v: px * c - pz * s, y: at.y - body.y };
+    }
+    this.charges.set(f.player, { id: f.id, at, ...(into && { into }), ...(on && { on }) });
+    this.due.push({ kind: 'launch', weapon: f.weapon, player: f.player, projectile: f.id, bounce: true, ...(on && { on: on.entity }), at: { ...at }, v: { x: 0, y: 0, z: 0 } });
+    return false;
+  }
+
+  // the charges stuck to vehicles where their vehicles are now; one whose vehicle is gone put down below it
+  private rideCharges() {
+    for (const [player, c] of this.charges) {
+      if (!c.on) continue;
+      const b = this.boxOf(c.on.entity);
+      if (b) {
+        const s = Math.sin(b.h), co = Math.cos(b.h);
+        c.at = { x: b.x + c.on.u * s + c.on.v * co, y: b.y + c.on.y, z: b.z + c.on.u * co - c.on.v * s };
+        continue;
+      }
+      c.on = undefined;
+      c.at = { ...c.at, y: this.ground?.support(c.at.x, c.at.z, c.at.y) ?? c.at.y };
+      this.due.push({ kind: 'launch', weapon: 'charge', player, projectile: c.id, bounce: true, at: { ...c.at }, v: { x: 0, y: 0, z: 0 } });
+    }
   }
 
   // the blows whose windup is over landed (their player still on foot, not down)
@@ -1048,6 +1110,7 @@ export class WorldSim {
     // (a charge set goes with its slot: taken off the wall and put down below it)
     if (set && was) {
       this.charges.delete(p);
+      if (set.flying) this.flying = this.flying.filter((f) => f.id !== set.id);
       this.due.push({ kind: 'projectileEnd', weapon: was, player: p, projectile: set.id, at: { ...set.at }, from: { ...set.at }, hit: null });
       // (half a metre off the wall's face towards the player: on the floor before it, not on the wall)
       const k = 0.5 / Math.max(0.5, Math.hypot(f.x - set.at.x, f.z - set.at.z)), x = set.at.x + (f.x - set.at.x) * k, z = set.at.z + (f.z - set.at.z) * k;
@@ -1132,6 +1195,7 @@ export class WorldSim {
       const stop = stepProjectile(f.p, this.shotWorld(f.own), start, f.t);
       if (!stop) return true;
       const { at, hit, head } = stop, { effect } = f.p;
+      if (effect.kind === 'stick') return this.stick(f, stop);
       if (effect.kind === 'blast' && effect.bounce && hit && stop.t < f.p.seconds) {
         f.p = bounced(f.p, at, stop.t);
         // (its flight on counted from the bounce: what is left of the tick after it is not lost to the fuse)

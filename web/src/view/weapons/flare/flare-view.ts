@@ -8,7 +8,7 @@ import { boxModel, type WeaponView } from '../weapon-view';
 // A flare is seen from afar by its glow, its embers and its smoke: a cartridge tumbling on its arc with a trail, then a
 // beacon where it came down, flickering, throwing embers up, a red-tinted plume rising off it, fading out at its end.
 // (glows of their own, no lights: every light added or taken away makes three.js build its shaders again)
-const FLARES = 8, FADE_S = 1.5, PUFF_S = 0.14, SPARKS = 512, SPARK_S = 0.55, SMOKE = 192, GRAVITY = 9.5;
+const FLARES = 8, FADE_S = 1.5, SPARKS = 512, SPARK_S = 0.55, SMOKE = 192, GRAVITY = 9.5;
 // a puff and an ember every so many s, flying and burning
 const FLY_EMIT = 0.028, BURN_EMIT = 0.032;
 
@@ -53,14 +53,10 @@ export function flareView(): WeaponView {
   sparks.points.name = 'flare-embers';
   group.add(sparks.points);
   const smoke = new Smoke(group);
-  const puffMat = glow(0xff7744, 0.75), puff = new THREE.Mesh(BALL, puffMat);
-  puff.visible = false;
-  group.add(puff);
-  let puffT = Infinity;
   const r = (k: number) => (Math.random() - 0.5) * k;
 
   return {
-    id: 'flare', group, recoil: 0.6, model: pistolModel,
+    id: 'flare', group, recoil: 0.6, model: pistolModel, fire: { muzzle: [0, 0.034, 0.234], flash: 'flare' },
     event(e) {
       if (e.kind === 'launch') {
         // (a slot taken again: flying from the start)
@@ -72,24 +68,16 @@ export function flareView(): WeaponView {
         (f.tip.material as THREE.MeshBasicMaterial).opacity = 1;
       } else if (e.kind === 'projectileEnd') flares.stop(e.projectile, e.at, e.hit ? FLARE_BURN : 0);
     },
+    // (its flash is the shared one: embers and smoke of its own besides)
     fired(muzzle, dir) {
-      puff.position.copy(muzzle).addScaledVector(dir, 0.12);
-      puff.scale.setScalar(0.08);
-      puff.visible = true;
-      puffT = 0;
+      const p = TIP.copy(muzzle).addScaledVector(dir, 0.12);
       for (let k = 0; k < 6; k++) {
         const v = 3 + Math.random() * 3;
-        sparks.spawn(puff.position.x, puff.position.y, puff.position.z, dir.x * v + r(1.5), dir.y * v + r(1.5), dir.z * v + r(1.5));
+        sparks.spawn(p.x, p.y, p.z, dir.x * v + r(1.5), dir.y * v + r(1.5), dir.z * v + r(1.5));
       }
       smoke.spawn(muzzle.x + dir.x * 0.14, muzzle.y + dir.y * 0.14, muzzle.z + dir.z * 0.14, dir.x * 1.2 + r(0.3), dir.y * 1.2 + 0.4, dir.z * 1.2 + r(0.3), 0.1, 0.9);
     },
     update(dt) {
-      if (puff.visible) {
-        puffT += dt;
-        puff.scale.setScalar(0.08 + puffT * 1.4);
-        puffMat.opacity = 0.75 * Math.max(0, 1 - puffT / PUFF_S);
-        if (puffT >= PUFF_S) puff.visible = false;
-      }
       flares.update(dt);
       flares.each((m, rest) => {
         const f = parts.get(m)!, p = m.position;

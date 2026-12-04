@@ -5,11 +5,9 @@ import type { WeaponEvent, WeaponView } from './weapon-view';
 
 // A tracer is drawn slower than a bullet flies: at 900 m/s it would cross a street in a frame and never be seen.
 const TRACER_V = 350, TRACER_L = 3, TRACER_W = 0.05, TRACERS = 48;
-const FLASH_S = 0.05, FLASHES = 16;
-// Fire from afar must be traced back to its gun: a tracer and a flash are never thinner than FAR_W of their distance
-// from the eye (a few pixels), and another's tracer is a long streak, its flash held longer, where the own would blind.
-const FAR_W = 0.0025, THEIR_L = 14, THEIR_FLASH_S = 0.12;
-const MOUNT_FLASH_S = 0.08, MOUNT_FLASH_L = 0.52, MOUNT_FLASH_R = 0.12;
+// Fire from afar must be traced back to its gun: a tracer is never thinner than FAR_W of its distance from the eye (a
+// few pixels), and another's is a long streak, where the own would blind.
+const FAR_W = 0.0025, THEIR_L = 14;
 const FORWARD = new THREE.Vector3(0, 0, 1);
 const SPARKS = 512, SPARKS_PER_HIT = 10, SPARK_S = 0.35, SPARK_V = 5, GRAVITY = 12;
 
@@ -17,18 +15,17 @@ const glow = (color: number) => new THREE.MeshBasicMaterial({ color, transparent
 
 // (hit: sparks where it ends, once its head is there)
 interface Tracer { mesh: THREE.Mesh; from: THREE.Vector3; dir: THREE.Vector3; len: number; s: number; hit: boolean; tail: number }
-interface Flash { mesh: THREE.Mesh; t: number; r: number; mounted: boolean }
 
 interface BulletView extends WeaponView {
   streak(from: THREE.Vector3, to: THREE.Vector3, hit: boolean, own: boolean): void;
 }
 
-export function bulletView(id: WeaponId, model: () => THREE.Object3D, recoil = 1): BulletView {
-  const group = new THREE.Group(), unit = new THREE.BoxGeometry(1, 1, 1), ball = new THREE.IcosahedronGeometry(1, 1);
-  // With the flare's base at the origin it stays on the barrel as the chase camera moves.
-  const flare = new THREE.ConeGeometry(1, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5);
-  const tracerMat = glow(0xffd27a), flashMat = glow(0xffe8a0);
-  const tracers: Tracer[] = [], flashes: Flash[] = [];
+/** a gun firing bullets: its tracers and the sparks where they hit (its flash is the shared one: weapons-view.ts);
+ * muzzle: where on its model (the hand's frame) they leave */
+export function bulletView(id: WeaponId, model: () => THREE.Object3D, muzzle: readonly [number, number, number], recoil = 1): BulletView {
+  const group = new THREE.Group(), unit = new THREE.BoxGeometry(1, 1, 1);
+  const tracerMat = glow(0xffd27a);
+  const tracers: Tracer[] = [];
   for (let i = 0; i < TRACERS; i++) {
     const mesh = new THREE.Mesh(unit, tracerMat);
     mesh.name = `${id}-tracer`;
@@ -37,40 +34,10 @@ export function bulletView(id: WeaponId, model: () => THREE.Object3D, recoil = 1
     group.add(mesh);
     tracers.push({ mesh, from: new THREE.Vector3(), dir: new THREE.Vector3(), len: 0, s: Infinity, hit: false, tail: TRACER_L });
   }
-  for (let i = 0; i < FLASHES; i++) {
-    const mesh = new THREE.Mesh(ball, flashMat);
-    mesh.visible = false;
-    group.add(mesh);
-    mesh.name = `${id}-muzzle-flash`;
-    flashes.push({ mesh, t: 0, r: 0, mounted: false });
-  }
   const sparks = new Sparks(SPARKS, SPARK_S, GRAVITY, 0xffc060);
   group.add(sparks.points);
-  let nextTracer = 0, nextFlash = 0;
+  let nextTracer = 0;
 
-  const sizeFlash = (f: Flash, away: number) => {
-    if (f.mounted) {
-      const r = Math.min(0.18, Math.max(f.r, away * FAR_W));
-      f.mesh.scale.set(1.35 * r, 0.72 * r, MOUNT_FLASH_L);
-    } else f.mesh.scale.setScalar(Math.max(f.r, away * FAR_W));
-  };
-  const flash = (at: THREE.Vector3, secs: number, along?: THREE.Vector3) => {
-    const f = flashes[nextFlash++ % FLASHES];
-    f.t = secs;
-    f.mesh.position.copy(at);
-    f.mounted = !!along;
-    if (along) {
-      f.mesh.geometry = flare;
-      f.mesh.quaternion.setFromUnitVectors(FORWARD, along);
-      f.r = MOUNT_FLASH_R;
-    } else {
-      f.mesh.geometry = ball;
-      f.mesh.quaternion.identity();
-      f.r = 0.12 + Math.random() * 0.08;
-    }
-    sizeFlash(f, 0);
-    f.mesh.visible = true;
-  };
   const tracer = (from: THREE.Vector3, to: THREE.Vector3, hit: boolean, tail: number) => {
     const T = tracers[nextTracer++ % TRACERS];
     T.tail = tail;
@@ -89,27 +56,12 @@ export function bulletView(id: WeaponId, model: () => THREE.Object3D, recoil = 1
     tracer(from, to, hit, own ? TRACER_L : THEIR_L);
   };
   return {
-    id, group, model, recoil, streak,
+    id, group, model, recoil, streak, fire: { muzzle, flash: 'fire', tracer: true },
     event(e: WeaponEvent, own: boolean) {
       if (e.kind !== 'shot') return;
-      const from = new THREE.Vector3(e.at.x, e.at.y, e.at.z), to = new THREE.Vector3(e.to.x, e.to.y, e.to.z);
-      const dir = to.clone().sub(from).normalize();
-      if (!own) {
-        if (e.mounted && dir.lengthSq()) flash(from, MOUNT_FLASH_S, dir);
-        else flash(from.clone().addScaledVector(dir, 0.6), THEIR_FLASH_S);
-      }
-      streak(from, to, !!e.hit, own);
-    },
-    fired(muzzle, dir, mounted) {
-      if (mounted) flash(muzzle, FLASH_S, dir);
-      else flash(muzzle.clone().addScaledVector(dir, 0.1), FLASH_S);
+      streak(new THREE.Vector3(e.at.x, e.at.y, e.at.z), new THREE.Vector3(e.to.x, e.to.y, e.to.z), !!e.hit, own);
     },
     update(dt, eye) {
-      for (const f of flashes) {
-        if (!f.mesh.visible) continue;
-        if ((f.t -= dt) <= 0) f.mesh.visible = false;
-        else sizeFlash(f, f.mesh.position.distanceTo(eye));
-      }
       for (const T of tracers) {
         if (T.s >= T.len) { T.mesh.visible = false; continue; }
         T.s += TRACER_V * dt;

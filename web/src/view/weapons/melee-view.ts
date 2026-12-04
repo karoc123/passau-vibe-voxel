@@ -101,7 +101,7 @@ export function meleeView(id: WeaponId, L: SwingLook, model: () => THREE.Object3
   const hit = (s: Swing) => { s.stop = L.impact.hitStop; s.jolt = 1; };
 
   return {
-    id, group,
+    id, group, fire: { by: 'swing' },
     get punch() { return punch; },
     // (the model under a pivot of its own: the swing turns that, the hand's grip stays as the avatar holds it)
     model: () => { const g = new THREE.Group(), m = model(); m.name = `${id}-pivot`; g.add(m); return g; },

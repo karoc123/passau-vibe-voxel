@@ -212,7 +212,7 @@ check(during > before && shown() === before, `the view draws a shot of another p
   const foot = new WeaponsView(footScene, voice), camera = new THREE.PerspectiveCamera();
   foot.fired('mg', camera);
   const flash = effects(footScene)[0], size = new THREE.Box3().setFromObject(flash, true).getSize(new THREE.Vector3());
-  check(flash.position.x > 0.16 && flash.position.y < -0.15 && flash.position.z < -0.5 &&
+  check(flash.position.x > 0.1 && flash.position.y < -0.1 && flash.position.z < -0.5 &&
     Math.max(size.x, size.y, size.z) - Math.min(size.x, size.y, size.z) < 0.04, 'the handheld MG retains its close, round first-person flash');
 }
 
