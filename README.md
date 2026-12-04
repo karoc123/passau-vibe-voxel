@@ -306,7 +306,13 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
   windows, the Philosophicum's round windows and ivy, the Mensa's glass hall, the library's glass storey; the
   Innsteg-Aula in brick with tall windows; Nikolakloster's walls drawn again under its roof, LoD2's planes kept), after
   Commons photographs by Aconcagua (CC BY-SA 3.0), Gras-Ober (CC BY-SA 3.0), Kurt Seebauer (CC BY-SA 3.0), Konrad
-  Lackerbeck (CC0), Tobias K. (CC0) and Mr Thinktank (CC BY 2.0), titles in the module; OSM's walls on the hill as stone
+  Lackerbeck (CC0), Tobias K. (CC0) and Mr Thinktank (CC BY 2.0), titles in the module;
+  Mariahilf built by hand (`scripts/mariahilf.py`: the pilgrimage church on OSM's outline at LoD2's
+  ridge, white with yellow pilasters and cornice, gabled at its front, its two towers' double copper onions; the
+  covered Wallfahrtsstiege a walkable gallery along OSM's steps, treads rising with the hill under a grey roof, on
+  through the monastery's ground floor to the forecourt, walked by the footpaths as an underpass is), after Commons
+  photographs by Ricardalovesmonuments (CC BY-SA 4.0), Cmcmcm1 (CC BY-SA 4.0), Flocci Nivis (CC BY 4.0), Mattana
+  (CC BY-SA 3.0) and Thomas Ledl (CC BY-SA 4.0), titles in the module; OSM's walls on the hill as stone
   curtain walls and the bastions' faces built sheer; the Poststeg footbridge over the station's tracks.
 - **Labels and camera presets**: `scripts/landmarks.py` (`LABELS`, `EXTRA_LABELS`, `make_views`), plus named parks
   over 2.5 ha (`scripts/labels.py`).

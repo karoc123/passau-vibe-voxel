@@ -11,6 +11,7 @@ import numpy as np
 
 import campus
 import dams
+import mariahilf
 import station
 import veste
 from constants import M_CLASSIC as CLASSIC, M_METAL as METAL, M_ROOF as ROOF, M_WINDOW as WINDOW
@@ -18,7 +19,8 @@ from constants import M_CLASSIC as CLASSIC, M_METAL as METAL, M_ROOF as ROOF, M_
 # each set piece's reach, rows r0..r1, columns c0..c1 of the project grid (what it reads and writes, with a margin)
 SET_PIECES = dict(dom=(675, 815, 1880, 2085), niederhaus=veste.CASTLES["niederhaus"]["box"], oberhaus=veste.BOX,
                   poststeg=(810, 950, 968, 1048), **{k: d["box"] for k, d in dams.DAMS.items()},
-                  **{k: d["box"] for k, d in station.PLACES.items()}, **{k: d["box"] for k, d in campus.PLACES.items()})
+                  **{k: d["box"] for k, d in station.PLACES.items()}, **{k: d["box"] for k, d in campus.PLACES.items()},
+                  mariahilf=mariahilf.BOX)
 
 
 # the mapped streets and paths on the ground (and through a building), as a Project view of a bool raster: the set
@@ -35,6 +37,17 @@ def _on_way(r, c):
 # slope, and the mesher closed it down to the next roof's cap in the roof's colour: a tile-red band down the
 # Niederhaus' south front)
 _HAND = [None]
+
+
+# the ways a set piece built a covered passage for (Mariahilf's stair) and their walking level per column of the region
+# (-1 elsewhere): OSM's covered ways are out of the footpaths unless the volume holds their passage (ways.underground),
+# so voxelize.py adds these to the underpasses' (underpass.Walked)
+_WALK = [None]
+
+
+def walked():
+    """(way ids, walking levels: int16, the region's shape) of the set pieces' passages, or None before build"""
+    return None if _WALK[0] is None else (_WALK[0][0], _WALK[0][1].a)
 
 
 def hand_built():
@@ -786,6 +799,7 @@ def build(vol, g, pal, note, osm=None):
             m[rr, cc] = True
         _WAYS[0] = Project(m)
     _HAND[0] = Project(np.zeros(g.shape, bool))
+    _WALK[0] = (set(), Project(np.full(g.shape, -1, np.int16)))
     vol, g = Project(vol), Project(g)
 
     def here(k):
@@ -806,6 +820,12 @@ def build(vol, g, pal, note, osm=None):
     for k in campus.PLACES:
         if here(k) and osm is not None:
             campus_part(vol, g, pal, note, osm, k)
+    if here("mariahilf") and osm is not None:
+        r0, r1, c0, c1 = mariahilf.BOX
+        built, level = mariahilf.build(vol, g, pal, osm, _lod2_abs(mariahilf.BOX), note)
+        _HAND[0][r0:r1, c0:c1] |= built
+        _WALK[0][0].add(mariahilf.STEPS)
+        _WALK[0][1][r0:r1, c0:c1] = np.maximum(_WALK[0][1][r0:r1, c0:c1], level)
     if here("poststeg"):
         poststeg(vol, g, note)
     if osm is not None:
