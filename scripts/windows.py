@@ -34,7 +34,15 @@ PUBLIC_AMENITY = {"university", "school", "college", "hospital", "townhall", "co
                   "arts_centre", "kindergarten", "police", "embassy"}
 
 
+# no rooms with windows: a garage, a shed, a roof on posts (voxelMaterial.ts: a low wall of one of these stays blank,
+# a low house's gets its windows fitted under its roof)
+NO_WINDOWS = {"garage", "garages", "carport", "shed", "hut", "greenhouse", "roof", "farm_auxiliary", "transformer_tower",
+              "storage_tank", "silo", "container"}
+
+
 def kind_of(t, inside, landuse):
+    if t.get("building") in NO_WINDOWS:
+        return "none"
     k = TAG.get(t.get("building"))
     if k:
         return k

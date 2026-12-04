@@ -102,10 +102,96 @@ def lod2_cells(top_dsm, lz, cand, tower, crowned):
     return use, steps
 
 
+SPIKE = dict(cells=40, rise=10.0, slender=3.0, over=6.0, window=11)
+
+
+def spikes(v, lz, osm_h, veg):
+    """A thin tall spike in the surface model over a building (a crane over a building site, a mast, a chimney stack)
+    that neither LoD2 nor OSM has: the cells to bring down and the level round them. v: the surface model's top over
+    the ground on one building's cells (NaN off it); lz, osm_h: LoD2's roof and OSM's height there (NaN: none); veg:
+    the laser's canopy or green in the orthophoto (a crown over the roof is the crown rules', lod2_cells). A
+    spike is a patch of at most SPIKE cells standing `over` m and more over the building round it (its 30th percentile
+    within `window` cells), rising `rise` m and more and `slender` times its width over the cells round it; LoD2's or
+    OSM's height within `over` m of its top makes it the building's own (a tower, a turret). A crane's mast stood as a
+    tower of 40 m over a pit, its roof as the building's height; LoD2's roof and the rule's eaves followed it.
+    Returns (mask, level): the spikes' cells and their own flanks, and the level to put them at."""
+    inside = np.isfinite(v)
+    out, lvl = np.zeros(v.shape, bool), np.zeros(v.shape, np.float32)
+    if inside.sum() < 2 * SPIKE["cells"]:
+        return out, lvl
+    vf = np.where(inside, v, np.median(v[inside]))
+    base = ndimage.percentile_filter(vf, 30, size=SPIKE["window"])
+    cand = inside & (v > base + SPIKE["over"])
+    lab, n = ndimage.label(cand, np.ones((3, 3), bool))
+    for i, sl in enumerate(ndimage.find_objects(lab)):
+        box = tuple(slice(max(s.start - 3, 0), s.stop + 3) for s in sl)
+        own = lab[box] == i + 1
+        k = int(own.sum())
+        if k > SPIKE["cells"] or veg[box][own].mean() >= 0.3:
+            continue
+        vb, ib = v[box], inside[box]
+        peak = float(np.max(vb[own]))
+        ring = ndimage.binary_dilation(own, np.ones((3, 3), bool), iterations=2) & ib & ~cand[box]
+        level = float(np.median(vb[ring])) if ring.any() else float(np.median(base[box][own]))
+        rise, width = peak - level, 2 * np.sqrt(k / np.pi)
+        if rise < SPIKE["rise"] or rise < SPIKE["slender"] * width:
+            continue
+        known = np.r_[lz[box][own], osm_h[box][own]]
+        known = known[np.isfinite(known)]
+        if known.size and known.max() >= peak - SPIKE["over"]:
+            continue
+        # (the smeared flanks of the spike too: what stands over the level round it next to the patch)
+        cut = ndimage.binary_dilation(own, np.ones((3, 3), bool)) & ib & (vb > level + AGREE)
+        out[box] |= cut
+        lvl[box] = np.where(cut, level, lvl[box])
+    return out, lvl
+
+
+def _test_spikes(fails):
+    """synthetic: a crane's mast over a pit and over a flat roof comes down; a tower LoD2 or OSM has, a broad block,
+    a stubby turret stay"""
+    def case(name, v, want_cut, lz=None, osm=None, veg=None):
+        nan = np.full(v.shape, np.nan)
+        m, lvl = spikes(v, nan if lz is None else lz, nan if osm is None else osm, np.zeros(v.shape, bool) if veg is None
+                        else veg)
+        got = np.where(m, lvl, v)
+        left = np.nanmax(got[5:35, 5:45])  # (round the spike, off the hoarding)
+        if want_cut and left > np.nanmedian(v) + 2:
+            fails.append(f"spikes, {name}: not brought down (top {left:.1f})")
+        if not want_cut and m.any():
+            fails.append(f"spikes, {name}: {int(m.sum())} cells brought down")
+
+    v = np.full((40, 50), 0.3)
+    v[0, :] = v[-1, :] = v[:, 0] = v[:, -1] = np.nan
+    v[2:4, 2:48] = 3.0  # a hoarding along the pit's edge
+    mast = v.copy()
+    mast[18:21, 20:23] = 40.0
+    mast[17:22, 19:24] = np.maximum(mast[17:22, 19:24], 12.0)  # (the surface model's smear round it)
+    case("a crane over a pit", mast, True)
+    roof = np.where(np.isfinite(v), 14.0, np.nan)
+    crane = roof.copy()
+    crane[10:13, 30:33] = 45.0
+    case("a crane over a flat roof", crane, True)
+    lz = np.where(np.isfinite(v), 14.0, np.nan)
+    lz[10:13, 30:33] = 44.0
+    case("a chimney stack LoD2 has", crane, False, lz=lz)
+    osm = np.full(v.shape, np.nan)
+    osm[10:13, 30:33] = 46.0
+    case("a tower OSM maps", crane, False, osm=osm)
+    case("a crown over the roof", crane, False, veg=crane > 30)
+    block = roof.copy()
+    block[10:20, 10:20] = 40.0
+    case("a tower block over its podium", block, False)
+    turret = roof.copy()
+    turret[10:13, 30:33] = 21.0
+    case("a turret 7 m over the roof", turret, False)
+
+
 def _test():
     """synthetic: two flat roofs of one building, 7 and 17 m, their step where LoD2 has it or 1-2 cells off in the
     surface model, both ways round and along both axes; and what must keep the surface model"""
     fails = []
+    _test_spikes(fails)
 
     def case(name, lz, top, want_lz, tower=None, crowned=None):
         cand = np.isfinite(lz) & (lz > 2)

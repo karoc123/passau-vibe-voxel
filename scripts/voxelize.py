@@ -1328,6 +1328,37 @@ def buildings(ctx):
     for f in render:
         bmask[f["rr"], f["cc"]] = True
 
+    # a thin tall spike in the surface model that LoD2 and OSM lack (a crane over a building site, a mast, a chimney
+    # stack) comes down to the building round it before anything reads its height (roofs.spikes): a crane's mast had
+    # stood as a tower of 40 m over the Buchnerhaus' pit. Not on a landmark (a church's turret, a tower) or OSM's parts
+    _veg = exg > 0.06
+    if Path("data/laser.npz").exists() and not os.environ.get("NO_LASER"):
+        _veg |= region.load_npz("data/laser.npz", ["n_canopy"])["n_canopy"] > 0
+    _lz = LOD2["z"] - dtm if LOD2 is not None else np.full((D, W), np.nan, np.float32)
+    _sites = roofs.sites_of(osm.areas)
+    nd_max_b, nd_max = nd_max_b.copy(), nd_max.copy()
+    n_spk = []
+    for f in render:
+        rr, cc = f["rr"], f["cc"]
+        if len(rr) < 2 * roofs.SPIKE["cells"] or roofs.landmark(f, _sites, set(landmarks.LABELS), overrides._own):
+            continue
+        r0, c0 = rr.min(), cc.min()
+        sl_ = (slice(r0, rr.max() + 1), slice(c0, cc.max() + 1))
+        v_ = np.full((rr.max() - r0 + 1, cc.max() - c0 + 1), np.nan, np.float32)
+        v_[rr - r0, cc - c0] = nd_max_b[rr, cc]
+        m_ = np.isfinite(v_)
+        osm_ = np.full(v_.shape, f["maxh"] if f["maxh"] is not None else np.nan, np.float32)
+        cut, lvl = roofs.spikes(v_, np.where(m_, _lz[sl_], np.nan), osm_, _veg[sl_])
+        if cut.any():
+            ir, ic = np.nonzero(cut)
+            nd_max_b[ir + r0, ic + c0] = lvl[ir, ic]
+            nd_max[ir + r0, ic + c0] = np.minimum(nd_max[ir + r0, ic + c0], lvl[ir, ic])
+            if core_slice[0].start <= int(np.median(rr)) < core_slice[0].stop and \
+                    core_slice[1].start <= int(np.median(cc)) < core_slice[1].stop:
+                n_spk.append(f["id"])
+    report["counters"]["spikes"] = dict(buildings=len(n_spk), ids=n_spk)
+    note("thin tall spikes LoD2 and OSM lack brought down to their building (buildings in the core):", len(n_spk), n_spk)
+
     # feature-level source decision (the surface model vs current OSM)
     top = np.where(bmask, nd_max_b, 0.0).astype(np.float32)
     src_osm = []
