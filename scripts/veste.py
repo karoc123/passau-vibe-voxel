@@ -1,13 +1,14 @@
-"""Veste Oberhaus built by hand over the open data (passau.oberhaus): each range on its OSM outline, its eaves and ridge
-at LoD2's heights, and what the data cannot give -- roof forms, the towers, the window rhythm, the painted Fuerstenbau,
-the stone of the walls -- drawn after photographs. The surface model's fortress (one lumpy mass: LoD2 has the whole
-inner castle as one building) goes first.
+"""Veste Oberhaus and Veste Niederhaus built by hand over the open data (passau.castle): each range on its OSM outline,
+its eaves and ridge at LoD2's heights, and what the data cannot give -- roof forms, the towers, the window rhythm, the
+painted Fuerstenbau, the stone of the walls -- drawn after photographs. The surface model's fortress (one lumpy mass:
+LoD2 has the whole inner castle as one building) goes first. A castle is a row of CASTLES.
 
-A range is a row of RANGES: which outline, its roof (a hipped roof rising evenly from every wall, so a square tower
-gets a pyramid and an octagon a spire), its walls and windows (a window 1 m wide and 2 m high, set a metre into the
-wall, in bays along each straight face, storeys counted down from the eaves, so a range on the slope gets more of them
-on its low side). The parts that are no outline of OSM's (the chapel's bell tower, the round towers of the south
-wall) stand at places read off the orthophoto (DOP20) in the project grid.
+A range is a row of a castle's ranges (RANGES, NH_RANGES): which outline, its roof (a hipped roof rising evenly from
+every wall, so a square tower gets a pyramid and an octagon a spire), its walls and windows (a window 1 m wide and 2 m
+high, set a metre into the wall, in bays along each straight face, storeys counted down from the eaves, so a range on
+the slope gets more of them on its low side). The parts that are no outline of OSM's (the chapel's bell tower, the
+round towers of the south wall, Niederhaus' tower stump) stand at places read off the orthophoto (DOP20) and the
+surface model (DOM20) in the project grid.
 
 Sources (open): OSM's outlines and names, LoD2's heights, DOP20 for the roof plan and the towers' places. Photographs
 on Wikimedia Commons for what the data does not show:
@@ -21,13 +22,24 @@ on Wikimedia Commons for what the data does not show:
   "20230214 Veste Oberhaus Torturm 01.jpg" (Flocci Nivis, CC BY 4.0), "Veste Oberhaus, Passau.jpg" (Rosa-Maria
     Rinkl, CC BY-SA 4.0): the gate tower, its pyramid roof and clock
   "Veste Oberhaus Fuerstenbau.jpg" (Jojoo64, CC BY-SA 4.0): the Fuerstenbau's ochre window frames, cornice and quoins
+and for Niederhaus:
+  "20230214 Veste Niederhaus.jpg" (Flocci Nivis, CC BY 4.0), "Veste Niederhaus Passau 01.jpg" (H.Helmlechner, CC BY-SA
+    4.0): the Danube front -- the Hauptbau's steep hipped roof and its red and white shutters in the top storeys only,
+    the rubble stump of the tower cut down in 1805 west of it, the south range's stone walls and dormers, the Bergfried
+  "Passau GO61 Veste Niederhaus Bergfried.JPG" (Gras-Ober, CC BY-SA 3.0): the Bergfried's pyramid roof and its one
+    window a storey, the south range's rubble end under its tiles
+  "Passau Veste Niederhaus-03.JPG" (Radler59, CC BY-SA 4.0): the Ilz side from the Anton-Niederleuthner-Brücke, the
+    east wing's dormer and chimney
+  "Passau, Veste Oberhaus, Blick zur Festung Niederhaus.jpg" (Dguendel, CC BY 3.0): the roofs and chimneys from above
+  "Ilzmündung mit Veste Niederhaus und Kirche St. Salvator.jpg" (Rolf Kranz, CC BY-SA 4.0): the point from the Ilz
+The stump's outline and height are read off DOM20 (no outline in OSM, nor a building in LoD2).
 """
 import math
 
 import numpy as np
 from scipy import ndimage
 
-from constants import M_CLASSIC, M_CLOCK, M_LAMP, M_LEAF, M_ROOF, M_SOLID, M_WINDOW, M_WOOD
+from constants import M_CLASSIC, M_CLOCK, M_GRASS, M_LAMP, M_LEAF, M_ROOF, M_SOLID, M_WINDOW, M_WOOD
 
 # what the fortress is built in and reads: rows r0..r1, columns c0..c1 of the project grid (passau.SET_PIECES)
 # the photographs' credits, as the build's note carries them (what each shows: above)
@@ -53,7 +65,8 @@ COPPER = ((104, 142, 126), M_ROOF)
 GOLD = ((212, 175, 55), M_SOLID)
 CLOCK = ((236, 230, 210), M_CLOCK)
 HANDS = ((40, 38, 36), M_SOLID)
-ARMS = ((176, 52, 40), M_SOLID)  # the 1499 coat of arms on the Schachnerbau
+ARMS = ((176, 52, 40), M_SOLID)  # the 1499 coat of arms on the Schachnerbau; Niederhaus' shutters' red
+LAWN = ((116, 164, 80), M_GRASS)  # the garden on the Niederhaus' stump
 
 # OSM way id -> the range. roof: hip (default) | low (a low sheet roof behind an ochre parapet) | flat (a platform
 # with a parapet); win: (bay m, storey m) or None; eave, ridge: m over the outline's median ground where LoD2's merged
@@ -95,19 +108,52 @@ BELL = dict(x=2387.5, y=363.0, half=2, top=21)
 # as m over the ground at the centre; DOP20 and the 2011 photograph)
 ROUND = [(2386.5, 384.6, 3.0, 9), (2427.0, 394.0, 3.0, 9), (2438.4, 361.7, 3.0, 8)]
 
+# Veste Niederhaus: OSM's outlines lie on LoD2's footprints here as they are
+NH_CREDITS = ("Wikimedia Commons: '20230214 Veste Niederhaus.jpg' (Flocci Nivis, CC BY 4.0), "
+              "'Veste Niederhaus Passau 01.jpg' (H.Helmlechner, CC BY-SA 4.0), "
+              "'Passau GO61 Veste Niederhaus Bergfried.JPG' (Gras-Ober, CC BY-SA 3.0), "
+              "'Passau Veste Niederhaus-03.JPG' (Radler59, CC BY-SA 4.0), "
+              "'Passau, Veste Oberhaus, Blick zur Festung Niederhaus.jpg' (Dguendel, CC BY 3.0), "
+              "'Ilzmündung mit Veste Niederhaus und Kirche St. Salvator.jpg' (Rolf Kranz, CC BY-SA 4.0)")
+# storeys: window rows counted down from the eaves (the Hauptbau stands on the rock: below them it is bare);
+# shutters: each window between a red and white shutter
+NH_RANGES = {
+    112781104: dict(name="Hauptbau", win=(5.5, 3.4), storeys=3, shutters=True, chimneys=2),
+    # (its low end against the Bergfried, LoD2's lower roof, a range of its own)
+    112781108: dict(name="Ostfluegel", tower=12, win=(3.6, 3.2), dormers=1, chimneys=1),
+    112781109: dict(name="Suedtrakt", wall=STONE, win=(4.0, 3.2), dormers=3),
+    112781105: dict(name="Bergfried", tower=12, win=(8.0, 3.2), chimneys=1),
+}
+# the stump of the tower cut down to four storeys in 1805, a part (no outline in OSM, no building in LoD2): rubble
+# walls up to its old parapet round a garden on its top (DOM20: the walls' top at ~325 m a.s.l., the lawn 2-4 m under
+# it); its outline in the project grid, read off DOM20 west of the Hauptbau (whose outline it leaves to it)
+NH_STUMP = dict(outline=[(2583, 528), (2603, 528), (2603, 531), (2600, 538), (2591, 540), (2590, 542), (2583, 542)],
+                top=325.0)
+
+CASTLES = dict(
+    oberhaus=dict(name="Veste Oberhaus", box=BOX, shift_rows=SHIFT_ROWS, ranges=RANGES, credits=CREDITS,
+                  within=((678890012, 678890015),), bell=BELL, round=ROUND),
+    niederhaus=dict(name="Veste Niederhaus", box=(495, 605, 2555, 2695), shift_rows=0, ranges=NH_RANGES,
+                    credits=NH_CREDITS, within=(), stump=NH_STUMP, round=()),
+)
+
 
 def _pal(pal, spec):
     rgb, mat = spec
     return pal(rgb, mat)
 
 
-def build(vol, g, pal, osm, lod2, note):
-    """vol, g: passau.Project views; lod2: (Z m a.s.l., building id, dtm) over BOX, as passau._lod2_abs gives them"""
+def build(vol, g, pal, osm, lod2, note, castle):
+    """vol, g: passau.Project views; lod2: (Z m a.s.l., building id, dtm) over the castle's box, as passau._lod2_abs
+    gives them; castle: a row of CASTLES. Returns the columns of the box it changed (bool, the box's shape)"""
     from shapely.affinity import translate
     from ways import cells
     from aoi import C0, R0
-    r0, r1, c0, c1 = BOX
+    r0, r1, c0, c1 = castle["box"]
+    ranges, name = castle["ranges"], castle["name"]
+    spec_of = lambda oid: _spec(ranges, oid)  # noqa: E731
     V = vol[:, r0:r1, c0:c1]
+    V0 = V.copy()
     G = g[r0:r1, c0:c1].astype(int)
     D, W = G.shape
     Z, B, dtm = (np.asarray(a) for a in lod2)
@@ -115,25 +161,25 @@ def build(vol, g, pal, osm, lod2, note):
     Zv = np.where(B > 0, Z + off, np.nan)  # LoD2's roofs in voxel z
     ids = {k: _pal(pal, v) for k, v in dict(white=WHITE, ochre=OCHRE, chapel=CHAPEL, stone=STONE, cap=STONE_CAP,
                                             tile=TILE, sheet=SHEET, glass=GLASS, copper=COPPER, gold=GOLD,
-                                            clock=CLOCK, hands=HANDS, arms=ARMS).items()}
+                                            clock=CLOCK, hands=HANDS, arms=ARMS, lawn=LAWN).items()}
     # the outlines, in the box's cells
     shapes = {}
     for oid, typ, t, geom in osm.areas:
-        if typ == "way" and oid in RANGES and "building" in t:
-            gg = translate(geom, C0 - c0, R0 - r0 + SHIFT_ROWS)
+        if typ == "way" and oid in ranges and "building" in t:
+            gg = translate(geom, C0 - c0, R0 - r0 + castle["shift_rows"])
             rr, cc = cells(gg, D, W)
             if len(rr):
                 m = np.zeros((D, W), bool)
                 m[rr, cc] = True
                 shapes[oid] = (gg, m)
     # a tower standing in a range's outline is its own (the Aussichtsturm in the Generalsgebaeude)
-    for a, b in ((678890012, 678890015),):
+    for a, b in castle["within"]:
         if a in shapes and b in shapes:
             shapes[a] = (shapes[a][0].difference(shapes[b][0]), shapes[a][1] & ~shapes[b][1])
     # an outline OSM draws round a tower and the lower range against it (the Torturm): LoD2's tall part is the tower
-    for oid in [k for k in shapes if "tower" in RANGES[k]]:
+    for oid in [k for k in shapes if "tower" in ranges[k]]:
         gg, m = shapes[oid]
-        core = _tall_part(m, Zv, G, RANGES[oid]["tower"])
+        core = _tall_part(m, Zv, G, ranges[oid]["tower"])
         if core is not None:
             from shapely.geometry import box as sbox
             rr, cc = np.nonzero(core)
@@ -144,6 +190,14 @@ def build(vol, g, pal, osm, lod2, note):
     union = np.zeros((D, W), bool)
     for _, m in shapes.values():
         union |= m
+    stump = None
+    if castle.get("stump"):
+        from shapely.geometry import Polygon
+        rr, cc = cells(translate(Polygon(castle["stump"]["outline"]), -c0, -r0), D, W)
+        stump = np.zeros((D, W), bool)
+        stump[rr, cc] = True
+        stump &= ~union
+        union |= stump
     keep = np.zeros((D, W), bool)  # the bridges' decks (the gate tower's, over the moat): voxelize.py's, kept
     for _, t, line in osm.lines:
         if t.get("bridge") not in (None, "no"):
@@ -152,13 +206,13 @@ def build(vol, g, pal, osm, lod2, note):
     n_clear = _clear(V, G, union, keep, pal)
     heights = {}
     # the tall ones last: a range's roof against a tower stops at its wall
-    for oid, (gg, m) in sorted(shapes.items(), key=lambda kv: "tower" in _spec(kv[0]) or "roof" in _spec(kv[0])):
-        spec = _spec(oid)
+    for oid, (gg, m) in sorted(shapes.items(), key=lambda kv: "tower" in spec_of(kv[0]) or "roof" in spec_of(kv[0])):
+        spec = spec_of(oid)
         wall = _pal(pal, spec["wall"]) if "wall" in spec else ids["white"]
         heights[oid] = _range(V, G, Zv, m, spec, wall, ids)
     n_win = 0
     for oid, (gg, m) in shapes.items():
-        spec = _spec(oid)
+        spec = spec_of(oid)
         eave, ridge = heights[oid]
         if spec.get("win"):
             n_win += _windows(V, G, gg, m, eave, spec, ids)
@@ -174,18 +228,27 @@ def build(vol, g, pal, osm, lod2, note):
             _chimneys(V, m, ridge, spec["chimneys"], ids["white"])
         if spec.get("lantern"):
             _lantern(V, m, eave, ids)
-    _bell_tower(V, G, ids, r0, c0)
-    n_round = sum(_round_tower(V, G, x - c0, y - r0, rad, h, ids) for x, y, rad, h in ROUND)
-    note(f"Veste Oberhaus: {len(shapes)} ranges and towers on their outlines ({n_clear} columns of the surface model's "
-         f"mass cleared first), {n_win} windows, the bell tower, {n_round} round towers; after {CREDITS}")
-    gone = sorted(k for k in RANGES if k not in shapes)
+    parts = []
+    if castle.get("bell"):
+        _bell_tower(V, G, ids, r0, c0, castle["bell"])
+        parts.append("the bell tower")
+    if castle["round"]:
+        n_round = sum(_round_tower(V, G, x - c0, y - r0, rad, h, ids) for x, y, rad, h in castle["round"])
+        parts.append(f"{n_round} round towers")
+    if stump is not None:
+        _stump(V, G, stump, int(round(castle["stump"]["top"] + off)), ids)
+        parts.append(f"the tower's stump ({int(stump.sum())} cells)")
+    note(f"{name}: {len(shapes)} ranges and towers on their outlines ({n_clear} columns of the surface model's "
+         f"mass cleared first), {n_win} windows, {', '.join(parts)}; after {castle['credits']}")
+    gone = sorted(k for k in ranges if k not in shapes)
     if gone:  # (an outline OSM redrew under a new id, or removed: its range is not built)
-        note(f"Veste Oberhaus: WARNING no OSM outline for {gone}")
+        note(f"{name}: WARNING no OSM outline for {gone}")
+    return (V != V0).any(axis=0)
 
 
-def _spec(oid):
+def _spec(ranges, oid):
     """a range's row; the low part split off a tower's outline (its id negated) is a plain range"""
-    return RANGES[oid] if oid > 0 else dict(win=(3.6, 3.4))
+    return ranges[oid] if oid > 0 else dict(win=(3.6, 3.4))
 
 
 def _tall_part(m, Zv, G, over):
@@ -312,9 +375,11 @@ def _open(V, front, z):
 
 def _windows(V, G, gg, m, eave, spec, ids):
     """windows 1 m wide and 2 m high in bays along each straight face, a metre into the wall, storeys counted down
-    from the eaves; on the Fuerstenbau (painted) an ochre sill and lintel to each"""
+    from the eaves (as many as fit, or `storeys`); on the Fuerstenbau (painted) an ochre sill and lintel to each; with
+    shutters a red one beside each, high on the left and low on the right (the red and white chevrons of Niederhaus)"""
     bay, storey = spec["win"]
     painted = spec.get("painted")
+    n_storeys = spec.get("storeys", 99)
     n = 0
     for (x0, y0), (ux, uy), (nx, ny), L in _faces(gg):
         nb = int((L - 3.0) // bay) + 1
@@ -332,7 +397,7 @@ def _windows(V, G, gg, m, eave, spec, ids):
             while True:
                 zt = eave - 2 - int(round(k * storey))  # the window's top voxel
                 k += 1
-                if zt - 1 < g0 + 1:
+                if zt - 1 < g0 + 1 or k > n_storeys:
                     break
                 if not (_open(V, front, zt - 1) and _open(V, front, zt)):
                     continue
@@ -345,6 +410,11 @@ def _windows(V, G, gg, m, eave, spec, ids):
                     V[zt - 2, r, c] = ids["ochre"]
                     if zt + 1 < eave - 1:
                         V[zt + 1, r, c] = ids["ochre"]
+                if spec.get("shutters"):
+                    for side, z in ((-1, zt), (1, zt - 1)):
+                        s = _wall_cell(m, x0 + ux * (t + side), y0 + uy * (t + side), nx, ny)
+                        if s is not None and V[z, s[0], s[1]] == ids["white"] and _open(V, s[3], z):
+                            V[z, s[0], s[1]] = ids["arms"]
                 n += 1
     return n
 
@@ -474,11 +544,11 @@ def _lantern(V, m, eave, ids):
                 V[eave + 6:eave + 8, r, c] = ids["sheet"]
 
 
-def _bell_tower(V, G, ids, r0, c0):
+def _bell_tower(V, G, ids, r0, c0, bell):
     """the Georgskapelle's bell tower: yellow, square, an onion of copper, a lantern and a gold cross"""
-    x, y, h = BELL["x"] - c0, BELL["y"] - r0, BELL["half"]
+    x, y, h = bell["x"] - c0, bell["y"] - r0, bell["half"]
     gz = int(G[int(y), int(x)])
-    top = gz + BELL["top"]
+    top = gz + bell["top"]
     for r in range(int(y) - h, int(y) + h):
         for c in range(int(x) - h, int(x) + h):
             V[G[r, c]:top, r, c] = ids["chapel"]
@@ -521,3 +591,20 @@ def _round_tower(V, G, x, y, rad, h, ids):
                     V[top + 1, r, c] = ids["cap"]
             n += 1
     return 1 if n else 0
+
+
+def _stump(V, G, m, top, ids):
+    """a tower cut down to a terrace: rubble walls from each column's ground up to `top` round its edge, a parapet of
+    the lighter stone on them, and inside a garden a metre under the parapet's foot on the walls' masonry"""
+    e = ndimage.distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1]
+    for r, c in zip(*np.nonzero(m)):
+        g0 = int(G[r, c])
+        if top <= g0 + 1:
+            continue
+        col = V[:, r, c]
+        if e[r, c] < 1.5:
+            col[g0:top] = ids["stone"]
+            col[top] = ids["cap"]
+        else:
+            col[g0:top - 2] = ids["stone"]
+            col[top - 2] = ids["lawn"]

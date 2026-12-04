@@ -279,11 +279,11 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
   that does not come off the bridge, on railway land, by the water or under a crown (`ground.bridgehead` in
   `scripts/ground.py`).
 - **Set pieces** (`scripts/passau.py`): the Dom rebuilt (west towers with copper cupolas, front with gable and
-  portal, nave and aisles with arched windows, east end and crossing drum from LoD2); Veste Oberhaus built by hand
-  (`scripts/veste.py`: a table of its ranges keyed by OSM way, footprints and heights from OSM and LoD2 at build time,
-  roofs, windows, towers and the bell tower set from Commons photographs credited there); Niederhaus under clean
-  roofs; OSM's walls on the hill as stone curtain walls and the bastions' faces built sheer; the Poststeg footbridge
-  over the station's tracks.
+  portal, nave and aisles with arched windows, east end and crossing drum from LoD2); Veste Oberhaus and Veste
+  Niederhaus built by hand (`scripts/veste.py`: a table of each one's ranges keyed by OSM way, footprints and heights
+  from OSM and LoD2 at build time, roofs, windows, towers, the bell tower and Niederhaus' tower stump set from Commons
+  photographs credited there); OSM's walls on the hill as stone curtain walls and the bastions' faces built sheer; the
+  Poststeg footbridge over the station's tracks.
 - **Labels and camera presets**: `scripts/landmarks.py` (`LABELS`, `EXTRA_LABELS`, `make_views`), plus named parks
   over 2.5 ha (`scripts/labels.py`).
 - **Per-object overrides** (see below). Prefer fixing `building:colour`, `height`, `building:part`, `width` and

@@ -19,9 +19,6 @@ Commits stay local.
 
 ## The map
 
-8. **Veste Niederhaus by hand,** with the kit Veste Oberhaus was built with (`scripts/veste.py`): its ranges by OSM
-   id, its round tower as a part, Wikimedia Commons photos credited in the note. A region rebuild in the agent's
-   worktree, not in main's data.
 9. **A bridge builder:** decks, piers, arches and railings along OSM's bridge ways (Schanzlbrücke, Luitpoldbrücke,
    Innsteg, Fünferlsteg first), tied to the existing deck and bridgehead logic.
 10. **Two airfields inland,** so planes are not only at the water, and not alike: one a grass strip with a hangar

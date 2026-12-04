@@ -10,10 +10,10 @@ import math
 import numpy as np
 
 import veste
-from constants import M_CLASSIC as CLASSIC, M_METAL as METAL, M_ROOF as ROOF, M_TENEMENT, M_WALL, M_WINDOW as WINDOW
+from constants import M_CLASSIC as CLASSIC, M_METAL as METAL, M_ROOF as ROOF, M_WINDOW as WINDOW
 
 # each set piece's reach, rows r0..r1, columns c0..c1 of the project grid (what it reads and writes, with a margin)
-SET_PIECES = dict(dom=(675, 815, 1880, 2085), niederhaus=(495, 605, 2555, 2695), oberhaus=veste.BOX,
+SET_PIECES = dict(dom=(675, 815, 1880, 2085), niederhaus=veste.CASTLES["niederhaus"]["box"], oberhaus=veste.BOX,
                   poststeg=(810, 950, 968, 1048))
 
 
@@ -24,6 +24,17 @@ _WAYS = [None]
 
 def _on_way(r, c):
     return _WAYS[0] is not None and bool(_WAYS[0][r, c])
+
+
+# the region's columns a castle was built over by hand (build sets it): their roofs are no longer LoD2's planes, so
+# voxelize.py ships no roof plane for them (a plane met there by chance capped an eave with a slope, and the mesher
+# closed it down to the next roof's cap in the roof's colour: a tile-red band down the Niederhaus' south front)
+_HAND = [None]
+
+
+def hand_built():
+    """the region's columns (bool, the region's shape) the castles were built over by hand, or None before build"""
+    return None if _HAND[0] is None else _HAND[0].a
 
 
 class Project:
@@ -569,76 +580,12 @@ def _lod2_abs(box):
     return _LOD2["zabs"][r0:r1, c0:c1], _LOD2["bid"][r0:r1, c0:c1], _LOD2["dtm"][r0:r1, c0:c1]
 
 
-def _hip_roofs(vol, g, box, wall_rgb, roof, pal, min_cells=30, join=(), keep=()):
-    """Every LoD2 building in box (r0, r1, c0, c1) under a clean hipped roof: the surface model's tops (and LoD2's own
-    roof faces, a fit to it) are lumpy, with holes and stray dark voxels. Eaves at the LoD2 roof's lower edge, the
-    ridge at its top, the roof rising evenly from every wall to the footprint's middle (a distance transform), in one
-    red; the walls under it down to the ground in the castle's pale render (the facade's own material, so the shader's
-    windows stay). `join`: (bid_a, bid_b) pairs whose footprints are bridged where a gap of up to 3 m parts them (a
-    wing built against the main block that LoD2 drew a slit away). `keep`: ids left as they are. Returns cells."""
-    from scipy import ndimage
-    r0, r1, c0, c1 = box
-    Z, B, dtm = _lod2_abs(box)
-    G = g[r0:r1, c0:c1].astype(float)
-    off = float(np.median((G - dtm)[B > 0])) if (B > 0).any() else 0.0
-    Zi = np.where(B > 0, Z + off, np.nan)
-    ids, counts = np.unique(B[B > 0], return_counts=True)
-    masks = {b: B == b for b, n in zip(ids, counts) if n >= min_cells and b not in keep}
-    for a, b in join:
-        if a in masks and b in masks:
-            ma, mb = masks[a], masks[b]
-            gap = ~ma & ~mb & (B == 0)
-            # cells of the gap that see both buildings within 3 m along a row or a column
-            near = lambda m, s: ndimage.binary_dilation(m, structure=s, iterations=3)  # noqa: E731
-            for s in (np.ones((1, 3), bool), np.ones((3, 1), bool)):
-                masks[b] = masks[b] | (gap & near(ma, s) & near(mb, s))
-    n = 0
-    for b, m in masks.items():
-        e = ndimage.distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1]
-        edge = m & (e < 1.5)
-        zs = Zi[m & (B == b)]
-        ze = Zi[edge & (B == b)]
-        if not len(zs) or not len(ze):
-            continue
-        eave, ridge = int(round(np.percentile(ze, 15))), int(round(np.percentile(zs, 97)))
-        ridge = max(ridge, eave + 2)
-        em = e[m].max()
-        top = eave + np.round((ridge - eave) * (e - 1) / max(em - 1, 1)).astype(int)
-        wall = pal(wall_rgb, 1)
-        soft = [i for i, e_ in enumerate(pal.entries) if e_[3] in (M_WALL, ROOF, M_TENEMENT)]
-        for r, c in zip(*np.nonzero(m)):
-            R, Cc = r + r0, c + c0
-            col = vol[:, R, Cc]
-            gz = int(g[R, Cc])
-            t = int(top[r, c])
-            if t <= gz + 2:
-                continue
-            col[max(eave, gz):] = 0
-            seg = col[gz:eave]
-            seg[(seg == 0) | np.isin(seg, soft)] = wall
-            col[max(eave, gz):t + 1] = roof
-            n += 1
-    return n
-
-
-def niederhaus(vol, g, pal, note):
-    """Veste Niederhaus (DOP20, LoD2): the main block under its hipped roof on the rock, the east wing against it, the
-    round-cornered tower by the Ilz. The surface model's roofs were lumps with holes, and a dark slit ran between the
-    main block and the wing (LoD2 draws them 2 m apart)."""
-    from aoi import I0
-    dx = I0 - 1980
-    box = (525, 575, 2585 + dx, 2665 + dx)
-    roof = pal((168, 96, 72), ROOF)
-    _, B, _ = _lod2_abs(box)
-    bid = lambda r, c: int(B[r - box[0], c - box[2]])  # noqa: E731
-    main, wing = bid(545, 2610 + dx), bid(548, 2630 + dx)
-    n = _hip_roofs(vol, g, box, (228, 222, 208), roof, pal, join=((main, wing),))
-    note(f"Veste Niederhaus: {n} cells under clean hipped roofs")
-
-
-def oberhaus(vol, g, pal, note, osm):
-    """Veste Oberhaus, built by hand over the data (scripts/veste.py: its ranges, towers, walls and sources)."""
-    veste.build(vol, g, pal, osm, _lod2_abs(veste.BOX), note)
+def castle(vol, g, pal, note, osm, k):
+    """Veste Oberhaus or Veste Niederhaus, built by hand over the data (scripts/veste.py: the ranges, towers, parts and
+    sources), its columns marked as built by hand"""
+    c = veste.CASTLES[k]
+    r0, r1, c0, c1 = c["box"]
+    _HAND[0][r0:r1, c0:c1] |= veste.build(vol, g, pal, osm, _lod2_abs(c["box"]), note, c)
 
 
 def _curtain(vol, g, line, wall, h, step, cap):
@@ -808,6 +755,7 @@ def build(vol, g, pal, note, osm=None):
             rr, cc = cells(line.buffer(way_width(t) / 2, cap_style="flat"), *g.shape)
             m[rr, cc] = True
         _WAYS[0] = Project(m)
+    _HAND[0] = Project(np.zeros(g.shape, bool))
     vol, g = Project(vol), Project(g)
 
     def here(k):
@@ -816,10 +764,9 @@ def build(vol, g, pal, note, osm=None):
 
     if here("dom"):
         dom(vol, g, pal, note)
-    if here("niederhaus"):
-        niederhaus(vol, g, pal, note)
-    if here("oberhaus") and osm is not None:
-        oberhaus(vol, g, pal, note, osm)
+    for k in ("niederhaus", "oberhaus"):
+        if here(k) and osm is not None:
+            castle(vol, g, pal, note, osm, k)
     if here("poststeg"):
         poststeg(vol, g, note)
     if osm is not None:
