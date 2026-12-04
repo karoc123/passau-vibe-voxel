@@ -9,11 +9,11 @@ import { CRAFT_TYPES, craftOf } from '../sim/crafts';
 import { craftLook, craftShow } from '../view/crafts';
 import type { CraftLook } from '../view/crafts/craft-look';
 import type { Nav } from './nav';
-import { CraftLink, type CraftContext, type CraftEnv, type CraftSpot, type PlayerCraft } from './craft';
+import { CraftLink, lookTouch, type CraftContext, type CraftEnv, type CraftSpot, type PlayerCraft } from './craft';
 import type { CraftView } from '../client/sim-client';
 import { TouchSticks } from '../touch/sticks';
 import { gameKey, gamepad, HeldKeys, inFocus, onFocusLoss, padAxis, PAUSED } from './input';
-import { ChaseRig, clearShare, follow, followAngle, MouseLook, shake } from './chase-rig';
+import { ChaseRig, clearShare, follow, followAngle, shake } from './chase-rig';
 import { HoldButton, ModePanel } from './mode-panel';
 import type { TileButton } from '../ui/garage';
 import { downstream, nearestRiver } from '../sim/river';
@@ -62,7 +62,6 @@ export class BoatMode implements PlayerCraft {
   private phase: Phase = 'off';
   private start: { x: number; z: number; h: number; t0: number } | null = null;
   private camYaw = 0;
-  private readonly mouseLook = new MouseLook();
   private camY = 0;
   private shakeUntil = 0;
   private shakeA = 0;
@@ -75,9 +74,8 @@ export class BoatMode implements PlayerCraft {
     this.link = new CraftLink<Watercraft>(ctx, WATERCRAFT[0]);
     this.models = Object.fromEntries(WATERCRAFT.map((t) => [t, craftLook(t)])) as Record<Watercraft, CraftLook<Watercraft>>;
     for (const model of Object.values(this.models)) nav.actors.add(model.group);
-    this.rig = new ChaseRig(camera);
-    // (a finger on the right side drags the view round, lifted it swings back: the right button held with the mouse)
-    this.touch = new TouchSticks(canvas, { camera: 'right', look: (dx, dy) => { this.mouseLook.hold(true); this.mouseLook.move(dx, dy); }, lookEnd: () => this.mouseLook.hold(false) });
+    this.rig = new ChaseRig(camera, (p, d) => this.link.col?.sweep(p, d) ?? null);
+    this.touch = new TouchSticks(canvas, lookTouch(nav));
     const P = this.panel = new ModePanel(host, 'boat', 'Drive a boat', ctx.offer);
     this.actions = Object.fromEntries(WATERCRAFT.map((t) => [t, P.button({ group: 'Water', name: name(t), id: t }, () => this.toggle(t))])) as Record<Watercraft, TileButton>;
     this.speed = P.line('speed');
@@ -94,8 +92,6 @@ export class BoatMode implements PlayerCraft {
   private get craft() { return this.phase === 'on' ? this.link.craft : null; }
 
   get mouse() { return this.phase === 'on'; }
-  turnView(dx: number, dy: number) { this.mouseLook.move(dx, dy); }
-  lookHold(on: boolean) { this.mouseLook.hold(on); }
   get pose() { return this.craft?.core.pose ?? null; }
   get mapPose() { return this.pose; }
 
@@ -199,13 +195,12 @@ export class BoatMode implements PlayerCraft {
     this.touch.setActive(false);
     this.keys.clear();
     this.drift.release();
-    this.mouseLook.reset();
     this.rig.end();
   }
 
   get help(): Help {
     const type = this.link.type, gun = GUN[type] ? ' · C: to the gun' : '';
-    return { id: type, keys: `W/S throttle and reverse · A/D steer · Space drift${gun} · T unstick · Right button held: look round · E get out`,
+    return { id: type, keys: `W/S throttle and reverse · A/D steer · Space drift${gun} · T unstick · E get out`,
       touch: "Left thumb: drag up for throttle, down to reverse, sideways to steer. Drag on the right to look round. Hold the right button to drift. The menu's Back to a safe spot puts you back on open water." };
   }
 
@@ -236,11 +231,11 @@ export class BoatMode implements PlayerCraft {
     this.camY += (m.y - this.camY) * follow(3, dt);
     const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw), base = this.camY;
     const eye = new THREE.Vector3(d.x, base + 1.6, d.z);
-    const off = this.mouseLook.swing(new THREE.Vector3(-fx * BACK, UP - 1.6, -fz * BACK), dt);
+    const off = new THREE.Vector3(-fx * BACK, UP - 1.6, -fz * BACK);
     const pos = this.pos.copy(eye).addScaledVector(off, clearShare(this.link.col!.sweep(eye, off), off, 0.25, 0.4));
     if (now < this.shakeUntil) shake(pos, this.shakeA * (this.shakeUntil - now) / 450, now);
     const at = new THREE.Vector3(d.x + Math.sin(d.h) * AHEAD, base + 1.2, d.z + Math.cos(d.h) * AHEAD);
-    const cam = this.rig.place(pos, this.rig.look(pos, at), 60 + 8 * clamp(Math.abs(m.speed) / m.cfg.vmax, 0, 1), dt);
+    const cam = this.rig.place(pos, this.rig.look(pos, at), 60 + 8 * clamp(Math.abs(m.speed) / m.cfg.vmax, 0, 1), dt, eye);
     // (the shadow fit and the fog read the target: as the ride's)
     this.target.copy(cam.position).addScaledVector(cam.getWorldDirection(this.look), 10);
   }

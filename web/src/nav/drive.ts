@@ -5,7 +5,7 @@ import { type CarInput, PARK } from '../sim/contract/inputs';
 import type { SimClient } from '../client/sim-client';
 import { CRASH_MS, SINK_MS, type DriverSnapshot } from '../sim/contract/snapshot';
 import type { Nav, Ride } from './nav';
-import type { CraftContext, PlayerCraft } from './craft';
+import { lookTouch, type CraftContext, type PlayerCraft } from './craft';
 import { makeSignalButton } from '../touch/buttons';
 import { TouchSticks } from '../touch/sticks';
 import { LEVELS } from '../sim/tank';
@@ -63,7 +63,7 @@ export class DriveMode implements PlayerCraft {
     sim.then((world) => { this.world = world; }, () => {});
     // (the right side is the camera's: no stick, so a drive never steers from the right thumb; dragged, it looks round
     // and lifted, the view springs back behind, as the right button held with the mouse)
-    this.touch = new TouchSticks(canvas, { camera: 'right', look: (dx, dy) => { nav.holdLook(true); nav.dragLook(dx, dy); }, lookEnd: () => nav.holdLook(false) });
+    this.touch = new TouchSticks(canvas, lookTouch(nav));
     const P = this.panel = new ModePanel(host, 'drive', 'Drive a car', offer);
     this.park = P.button({ group: 'Road', name: '' }, () => { if (this.driving) this.nav.leaveCraft(); });
     this.tiles = VEHICLE_IDS.map((id) => {
@@ -119,7 +119,7 @@ export class DriveMode implements PlayerCraft {
     if (sink > 0) offset.y -= 1.6 * Math.sin(Math.min(1, (1 - sink) * 4) * Math.PI / 2);
   }
 
-  readonly help: Help = { id: 'drive', keys: 'W/S accelerate and brake/reverse · A/D steer · Space handbrake · B blue lights and siren · G horn · T back on the road · Right button held: look round · E get out',
+  readonly help: Help = { id: 'drive', keys: 'W/S accelerate and brake/reverse · A/D steer · Space handbrake · B blue lights and siren · G horn · T back on the road · E get out',
     touch: 'Left thumb: drag up for gas, down to brake/reverse, sideways to steer. Drag on the right to look round. Hold the right button for the handbrake. In the police car or the fire engine, tap the light above it for the blue lights and siren. The menu\'s Back to a safe spot puts the car back on the road.' };
 
   reset() { if (this.driving) this.world?.send({ kind: 'request', request: { kind: 'resetDriver' } }); }

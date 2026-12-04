@@ -13,7 +13,7 @@ import { Labels } from './labels';
 import { MapData, type MapMark, Minimap } from './minimap';
 import { FullMap } from './fullmap';
 import { Waypoint } from './waypoint';
-import type { CraftContext, PlayerCraft } from './nav/craft';
+import { mouseTurns, type CraftContext, type PlayerCraft } from './nav/craft';
 import { Nav } from './nav/nav';
 import { gameKey, pause, typing } from './nav/input';
 import { Perf } from './perf';
@@ -74,7 +74,7 @@ import { FallingPieces } from './view/pieces';
 import { makeDayWeather } from './ui/day-weather';
 import { Graphics } from './ui/graphics';
 import { makeGoTo } from './ui/go-to';
-import { makeHelp, MAP_HELP, rideHelp, WALK_HELP, withSeatSwitch } from './ui/help';
+import { makeHelp, MAP_HELP, rideHelp, WALK_HELP, withLookRound, withSeatSwitch } from './ui/help';
 import { hook } from './app/debug-hooks';
 import { frameLoop } from './app/frame';
 import { HOST_PORT, openSession, pageView, PageTime, sessionOptions } from './app/session';
@@ -150,7 +150,11 @@ const dayWeather = makeDayWeather({ box: menu.section('Time &amp; weather', 'san
 void serverChoice.then((s) => { dayWeather.online = s !== null; });
 // the one help (ui/help.ts): the craft's the player is in, else the mode's
 const help = makeHelp(menu.section('Help', 'play').box, () => {
-  if (nav.craft) return boarding.seatLabel() ? withSeatSwitch(nav.craft.help) : nav.craft.help;
+  if (nav.craft) {
+    // (at the controls of any craft, the one look round: craft.ts mouseTurns)
+    const own = mouseTurns(nav.craft) === 'held' ? withLookRound(nav.craft.help) : nav.craft.help;
+    return boarding.seatLabel() ? withSeatSwitch(own) : own;
+  }
   if (nav.mode !== 'ride') return nav.mode === 'walk' ? WALK_HELP : MAP_HELP;
   const ride = nav.ride, agent = ride && life?.agent(ride.ref);
   return rideHelp(agent?.kind === 'car' && agent.vt === 'moto' ? 'moto' : ride?.label ?? '');

@@ -8,6 +8,7 @@ import type { View } from '../core/meta';
 import { clamp, coarsePointer } from '../util';
 import type { World } from '../core/world';
 import { aloft, mouseTurns, type CraftSpot, type PlayerCraft } from './craft';
+import { lookRound } from './chase-rig';
 import { Arms } from './arms';
 import { Foot, WALK_FOV } from './foot';
 import { Glide } from './glide';
@@ -302,9 +303,11 @@ export class Nav {
       if (this.onFoot) this.lookWithMouse(e);
       else if (this.craft && this.inVehicle) {
         const turns = mouseTurns(this.craft);
-        if (turns === 'never' || (turns === 'held' && !this.lookHeld)) return;
-        // (a car's view is the ride's: turned as on foot, the mouse right to the right)
+        if (turns === 'held' && !this.lookHeld) return;
+        // (a car's view is the ride's: turned as on foot, the mouse right to the right; every other craft's at the
+        // controls the chase camera's look round)
         if (this.craft.view === 'ride' && !this.craft.mountView) this.lookWithMouse(e);
+        else if (turns === 'held') lookRound.move(e.movementX, e.movementY);
         else this.craft.turnView?.(e.movementX, e.movementY);
       }
     });
@@ -438,13 +441,14 @@ export class Nav {
     if (!c || mouseTurns(c) !== 'held' || on === this.lookHeld) return;
     this.lookHeld = on;
     if (c.view === 'ride') { if (this.ride) this.ride.idle = on ? Infinity : -Infinity; }
-    else c.lookHold?.(on);
+    else lookRound.hold(on);
   }
 
   /** the driver's finger on the camera's side moved by dx, dy px (right, down +): the view dragged round, as a
    * passenger's drag turns theirs */
   dragLook(dx: number, dy: number) {
     if (!this.lookHeld) return;
+    if (this.craft?.view === 'own') { lookRound.move(dx, dy); return; }
     const k = 2.4 * (this.camera.fov * Math.PI / 180) / innerHeight;
     this.look(dx * k, dy * k * 0.7);
   }
@@ -579,6 +583,7 @@ export class Nav {
   private dropCraft() {
     const c = this.craft;
     this.lookHeld = false;
+    lookRound.reset();
     if (!c) return;
     this.craft = null;
     c.leave();

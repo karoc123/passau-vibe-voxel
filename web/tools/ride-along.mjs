@@ -188,7 +188,11 @@ const gunCycle = async (refuse) => {
 // how far a mouse move of 250 px (right: with the right button held) turns the chase view round the craft piloted (the
 // view's bearing against the craft's heading, so its own turning does not count), rad; let go, how far off its bearing
 // before after 2 s
-const yaw = () => P.evaluate(() => { const d = window.__three.camera.getWorldDirection(window.__three.camera.position.clone()); return Math.atan2(d.x, d.z) - (window.__sim.craftOf()?.core.pose.h ?? 0); });
+// (the craft of the seat held, the pilot's or a passenger's)
+const yaw = () => P.evaluate(() => {
+  const d = window.__three.camera.getWorldDirection(window.__three.camera.position.clone()), S = window.__sim, id = S.seat()?.entity.id;
+  return Math.atan2(d.x, d.z) - ((S.craftOf() ?? S.crafts().find((c) => c.id === id))?.core.pose.h ?? 0);
+});
 const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 const swung = async (right) => {
   const y0 = await yaw();
@@ -366,6 +370,29 @@ for (const type of AIRCRAFT) {
   let m = await locked();
   if (inIt && !m) { await P.mouse.click(480, 320); await wait(300); m = await locked(); }
   check(inIt && m, `the ${type}'s pilot: the mouse taken (${m})`);
+  // The one look round at the controls of every craft (nav/chase-rig.ts lookRound, none its own): the mouse alone
+  // leaves the pilot's view behind, the right button held swings it, let go it springs back; then every other seat in
+  // turn (C) keeps the mouse turning its view or aiming its gun alone (nav/craft.ts mouseTurns), and C back to the
+  // controls
+  const free = inIt && m ? await swung(false) : null, held = free && await swung(true);
+  check(free && held && free.turn < 0.08 && held.turn > 0.3 && held.back < 0.15,
+    `the ${type}'s pilot: the mouse alone leaves the view behind (${free?.turn.toFixed(2)} rad), the right button held swings it (${held?.turn.toFixed(2)} rad), let go it springs back (${held?.back.toFixed(2)} rad off after 2 s)`);
+  // (C goes round the seats with a job and one plain seat, nav/board.ts, back to the controls)
+  const turned = [], others = (SEATS.craft[type] ?? []).length > 1;
+  let pilotAgain = inIt && !others;
+  for (let k = 0; inIt && others && k <= SEATS.craft[type].length; k++) {
+    const was = await seatNow();
+    await P.keyboard.press('KeyC');
+    // (the seat the host's word, the page's shell for it a moment after)
+    await until(async () => (await seatNow()) !== was && await P.evaluate(() => (window.__sim.seat()?.role === 'passenger') === (window.__three.nav.craft?.id === 'passenger')), 10000);
+    if (await P.evaluate(() => window.__sim.seat()?.role === 'pilot' && window.__three.nav.craft?.id !== 'passenger')) { pilotAgain = true; break; }
+    const at = await seatNow();
+    await wait(600);
+    const look = await P.evaluate(() => window.__sim.seat()?.role) === 'passenger' ? await swung(false) : null;
+    turned.push(`${at}: ${look ? look.turn.toFixed(2) : 'not there'}`);
+    if (!look || look.turn < 0.15) { check(false, `the ${type}'s seat ${at}: the mouse alone turns its view (${look?.turn.toFixed(2) ?? 'not there'} rad)`); break; }
+  }
+  check(pilotAgain && turned.length >= (others ? 1 : 0), `in the ${type} C goes round its other seats, the mouse alone turning each one's view [${turned.join('; ')}], and back to the controls (${pilotAgain})`);
   // Use the same height as the airborne starts so the deployed canopy has room to fly.
   if (inIt && AIRCRAFT_ENTRY[type].ground) {
     const c = sim.crafts.get(sim.seat(pid)?.entity.id), q = c?.core.pose;
@@ -403,6 +430,10 @@ check(falling && gone && /fold paraglider/i.test(fold ?? '') && /open paraglider
   `E under the paraglider folds it away: P falls on foot, no paraglider left (the button: ${JSON.stringify(fold)}, then ${JSON.stringify(open)})`);
 const reopened = falling && await underCanopy(), second = reopened ? await flies() : { ok: false, why: 'not under one' };
 check(second.ok, `X falling on foot opens a paraglider that flies: ${second.why}`);
+// the paraglider at the controls too: the one look round (nav/chase-rig.ts lookRound)
+const pgFree = reopened && await locked() ? await swung(false) : null, pgHeld = pgFree && await swung(true);
+check(pgFree && pgHeld && pgFree.turn < 0.08 && pgHeld.turn > 0.3 && pgHeld.back < 0.15,
+  `under the paraglider: the mouse alone leaves the view behind (${pgFree?.turn.toFixed(2)} rad), the right button held swings it (${pgHeld?.turn.toFixed(2)} rad), let go it springs back (${pgHeld?.back.toFixed(2)} rad off after 2 s)`);
 // down on the river under it: P on foot in the water, swimming (owner 2026-11-28: no "choose a dry spot" back to the map);
 // put by the host a metre over the water where the speedboat was
 const top = await P.evaluate((b) => window.__three.nav.world.waterColumn(b.x, b.z)?.water ?? null, BOAT), mine = wing();

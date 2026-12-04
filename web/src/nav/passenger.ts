@@ -80,7 +80,7 @@ export class PassengerMode implements PlayerCraft {
   constructor(private readonly ctx: CraftContext) {
     const { canvas, host, camera, sim } = ctx;
     void sim.then((s) => { this.sim = s; }, () => {});
-    this.rig = new ChaseRig(camera);
+    this.rig = new ChaseRig(camera, () => null);
     this.panel = new ModePanel(host, 'passenger', 'Riding along', ctx.offer);
     this.panel.el.classList.add('special-craft');
     // (with the aircraft: it is their foe, and a group of its own would make the garage longer than a small phone's
@@ -307,7 +307,7 @@ export class PassengerMode implements PlayerCraft {
       this.pos.copy(this.at);
       this.pos.addScaledVector(back, this.col ? clearShare(this.col.sweep(this.pos, back), back, 0.12, 0.25) : 1);
     }
-    const cam = this.rig.place(this.pos, this.rig.look(this.pos, this.at), fov, dt);
+    const cam = this.rig.place(this.pos, this.rig.look(this.pos, this.at), fov, dt, null);
     this.ctx.target.copy(cam.position).addScaledVector(cam.getWorldDirection(this.off), 10);
   }
 
