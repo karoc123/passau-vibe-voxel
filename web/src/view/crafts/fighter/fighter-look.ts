@@ -59,6 +59,8 @@ class FighterLook implements CraftLook<'fighter'> {
       box(0.5, 0.4, 0.8, 0, -floatH + 0.42, 3.65, GREY, -0.35),
       box(0.1, 0.95, 0.12, 0, -floatH + 1.0, 1.9, DARK, -0.3),
       box(0.1, 0.95, 0.12, 0, -floatH + 1.0, -0.6, DARK, 0.3),
+      // the wheels in the main float, their bottoms its (on a runway: GEAR.height = FLOAT_H)
+      ...[1.6, -0.8].flatMap((z) => [box(0.12, 0.5, 0.5, 0.36, -floatH + 0.25, z, DARK), box(0.12, 0.5, 0.5, -0.36, -floatH + 0.25, z, DARK)]),
       box(0.28, 0.3, 1.3, 3.9, wy - 0.85, 0.4, GREY),
       box(0.28, 0.3, 1.3, -3.9, wy - 0.85, 0.4, GREY),
       box(0.06, 0.7, 0.08, 3.9, wy - 0.4, 0.4, DARK),

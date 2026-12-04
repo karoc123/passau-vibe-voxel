@@ -536,6 +536,8 @@ def main(argv):
                              trees="Bayerische Vermessungsverwaltung, Laserdaten (2021) + Einzelbäume 3D (2024) (CC BY 4.0)",
                              **({"tree_species": "Tree Species Germany 2022/2016, DLR Earth Observation Center (Wegler et al.) "
                                  "(CC BY 4.0)"} if list(Path(aoi.RAW).glob("treespecies_*.tif")) else {})))
+    import airfields
+    meta["airfields"] = airfields.meta((aoi.MAP_C0, aoi.MAP_R0), aoi.BASE)  # (the planes' stands: web/src/sim/stand-finder.ts)
     if aoi.BOXES is not None:  # the built blocks [x0, z0, x1, z1] (map cells; the rest of the map is empty: window.py)
         meta["built"] = [[c0, r0, c1, r1] for r0, r1, c0, c1 in aoi.BOXES]
     json.dump(meta, open(OUT / "meta.json", "w"))

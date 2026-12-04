@@ -5,40 +5,38 @@ one agent each: `backlog.md` (owner 2026-12-02).
 
 ## Next, in this order (owner 2026-11-27)
 
-- Game building blocks (owner 2026-11-27): a stable framework first, the game later; blocks that combine so concepts
-  are tried fast. Direction: the whole map, moving by air, water and land (a squad's chain: helicopter, paraglider, on
-  foot, speedboat), no house or alley fights. Decided: leaving a vehicle has several causes, each its own block (fuel,
-  vehicle damage, fire from guns such as air defence; maybe more); one damage model for players, vehicles and enemies; enemies
-  are NPCs on foot that also use vehicles (stationary guns besides); a seat may carry a tool (a co-pilot's job, not
-  only firing), modular, not every seat; the speedboat gets two seats. No mode-as-data layer: a concept that carries
-  comes later and turns the framework into a game. Loot and routes: not yet. NPCs: the walk run by the host too, ways
-  found on a walkable grid made round them (craters count; no pipeline nav data); today's passers-by may go. An NPC
-  boards with a player's commands and fires a player's weapons; once aboard, a vehicle's own AI may steer instead.
-  Perception (sight lines, noise) built in small steps. A helicopter lands anywhere: that stays (owner 2026-11-27).
-  Wind and weather noted for later. "Only on foot" needs no block.
-  Order (the owner leaves it to us): NPCs on foot (built, ADR 0017, 0018: guard or patrol, sight, MG, search, lives,
-  their samples; spawners built, ADR 0022: at the Oberhaus and the Racklau harbour, hits, hearing, alarms, leash; left:
-  flanking, more spawners, the numbers tried in play); a fuel tank (built, ADR 0020, with the fuel can; the minutes halved again after play; left: the minutes tried in play); the gunner built (ADR 0019; left: the swing's numbers tried in play), no scout; the grappling hook built (ADR 0029; left: the numbers tried in play); NPCs in vehicles
-  only once enemies on foot have been seen and played;
-  air defence (owner 2026-11-27): no zones, a gun with a sight line, manned by an NPC, a player may take a gun won,
-  it fires at whatever its mount can aim at, a reaction time and tracers warn (concept in the scratchpad's
-  konzept-geschuetze-flugabwehr.md; owner: at a chosen place such as the Feste Oberhaus, not spread over the map;
-  built: ADR 0023's lookout, and ADR 0038's anti-aircraft gun in its place at the Oberhaus; left: their numbers tried
-  in play). The combat plane built
-  for a player (ADR 0021; left: its numbers and the swing tried in play; dogfights later, not ruled out; bombs and rockets not yet). The enemy plane built (ADR 0027: the Oberhaus spawner's
-  alarm calls one, it passes at every player; left: its numbers and its feel tried in play at the Oberhaus, boarding
-  a moored plane at the shore, the pilot bailing out on a paraglider, an NPC on a seat as a
-  body of its own). The military helicopter built (ADR 0024: bigger, four seats, two
+- Game building blocks (owner 2026-11-27): a stable framework first, the game later; blocks that combine so concepts are
+  tried fast. Direction: the whole map, moving by air, water and land (a squad's chain: helicopter, paraglider, on foot,
+  speedboat), no house or alley fights. Decided: leaving a vehicle has several causes, each its own block (fuel, vehicle
+  damage, fire from guns such as air defence; maybe more); one damage model for players, vehicles and enemies; enemies
+  are NPCs on foot that also use vehicles (stationary guns besides); a seat may carry a tool (a co-pilot's job, not only
+  firing), modular, not every seat; the speedboat gets two seats. No mode-as-data layer: a concept that carries comes
+  later and turns the framework into a game. Loot and routes: not yet. NPCs: the walk run by the host too, ways found on
+  a walkable grid made round them (craters count; no pipeline nav data); today's passers-by may go. An NPC boards with a
+  player's commands and fires a player's weapons; once aboard, a vehicle's own AI may steer instead. Perception (sight
+  lines, noise) built in small steps. A helicopter lands anywhere: that stays (owner 2026-11-27). Wind and weather noted
+  for later. "Only on foot" needs no block. Order (the owner leaves it to us): NPCs on foot (built, ADR 0017, 0018:
+  guard or patrol, sight, MG, search, lives, their samples; spawners built, ADR 0022: at the Oberhaus and the Racklau
+  harbour, hits, hearing, alarms, leash; left: flanking, more spawners, the numbers tried in play); a fuel tank (built,
+  ADR 0020, with the fuel can; the minutes halved again after play; left: the minutes tried in play); the gunner built
+  (ADR 0019; left: the swing's numbers tried in play), no scout; the grappling hook built (ADR 0029; left: the numbers
+  tried in play); NPCs in vehicles only once enemies on foot have been seen and played; air defence (owner 2026-11-27):
+  no zones, a gun with a sight line, manned by an NPC, a player may take a gun won, it fires at whatever its mount can
+  aim at, a reaction time and tracers warn (concept in the scratchpad's konzept-geschuetze-flugabwehr.md; owner: at a
+  chosen place such as the Feste Oberhaus, not spread over the map; built: ADR 0023's lookout, and ADR 0038's
+  anti-aircraft gun in its place at the Oberhaus; left: their numbers tried in play). The combat plane built for a
+  player (ADR 0021; left: its numbers and the swing tried in play; dogfights later, not ruled out; bombs and rockets not
+  yet). The enemy plane built (ADR 0027: the Oberhaus spawner's alarm calls one, it passes at every player; left: its
+  numbers and its feel tried in play at the Oberhaus, boarding a moored plane at the shore, the pilot bailing out on a
+  paraglider, an NPC on a seat as a body of its own). The military helicopter built (ADR 0024: bigger, four seats, two
   door guns, no pilot's gun, no hover hold, a co-op craft, sandbox only; today's helicopter a two-seater; left: its
   numbers, the swing and the drawn tilt against the level mount tried in play, firing from a pass at speed, a place on
-  the map such as the Oberhaus once the spawner is cleared, NPC door gunners later). Health and
-  damage built (ADR 0015); left of it: the
-  numbers tried in play (a hard landing or a drone's bump may wreck too readily). Placed vehicles built as a first draft (ADR 0016, 0039; how and where not yet refined with
-  the owner, expect changes);
-  left of it: the draw cost of a dozen standing
-  crafts on the phone (drawn out to 1.2 km, also on a phone), the numbers (wake 150 m and 3 s ahead, refill 300 s) tried in play. A helicopter stands on a vessel's deck
-  (carried by the host; the page's run ahead sets it down but does not carry it: corrected each snapshot); the other
-  crafts meet a deck as a wall.
+  the map such as the Oberhaus once the spawner is cleared, NPC door gunners later). Health and damage built (ADR 0015);
+  left of it: the numbers tried in play (a hard landing or a drone's bump may wreck too readily). Placed vehicles built
+  as a first draft (ADR 0016, 0039; how and where not yet refined with the owner, expect changes); left of it: the draw
+  cost of a dozen standing crafts on the phone (drawn out to 1.2 km, also on a phone), the numbers (wake 150 m and 3 s
+  ahead, refill 300 s) tried in play. A helicopter stands on a vessel's deck (carried by the host; the page's run ahead
+  sets it down but does not carry it: corrected each snapshot); the other crafts meet a deck as a wall.
 - Roads by algorithm, for any map: measured (`road-drive`); rebuilt 2026-12-03 with the road faults fixed (deck ends,
   pits, a stray asphalt voxel, kinked deck lanes), then with the drawn street network: bumps 26, edges 16, tilt 40,
   steep 77, tight 284 (narrower class widths nudge lanes: bends just over 0.5 g). What is left: `roads.md`.
@@ -61,6 +59,11 @@ expensive. Studies on agent branches, not merged, waiting for the owner:
   more triangles than today so far; next the budget, per-tile culling, impostors far. A hit tree goes, a stump stays.
 Then: the play places (6-10, proposed, the owner votes); the house kit at the owner's street once the style is
 picked; the quarters' identity after that (not every settlement a highlight).
+
+## Airfields (candidates; two built in `scripts/airfields.py`, the owner may switch; strips levelled, 1:2 banks)
+- Built, paved: **Oberstadel** (-1992,-723), 500 m, runway 06/24, 1.8 % (relief 14 m), no trees, no house in either approach, a power line 440 m past the WSW end, a farm ~60 m off the middle; 4.2 km from the Dom. `?cam=-1992,260,-403,-1992,98,-723`
+- Built, grass: **Schalding r. d. Donau** by the A3 rest area (-5713,-796), 400 m, runway 15/33, 2.5 % (relief 14 m), houses 195 m past the NNW end and 315 m past the SSE end, a farm ~80 m off the SSE end, map edge 495 m NNW; 7.8 km from the Dom, 3.7 km from Oberstadel. `?cam=-5713,224,-476,-5713,64,-796`
+- Not built: **Englbolding** (-2407,-1486), 420 m, runway 01/19, 2.1 %, a hamlet's houses beside the north threshold, map edge 345 m N, 0.8 km from Oberstadel `?cam=-2407,274,-1166,-2407,114,-1486`; **Königschalding** (-5282,864), 420 m, runway 16/34, 2.0 %, 22 trees' cells to fell, houses 183 m N and 279 m S, map edge 333 m S; 7.3 km out `?cam=-5282,243,1184,-5282,83,864`; **Stelzlhof** (-1312,414), flattest (1.6 %) but a house 24 m and a power line at its west end.
 
 ## The zombies branch taken over, step by step (owner 2026-12-01)
 

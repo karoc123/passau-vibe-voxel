@@ -24,6 +24,9 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Bomber plane**: a twin-engined plane on wheels for two: its pilot flies, the **bomb sight** in its glazed nose (the
   second seat, a gunner's) drops the air strike's bombs, without end. Reached from the menu's Debug. `bomberPlane` in code.
   Not "bomber" alone (the zombie that bursts).
+- **Armoured car**: a car on four big wheels for four: the driver, the **turret** MG on its roof (a gunner's seat), two
+  seats. Bullets and blades do it no harm, a blast does. Reached from the menu's Debug. `armouredCar` in code. Not
+  "tank" (it has no tracks) or "APC".
 - **Passenger**: riding along in a car or craft another player drives or flies; steers nothing.
 - **Opened car**: a car drawn with someone in it: its windows see-through (**panes**), its cabin hollowed. Every other
   car keeps a solid cabin with dark glass in the same places.

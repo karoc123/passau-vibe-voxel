@@ -5,7 +5,8 @@
 // bow, and that player is hurt; the same shots with a direction alone miss (or the gate would prove nothing); a shot
 // aimed astern or straight up leaves within the mount's swing; the pilot's seat fires nothing; a player alone goes
 // from the wheel to the gun (C: nav/board.ts changeSeat), fires from the mount, the boat drifting on without its pilot,
-// and back to the wheel, which steers it again.
+// and back to the wheel, which steers it again. The armoured car's turret (a car's mount): its gunner's MG hits a
+// player off its side from the mount on its roof, its driver fires nothing.
 // usage (in web/): node tools/gunner.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
 
@@ -202,6 +203,38 @@ const p0 = { ...craft(sid).core.pose };
 for (let i = 0; i < 30; i++) await tick(1, () => S.c.send({ kind: 'seatInput', role: 'pilot', input: { throttle: 1, steer: 1, drift: false } }));
 const p1 = craft(sid).core.pose;
 check(Math.abs(p1.h - p0.h) > 0.2, `the wheel steers it again (turned ${(p1.h - p0.h).toFixed(2)} rad)`);
+
+// the armoured car's turret (a car's gunner seat): its gunner's MG hits a player 40 m off its side from the mount on its
+// roof; the driver's seat fires nothing
+{
+  const AX = 200, AZ = 90, cid = 9001, ref = { kind: 'car', id: cid }, TURRET = mountOf(SEATS.car.armouredCar, { role: 'passenger', index: 0 });
+  host.sim.traffic.detachedCars.push({ kind: 'car', id: cid, vt: 'car', e: 0, lane: 0, s: 0, ds: 0, off: 0, dOff: 0, prev: -1, prevOff: 0, next: -1, len: 4.6, bus: false,
+    col: '#888888', brake: 0, v: 0, wait: 0, why: 'free', by: null, block: null, geo: { px: 0, py: 0, cx: AX, cy: AZ, z: G, fx: 0, fy: 1 },
+    detachedPose: { x: AX, y: G, z: AZ, h: 0, pitch: 0, roll: 0 } });
+  const D = add('AD'), Gn = add('AG'), U = add('AU');
+  walk(D, AX + 2, AZ); walk(Gn, AX - 2, AZ); walk(U, AX + 40, AZ);
+  await tick(5);
+  await host.sim.loadPhysics({ x: AX, z: AZ });
+  D.c.send({ kind: 'enterSeat', entity: ref, role: 'driver', choice: 'armouredCar' });
+  await tick(6);
+  Gn.c.send({ kind: 'enterSeat', entity: ref, role: 'passenger' });
+  await tick(8);
+  const u = () => Gn.c.traffic.avatars.find((a) => a.player === 'AU');
+  const pose = () => host.sim.traffic.detachedCars.find((c) => c.id === cid).detachedPose;
+  const t3 = host.sim.tick;
+  for (let i = 0; i < 10; i++) {
+    const p = pose(), from = mountPoint(TURRET, p), to = { x: AX + 40, y: G + 1.0, z: AZ };
+    Gn.c.send({ kind: 'fire', slot: 1, h: Math.atan2(to.x - from.x, to.z - from.z), pitch: 0, to });
+    D.c.send({ kind: 'fire', slot: 1, h: Math.PI / 2, pitch: 0, to });
+    await tick(3);
+  }
+  await tick(4);
+  const g = shotsOf('AG', t3), uid = u()?.id, hits = g.filter((e) => e.hit?.kind === 'avatar' && e.hit.id === uid).length;
+  const from = mountPoint(TURRET, pose()), off = g[0] ? Math.hypot(g[0].at.x - from.x, g[0].at.y - from.y, g[0].at.z - from.z) : null;
+  check(Gn.c.seat()?.role === 'passenger' && Gn.c.seat()?.index === 0 && g.length >= 8 && g.every((e) => e.weapon === 'mg') && hits >= 8 && off !== null && off < 0.05,
+    `the armoured car's turret gunner fires its MG from the roof mount (${g.length} shots, ${hits} hit a player 40 m off its side, the first ${off?.toFixed(2)} m from the mount)`);
+  check(shotsOf('AD', t3).length === 0, 'the armoured car\'s driver fires nothing');
+}
 
 host.dispose?.();
 if (fail.length) { for (const f of fail) console.log(`FAIL ${f}`); process.exit(1); }

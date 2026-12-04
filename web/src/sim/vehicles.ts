@@ -361,6 +361,30 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       ...lamps('head', 0.69, 0.81, 2.23, 0.28, 0.24), ...lamps('tail', 0.83, 0.79, -2.09, 0.15, 0.27),
     ],
   },
+  // an armoured car on four big wheels (the menu's Debug alone, never in the traffic): a slab-sided hull over a narrow
+  // belly, the wheels out under its fenders, vision blocks for windows, an MG behind a shield on a turret ring on its
+  // roof (sim/seats.ts: its gunner's mount); heavy, slow to pick up, soft over rough ground
+  armouredCar: {
+    id: 'armouredCar', name: 'Armoured car', len: 5.8, paint: '#59613f',
+    chase: { back: 12.5, up: 5.2 },
+    build: {
+      half: { x: 1.15, y: 0.8, z: 2.7 }, mass: 7200, wheels: wheels4(1.0, 1.75, -1.75),
+      engine: 15500, brake: 230, top: 25, ride: 1.12,
+      suspension: { radius: 0.56, rest: 0.56, travel: 0.42 },
+      tune: { stiffness: 24, compression: 3.6, relaxation: 5, com: 0.3, rollLever: 0.5, downforce: 0.1, gripFront: 1.7, gripRear: 1.68, steer: 0.5, latG: 0.75 },
+    },
+    model: [
+      [1.76, 0.8, 5.0, 0, 0.42, 0, 'paint'], [2.36, 0.52, 5.36, 0, 1.18, -0.02, 'paint'],
+      [2.0, 0.3, 0.62, 0, 1.7, 2.04, 'paint'], [2.1, 0.66, 3.5, 0, 1.7, -0.6, 'paint'],
+      [2.14, 0.2, 3.3, 0, 1.98, -0.6, 'glass'],
+      [1.36, 0.28, 1.36, 0, 2.36, -0.82, 'paint'], [1.04, 0.3, 0.07, 0, 2.62, -0.22, 'paint'],
+      [0.15, 0.15, 0.6, 0, 2.7, -0.2, 'trim'], [0.07, 0.07, 0.95, 0, 2.74, 0.55, 'steel'],
+      [2.0, 0.22, 0.2, 0, 0.78, 2.8, 'trim'], [0.86, 0.86, 0.22, 0, 0.98, -2.82, 'tyre'],
+      [0.08, 0.5, 0.08, 0.9, 2.36, -2.2, 'steel'],
+      ...tyres(1.0, 1.75, -1.75, 0.44, 1.12, 1.12),
+      ...lamps('head', 0.82, 1.38, 2.7, 0.24, 0.16), ...lamps('tail', 0.95, 1.4, -2.7, 0.16, 0.2),
+    ],
+  },
   // the traffic's bus (12 m)
   bus: {
     id: 'bus', name: 'Bus', len: 12, paint: '#f2c230',

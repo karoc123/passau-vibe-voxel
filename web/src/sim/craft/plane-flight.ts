@@ -85,7 +85,8 @@ export const PLANE = frozen({
   WING_Z: 0.9,
   WING_R: 0.3,
   // a top face met sinking slower than SKIM_SINK and no slower than it stalls: a bounce (path at least SKIM_PITCH up,
-  // speed x SKIM_KEEP), else a crash (a bounce is back into flight: a wreck gliding down slowly skimmed on for ever)
+  // speed x SKIM_KEEP), else a crash (a bounce is back into flight: a wreck gliding down slowly skimmed on for ever);
+  // one on wheels too, met too fast or banked for them (gently, its wheels take it: a landing)
   SKIM_SINK: 6,
   SKIM_PITCH: 6 * D,
   SKIM_KEEP: 0.85,
@@ -353,7 +354,7 @@ export class PlaneFlight {
     if (s.hit === 'city edge') return true;
     if (s.hit === 'ceiling') { this.gamma = Math.min(this.gamma, 0); this.syncFrame(); return true; }
     const sink = -v * Math.sin(this.gamma);
-    if (!c.GEAR && s.axis === 2 && sink < c.SKIM_SINK && v >= c.V_STALL) {
+    if (s.axis === 2 && sink < c.SKIM_SINK && v >= c.V_STALL) {
       this.gamma = Math.max(this.gamma, c.SKIM_PITCH);
       this.syncFrame();
       this.v *= c.SKIM_KEEP;
@@ -628,12 +629,33 @@ function wheelSurface(w: PlaneWorld, x: number, z: number, ceiling: number) {
   return water >= 0 && water >= under ? undefined : under;
 }
 
+// the flat run findRunwayStart asks for (m): a field near the view in town seldom has more
+const RUNWAY = 54;
+
+/** the ground roll to V_TAKEOFF at full throttle from rest (m; the engine spooling up from idle), Infinity without
+ * wheels or if it never gets there */
+export function takeoffRoll(c: PlaneConfig): number {
+  if (!c.GEAR) return Infinity;
+  const dt = 1 / 60;
+  let v = 0, x = 0, e = 0;
+  for (let t = 0; t < 120 && v < c.V_TAKEOFF; t += dt) {
+    e += (1 - e) * (1 - Math.exp(-c.SPOOL * dt));
+    v = Math.max(0, v + (e * c.THRUST - c.GEAR.rollingDrag - c.CD0 * v * v) * dt);
+    x += v * dt;
+  }
+  return v >= c.V_TAKEOFF ? x : Infinity;
+}
+
+/** whether a plane is started on its wheels anywhere (the menu, under the view): only one whose roll fits RUNWAY; the
+ * others start in the air (their stands are at the airfields) */
+export const startsOnGround = (c: PlaneConfig) => takeoffRoll(c) <= RUNWAY;
+
 /** Find a flat, dry takeoff strip near the view, with room for the rotor. Null when tiles are still loading. */
 export function findRunwayStart(w: PlaneWorld, x: number, z: number, heading: number, c: PlaneConfig): PlanePose | false | null {
   if (!c.GEAR) return false;
   let loading = false;
   const reach = c.WING_X + c.WING_R;
-  const runway = Array.from({ length: 28 }, (_, i) => i * 2 - 2);
+  const runway = Array.from({ length: RUNWAY / 2 + 1 }, (_, i) => i * 2 - 2);
   for (const r of [0, 14, 28, 42, 56]) for (let a = 0; a < (r ? 8 : 1); a++) {
     const px = x + r * Math.cos(a * Math.PI / 4), pz = z + r * Math.sin(a * Math.PI / 4);
     if (px < c.EDGE + reach || pz < c.EDGE + reach || px > w.W - c.EDGE - reach || pz > w.D - c.EDGE - reach) continue;

@@ -3,7 +3,7 @@
 // data build over every block (tools/bake-stands.mjs: stands.json), and by the host for a block when the build has
 // none (sim/stands.ts). The same code both ways, so a stand baked is the one the host would find. No three.js, no DOM.
 import { hash } from '../core/num';
-import type { Meta } from '../core/meta';
+import type { Airfield, Meta } from '../core/meta';
 import type { CraftSpot } from './contract/commands';
 import type { CraftType, VehicleId } from './contract/ids';
 import type { Berth } from './boat-traffic';
@@ -93,7 +93,9 @@ const FLOAT_H = { floatplane: craftOf('floatplane').tuning.law.FLOAT_H, fighter:
 // What a block holds at most, and how far apart (m, between spots) two stands are kept. One craft of a class a block
 // is a few in sight of a player; a squad of four finds a second speedboat in the next block along the river.
 const CAP: Record<string, number> = { boat: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, paraglider: 1, car: 3 };
-const ROOM: Record<string, number> = { boat: 6, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, paraglider: 4, car: 4 };
+// (the planes an airfield puts on their wheels: their wings' half span and a margin)
+const ROOM: Record<string, number> = { boat: 6, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, paraglider: 4, car: 4,
+  gyroplane: 5, jet: 5, bomberPlane: 10 };
 // Each class's finder: the probes' spacing (m), and its numbers. The helicopter's room is the rotor's reach and a
 // margin; a hovercraft's its skirt's half length and a margin, with water within SHORE m; a speedboat within BANK m
 // of land; a floatplane's run (m) and room either side; a paraglider's drop: the ground under a 1 in 4 glide over
@@ -101,10 +103,24 @@ const ROOM: Record<string, number> = { boat: 6, floatplane: 16, fighter: 16, hov
 // outer lane's middle (m), on roads no faster than CAR_ROAD m/s (not the fast roads' shoulders), every CAR_EVERY m.
 const HELI_ROOM = 8, HELI_BIG = 14, HOVER_ROOM = 7, SHORE = 30, BANK = 20, RUN = 220, RUN_MAX = 300, SIDE = 24, SIDE_MAX = 60;
 const DROP_RUN = 120, DROP = 30, GLIDE = 0.25, EDGE = 24, BACK = 4, CAR_VERGE = 1.5 + 2.4, CAR_ROAD = 14, CAR_EVERY = 25;
+// an airfield's strip kept clear of every other stand (m): either side of it, and past its ends under the climb-out
+const STRIP_SIDE = 25, STRIP_ENDS = 150;
 
 /** what the finder reads besides the voxels: the traffic's roads, the river boats' landing stages (boats.json: a
- * speedboat beside one first), the speedboat's tuning (where its hull fits) */
-export interface FinderWorld { readonly roads: readonly Road[]; berths: readonly Berth[]; readonly boat: BoatTuning }
+ * speedboat beside one first), the speedboat's tuning (where its hull fits), the airfields (meta.json: their planes'
+ * stands) */
+export interface FinderWorld {
+  readonly roads: readonly Road[];
+  berths: readonly Berth[];
+  readonly boat: BoatTuning;
+  readonly airfields?: readonly Airfield[];
+}
+
+/** the height of the flight's point of a plane on its wheels over the ground's top (null: no wheels) */
+function gearHeight(type: CraftType): number | null {
+  const c = craftOf(type);
+  return c.family === 'plane' ? c.tuning.law.GEAR?.height ?? null : null;
+}
 
 export class StandFinder {
   // the roads' boxes (x0, z0, x1, z1 each), made when a block first asks
@@ -117,6 +133,12 @@ export class StandFinder {
    * (none: it runs through) */
   *block(col: VoxelCollision, box: readonly [number, number, number, number], late: () => boolean = () => false): Generator<void, Found[]> {
     const C = collisionColumns(col, box), out: Found[] = [], [x0, z0, x1, z1] = box, W = this.w;
+    // (a planes' runway: a stand there would be flown into)
+    const onStrip = (x: number, z: number, r: number) => (W.airfields ?? []).some((f) => {
+      const dx = f.end[0] - f.start[0], dz = f.end[1] - f.start[1], len = Math.hypot(dx, dz), ax = x - f.start[0], az = z - f.start[1];
+      const along = (ax * dx + az * dz) / len, side = Math.abs(ax * dz - az * dx) / len;
+      return along > -STRIP_ENDS - r && along < len + STRIP_ENDS + r && side < f.width / 2 + STRIP_SIDE + r;
+    });
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     type Cand = { spot: CraftSpot & { y: number }; score: number };
     const pick = (kind: 'craft' | 'car', type: string, cands: Cand[], cap = CAP[kind === 'car' ? 'car' : type], extra?: (c: Cand) => Partial<Found>) => {
@@ -126,7 +148,7 @@ export class StandFinder {
       let n = 0;
       for (const c of cands) {
         if (n >= cap) break;
-        if (out.some((s) => Math.hypot(s.spot.x - c.spot.x, s.spot.z - c.spot.z) < r + roomOf(s))) continue;
+        if (out.some((s) => Math.hypot(s.spot.x - c.spot.x, s.spot.z - c.spot.z) < r + roomOf(s)) || onStrip(c.spot.x, c.spot.z, r)) continue;
         out.push({ kind, type: type as CraftType, spot: c.spot, ...extra?.(c) });
         n++;
       }
@@ -149,6 +171,14 @@ export class StandFinder {
       if (hit === 'loading') throw NOT_IN;
       return hit.hit && hit.fraction > 0 ? from - 2 * SETTLE * hit.fraction + GAP : null;
     };
+
+    // the airfields' planes first (the others keep clear of them): where the field puts them, at its strip's take-off
+    // end, on their wheels
+    for (const f of W.airfields ?? []) for (const p of f.planes) {
+      const type = p.t as CraftType, gear = gearHeight(type), q = C.at(p.x, p.z);
+      if (gear === null || !q) continue;
+      out.push({ kind: 'craft', type, spot: { x: p.x, y: q.top + gear, z: p.z, h: p.h, ground: true } });
+    }
 
     // speedboats: on open water off a bank, along it; beside a landing stage first; with open water ahead (along the
     // bank either way), so that it can be driven off

@@ -38,6 +38,7 @@ from aoi import BOXES as _BOXES, CORE as _RCORE
 import constants as K  # (the ground colours, the ground classes)
 from constants import (M_BRONZE, M_CAR, M_CLASSIC, M_CLOCK, M_CONCRETE, M_FLOODLIT, M_GLASS, M_GRASS, M_JET, M_LAMP,
                        M_LEAF, M_MARK, M_METAL, M_ROOF, M_SIGN, M_SOIL, M_SOLID, M_TENEMENT, M_WALL, M_WATER, M_WOOD)
+import airfields
 import bridgeworks
 import culvert
 import debris
@@ -1020,6 +1021,7 @@ def ground_classes(ctx):
             elif int(tpos) % 2 == 0:
                 gcol[r, c] = C["mark"]
     note("zebra crossings:", n_cross)
+    airfields.paint(gcol, explicit, C)  # (the airfields' strips, aprons and ways: over whatever OSM drew there)
 
     vars(ctx).update(RIVER_LV=RIVER_LV, SANITY=SANITY, TN=TN, core_slice=core_slice,
                      water_overrides=water_overrides,
@@ -3766,6 +3768,7 @@ def landmarks_tunnels(ctx):
     walked = underpass.build(vol, g, pal, C, osm, note, is_road | rail_bed, skip=bore_ids)  # (not the bored ways)
     carriageway_sanity(road_lines, SANITY, lambda r, c: vol[g[r, c] - 1, r, c], "after the underpasses")
     RESULT["labels"] = landmarks.details(vol, g, topi, feats, pal, osm, cells_of, note)  # (labels.py finishes them: regions.py)
+    airfields.build(vol, g, pal, note)
     import passau
     _hand = passau.hand_built()  # (a castle built by hand: its roofs are none of LoD2's planes, roof_planes ships none)
     if _hand is not None:

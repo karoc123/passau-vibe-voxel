@@ -10,22 +10,15 @@ Commits stay local.
 
 ## Vehicles
 
-5. **An armoured car.** On wheels, four seats, a turret MG for a passenger. Rifle and MG fire does it no harm; the
-   launcher, a grenade, a charge and bombs do. Reached from the Debug menu.
 6. **Vehicle models of finer blocks: drafts.** A car and the helicopter built of ~12.5 cm blocks, shown beside today's
    for the owner to judge whether detailed models are worth it. An upgrade, not a break in style. Draw cost measured.
 
 ## The map
 
-10. **Two airfields inland,** so planes are not only at the water, and not alike: one a grass strip with a hangar
-    and a small tower (gyroplane, paraglider, jet), one a longer paved strip (the fighter, the bomber). In the outer part of the map,
-    on big flat meadows, apart from each other, no houses in the approach. 3-4 candidates written down with reasons
-    for the owner; two picked by us and built, with stands for the planes (the owner may switch later).
 11. **Places rebuilt by hand,** as Veste Oberhaus was (`scripts/veste.py`'s way: OSM outlines and LoD2 heights at
     build time, the hand work in silhouette, roofs, openings, materials and parts; Wikimedia Commons photos credited
     in the note; no Street View). Better pictures of places the pipeline builds poorly, one agent each, in this
     order (owner 2026-12-03):
-    a. Kraftwerk Passau-Ingling (the Inn dam, its weir and powerhouse);
     b. Kraftwerk Kachlet (the Danube dam, its locks);
     c. Kraftwerk Hals (on the Ilz);
     d. Passau Hbf, the ZOB and the Schanzl (station building, platforms and roofs, the bus station, the

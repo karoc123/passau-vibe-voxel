@@ -8,6 +8,9 @@ import { at, rows, seats, spec, type Mount, type SeatPlace, type SeatSpec } from
 
 const WATER_CANNON: Mount = Object.freeze({ weapon: 'water', at: Object.freeze({ x: 0, y: 3.3, z: -0.86 }), yaw: 0, arc: Math.PI,
   pitch: Object.freeze([-25 * DEG, 40 * DEG]) as readonly [number, number] });
+// (the gunner's head and shoulders out of the turret's hatch, over the gun behind its shield; the turret goes all round)
+const TURRET: Mount = Object.freeze({ weapon: 'mg', at: Object.freeze({ x: 0, y: 2.95, z: -0.62 }), yaw: 0, arc: Math.PI,
+  pitch: Object.freeze([-12 * DEG, 45 * DEG]) as readonly [number, number] });
 
 /** The seats of each vehicle type, declared once: which there are, each one's role, place and mount. Everything else
  * reads them here: the host's seat table, the seat switch (seatsAfter), the figures drawn, the seat views, the guns.
@@ -37,6 +40,7 @@ export const SEATS: {
     bus: seats('driver', at(0.75, 1.0, 5.0), rows(30, [0.85, 0.4, -0.4, -0.85], 1.0, 3.6, 1.15)),
     // (the hips on its saddle, not lifted, the rider where the traffic's sits)
     moto: seats('driver', Object.freeze({ x: 0, y: 0.88, z: -0.15, legs: 0.6 }), [Object.freeze({ x: 0, y: 0.88, z: -0.6, legs: 0.45 })]),
+    armouredCar: seats('driver', at(0.5, 1.15, 0.45), [{ mount: TURRET, legs: 1.2 }, at(-0.5, 1.15, 0.45), at(0.5, 1.15, -1.75)]),
     camper: seats('driver', at(0.45, 1.05, 2.35), [at(-0.45, 1.05, 2.35), at(0.45, 1.2, -1.4), at(-0.45, 1.2, -1.4)]),
   },
   craft: byCraft((c) => c.seats),
