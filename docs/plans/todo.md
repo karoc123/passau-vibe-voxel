@@ -147,3 +147,4 @@ knockback; the zombies' bystanders).
   ~80 ms) on a ~15 ms frame, the stream's share ~6, the town's life ~4 ms a frame (far traffic ~1.4 ms, posing the
   cars in view). Not measured: the GPU's uploads, the workers on a slow CPU (CDP throttles only the main thread). (A
   profiled run's one ~600 ms frame is the CDP profiler starting, not the page.)
+- A coloured light at night at voxel 1005,79,2339 (a cadastre car park in the forest; nothing in the map data lights there): look at it in the viewer some time (owner 2026-12-04: low priority).
