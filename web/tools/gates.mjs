@@ -4,6 +4,7 @@
 //   --changed [REF]: before a merge, only the gates whose paths match what changed since REF (default main; the diff
 //     from the merge-base, REF...HEAD, plus uncommitted and untracked files): which gates and why (the first file each
 //     matched), which skipped. tsc always runs; nothing matched: tsc alone. With --full, the full set's gates too.
+//   --since REF: the same for the commits REF..HEAD alone (--since ORIG_HEAD after a merge, --since main~1)
 //   fast set (default, about six minutes on 20 cores: the load gate runs alone at the end): tsc and every check
 //   that runs in seconds; after a series of merges;
 //   full set (--full): also section-check, popin-check, caps-check --all, see-through --all --max 0, ground-through --all, surface-gap
@@ -15,7 +16,7 @@
 // SKIP without public/data/meta.json (or VOXEL_DATA, tools/data-dir.mjs). A failed gate runs once more at the end, by
 // itself, and fails only if it fails then too ("PASS (retried alone)" in the table). Nothing is written; the output of a
 // failed gate is printed after the table (-v: every gate's).
-// usage (in web/): node tools/gates.mjs [--full] [--changed [REF]] [--golden FILE] [-j N] [-v] [--list] [--coverage] [gate ...]
+// usage (in web/): node tools/gates.mjs [--full] [--changed [REF] | --since REF] [--golden FILE] [-j N] [-v] [--list] [--coverage] [gate ...]
 //   gate ...: only those (by name, from either set); --list: the table with each gate's paths and the coverage check,
 //   nothing run (with --changed: which gates it would run); --coverage: only the check that every file of src/ and
 //   tools/ is in a gate's paths, CORE or UNGATED (the gate gate-coverage: a new package without a gate fails it);
@@ -178,7 +179,8 @@ const show = (paths) => {
   for (const [k, g] of Object.entries(GROUPS)) if (g.every((p) => rest.includes(p))) { out.push(k); rest = rest.filter((p) => !g.includes(p)); }
   return [...out, ...rest].join(' ');
 };
-if (LIST && !args.includes('--changed')) {
+const ci = args.indexOf('--changed'), si = args.indexOf('--since'), isGate = (a) => GATES.some((g) => g.name === a);
+if (LIST && ci < 0 && si < 0) {
   for (const g of GATES) console.log(`${g.name.padEnd(15)} ${g.set.padEnd(5)} ${g.data ? 'data' : '    '} ~${String(g.secs).padStart(4)} s  ${g.guards}\n${''.padEnd(16)}paths: ${g.name === 'tsc' ? '(always runs)' : show(g.paths)}`);
   console.log(`\nCORE (selects every gate): ${CORE.join(' ')}`);
   for (const [k, g] of Object.entries(GROUPS)) console.log(`${k}: ${g.join(' ')}`);
@@ -186,28 +188,29 @@ if (LIST && !args.includes('--changed')) {
   process.exit(coverage() ? 0 : 1);
 }
 
-const ci = args.indexOf('--changed'), isGate = (a) => GATES.some((g) => g.name === a);
-const refArg = ci >= 0 && args[ci + 1] && !args[ci + 1].startsWith('-') && !isGate(args[ci + 1]) ? ci + 1 : -1;
+if (si >= 0 && (ci >= 0 || !args[si + 1] || args[si + 1].startsWith('-'))) { console.error('--since REF, not with --changed'); process.exit(2); }
+const refArg = si >= 0 ? si + 1 : ci >= 0 && args[ci + 1] && !args[ci + 1].startsWith('-') && !isGate(args[ci + 1]) ? ci + 1 : -1;
 const named = args.filter((a, i) => !a.startsWith('-') && i !== refArg && !['--golden', '-j'].includes(args[i - 1]));
 const hasData = fs.existsSync(path.join(dataDir, 'meta.json'));
 let gates;
 if (named.length) {
   const unknown = named.filter((n) => !isGate(n));
   if (unknown.length) { console.error(`no gate ${unknown.join(', ')}; gates: ${GATES.map((g) => g.name).join(' ')}`); process.exit(2); }
-  if (ci >= 0) { console.error('--changed or gate names, not both'); process.exit(2); }
+  if (refArg >= 0 || ci >= 0) { console.error('--changed or --since, or gate names, not both'); process.exit(2); }
   gates = GATES.filter((g) => named.includes(g.name));
 } else gates = GATES.filter((g) => g.set === 'fast' || FULL);
 
-if (ci >= 0) {
+if (ci >= 0 || si >= 0) {
   const ref = refArg > 0 ? args[refArg] : 'main', top = git(web, 'rev-parse', '--show-toplevel')[0];
-  const changed = [...new Set([...git(top, 'diff', '--name-only', `${ref}...HEAD`), ...git(top, 'diff', '--name-only', 'HEAD'),
-    ...git(top, 'ls-files', '--others', '--exclude-standard')])].map((f) => path.relative(web, path.join(top, f)));
+  // --since: the commits ref..HEAD as they are; --changed: from the merge-base to the working tree, untracked files too
+  const range = si >= 0 ? [ref, 'HEAD'] : [git(top, 'merge-base', ref, 'HEAD')[0]];
+  const changed = [...new Set(si >= 0 ? git(top, 'diff', '--name-only', ...range) : [...git(top, 'diff', '--name-only', `${ref}...HEAD`),
+    ...git(top, 'diff', '--name-only', 'HEAD'), ...git(top, 'ls-files', '--others', '--exclude-standard')])].map((f) => path.relative(web, path.join(top, f)));
   // this file: a line of a gate's own (its expect count, its paths) selects that gate alone; any other line all of them
   const own = new Set();
   let core = changed.filter((f) => f !== 'tools/gates.mjs').find(matcher(CORE));
   if (!core && changed.includes('tools/gates.mjs')) {
-    const base = git(top, 'merge-base', ref, 'HEAD')[0];
-    for (const l of git(web, 'diff', '-U0', base, '--', 'tools/gates.mjs')) {
+    for (const l of git(web, 'diff', '-U0', ...range, '--', 'tools/gates.mjs')) {
       if (!/^[-+]/.test(l) || /^(---|\+\+\+) /.test(l)) continue;
       const name = l.match(/^[-+]\s*\{ name: '([^']+)'/)?.[1];
       if (name) own.add(name); else if (l.slice(1).trim()) core = 'tools/gates.mjs';
@@ -219,7 +222,7 @@ if (ci >= 0) {
       : [...(own.has(g.name) ? ['tools/gates.mjs (its line)'] : []), ...changed.filter((f) => f !== 'tools/gates.mjs').filter(matcher(g.paths))];
     if (hit.length) why.set(g, `${hit[0]}${hit.length > 1 ? ` (+${hit.length - 1})` : ''}`);
   }
-  console.log(`changed since ${ref} (merge-base), uncommitted and untracked: ${changed.length} file(s)`);
+  console.log(si >= 0 ? `changed in ${ref}..HEAD: ${changed.length} file(s)` : `changed since ${ref} (merge-base), uncommitted and untracked: ${changed.length} file(s)`);
   const w = Math.max(...gates.map((g) => g.name.length));
   for (const [g, f] of why) console.log(`  run  ${g.name.padEnd(w)}  ${f}`);
   const skip = gates.filter((g) => !why.has(g));
@@ -263,7 +266,7 @@ let browsers = 0;
 const next = () => { const i = queue.findIndex((g) => !g.browser || browsers < BROWSERS); return i < 0 ? undefined : queue.splice(i, 1)[0]; };
 const results = new Map();
 const t0 = performance.now();
-console.log(`gates (${ci >= 0 ? 'changed' : FULL ? 'full' : named.length ? 'named' : 'fast'}): ${gates.length}, ${jobs} at a time`);
+console.log(`gates (${ci >= 0 ? 'changed' : si >= 0 ? `since ${args[refArg]}` : FULL ? 'full' : named.length ? 'named' : 'fast'}): ${gates.length}, ${jobs} at a time`);
 const runOne = async (g) => {
   if (g.browser) browsers++;
   const r = await run(g);

@@ -440,7 +440,8 @@ the main checkout's `node_modules` and data). Each tool's header says what it ch
 exit code 1 on a failure. A gate that failed runs once more at the end, alone, and fails only if it fails then too
 (`PASS (retried alone)`: a timing budget missed under the others' load). Each gate names the files it guards (`paths` in `GATES`); `--changed [REF]` runs only the
 gates whose paths match what changed since REF (default `main`, from the merge-base; uncommitted and untracked files
-too) and says which gate ran for which file; tsc always runs, a change to a `CORE` file (`src/core/`,
+too) and says which gate ran for which file; `--since REF` the same for the commits `REF..HEAD` alone (`--since
+ORIG_HEAD` after a merge); tsc always runs, a change to a `CORE` file (`src/core/`,
 `sim/contract/`, the tools' shared files, package.json, tsconfig) runs them all. Before a merge `--changed`; the
 whole fast set after a series of merges. `--list` shows every gate, its set, what it guards and its paths, and checks
 that every file of `src/` and `tools/` is in a gate's paths or in `UNGATED` (the gate `gate-coverage`: a new package
