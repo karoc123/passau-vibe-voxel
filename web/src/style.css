@@ -301,6 +301,12 @@ body[data-mode=walk]:not(.noui) #arms { display: block; }
     radial-gradient(circle at center, transparent 0 calc(42vmin - 2px), #000 42vmin); }
 #arms.scoped .scope { display: block; }
 #arms.scoped .crosshair { display: none; }
+#arms.down .crosshair, #arms.down .scope { display: none; }
+#arms .crawl { display: none; position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 3; pointer-events: none;
+  padding: 6px 12px; border-radius: 6px; background: rgba(16,17,20,.6); color: #ffd9d2; text-align: center; font-weight: 600; }
+#arms.down .crawl { display: block; }
+#arms .crawl .bar { display: block; width: min(60vw, 320px); height: 8px; margin: 6px auto 0; border-radius: 4px; background: rgba(255,255,255,.15); overflow: hidden; }
+#arms .crawl .bar i { display: block; height: 100%; background: #e0533f; }
 /* at a gun (nav/passenger.ts): the crosshair alone, grey at the mount's stops */
 body.gunner:not(.noui) #arms { display: block; }
 body.gunner #arms .slots { display: none; }

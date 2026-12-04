@@ -27,6 +27,9 @@ const { FIRE_POINTS } = await imp('src/sim/fires.ts');
 const { FireView } = await imp('src/view/fire-view.ts');
 const { CLOUD_POINTS } = await imp('src/sim/poison.ts');
 const { PoisonView } = await imp('src/view/poison-view.ts');
+const { StreetLife } = await imp('src/view/life.ts');
+const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
+const { Arms } = await imp('src/nav/arms.ts');
 
 const fail = [], pass = (s) => console.log(`PASS ${s}`), check = (ok, s) => (ok ? pass(s) : fail.push(s));
 const settle = () => new Promise((r) => setImmediate(r));
@@ -126,8 +129,28 @@ const shootDown = async () => {
   for (let i = 0; i < 30 && !sim.isDown('b'); i++) { fireAt(A, 'mg', bPose().x, G + 1.2, bPose().z); await tick(4); }
   return sim.tick;
 };
+// (B with the MG in hand; what A's page draws of it: B's figure and the gun in its hand, if any)
+B.c.send({ kind: 'request', request: { kind: 'arm', weapon: 'mg' } });
+await tick(3);
+B.c.send({ kind: 'seatInput', role: 'walker', input: { ...bPose(), arm: 'mg' } });
+const scene = new THREE.Scene(), lifeA = new StreetLife(scene, A.c), gunsA = new WeaponsView(scene, A.c), armsB = new Arms();
+armsB.update(0, B.c, 0, 0, new THREE.PerspectiveCamera());
+armsB.select(1);
+const gunOfB = () => {
+  for (let i = 0; i < 3; i++) lifeA.update(STEP, 0, { x: 0, z: 0 });
+  gunsA.update(STEP, lifeA.avatarsDrawn(), { x: 0, y: 0, z: 0 }, false);
+  return { drawn: !!lifeA.avatarsDrawn().find((a) => a.player === 'b'), gun: gunsA.carried.get('b')?.obj.parent ? 'drawn' : null, own: armsB.weapon?.id ?? null };
+};
+await tick(3);
+const standing = gunOfB();
 let downAt = await shootDown();
 check(sim.isDown('b') && hp(B.c, 'player:b') === 0 && hp(A.c, 'player:b') === 0, `B shot to 0 is down, on both pages (${hp(B.c, 'player:b')})`);
+await tick(3);
+const lying = gunOfB(), told = B.c.kit()?.down;
+check(standing.drawn && standing.gun && standing.own === 'mg' && lying.drawn && !lying.gun && lying.own === null,
+  `down, B holds no weapon: none in B's figure's hand on A's page (standing: ${standing.gun ?? 'none'}, down: ${lying.gun ?? 'none'}), none in B's own hand (standing: ${standing.own}, down: ${lying.own})`);
+check(told && told[1] === HEALTH.downMs / 1000 && told[0] <= told[1] && told[0] >= told[1] - 2 && !A.c.kit()?.down,
+  `B's page is told the crawl's time left (${JSON.stringify(told)} s), A's none`);
 // (B's page asks for v m/s along x for s seconds; how far the host has B go)
 const crawl = async (v, s) => {
   const p0 = { ...bPose() };
@@ -139,12 +162,13 @@ check(Math.abs(slow - C.speed) < 0.05 && rush <= most + 0.01 && rush < 3,
   `B down crawls: ${slow.toFixed(2)} m in 1 s at a crawl taken, ${rush.toFixed(2)} of 6 m asked at a run (at most ${most.toFixed(2)})`);
 const crawled = { ...bPose() }, downTicks = Math.ceil(HEALTH.downMs / 1000 / STEP);
 await tick(downAt + downTicks - 30 - sim.tick);
-const stillDown = sim.isDown('b'), since = sim.tick;
+const stillDown = sim.isDown('b'), since = sim.tick, stillLeft = B.c.kit()?.down;
 await tick(32);
 const back = B.c.eventsSince(since).find((e) => e.kind === 'back' && e.player === 'b');
 check(stillDown && !sim.isDown('b') && hp(B.c, 'player:b') === null && hp(A.c, 'player:b') === null,
   `B, left alone, is down for ${HEALTH.downMs / 1000} s (still down 1 s before: ${stillDown}), then back at full health, on both pages`);
 check(back && Math.hypot(back.to.x - crawled.x, back.to.z - crawled.z) < 0.5, `B's page is told B is back where it crawled to (${JSON.stringify(back?.to)})`);
+check(stillLeft && stillLeft[0] <= 2 && !B.c.kit()?.down && armsB.weapon?.id === 'mg', `the crawl's time runs down with it (${JSON.stringify(stillLeft)} s 1 s before), gone once back, the MG in hand again`);
 
 downAt = await shootDown();
 walk(A, bPose().x - 1.5, bPose().z);
