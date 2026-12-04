@@ -21,7 +21,6 @@ Commits stay local.
     build time, the hand work in silhouette, roofs, openings, materials and parts; Wikimedia Commons photos credited
     in the note; no Street View). Better pictures of places the pipeline builds poorly, one agent each, in this
     order (owner 2026-12-03):
-    a. Kraftwerk Passau-Ingling (the Inn dam, its weir and powerhouse);
     b. Kraftwerk Kachlet (the Danube dam, its locks);
     c. Kraftwerk Hals (on the Ilz);
     d. Passau Hbf, the ZOB and the Schanzl (station building, platforms and roofs, the bus station, the
