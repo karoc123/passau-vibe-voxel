@@ -289,11 +289,14 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
   portal, nave and aisles with arched windows, east end and crossing drum from LoD2); Veste Oberhaus and Veste
   Niederhaus built by hand (`scripts/veste.py`: a table of each one's ranges keyed by OSM way, footprints and heights
   from OSM and LoD2 at build time, roofs, windows, towers, the bell tower and Niederhaus' tower stump set from Commons
-  photographs credited there); the Ingling and Kachlet dams built by hand with a kit of their own (`scripts/dams.py`:
-  a row of a table each, laid out along its crest: the weir's piers, gates and hoist houses or the Kachlet's brick
-  hoist bridge, the powerhouse on LoD2's heights, the crane, the river's levels either side of the gates, the decks
-  over it kept; the Kachlet's locks are their chambers' water overrides); OSM's walls on the hill as stone curtain
-  walls and the bastions' faces built sheer; the Poststeg footbridge over the station's tracks.
+  photographs credited there); the Ingling, Kachlet and Hals dams built by hand with a kit of their own
+  (`scripts/dams.py`: a row of a table each, laid out along its crest: the weir's piers, gates and hoist houses or the
+  Kachlet's brick hoist bridge, the powerhouse on LoD2's heights, the crane, the river's levels either side of the
+  gates, the decks over it kept; the Kachlet's locks are their chambers' water overrides; the Hals weir on the Ilz, a
+  line in OSM, as a band along its bridge: three fixed crests under steel flaps and a sluice gate after the Stadt
+  Passau's published permit plans, the weir turbine's hut and the headrace's walls after Commons photographs by
+  Gras-Ober (CC BY-SA 3.0), Donald Judge (CC BY 2.0) and Mattes (CC BY 3.0 de)); OSM's walls on the hill as stone
+  curtain walls and the bastions' faces built sheer; the Poststeg footbridge over the station's tracks.
 - **Labels and camera presets**: `scripts/landmarks.py` (`LABELS`, `EXTRA_LABELS`, `make_views`), plus named parks
   over 2.5 ha (`scripts/labels.py`).
 - **Per-object overrides** (see below). Prefer fixing `building:colour`, `height`, `building:part`, `width` and

@@ -1,4 +1,5 @@
-"""The Inn dam at Ingling (Kraftwerk Passau-Ingling) and the Danube dam at the Kachlet built by hand over the open
+"""The Inn dam at Ingling (Kraftwerk Passau-Ingling), the Danube dam at the Kachlet and the Ilz weir at Hals built by
+hand over the open
 data (passau.dam), as the castles are (veste.py): their outlines OSM's, their heights LoD2's, and what the data cannot
 give -- the weir's open bays, its piers and gates, the powerhouse's hall and draft-tube piers, the gantry crane, the
 hoist bridge -- drawn after photographs. The surface model's dam (one lumpy mass: OSM draws weir and powerhouse as one
@@ -42,6 +43,19 @@ Photographs on Wikimedia Commons:
     the draft tubes, the footbridge in front, the hoist bridge on its concrete portals
   "Kachlet Kraftwerk.jpg" (Aconcagua, CC BY-SA 3.0): the steel footbridge on the weir's face, the piers' round
     masonry tails
+Hals (the weir on the Ilz, 1920): OSM's weir line (way 440171244) and its bridge (way 305848743), DOP20 for the hut's
+place; the figures of the Stadt Passau's published permit documents (Standsicherheitsnachweis der Wehranlage Hals,
+2023; Betriebsvorschrift WKW Hals, 2024): five bays of 13.6, 13.8 and 12.0 m (fixed crests at 300.70 m under 0.8 m
+flaps), a 15 m sluice gate and a 4.1 m flap, the bridge trough over all (deck 303.3 m), headwater 301.40 m, tailwater
+297.90 m. Photographs on Wikimedia Commons:
+  "Passau GO36 Stauwehr Hals.jpg" (Gras-Ober, CC BY-SA 3.0) and "18.9.20 Passau and Hals 263 (50365139893).jpg"
+    (Donald Judge, CC BY 2.0): from downstream -- the trough on slender piers, the crests' pale backs, the sluice
+    gate's dark truss, the white hut with its timber gable and tiled roof on the turbine's pier
+  "Halser Ilzschleifen GO-5.jpg" (Gras-Ober, CC BY-SA 3.0): from above -- the trough's railings, the hut's roof
+  "18.9.20 Passau and Hals 201 (50365123373).jpg" (Donald Judge, CC BY 2.0) and "Passau-Hals — Auslass des
+    Wasserkraftwerks.jpg" (Mattes, CC BY 3.0 de): from upstream -- the trough, the intake's rake cleaner
+  "18.9.20 Passau and Hals 197 (50365818836).jpg" (Donald Judge, CC BY 2.0): the headrace between its concrete walls
+    and railings, its end at the powerhouse's screen
 """
 import math
 
@@ -49,7 +63,7 @@ import numpy as np
 from scipy import ndimage
 
 from constants import DECK, M_CONCRETE, M_GLASS, M_LAMP, M_LEAF, M_METAL, M_ROOF, M_SOLID, M_WATER, M_WOOD
-from veste import GLASS, SHEET, TILE, _pal
+from veste import GLASS, SHEET, TILE, WHITE, _pal
 
 CREDITS = ("Wikimedia Commons: 'Kraftwerk Passau-Ingling.jpg' (Aconcagua, CC BY-SA 3.0), "
            "'20230213 Kraftwerk Passau-Ingling 01.jpg' and '... 02.jpg' (Flocci Nivis, CC BY 4.0), "
@@ -67,6 +81,8 @@ STEEL = ((150, 156, 160), M_METAL)  # the crane, the bridge's girders
 RAIL = ((84, 88, 92), M_METAL)
 HATCH = ((204, 206, 202), M_ROOF)  # the turbine hatches' covers
 BRICK = ((148, 78, 60), M_SOLID)  # the Kachlet's red brick (plain: its windows are drawn, not the shader's storeys)
+RAILING = ((136, 144, 148), M_SOLID)  # galvanised, as voxelize.py's on a deck's edge (M_METAL reads black at a voxel)
+TIMBER = ((122, 92, 62), M_SOLID)  # the Hals hut's board gables (not M_WOOD: the clearing keeps that, as trees')
 
 DAMS = dict(
     ingling=dict(
@@ -121,6 +137,41 @@ DAMS = dict(
                  "(High Contrast, CC BY 3.0 de), '20230214 Kraftwerk Kachlet.jpg' (Flocci Nivis, CC BY 4.0), "
                  "'Kachlet Kraftwerk.jpg' (Aconcagua, CC BY-SA 3.0)"),
     ),
+    hals=dict(
+        name="Kraftwerk Hals (the weir)",
+        box=(-1040, -940, 1500, 1632),
+        # OSM maps the weir as a line (way 440171244) under its bridge (way 305848743, the trough's deck): the crest
+        # along the bridge's line, from the inner bank of the loop (north-west) to the outer, downstream north-east;
+        # the powerhouse in the village (way 207501576) is the pipeline's (LoD2's roof, its plaster and tiles)
+        axis=((1528.0, -1016.0), (1575.9, -972.0)),
+        span=(-1.4, 64.5), reach=(-6.0, 9.0),
+        # five bays between the abutments (the permit's plans: 13.6, 13.8 and 12.0 m fixed crests, a 15 m sluice gate,
+        # a 4.1 m flap; piers ~1.2 m, the one between the crests and the gate the turbine's): the first the north-west
+        # abutment's face, the last the south-east's
+        piers=[(1527.56, -1016.41), (1538.46, -1006.39), (1549.51, -996.25), (1559.23, -987.32),
+               (1571.16, -976.36), (1575.06, -972.77)],
+        sep=dict(west=(1526.9, -1017.0), wall=301.0),
+        fixed=(0, 1, 2),
+        # the section (the permit's: crest 300.70 m under 0.8 m flaps, 3.5 m upstream of the bridge's middle; the trough
+        # 3.9 m wide, its underside 302.45 m, its deck at 303.3 m; tailwater 297.90 m): the piers from just upstream of
+        # the trough to the spill's foot, low outside it (their heads under the trough, their tails at the tailwater);
+        # the spill falling from the crest to the tailwater over the weir's concrete back (`body`: the DGM has the
+        # river's bed there)
+        section=dict(half=0.6, face=-2.6, gate=-2.5, deck=(-1.9, 1.9), tail=3.5, low=(302.0, 301.0), apron=3.5,
+                     body=True),
+        crest=303.5,  # the trough's deck (voxelize.py's from OSM's bridge, kept)
+        girders=False,
+        gate=RAIL,  # the sluice gate's dark steel truss
+        # the weir turbine's hut on the turbine's pier, downstream (DOP20's red roof): render, timber, tiles
+        hut=dict(u=(37.5, 42.5), v=(2.5, 8.0), base=303.0, eaves=307.5, ridge=309.5),
+        # the headrace (OSM way 305848739) from just past the weir's end to the powerhouse's screen: ~8 m of water
+        # (DOP20), its walls' tops a voxel over the path beside it, a galvanised railing (the photograph)
+        canal=dict(ways=(305848739,), past=2.0, half=4.0, deep=3, wall=301.5),
+        credits=("Wikimedia Commons: 'Passau GO36 Stauwehr Hals.jpg' and 'Halser Ilzschleifen GO-5.jpg' (Gras-Ober, "
+                 "CC BY-SA 3.0), '18.9.20 Passau and Hals 201 (50365123373).jpg', '... 197 (50365818836).jpg' and "
+                 "'... 263 (50365139893).jpg' (Donald Judge, CC BY 2.0), 'Passau-Hals — Auslass des "
+                 "Wasserkraftwerks.jpg' (Mattes, CC BY 3.0 de)"),
+    ),
 )
 
 
@@ -149,17 +200,7 @@ def build(vol, g, pal, osm, lod2, note, dam):
     ids["roof"] = _pal(pal, hl["roof"]) if "roof" in hl else ids["tops"]
     deck_id = pal(DECK, M_CONCRETE)
     mats = np.array([e[3] for e in pal.entries] + [0] * 256)
-
-    out = None
-    for oid, typ, t, geom in osm.areas:
-        if typ == "way" and oid == dam["outline"]:
-            out = translate(geom, C0 - c0, R0 - r0)
-    if out is None:
-        note(f"{dam['name']}: WARNING no OSM outline {dam['outline']}: not built")
-        return np.zeros((D, W), bool)
-    rr, cc = cells(out, D, W)
-    M = np.zeros((D, W), bool)
-    M[rr, cc] = True
+    ids["gate"] = _pal(pal, dam.get("gate", GATE))
 
     # the frame: u along the crest, v across it (downstream positive), at the cells' centres
     (xa, ya), (xb, yb) = dam["axis"]
@@ -172,6 +213,20 @@ def build(vol, g, pal, osm, lod2, note, dam):
     Vv = (X - xa) * nx + (Y - ya) * ny
     uv = lambda x, y: ((x - xa) * ax + (y - ya) * ay, (x - xa) * nx + (y - ya) * ny)  # noqa: E731
     zt = lambda m: int(math.floor(m - BASE))  # noqa: E731  (the top voxel of a surface at m a.s.l.)
+
+    if "span" in dam:  # a weir OSM draws as a line, not an outline (Hals): the band along the axis the row gives
+        M = (U >= dam["span"][0]) & (U <= dam["span"][1]) & (Vv >= dam["reach"][0]) & (Vv <= dam["reach"][1])
+    else:
+        out = None
+        for oid, typ, t, geom in osm.areas:
+            if typ == "way" and oid == dam["outline"]:
+                out = translate(geom, C0 - c0, R0 - r0)
+        if out is None:
+            note(f"{dam['name']}: WARNING no OSM outline {dam['outline']}: not built")
+            return np.zeros((D, W), bool)
+        rr, cc = cells(out, D, W)
+        M = np.zeros((D, W), bool)
+        M[rr, cc] = True
 
     sec = dam["section"]
     pu = sorted(uv(x, y)[0] for x, y in dam["piers"])
@@ -225,6 +280,14 @@ def build(vol, g, pal, osm, lod2, note, dam):
         if z1 > z0:
             V[z0:z1, r, c] = v
 
+    # what the weir stands on: the ground, or with the row's `body` (Hals: the river ran through under the bridge, the
+    # DGM's bed under it) the bed under the river's water, the weir's body built up from it
+    F = G.copy()
+    if sec.get("body"):
+        for r, c in zip(*np.nonzero(zone)):
+            while F[r, c] > 0 and mats[V[F[r, c] - 1, r, c]] == M_WATER:
+                F[r, c] -= 1
+
     # the crest: the row's (a hoist bridge's top, LoD2's), else LoD2's weir piers'
     crest = zt(dam["crest"]) if "crest" in dam else zt(np.median(Z[M & (B > 0) & (U > u_sep1) & (U < u_east)]))
     lo = tail + 3  # the wet band's top
@@ -232,7 +295,7 @@ def build(vol, g, pal, osm, lod2, note, dam):
     z_low = tuple(zt(m) for m in sec["low"]) if "low" in sec else None
 
     def wall(r, c, z1, face="conc"):
-        g0 = G[r, c]
+        g0 = F[r, c]
         fill(r, c, g0, min(z1, lo), ids["wet"])
         fill(r, c, max(g0, lo), z1, ids[face])
 
@@ -273,9 +336,9 @@ def build(vol, g, pal, osm, lod2, note, dam):
             fill(r, c, t, t + 1, ids["tops"])
     # the hall's windows: along its downstream face (a roof cell with the ledge in front of it), from the ledge up; with
     # the row's `up`, along its upstream face too (over the intake's deck)
-    win = dam["win"]
+    win = dam.get("win", {})
     n_win = 0
-    for side, sill in ((1.0, ledge), (-1.0, head + 1))[:2 if win.get("up") else 1]:
+    for side, sill in ((1.0, ledge), (-1.0, head + 1))[:(2 if win.get("up") else 1) if win else 0]:
         for r, c in zip(*np.nonzero(hall)):
             f = (int(math.floor(r + 0.5 + side * ny)), int(math.floor(c + 0.5 + side * nx)))
             if not (0 <= f[0] < D and 0 <= f[1] < W) or hall[f] or (U[r, c] % win["bay"]) >= 1.0:
@@ -319,10 +382,13 @@ def build(vol, g, pal, osm, lod2, note, dam):
         if z_low is not None:
             pier |= (np.hypot(U - p, Vv - v_tail) <= hw) & (Vv > v_tail)
     pier &= Wr | ~M  # (its nose and tail out over the river; the separating pier's own the outline's)
+    # the row's `fixed` bays (Hals: counted from the first pier) are a fixed crest, the gate line a concrete sill up
+    # to the headwater under a steel flap at its surface; the others hold a gate
+    fixed = dam.get("fixed", ())
     n_gate = 0
     for r, c in zip(*np.nonzero(Wr | pier)):
         v = Vv[r, c]
-        g0 = G[r, c]
+        g0 = F[r, c]
         if pier[r, c]:
             if low(r, c):
                 pass
@@ -334,24 +400,35 @@ def build(vol, g, pal, osm, lod2, note, dam):
                 wall(r, c, t + 1)
             continue
         if v < v_gate - 1.0:  # the headwater, up to the gate: bed and water as the pool beside
-            if g0 < head + 1:
+            if G[r, c] < head + 1:
                 V[g0:head, r, c] = bed
                 V[head, r, c] = water
                 Gp[r, c] = head + 1
-        elif v < v_gate + 1.0:  # the gate, its top over the headwater
-            V[g0:head + 2, r, c] = ids["gate"]
-            n_gate += 1
+        elif v < v_gate + 1.0:
+            if int(np.searchsorted(pu, U[r, c])) - 1 in fixed:  # the fixed crest and its flap
+                V[g0:head, r, c] = ids["wet"]
+                V[head, r, c] = ids["steel"]
+                V[head + 1:G[r, c], r, c] = 0
+                Gp[r, c] = head + 1
+            else:  # the gate, its top over the headwater
+                V[g0:head + 2, r, c] = ids["gate"]
+                n_gate += 1
         elif "apron" in sec:  # the floor under the running water falling from the gate's sill to the tailwater
             t = head - int(round((head - tail) * min(1.0, (v - v_gate - 1.0) / (sec["apron"] - v_gate - 1.0))))
             if g0 - 1 > t:
                 V[t + 1:min(g0, deck[r, c]), r, c] = 0
                 V[t, r, c] = water
                 Gp[r, c] = t + 1
+            elif sec.get("body"):  # the weir's concrete back, dry (the river goes down the headrace); the DGM's bed
+                V[g0:t, r, c] = ids["wet"]
+                V[t, r, c] = ids["conc"]
+                V[t + 1:min(G[r, c], deck[r, c]), r, c] = 0
+                Gp[r, c] = t + 1
         elif g0 - 1 > tail:  # the apron under the running water
             V[g0 - 1, r, c] = water
         if v_d0 <= v <= v_d1 and "hoist" not in dam:  # the bridge's deck band at the crest, its girders under the edges
-            fill(r, c, crest - 1, crest + 1, ids["tops"])
-            if abs(v - v_d0) < 1.0 or abs(v - v_d1) < 1.0:
+            fill(r, c, crest - 1, crest + 1, ids["tops"])  # (none under a concrete trough: the row's girders=False)
+            if dam.get("girders", True) and (abs(v - v_d0) < 1.0 or abs(v - v_d1) < 1.0):
                 fill(r, c, crest - 3, crest - 1, ids["steel"])
     # the hoist houses: glazed, on the piers over the gates
     h0, h1 = sec.get("house", (0.0, -1.0))
@@ -383,9 +460,56 @@ def build(vol, g, pal, osm, lod2, note, dam):
             if (abs(Vv[r, c] - v_d0) < 1.0 or abs(Vv[r, c] - v_d1) < 1.0) and U[r, c] % hb["bay"] < 1.0:
                 fill(r, c, crest - 1 - hb["high"], crest - 1, ids["glass"])
 
+    # -- the weir turbine's hut (Hals): on a concrete block from the river's bed beside the bridge, rendered walls, a
+    # window band under the eaves on its downstream face, a tiled saddle roof with its ridge across the weir (down the
+    # river) and timber gables
+    hut = dam.get("hut")
+    if hut:
+        (hu0, hu1), (hv0, hv1) = hut["u"], hut["v"]
+        zb, ze, zr = zt(hut["base"]), zt(hut["eaves"]), zt(hut["ridge"])
+        uc, hh = (hu0 + hu1) / 2, (hu1 - hu0) / 2 + 0.5
+        hid = {k: _pal(pal, v) for k, v in dict(white=WHITE, tile=TILE, timber=TIMBER).items()}
+        for r, c in zip(*np.nonzero((abs(U - uc) <= hh + 0.01) & (Vv >= hv0 - 0.5) & (Vv <= hv1 + 0.5))):
+            u, v = U[r, c], Vv[r, c]
+            z_roof = ze + int(round((zr - ze) * (1.0 - abs(u - uc) / hh)))
+            if hu0 <= u <= hu1 and hv0 <= v <= hv1:
+                wall(r, c, zb)
+                fill(r, c, zb, ze, hid["white"])
+                if abs(v - hv1) < 1.0 and abs(u - uc) < hh - 1.5 and int(math.floor(u - hu0)) % 2 == 0:
+                    fill(r, c, ze - 2, ze - 1, ids["glass"])
+                gable = abs(v - hv0) < 1.0 or abs(v - hv1) < 1.0
+                fill(r, c, ze, z_roof, hid["timber"] if gable else hid["white"])
+            fill(r, c, z_roof, z_roof + 1, hid["tile"])
+
+    # -- the headrace (Hals): OSM's canal from past the weir's end to the powerhouse's screen, the headwater in it
+    # between concrete walls with a railing (the DGM fills it as ground), under the decks over it
+    cn = dam.get("canal")
+    if cn:
+        inner, edge = np.zeros((D, W), bool), np.zeros((D, W), bool)
+        for oid, t, line in osm.lines:
+            if oid in cn["ways"]:
+                line = translate(line, C0 - c0, R0 - r0)
+                edge[cells(line.buffer(cn["half"] + 1.0), D, W)] = True
+                inner[cells(line.buffer(cn["half"]), D, W)] = True
+        past = U >= u_east + cn["past"]
+        inner &= past
+        edge &= past & ~inner
+        z_wall = zt(cn["wall"])
+        for r, c in zip(*np.nonzero(inner)):
+            V[head + 1:min(max(G[r, c], head + 1), deck[r, c]), r, c] = 0
+            V[head - cn["deep"]:head, r, c] = bed
+            V[head, r, c] = water
+            Gp[r, c] = head + 1
+        for r, c in zip(*np.nonzero(edge)):
+            if V[G[r, c], r, c] != 0:  # (a house on the canal's edge stands as it is)
+                continue
+            wall(r, c, z_wall + 1)
+            if deck[r, c] > z_wall + 1 and V[z_wall + 1, r, c] == 0:
+                V[z_wall + 1, r, c] = _pal(pal, RAILING)
+
     # -- the decks laid on where the surface model's dam had buried them, their railings
     n_laid = 0
-    for line, half, on in bridges:
+    for line, half, on in bridges if "span" not in dam else ():  # (a weir drawn as a line: no mass buried its deck)
         zs = [(line.project(_pt(c, r)), deck[r, c]) for r, c in zip(*np.nonzero(on & (deck < 10 ** 6)))]
         if not zs:
             continue
@@ -421,7 +545,8 @@ def build(vol, g, pal, osm, lod2, note, dam):
 
     parts = (f"and {len(hatches['at'])} hatches, the crane's two portals" if cr else
              "under a hoist bridge" if hb else "")
+    house = f"powerhouse with {n_win} windows {parts}" if P.any() else f"{len(fixed)} fixed crests, the turbine's hut"
     note(f"{dam['name']}: weir of {len(pu) - 1} bays ({n_gate} gate cells, headwater at {head + BASE + 1} m, "
-         f"tailwater at {tail + BASE + 1} m), powerhouse with {n_win} windows {parts}, {n_laid} cells of deck "
+         f"tailwater at {tail + BASE + 1} m), {house}, {n_laid} cells of deck "
          f"laid on ({n_clear} columns of the surface model's mass cleared first); after {dam['credits']}")
     return (V != V0).any(axis=0)
