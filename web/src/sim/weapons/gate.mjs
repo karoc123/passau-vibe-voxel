@@ -5,7 +5,8 @@
 // their hand is seen (first person), and on another page at the gun in their figure's hand (third person), with a
 // tracer where it fires bullets; a weapon without a muzzle shows its swing (the weapon in the figure's hand moves),
 // its throw (the hand's throw, and what it threw drawn) or its pour (drawn) instead. Every vehicle's gun (a seat's mount) shows its flash at the
-// mount on another page, a dropped bomb its fall.
+// mount on another page, a dropped bomb its fall; every gun at a passenger's seat is drawn turned with its gunner's
+// aim (view/mount-guns.ts) and its shot flashes at the muzzle as drawn.
 // usage (in web/): node src/sim/weapons/gate.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink } from '../../../tools/lib.mjs';
@@ -21,6 +22,9 @@ const { SEATS } = await imp('src/sim/seats.ts');
 const { Arms } = await imp('src/nav/arms.ts');
 const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
 const { WEAPON_VIEWS } = await imp('src/view/weapons/index.ts');
+const { MountGuns, gunLooks } = await imp('src/view/mount-guns.ts');
+const { laid } = await imp('src/sim/seats.ts');
+const { aimDir } = await imp('src/sim/weapons/weapon.ts');
 
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
 const traffic = () => ({ roads: [], peds: [], ctrls: [] }), sim = new WorldSim(traffic());
@@ -153,5 +157,51 @@ for (const [id, mount] of mounts) {
   if (!ok) fail.push(id);
 }
 check(mounted.length >= 3 && mounted.every((m) => !m.includes('NOT')), `every vehicle's gun is seen to fire at its mount: ${mounted.join(', ')}`);
+
+
+// turned: every vehicle with a gun at a passenger's seat (a mount whose weapon is seen by its muzzle) draws that gun
+// turned and lifted by its gunner's aim, held at the mount's stops, and its shot flashes at the muzzle as drawn, the
+// tracer from there
+const turned = [];
+const vehicleTypes = [...Object.keys(SEATS.car).map((t) => ['car', t]), ...Object.keys(SEATS.craft).map((t) => ['craft', t])];
+let vid = 0;
+for (const [kind, type] of vehicleTypes) {
+  const list = kind === 'car' ? SEATS.car[type] : SEATS.craft[type];
+  for (const s of list) {
+    if (s.role !== 'passenger' || !s.mount) continue;
+    const v = views.find((q) => q.id === s.mount.weapon);
+    if (!('muzzle' in v.fire)) continue;
+    const m = s.mount, name = `${type}'s ${m.weapon} (seat ${s.index})`, look = gunLooks(kind, type).find((g) => g.seat === s.index);
+    if (!look) { turned.push(`${name} NOT drawn`); continue; }
+    // the vehicle drawn at a pose of its own (not the world's axes, or a turn the wrong way round would pass)
+    const guns = new MountGuns(), id = ++vid, h = 0.7, pos = new THREE.Vector3(10, 2, -4), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), h);
+    const drawn = [{ kind, id, type, pos, q, along: 1 }];
+    let worst = 0, far = 0;
+    const at = new THREE.Vector3(), dir = new THREE.Vector3(), mountAt = new THREE.Vector3(m.at.x, m.at.y, m.at.z).applyQuaternion(q).add(pos);
+    for (const [yaw, pitch] of [[0, 0], [0.9, 0.3], [-2.5, -0.1], [m.arc * 0.5, m.pitch[1] + 0.5], [-m.arc - 0.5, m.pitch[0] - 0.5]]) {
+      const [y, p] = laid(m, yaw, pitch);
+      guns.update(drawn, [[kind, id, 'gunner', s.index, [y, p]]]);
+      if (!guns.muzzleOf('gunner', at, dir)) { worst = Infinity; break; }
+      const want = aimDir(h + m.yaw + y, p);
+      worst = Math.max(worst, dir.angleTo(new THREE.Vector3(want.x, want.y, want.z)));
+      far = Math.max(far, at.distanceTo(mountAt));
+    }
+    // its shot as another page is sent it, from the mount: the flash and the tracer at the muzzle drawn
+    const from = { x: mountAt.x, y: mountAt.y, z: mountAt.z }, w = weaponById(m.weapon);
+    const events = [w.fire({ voxels: null, bodies: () => [], along() {} }, from, { x: 0, y: 0, z: 1 }).kind === 'projectile'
+      ? { tick: 1, kind: 'launch', weapon: m.weapon, player: 'gunner', projectile: 1, mounted: true, at: from, v: { x: 0, y: 0, z: 30 } }
+      : { tick: 1, kind: 'shot', weapon: m.weapon, player: 'gunner', mounted: true, at: from, to: { x: 60, y: 2, z: 60 }, hit: null }];
+    const cli = { player: 'observer', tick: 0, eventsSince: (since) => events.filter((e) => e.tick > since), send() {} };
+    const scene = new THREE.Scene(), seen = new WeaponsView(scene, cli);
+    seen.guns = guns;
+    cli.tick = 1;
+    guns.muzzleOf('gunner', at, dir);
+    seen.update(0.01, [], new THREE.Vector3(0, 2, 0), false);
+    const f = named(scene, `${m.weapon}-muzzle-flash`)[0], flashOff = f ? f.position.distanceTo(at) : Infinity;
+    const ok = worst < 0.02 && far < 3 && flashOff < 0.15;
+    turned.push(`${name} ${ok ? '' : 'NOT '}turned (barrel ${(worst * 180 / Math.PI).toFixed(1)}° off the aim, muzzle ${far.toFixed(1)} m from the mount, flash ${flashOff.toFixed(2)} m from it)`);
+  }
+}
+check(turned.length >= 6 && turned.every((t) => !t.includes('NOT')), `every vehicle's gun turns with its gunner's aim and flashes at its muzzle: ${turned.join('; ')}`);
 
 process.exitCode = fail.length ? 1 : 0;

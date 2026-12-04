@@ -39,7 +39,7 @@ import { Bystanders } from './bystanders';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import type { Car, TrafficData } from './types';
 import { Entities } from './entities';
-import { inArc, mountOf, mountPoint, SEATS, seatsAfter } from './seats';
+import { inArc, laid, mountOf, mountPoint, SEATS, seatsAfter } from './seats';
 import { PALETTE, vehicleOf, VEHICLES } from './vehicles';
 import { Stands, type StandFocus } from './stands';
 import type { StandSpot } from './stands-file';
@@ -52,7 +52,7 @@ import type { CraftEventOf } from './contract/crafts';
 import type { CraftId, CraftType, EntityRef, PlayerId, Role, Seat, VehicleId, WeaponId } from './contract/ids';
 import { MAX_DT, PARK, type CraftInput, type FrameTime } from './contract/inputs';
 import { EVENT_TICKS, type SimEvent } from './contract/events';
-import type { DriverSnapshot, TimeOfDay } from './contract/snapshot';
+import type { DriverSnapshot, MountAim, TimeOfDay } from './contract/snapshot';
 import type { HookLineSample, WalkPose } from './contract/pose';
 import { besideBox, boundWalk, reaches, type Box } from './walk-bounds';
 import { walkFrame } from './walk';
@@ -102,7 +102,9 @@ export type TickPart = typeof TICK_PARTS[number];
  * followed (kept in the sim wherever it goes, no rights over it), the seat held, and, walking as a person, the walk's
  * poses taken (the walk itself is the client's, sent as poses) */
 /** a player as the sim holds them; kit: what they carry on foot (made when first asked for) */
-export interface PlayerState { view?: View; follow?: EntityRef; seat?: Seat; walk?: Walk; trigger?: Trigger; kit?: Kit }
+export interface PlayerState { view?: View; follow?: EntityRef; seat?: Seat; walk?: Walk; trigger?: Trigger; kit?: Kit;
+  /** at a mount: where its gun is turned (taken with the seat: none till the gunner aims) */
+  aim?: MountAim }
 
 /** a walk's poses taken: the last (pose, at the sim's clock at), the one an update's poses are bounded against (the
  * last of an earlier update: from, fromAt), the one at the end of the tick before (prev: what is drawn from) and the
@@ -279,7 +281,7 @@ export class WorldSim {
   readonly enemies = new Map<CraftId, { name: PlayerId; mind: Pilot; trigger: Trigger } | 'lost'>();
   /** the NPCs at the anti-aircraft guns, by the gun's craft id: its seat's holder (named as a player is, none of
    * them), its health, its mind, its trigger */
-  readonly gunners = new Map<CraftId, { name: PlayerId; hp: number; mind: Gunner; trigger: Trigger }>();
+  readonly gunners = new Map<CraftId, { name: PlayerId; hp: number; mind: Gunner; trigger: Trigger; aim?: MountAim }>();
 
   /** where the spawners are (a control: the spawners are made again when it is set to other places; none: []) */
   spawnerPlaces: readonly SpawnerPlace[];
@@ -830,6 +832,11 @@ export class WorldSim {
         if (taken) taken(this.tick + 1, r); else this.outcomes.push({ at: this.tick + 1, player: p, r });
         break;
       }
+      case 'aim': {
+        const s = this.seat(p), m = s && s.role === 'passenger' ? mountOf(this.entities.seats(s.entity), s) : null;
+        if (m && Number.isFinite(cmd.yaw) && Number.isFinite(cmd.pitch)) this.player(p).aim = laid(m, cmd.yaw, cmd.pitch);
+        break;
+      }
       case 'fire': {
         // (a ray into a node not loaded meets nothing: the shot waits for its nodes, a few ticks at most)
         const a = this.aim(p, cmd), V = this.voxels;
@@ -920,7 +927,9 @@ export class WorldSim {
       h = Math.atan2(t.x - from.x, t.z - from.z);
       pitch = Math.atan2(t.y - from.y, Math.hypot(t.x - from.x, t.z - from.z));
     }
-    const k = inArc(m, base.h, h, pitch, m.nose && 'pitch' in base ? base.pitch : 0);
+    const pv = m.nose && 'pitch' in base ? base.pitch : 0, k = inArc(m, base.h, h, pitch, pv);
+    // (the gun is drawn turned where it fired, though no aim came first)
+    (P as PlayerState).aim = [k.yaw, k.pitch - pv];
     return { w, own: s.entity, from, dir: aimDir(k.h, k.pitch) };
   }
 
@@ -1400,7 +1409,9 @@ export class WorldSim {
 
   // the seat taken (the player holds none: leaveSeat first; the seat is free)
   private sit(player: PlayerId, seat: Seat) {
-    this.player(player).seat = seat;
+    const P = this.player(player);
+    P.seat = seat;
+    delete P.aim;
     this.occupants.set(seatKey(seat), player);
     if (seat.role === 'pilot') this.craft(seat.entity.id)!.pilot = player;
     if (seat.role === 'passenger') this.held();
@@ -2242,6 +2253,8 @@ export class WorldSim {
       if (act.noticed && g.mind.squad !== null) this.spawners?.alarm(g.mind.squad, this.clock);
       if (!act.fire || !g.trigger.pull(w, this.clock)) continue;
       const d = aimFrom(from, act.fire, this.rnd, k), a = inArc(m, pose.h, Math.atan2(d.x, d.z), Math.asin(d.y));
+      // (drawn turned to its shot, as a player's gun is)
+      g.aim = [a.yaw, a.pitch];
       this.shoot(g.name, { kind: 'craft', id }, w, from, aimDir(a.h, a.pitch));
     }
   }

@@ -15,7 +15,7 @@ import type { BodyWire, CarState, CarWire, PersonWire } from '../contract/agents
 import { AgentWire, npcSample, round, wireBody, wireCarBody, wireCore, wirePose } from '../agent-wire';
 import type { CommandResult } from '../contract/commands';
 import type { PlayerId } from '../contract/ids';
-import type { Ack, AvatarWire, CraftState, DetachedWire, EditNote, NpcWire, SeenHook, Snapshot } from '../contract/snapshot';
+import type { Ack, AvatarWire, CraftState, DetachedWire, EditNote, MountAim, NpcWire, Passenger, SeenHook, Snapshot } from '../contract/snapshot';
 import type { WorldSim } from '../world-sim';
 import type { Sight } from './interest';
 import { lifeKey } from '../health';
@@ -129,13 +129,15 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     }
   }
   const gone = wire.done();
-  const passengers: [kind: 'car' | 'craft', id: number, player: PlayerId, seat: number][] = [];
+  const passengers: Passenger[] = [];
+  // (a mount aim to the hundredth of a rad: a barrel 1 m long by a cm at its muzzle)
+  const aimed = (p: Passenger, a: MountAim | undefined) => { if (a) p.push([round(a[0], 100), round(a[1], 100)]); return p; };
   for (const [id, P] of sim.players) {
     const s = P.seat?.role === 'passenger' ? P.seat : null, e = s?.entity;
-    if (s && (e?.kind === 'car' || e?.kind === 'craft') && sim.entities.exists(e) && (!S || S.has(e.kind, e.id))) passengers.push([e.kind, e.id, id, s.index]);
+    if (s && (e?.kind === 'car' || e?.kind === 'craft') && sim.entities.exists(e) && (!S || S.has(e.kind, e.id))) passengers.push(aimed([e.kind, e.id, id, s.index], P.aim));
   }
   // (an NPC at a gun is drawn in its seat as a player is)
-  for (const [id, g] of sim.gunners) if (!S || S.has('craft', id)) passengers.push(['craft', id, g.name, 0]);
+  for (const [id, g] of sim.gunners) if (!S || S.has('craft', id)) passengers.push(aimed(['craft', id, g.name, 0], g.aim));
   // (a player's health is seen with what they are in or walk as; the session's own always)
   const lifeSeen = (key: string) => {
     if (!S) return true;

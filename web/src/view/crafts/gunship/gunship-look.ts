@@ -3,10 +3,11 @@ import type { CraftView } from '../../../client/sim-client';
 import type { CoreOf } from '../../../sim/crafts';
 import { mountOf, SEATS } from '../../../sim/seats';
 import { parts, placeYXZ, type CraftFrame, type CraftLook, type Part, type CraftShow } from '../craft-look';
+import type { GunLook } from '../../mount-guns';
 
 // A medium twin in olive (UH-60/NH90 class), written in metres, so that it reads as bigger than the light one beside
 // it. Its doors stand open; each door's MG sits a little ahead of and under the gunner's eyes (sim/seats.ts), so that
-// it does not stand in the gunner's view.
+// it does not stand in the gunner's view, and turns with their aim.
 
 const PANE = new THREE.MeshStandardMaterial({ color: 0x2a3a30, roughness: 0.15, transparent: true, opacity: 0.35, depthWrite: false });
 
@@ -33,8 +34,22 @@ class GunshipLook implements CraftLook<'gunship'> {
   hide() { this.group.visible = false; }
 }
 
+// a door gun on its arm, pointing out of its door (its mount's middle) before it is turned
+const doorGun = (index: number): GunLook => {
+  const m = mountOf(SEATS.craft.gunship, { role: 'passenger', index })!.at, side = Math.sign(m.x);
+  return {
+    seat: index, pivot: { x: m.x - side * 0.05, y: m.y - 0.2, z: m.z + 0.35 }, trunnion: { x: 0, y: 0, z: 0 }, muzzle: { x: 0, y: 0, z: 0.95 },
+    build(part, _turn, lift) {
+      part(lift, 0x1c1f20, [0.1, 0.1, 1.0], 0, 0, 0.45);
+      part(lift, 0x1c1f20, [0.25, 0.15, 0.2], 0, 0, 0);
+    },
+  };
+};
+const DOOR_GUNS = [doorGun(0), doorGun(1)];
+
 export const show: CraftShow<'gunship'> = {
   look: () => new GunshipLook(),
+  guns: DOOR_GUNS,
   name: 'Military helicopter',
   icon: 'helicopter',
   chase: { back: 22, up: 7.5, look: 1.5, drop: 0 },
@@ -44,7 +59,7 @@ export const show: CraftShow<'gunship'> = {
 };
 
 function gunship(group: THREE.Group, part: Part) {
-  const OLIVE = 0x4b5535, DARK_OLIVE = 0x353d27, DARK = 0x23282a, METAL = 0x4a5257, GUN = 0x1c1f20;
+  const OLIVE = 0x4b5535, DARK_OLIVE = 0x353d27, DARK = 0x23282a, METAL = 0x4a5257;
   // skids on struts, their feet SPAWN_HEIGHT under the origin
   for (const x of [-1.2, 1.2]) {
     part(group, METAL, [0.12, 0.12, 4.2], x, -1.24, 0.3);
@@ -70,13 +85,8 @@ function gunship(group: THREE.Group, part: Part) {
   part(group, OLIVE, [0.6, 0.6, 6.0], 0, 0.8, -5.2);
   part(group, OLIVE, [0.15, 1.8, 1.0], 0, 1.5, -8.4);
   part(group, OLIVE, [2.6, 0.08, 0.6], 0, 0.9, -7.6);
-  // a door gun each side on an arm, pointing out
-  for (const side of [1, -1] as const) {
-    const m = mountOf(SEATS.craft.gunship, { role: 'passenger', index: side > 0 ? 0 : 1 })!.at;
-    part(group, METAL, [0.08, 0.5, 0.08], m.x, m.y - 0.45, m.z + 0.35);
-    part(group, GUN, [1.0, 0.1, 0.1], m.x + side * 0.4, m.y - 0.2, m.z + 0.35);
-    part(group, GUN, [0.2, 0.15, 0.25], m.x - side * 0.05, m.y - 0.2, m.z + 0.35);
-  }
+  // each door gun's arm (the gun on it turns: DOOR_GUNS)
+  for (const g of DOOR_GUNS) part(group, METAL, [0.08, 0.5, 0.08], g.pivot.x, g.pivot.y - 0.25, g.pivot.z);
   // the main rotor: four blades, 15 m
   const rotor = new THREE.Group();
   rotor.position.y = 2.4;

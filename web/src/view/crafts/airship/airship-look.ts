@@ -4,8 +4,10 @@ import { AIRSHIP_SIZE } from '../../../sim/craft/craft-motion';
 import type { CoreOf } from '../../../sim/crafts';
 import { mountOf, SEATS } from '../../../sim/seats';
 import { parts, placeYXZ, Spin, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
+import type { GunLook } from '../../mount-guns';
 
 const S = AIRSHIP_SIZE;
+const AT = mountOf(SEATS.craft.airship, { role: 'passenger', index: 0 })!.at;
 const TEAL = 0x2a766d, CREAM = 0xf0dec0, CANVAS = 0xe7d2ab, DARK = 0x282f33, METAL = 0x87938c;
 
 class AirshipLook implements CraftLook<'airship'> {
@@ -61,11 +63,9 @@ class AirshipLook implements CraftLook<'airship'> {
       part(g, METAL, [0.14, 0.13, 3.9], side * 0.89, S.gondolaBottom + 0.065, 0);
     }
 
-    const { at } = mountOf(SEATS.craft.airship, { role: 'passenger', index: 0 })!;
-    part(g, DARK, [0.43, 0.49, 0.53], at.x + 0.22, -0.20, at.z - 0.18);
-    part(g, METAL, [0.1, 0.74, 0.1], at.x + 0.18, -0.13, at.z);
-    part(g, DARK, [0.54, 0.20, 0.23], at.x - 0.04, at.y - 0.27, at.z);
-    part(g, DARK, [0.54, 0.11, 0.11], at.x - 0.50, at.y - 0.23, at.z);
+    // the launcher's ammunition box and its post (the launcher on it turns: LAUNCHER)
+    part(g, DARK, [0.43, 0.49, 0.53], AT.x + 0.22, -0.20, AT.z - 0.18);
+    part(g, METAL, [0.1, 0.74, 0.1], AT.x + 0.18, -0.13, AT.z);
     this.hide();
   }
 
@@ -81,8 +81,18 @@ class AirshipLook implements CraftLook<'airship'> {
   hide() { this.group.visible = false; }
 }
 
+/** the launcher on its post, pointing out of the gondola's side (its mount's middle) before it is turned */
+const LAUNCHER: GunLook = {
+  seat: 0, pivot: { x: AT.x + 0.18, y: 0.24, z: AT.z }, trunnion: { x: 0, y: AT.y - 0.49, z: 0 }, muzzle: { x: 0, y: 0.02, z: 0.95 },
+  build(part, _turn, lift) {
+    part(lift, DARK, [0.23, 0.2, 0.54], 0, -0.02, 0.22);
+    part(lift, DARK, [0.11, 0.11, 0.54], 0, 0.02, 0.68);
+  },
+};
+
 export const show: CraftShow<'airship'> = {
   look: () => new AirshipLook(),
+  guns: [LAUNCHER],
   name: 'Airship',
   icon: 'plane',
   chase: { back: 24, up: 6.5, look: 3.1, drop: 0 },

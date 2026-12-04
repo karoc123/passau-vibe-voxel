@@ -3,6 +3,7 @@ import type { CraftView } from '../../client/sim-client';
 import type { CraftFamilies, CraftType } from '../../sim/contract/ids';
 import type { CoreOf } from '../../sim/crafts';
 import type { Mount } from '../../sim/seat-spec';
+import type { GunLook } from '../mount-guns';
 
 // A craft type's look is a package of its own (view/crafts/<type>/, listed once in index.ts): its model and what
 // moves on it. The same draw runs for the craft the local player flies (its shell), another player's and one left in
@@ -43,8 +44,10 @@ interface FamilyShow {
 }
 
 /** what a craft is to the page: a new look of it, what the menu, the panel and the bar call it, its bar's icon, and
- * what its family's shell asks */
-export type CraftShow<K extends CraftType> = { look: () => CraftLook<K>; name: string; icon: CraftIcon } & FamilyShow[CraftFamilies[K]];
+ * what its family's shell asks; its turning guns */
+export type CraftShow<K extends CraftType> = { look: () => CraftLook<K>; name: string; icon: CraftIcon;
+  /** its guns at passengers' seats, drawn turned with their gunners' aim (none: it has none, or none to be seen) */
+  guns?: readonly GunLook[] } & FamilyShow[CraftFamilies[K]];
 
 /** a box of colour hex, w x h x l round x, y, z (turned rx about x, then rz about z), vertex-coloured to be merged */
 export function box(w: number, h: number, l: number, x: number, y: number, z: number, hex: number, rx = 0, rz = 0) {

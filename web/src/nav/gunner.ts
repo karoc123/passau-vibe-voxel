@@ -29,13 +29,15 @@ export class GunAim {
   h = 0;
   pitch = 0;
   stop = false;
+  /** h off the mount's middle on the vehicle: the mount aim, the drawn gun's turn */
+  yaw = 0;
 
   /** straight along the mount's middle on a vehicle heading hv */
-  reset(m: Mount, hv: number) { this.h = hv + m.yaw; this.pitch = 0; this.stop = false; }
+  reset(m: Mount, hv: number) { this.h = hv + m.yaw; this.pitch = 0; this.stop = false; this.yaw = 0; }
 
   /** turned by dh (to the left) and dp (up), then kept within m's swing on a vehicle heading hv */
   turn(m: Mount, hv: number, dh = 0, dp = 0) {
     const k = inArc(m, hv, this.h + dh, this.pitch + dp);
-    this.h = k.h; this.pitch = k.pitch; this.stop = k.stop;
+    this.h = k.h; this.pitch = k.pitch; this.stop = k.stop; this.yaw = k.yaw;
   }
 }

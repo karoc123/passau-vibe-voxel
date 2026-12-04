@@ -46,7 +46,7 @@ import { focusView } from './focus';
 import { ViewDistance } from './view-distance';
 import { banner, toast } from './ui/toast';
 import { makeCredits } from './ui/credits';
-import { debugTiles, makeGarage } from './ui/garage';
+import { makeGarage } from './ui/garage';
 import { loadPrefs, makeMenu, preselect, skipStart, startMenu } from './ui/menu';
 import { NameTags } from './ui/name-tags';
 import { makeEnemyMenu } from './ui/enemy-menu';
@@ -206,9 +206,6 @@ for (const duty of ['guard', 'patrol', 'lookout'] as const) {
   });
 }
 const enemyMenu = makeEnemyMenu(debugBox, (cmd) => sim?.send(cmd), () => sim?.seat()?.role === 'walker', toast);
-// (the vehicles offered in Debug alone, the bomber plane and the armoured car, in one row with the enemy plane: Debug
-// stays one scroll on a small phone)
-const debugAir = el('div', 'menu-pair', '', debugBox);
 {
   // (an enemy plane comes from out of sight, ~20 s off: from wherever the player is, flying too)
   const b = document.createElement('button');
@@ -220,7 +217,7 @@ const debugAir = el('div', 'menu-pair', '', debugBox);
     sim.send({ kind: 'request', request: { kind: 'npc', duty: 'pilot' } });
     toast('Enemy plane called: it comes from out of sight');
   });
-  debugAir.append(b);
+  debugBox.append(b);
 }
 const worldMenu = makeWorldMenu(debugBox, () => sim, nav, toast);
 const precip = new Precip(scene);
@@ -576,6 +573,7 @@ async function boot() {
     pageTime = new PageTime(client);
     life = nav.life = new StreetLife(scene, client);
     nav.arms.view = weapons = new WeaponsView(scene, client);
+    weapons.guns = life.guns;
     // (a car as the street life draws it, a craft as its core does this frame)
     weapons.poseOf = (e) => e.kind === 'car' ? life?.pose({ kind: 'car', id: e.id }) ?? null
       : e.kind === 'craft' ? (client.crafts().find((c) => c.id === e.id)?.core.drawn(client.time.alpha) as { x: number; y: number; z: number; h: number } | undefined) ?? null : null;
@@ -600,7 +598,7 @@ async function boot() {
   hook('__ready', true);
   const [{ ParagliderMode }, modes, { CraftsView }] = await Promise.all([import('./nav/special-craft'), Promise.all(CRAFTS()),
     import('./view/crafts/crafts-view')]);
-  const ctx: CraftContext = { nav, camera, target: controls.target, meta, host: modeTools, offer, debug: debugTiles(debugAir, () => menu.close()), canvas: renderer.domElement,
+  const ctx: CraftContext = { nav, camera, target: controls.target, meta, host: modeTools, offer, canvas: renderer.domElement,
     env: { night: () => daylight.night, river: () => riverPoints },
     sim: simReady,
     tiles: { meta, cache: viewerTileCache(meta.tiles.N, edits), now: () => performance.now() },
