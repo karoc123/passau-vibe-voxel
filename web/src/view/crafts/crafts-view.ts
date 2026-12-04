@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { CraftView, SimClient } from '../../client/sim-client';
 import type { CraftId, CraftType } from '../../sim/contract/ids';
+import { mountOf, vehicleSeats } from '../../sim/seats';
 import type { CraftLook } from './craft-look';
 import { craftLook } from './index';
 
@@ -21,6 +22,8 @@ export class CraftsView {
    * a shell has the view). Left, the snapshot still names the player its pilot for a tick or two: drawn here then */
   update(sim: SimClient | null, dt: number, night: number, flying = false) {
     const seen = new Set<CraftId>(), frame = { dt, night, now: performance.now(), alpha: sim?.time.alpha ?? 1 };
+    // (the page's player at a mount: its craft's look told, to leave out what is in front of their eyes)
+    const seat = sim?.seat(), at = seat?.entity.kind === 'craft' ? seat.entity.id : null;
     for (const c of sim?.crafts() ?? []) {
       if (flying && c.pilot !== null && c.pilot === sim?.player) continue;
       let s = this.shown.get(c.id);
@@ -30,7 +33,8 @@ export class CraftsView {
         this.shown.set(c.id, s);
       }
       // (a look is made by the craft's type: its core is that type's)
-      s.look.draw(c as CraftView<never>, frame);
+      const mount = c.id === at && seat ? mountOf(vehicleSeats('craft', c.type), seat) ?? undefined : undefined;
+      s.look.draw(c as CraftView<never>, mount ? { ...frame, mount } : frame);
       seen.add(c.id);
     }
     for (const [id, s] of this.shown) {

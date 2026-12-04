@@ -19,7 +19,7 @@ const { aimPoint } = await imp('src/nav/gunner.ts');
 const { Arms } = await imp('src/nav/arms.ts');
 const FIGHTER = (await imp('src/sim/crafts/index.ts')).craftOf('fighter').tuning.law;
 const { weaponById } = await imp('src/sim/weapons/index.ts');
-const { BOMB } = await imp('src/sim/air-strike.ts');
+const { BOMB, BOMBER_BOMB } = await imp('src/sim/air-strike.ts');
 
 const log = process.argv.includes('--log');
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
@@ -169,7 +169,7 @@ check(wide.shots === 30 && wide.hits === 0, `the same run with the nose 10° to 
 
 // The bomber plane: A flies it, T takes its second seat on the ground beside it, then up 120 m it flies level; T's sight
 // drops a bomb (nav/arms.ts, as the page sends it) that falls on ahead with the plane's speed and bursts on the ground
-// as the air strike's bomb does: a crater, the blast on both pages; the pilot's seat drops none
+// its own burst, the air strike's crater outgrown: a crater, the blast on both pages; the pilot's seat drops none
 {
   const w = await world(0.15), X0 = 150, Z0 = 250, SIGHT = mountOf(SEATS.craft.bomberPlane, { role: 'passenger', index: 0 });
   const GEAR = (await imp('src/sim/crafts/index.ts')).craftOf('bomberPlane').tuning.law.GEAR;
@@ -207,10 +207,10 @@ check(wide.shots === 30 && wide.hits === 0, `the same run with the nose 10° to 
   const blast = end && all.find((e) => e.kind === 'blast' && Math.hypot(e.at.x - end.at.x, e.at.z - end.at.z) < 1);
   check(launches.length === 1 && launch.player === 'T' && launch.mounted && Math.hypot(launch.v.x, launch.v.z) > 40,
     `T's sight drops one bomb (${launches.length}), the pilot's seat none; it leaves with the plane's speed (${launch ? Math.hypot(launch.v.x, launch.v.z).toFixed(0) : '-'} m/s)`);
-  check(!!end && end.hit === 'world' && end.at.y < G + 0.5 && end.at.x - launch.at.x > 100 && !!blast && blast.r === BOMB.crater,
-    `it falls on ahead and bursts on the ground ${end ? (end.at.x - launch.at.x).toFixed(0) : '-'} m on, the air strike's blast (r ${blast?.r})`);
+  check(!!end && end.hit === 'world' && end.at.y < G + 0.5 && end.at.x - launch.at.x > 100 && !!blast && blast.r === BOMBER_BOMB.crater,
+    `it falls on ahead and bursts on the ground ${end ? (end.at.x - launch.at.x).toFixed(0) : '-'} m on, its own blast (r ${blast?.r}, the air strike's ${BOMB.crater})`);
   const down = { x: 0, y: -1, z: 0 }, depth = end ? w.host.sim.voxels.raycast({ x: end.at.x, y: G + 20, z: end.at.z }, down, 40) - 20 : 0;
-  check(depth > BOMB.crater - 1.5 && [w.A, w.T].every((c) => events(c).some((e) => e.kind === 'blast' && blast && e.at.x === blast.at.x)),
+  check(depth > BOMBER_BOMB.crater - 1.5 && [w.A, w.T].every((c) => events(c).some((e) => e.kind === 'blast' && blast && e.at.x === blast.at.x)),
     `it blows a crater ${depth.toFixed(1)} m deep into the ground; both pages are told the blast`);
   w.host.dispose?.();
 }

@@ -11,9 +11,9 @@ import { craft } from '../craft';
 const SIGHT: Mount = Object.freeze({ weapon: 'bomb', at: Object.freeze({ x: 0, y: -0.25, z: 5.2 }), yaw: 0, arc: 35 * DEG,
   pitch: Object.freeze([-85 * DEG, -5 * DEG]) as readonly [number, number] });
 
-// A twin-engined two-seat bomber (~12 m, 17 m span) on wheels: heavy and steady, slow to roll and to pull, so a bomb
+// A twin-engined four-seat bomber (~12 m, 17 m span) on wheels: heavy and steady, slow to roll and to pull, so a bomb
 // run is flown straight. Level top ~240 km/h, stalls at ~110, banks to 45 degrees. It takes a long field to lift off
-// (~35 m/s), so from the Debug menu it starts in the air.
+// (~35 m/s), so from the menu it starts in the air.
 const LAW: PlaneConfig = frozen({
   ...PLANE,
   THRUST: 4.4,
@@ -56,8 +56,9 @@ export const bomberPlane = craft({
     body: { hx: 0.9, hz: 6.1, fwd: -0.1, y0: -LAW.GEAR!.height, top: 1.5 },
     wings: { hx: LAW.WING_X + 0.2, hz: 1.2, fwd: LAW.WING_Z, y0: LAW.WING_Y - 0.3, top: LAW.WING_Y + 0.3 },
   },
-  // the pilot under the canopy on top; the bomb aimer low in the glazed nose, at the sight
-  seats: seats('pilot', at(0, 0.25, 2.8, 1.4), [{ mount: SIGHT, legs: 0.6 }]),
+  // the pilot under the canopy on top; the bomb aimer low in the glazed nose, at the sight; two passengers side by side
+  // under the blister behind the wing (the look's)
+  seats: seats('pilot', at(0, 0.25, 2.8, 1.4), [{ mount: SIGHT, legs: 0.6 }, at(0.36, 0.2, -1.0, 1.4), at(-0.36, 0.2, -1.0, 1.4)]),
   air: true,
   aloft: (c) => c.flight.aloft,
 });

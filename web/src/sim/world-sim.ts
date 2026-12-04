@@ -66,7 +66,7 @@ import { INJURED, Kit } from './kit';
 import { crateLoad, DROPPED, Loot } from './loot';
 import { ZoneWatch } from './zone';
 import { Fires, inFire } from './fires';
-import { AirStrikes, BOMB } from './air-strike';
+import { AirStrikes, BOMB, BOMBER_BOMB } from './air-strike';
 import { SupplyDrops } from './supply-drop';
 import { PoisonCloud } from './poison';
 import { TransmitterSite } from './transmitter';
@@ -1141,7 +1141,7 @@ export class WorldSim {
       }
       if (effect.kind === 'bomb') {
         this.due.push({ kind: 'projectileEnd', weapon: f.weapon, player: f.player, projectile: f.id, at: to(at, 100), from: to(f.p.at, 100), hit });
-        this.burst(at, BOMB);
+        this.burst(at, BOMBER_BOMB);
       } else if (effect.kind === 'blast') this.explode(f.player, f.weapon, f.id, at, effect.radius, f.damage);
       else {
         this.due.push({ kind: 'projectileEnd', weapon: f.weapon, player: f.player, projectile: f.id,

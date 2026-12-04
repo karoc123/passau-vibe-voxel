@@ -13,10 +13,6 @@ Commits stay local.
 6. **Vehicle models of finer blocks: drafts.** A car and the helicopter built of ~12.5 cm blocks, shown beside today's
    for the owner to judge whether detailed models are worth it. An upgrade, not a break in style. Draw cost measured.
 
-12. **The bomber finished** (owner 2026-12-04): in the vehicle menu, started in the air there as in Debug; four seats
-    (the two new ones passengers; the garage text says so); the bomb aimer's view without the nose glass in front of
-    the eye, and the bomb seen in hand at that seat; its own bomb, twice the air strike's harm and a larger crater
-    (the air strike stays as it is; the `load` gate's bandwidth holds).
 13. **A crash breaks what it hits** (owner 2026-12-04): when a craft or car is wrecked by a crash, a crater on the host at
     the contact point, sized by speed (clamped), through the weapons' crater path so every client gets it. Only a
     wreck makes one.

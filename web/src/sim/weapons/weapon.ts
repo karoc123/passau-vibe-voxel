@@ -50,7 +50,7 @@ export interface Projectile {
   v: Vec3;
   seconds: number;
   /** blast: a burst of radius r (m) where it ends; bounce: it bounces off what it meets and bursts when its seconds
-   * are up (a thrown grenade's fuse); bomb: the air strike's bomb bursts there (the host's, its blast and crater) */
+   * are up (a thrown grenade's fuse); bomb: the bomber plane's bomb bursts there (the host's, its blast and crater) */
   effect: { kind: 'direct' } | { kind: 'blast'; radius: number; bounce?: true } | { kind: 'bomb' };
   /** come to rest at `at` (a bouncing one): it lies there till its seconds are up */
   rest?: true;

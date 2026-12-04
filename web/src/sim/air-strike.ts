@@ -15,6 +15,9 @@ const BOMBS = 3, APART_S = 0.4;
 const SPREAD = 5;
 /** a bomb's blast: deadly at its point, still felt at the circle's far rim */
 export const BOMB: Burst = { points: 200, reach: STRIKE_R + SPREAD + 1, crater: 3.5 };
+/** the bomber plane's bomb's (sim/weapons/bomb/): twice the strike's harm over its reach, a larger crater (owner
+ * 2026-12-04: a bomb run is flown and aimed, the strike's circle is a warning) */
+export const BOMBER_BOMB: Burst = { points: 2 * BOMB.points, reach: BOMB.reach, crater: 5 };
 // strikes under way at once at most: a control's word bounded
 const MOST = 8;
 

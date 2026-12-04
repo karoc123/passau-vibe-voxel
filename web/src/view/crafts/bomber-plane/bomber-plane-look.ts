@@ -20,6 +20,7 @@ class BomberPlaneLook implements CraftLook<'bomberPlane'> {
   readonly group = new THREE.Group();
   private readonly props: THREE.Group[] = [];
   private readonly lamps: { mesh: THREE.Mesh; base: THREE.Color; strobe?: boolean }[] = [];
+  private readonly nose: THREE.Mesh;
   private spin = 0;
   private readonly fwd = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
@@ -37,9 +38,10 @@ class BomberPlaneLook implements CraftLook<'bomberPlane'> {
       // the brown patches on top
       box(1.74, 0.62, 1.6, 0, 0.6, 0.0, BROWN),
       box(1.44, 0.5, 1.2, 0, 0.61, -3.0, BROWN),
-      // the canopy's frame on top and its back
+      // the canopy's frame on top and its back; the passengers' blister's frame behind the wing
       box(1.04, 0.08, 1.54, 0, 1.52, 2.9, DARK),
       box(1.0, 0.55, 0.5, 0, 1.15, 1.9, SAND),
+      box(1.16, 0.06, 1.66, 0, 1.4, -1.0, DARK),
       // the shoulder wing (two halves, a little dihedral), pale under, brown patches, red tips
       ...half(1, (s) => [
         box(7.4, 0.24, 2.3, s * 4.55, WY, WZ, SAND, 0, s * 0.04),
@@ -71,12 +73,13 @@ class BomberPlaneLook implements CraftLook<'bomberPlane'> {
     ];
     const body = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.05 }));
     body.castShadow = body.receiveShadow = true;
-    // the glazed nose and the canopy seen through, onto the bomb aimer and the pilot (sim/seats.ts)
-    const glass = new THREE.Mesh(mergeGeometries([
-      box(1.5, 1.5, 1.2, 0, -0.05, 4.85, GLASS), box(1.0, 1.0, 0.6, 0, -0.15, 5.7, GLASS),
-      box(0.96, 0.6, 1.46, 0, 1.2, 2.9, GLASS),
-    ]), new THREE.MeshStandardMaterial({ color: GLASS, roughness: 0.15, transparent: true, opacity: 0.35, depthWrite: false }));
-    this.group.add(body, glass);
+    // the glazed nose, the canopy and the blister seen through, onto the bomb aimer, the pilot and the passengers
+    // (sim/crafts/bomber-plane/). The nose's own, left out for the page's bomb aimer: its faces a hand's breadth from
+    // the eye would cross the sight's view
+    const clear = new THREE.MeshStandardMaterial({ color: GLASS, roughness: 0.15, transparent: true, opacity: 0.35, depthWrite: false });
+    this.nose = new THREE.Mesh(mergeGeometries([box(1.5, 1.5, 1.2, 0, -0.05, 4.85, GLASS), box(1.0, 1.0, 0.6, 0, -0.15, 5.7, GLASS)]), clear);
+    const glass = new THREE.Mesh(mergeGeometries([box(0.96, 0.6, 1.46, 0, 1.2, 2.9, GLASS), box(1.1, 0.5, 1.6, 0, 1.12, -1.0, GLASS)]), clear);
+    this.group.add(body, glass, this.nose);
     // the propellers: three blades and a spinner each, a faint disc so that they read as spinning at any frame rate
     for (const x of [ENGINE_X, -ENGINE_X]) {
       const prop = new THREE.Group(), blade = (a: number) => box(0.16, 1.3, 0.05, 0, 0.65, 0, DARK).rotateZ(a);
@@ -101,9 +104,10 @@ class BomberPlaneLook implements CraftLook<'bomberPlane'> {
     this.group.visible = false;
   }
 
-  draw(c: CraftView<CoreOf<'bomberPlane'>>, { dt, alpha, night, now }: CraftFrame) {
+  draw(c: CraftView<CoreOf<'bomberPlane'>>, { dt, alpha, night, now, mount }: CraftFrame) {
     const f = c.core.flight, d = c.core.drawn(alpha);
     this.group.visible = true;
+    this.nose.visible = !mount;
     orient(this.group, d.p, this.fwd.copy(d.fwd), this.up.copy(d.up));
     // the propellers by the engines (0..1; a wreck's stand), turning opposite ways; the lamps by the night
     if (!c.wreck) this.spin += (12 + 36 * f.engine) * dt;

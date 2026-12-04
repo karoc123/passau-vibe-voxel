@@ -824,6 +824,7 @@ renderer.setAnimationLoop(frameLoop({
     post.composer.render();
     // (looking through a scope: the rifle is behind it)
     if (nav.onFoot && nav.arms.magnification === 1) weapons?.drawHeld(renderer, camera, nav.arms.weapon?.id ?? null, daylight.night);
+    else if (nav.craft?.mounted) weapons?.drawHeld(renderer, camera, nav.craft.mounted, daylight.night, true);
     renderMs = performance.now() - tr0;
     if (daylight.redraws + daylight.patches !== redraws) busy = true;
     autoRes?.end(now, { ready: !!city?.complete && city.settled && !!streamer?.idle && !stillDue && !document.hidden, disturbed: busy });
