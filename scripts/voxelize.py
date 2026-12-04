@@ -52,6 +52,7 @@ import region
 from region import boxmean, in_core
 import region_inputs
 import roofs
+import sites
 import species_map
 import tiles
 import trees as treedb
@@ -3811,6 +3812,7 @@ def landmarks_tunnels(ctx):
     carriageway_sanity(road_lines, SANITY, lambda r, c: vol[g[r, c] - 1, r, c], "after the underpasses")
     RESULT["labels"] = landmarks.details(vol, g, topi, feats, pal, osm, cells_of, note)  # (labels.py finishes them: regions.py)
     airfields.build(vol, g, pal, note, ctx.lamps, ctx.LAMP_KEYS)  # (its floodlights among the lamps)
+    sites.build(vol, g, pal, osm, bmask, note)  # (the building sites' cranes and machines)
     import passau
     _hand = passau.hand_built()  # (a castle built by hand: its roofs are none of LoD2's planes, roof_planes ships none)
     if _hand is not None:
