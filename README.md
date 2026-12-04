@@ -282,8 +282,10 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
   portal, nave and aisles with arched windows, east end and crossing drum from LoD2); Veste Oberhaus and Veste
   Niederhaus built by hand (`scripts/veste.py`: a table of each one's ranges keyed by OSM way, footprints and heights
   from OSM and LoD2 at build time, roofs, windows, towers, the bell tower and Niederhaus' tower stump set from Commons
-  photographs credited there); OSM's walls on the hill as stone curtain walls and the bastions' faces built sheer; the
-  Poststeg footbridge over the station's tracks.
+  photographs credited there); the Ingling dam built by hand with a kit of its own (`scripts/dams.py`: a row of a
+  table, laid out along its crest: the weir's piers, gates and hoist houses, the powerhouse on LoD2's heights, the
+  crane, the river's levels either side of the gates, the decks over it kept); OSM's walls on the hill as stone curtain
+  walls and the bastions' faces built sheer; the Poststeg footbridge over the station's tracks.
 - **Labels and camera presets**: `scripts/landmarks.py` (`LABELS`, `EXTRA_LABELS`, `make_views`), plus named parks
   over 2.5 ha (`scripts/labels.py`).
 - **Per-object overrides** (see below). Prefer fixing `building:colour`, `height`, `building:part`, `width` and

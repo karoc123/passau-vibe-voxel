@@ -9,12 +9,13 @@ import math
 
 import numpy as np
 
+import dams
 import veste
 from constants import M_CLASSIC as CLASSIC, M_METAL as METAL, M_ROOF as ROOF, M_WINDOW as WINDOW
 
 # each set piece's reach, rows r0..r1, columns c0..c1 of the project grid (what it reads and writes, with a margin)
 SET_PIECES = dict(dom=(675, 815, 1880, 2085), niederhaus=veste.CASTLES["niederhaus"]["box"], oberhaus=veste.BOX,
-                  poststeg=(810, 950, 968, 1048))
+                  poststeg=(810, 950, 968, 1048), **{k: d["box"] for k, d in dams.DAMS.items()})
 
 
 # the mapped streets and paths on the ground (and through a building), as a Project view of a bool raster: the set
@@ -26,14 +27,15 @@ def _on_way(r, c):
     return _WAYS[0] is not None and bool(_WAYS[0][r, c])
 
 
-# the region's columns a castle was built over by hand (build sets it): their roofs are no longer LoD2's planes, so
-# voxelize.py ships no roof plane for them (a plane met there by chance capped an eave with a slope, and the mesher
-# closed it down to the next roof's cap in the roof's colour: a tile-red band down the Niederhaus' south front)
+# the region's columns a castle or a dam was built over by hand (build sets it): their roofs are no longer LoD2's
+# planes, so voxelize.py ships no roof plane for them (a plane met there by chance capped an eave with a slope, and the
+# mesher closed it down to the next roof's cap in the roof's colour: a tile-red band down the Niederhaus' south front)
 _HAND = [None]
 
 
 def hand_built():
-    """the region's columns (bool, the region's shape) the castles were built over by hand, or None before build"""
+    """the region's columns (bool, the region's shape) the castles and dams were built over by hand, or None before
+    build"""
     return None if _HAND[0] is None else _HAND[0].a
 
 
@@ -588,6 +590,14 @@ def castle(vol, g, pal, note, osm, k):
     _HAND[0][r0:r1, c0:c1] |= veste.build(vol, g, pal, osm, _lod2_abs(c["box"]), note, c)
 
 
+def dam(vol, g, pal, note, osm, k):
+    """A dam built by hand over the data (scripts/dams.py: its weir, powerhouse, parts and sources), its columns marked
+    as built by hand"""
+    d = dams.DAMS[k]
+    r0, r1, c0, c1 = d["box"]
+    _HAND[0][r0:r1, c0:c1] |= dams.build(vol, g, pal, osm, _lod2_abs(d["box"]), note, d)
+
+
 def _curtain(vol, g, line, wall, h, step, cap):
     """A curtain wall along `line` (grid coords): `h` m of masonry on the ground under a capping course of `cap`.
     Cells where something already stands (a building, a tower) keep it. Returns the cells built."""
@@ -767,6 +777,9 @@ def build(vol, g, pal, note, osm=None):
     for k in ("niederhaus", "oberhaus"):
         if here(k) and osm is not None:
             castle(vol, g, pal, note, osm, k)
+    for k in dams.DAMS:
+        if here(k) and osm is not None:
+            dam(vol, g, pal, note, osm, k)
     if here("poststeg"):
         poststeg(vol, g, note)
     if osm is not None:
