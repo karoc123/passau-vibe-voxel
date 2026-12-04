@@ -13,7 +13,8 @@
 // a host given them stocks only near a player, the page (view/stands-view.ts) draws the far ones itself, and a player
 // coming at 45 m/s from 400 m sees the helicopter all the way (its stand drawn, then the real one at the same pose,
 // never neither); taken, its stand is sent empty. On the real data, stands.json of its build: 4 players arriving by
-// the cathedral cost the stands under 1 ms a tick (p98), the page's drawing of them under 0.5 ms a frame (p95).
+// the cathedral cost the stands under 1 ms a tick (p98), the page's drawing of them under 0.5 ms a frame (p95); every
+// plane's stand there a seaplane's on water or another plane's on an airfield's strip.
 // usage (in web/): node tools/stands.mjs [-v]; prints PASS lines, or FAIL and exit 1
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -23,7 +24,10 @@ import { imp, sessionLink, synthData, wallTick } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
 import { web } from './data-dir.mjs';
 
-const { nodeHost, readHostData } = await imp('src/host/node.ts');
+const { nodeHost, readHostData, nodeTileCache } = await imp('src/host/node.ts');
+const { VoxelCollision } = await imp('src/sim/craft/voxel-collision.ts');
+const { seaplane } = await imp('src/sim/stand-finder.ts');
+const { craftOf } = await imp('src/sim/crafts/index.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
@@ -330,6 +334,34 @@ else {
   // is its code's first run, a few ms once), the stands' part of each tick; the page's drawing of them for one of them
   const list = readStands(data.stands, data.meta.world?.buildId);
   check(!!list, `the data has stands.json of its build (${data.stands ? `of build ${data.stands.buildId}, finder ${data.stands.finder}` : 'none'}: tools/bake-stands.mjs)`);
+  // Every plane's stand of the build, whatever its type: a seaplane's on the river's water, every other plane's on an
+  // airfield's strip, on dry ground (the column under it read from the tiles, not the stand's own flags)
+  if (list) {
+    const planes = list.filter((s) => s.kind === 'craft' && craftOf(s.type).family === 'plane');
+    const col = new VoxelCollision(data.meta, nodeTileCache(DATA, data.meta.tiles.N), () => performance.now());
+    const onStrip = (x, z) => (data.meta.airfields ?? []).some((f) => {
+      const dx = f.end[0] - f.start[0], dz = f.end[1] - f.start[1], len = Math.hypot(dx, dz), ax = x - f.start[0], az = z - f.start[1];
+      const along = (ax * dx + az * dz) / len, side = Math.abs(ax * dz - az * dx) / len;
+      return along >= 0 && along <= len && side <= f.width / 2 + 12;
+    });
+    const wrong = [];
+    for (const s of planes) {
+      const p = { x: s.spot.x, y: s.spot.y, z: s.spot.z };
+      let w = null;
+      for (let i = 0; i < 2000 && !w; i++) {
+        col.prefetch(p, { x: 0, y: 0, z: 0 }, i === 0);
+        await new Promise((r) => setTimeout(r, 2));
+        w = col.waterColumn(s.spot.x, s.spot.z, -1e9, -1e9);
+      }
+      if (!w) { wrong.push(`${s.type} at ${s.spot.x.toFixed(0)}, ${s.spot.z.toFixed(0)}: its node not in`); continue; }
+      const wet = w.water >= 0;
+      if (seaplane(s.type) ? !wet : wet || !onStrip(s.spot.x, s.spot.z))
+        wrong.push(`${s.type} ${wet ? 'on water' : 'on land'} at ${s.spot.x.toFixed(0)}, ${s.spot.z.toFixed(0)}`);
+    }
+    col.release();
+    const types = [...new Set(planes.map((s) => s.type))];
+    check(planes.length > 0 && wrong.length === 0, `${planes.length} planes' stands (${types.join(', ')}): the seaplanes' on water, every other on an airfield's strip (${wrong.join('; ') || 'none amiss'})`);
+  }
   if (list) {
     const net = nodeHost(DATA, { ...hostStart(''), world: 'tiles', offThread: true, spawners: [] }), ns = net.sim;
     const N = players(net, () => structuredClone(raw)), W = N.add('w');

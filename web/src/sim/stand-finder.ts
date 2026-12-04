@@ -10,7 +10,7 @@ import type { Berth } from './boat-traffic';
 import { findSpawn, type BoatPose, type BoatTuning } from './craft/boat-motion';
 import { craftWorld, SPAWN_HEIGHT } from './craft/craft-collision';
 import type { CraftKind } from './craft/craft-motion';
-import { craftOf } from './crafts';
+import { CRAFT_TYPES, craftOf } from './crafts';
 import type { VoxelCollision } from './craft/voxel-collision';
 import { CAR_COLOURS } from './flow';
 import { at, MITRE } from './path';
@@ -87,8 +87,17 @@ function collisionColumns(col: VoxelCollision, box: readonly [number, number, nu
   };
 }
 
-// (the floatplanes' bottoms over the water: the floats', the combat plane's)
-const FLOAT_H = { floatplane: craftOf('floatplane').tuning.law.FLOAT_H, fighter: craftOf('fighter').tuning.law.FLOAT_H };
+/** a plane on floats: it stands on open water only, never on land; every other plane stands on an airfield (its
+ * strip's take-off end, meta.json airfields), never on water */
+export function seaplane(type: CraftType): boolean {
+  const c = craftOf(type);
+  return c.family === 'plane' && c.tuning.law.WATER_SPEED > 0;
+}
+// the seaplanes, each with its floats' bottom under its middle (m)
+const SEAPLANES = CRAFT_TYPES.filter(seaplane).map((t) => {
+  const c = craftOf(t);
+  return { t, floatH: c.family === 'plane' ? c.tuning.law.FLOAT_H : 0 };
+});
 
 // What a block holds at most, and how far apart (m, between spots) two stands are kept. One craft of a class a block
 // is a few in sight of a player; a squad of four finds a second speedboat in the next block along the river.
@@ -173,10 +182,10 @@ export class StandFinder {
     };
 
     // the airfields' planes first (the others keep clear of them): where the field puts them, at its strip's take-off
-    // end, on their wheels
+    // end, on their wheels; a seaplane listed there stands on the water instead (below)
     for (const f of W.airfields ?? []) for (const p of f.planes) {
       const type = p.t as CraftType, gear = gearHeight(type), q = C.at(p.x, p.z);
-      if (gear === null || !q) continue;
+      if (gear === null || seaplane(type) || !q) continue;
       out.push({ kind: 'craft', type, spot: { x: p.x, y: q.top + gear, z: p.z, h: p.h, ground: true } });
     }
 
@@ -217,7 +226,8 @@ export class StandFinder {
     }
     pick('craft', 'boat', boats);
 
-    // the floatplane and the combat plane: the longest straight run of open water with room either side
+    // the seaplanes: the longest straight run of open water with room either side, each its own stand clear of the
+    // others'
     const planes: Cand[] = [];
     for (const [x, z] of grid(24)) {
       if (late()) yield;
@@ -229,12 +239,10 @@ export class StandFinder {
         while (run < RUN_MAX && wet(x + sx * run, z + sz * run)) run += 6;
         if (run < RUN) continue;
         while (side < SIDE_MAX && wet(x + sz * side, z - sx * side) && wet(x - sz * side, z + sx * side)) side += 6;
-        if (side >= SIDE) planes.push({ spot: { x, y: q.water + FLOAT_H.floatplane, z, h, water: true }, score: -(run + 2 * side) });
+        if (side >= SIDE) planes.push({ spot: { x, y: q.water, z, h, water: true }, score: -(run + 2 * side) });
       }
     }
-    pick('craft', 'floatplane', planes);
-    // (the combat plane on the same water, its own stand clear of the floatplane's)
-    pick('craft', 'fighter', planes.map((c) => ({ ...c, spot: { ...c.spot, y: c.spot.y - FLOAT_H.floatplane + FLOAT_H.fighter } })));
+    for (const { t, floatH } of SEAPLANES) pick('craft', t, planes.map((c) => ({ ...c, spot: { ...c.spot, y: c.spot.y + floatH } })));
 
     // the hovercraft: room on the bank, facing the water nearest
     const hovers: Cand[] = [];

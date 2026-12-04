@@ -73,7 +73,7 @@ export interface Meta {
 export interface Airfield {
   key: string;
   name: string;
-  kind: 'grass' | 'paved';
+  kind: 'grass' | 'gravel' | 'paved';
   start: [number, number];
   end: [number, number];
   width: number;

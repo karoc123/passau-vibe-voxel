@@ -60,7 +60,9 @@ expensive. Studies on agent branches, not merged, waiting for the owner:
 Then: the play places (6-10, proposed, the owner votes); the house kit at the owner's street once the style is
 picked; the quarters' identity after that (not every settlement a highlight).
 
-## Airfields (candidates; two built in `scripts/airfields.py`, the owner may switch; strips levelled, 1:2 banks)
+## Airfields (candidates; four built in `scripts/airfields.py`, the owner may switch; strips levelled, 1:2 banks)
+- Built, grass (glider club): **Außernreuth** (2500,-1495), 360 m, runway 15/33, 1.9 %, between two lanes 21–26 m past its ends, houses 180 m past the SSE end; the owner's 460 m on heading 35 crossed both lanes. `?cam=2500,280,-1175,2500,120,-1495`
+- Built, gravel (farm): **Ingling** (410,2790), 280 m, runway 18/36, 1.6 %, north of the Güterweg Hörl (17 m past the S end), the 110/30 kV lines 260 m past it, wooded slope past the N end; south of the lane the lines cross the land. `?cam=410,193,3110,410,33,2790`
 - Built, paved: **Oberstadel** (-1992,-723), 500 m, runway 06/24, 1.8 % (relief 14 m), no trees, no house in either approach, a power line 440 m past the WSW end, a farm ~60 m off the middle; 4.2 km from the Dom. `?cam=-1992,260,-403,-1992,98,-723`
 - Built, grass: **Schalding r. d. Donau** by the A3 rest area (-5713,-796), 400 m, runway 15/33, 2.5 % (relief 14 m), houses 195 m past the NNW end and 315 m past the SSE end, a farm ~80 m off the SSE end, map edge 495 m NNW; 7.8 km from the Dom, 3.7 km from Oberstadel. `?cam=-5713,224,-476,-5713,64,-796`
 - Not built: **Englbolding** (-2407,-1486), 420 m, runway 01/19, 2.1 %, a hamlet's houses beside the north threshold, map edge 345 m N, 0.8 km from Oberstadel `?cam=-2407,274,-1166,-2407,114,-1486`; **Königschalding** (-5282,864), 420 m, runway 16/34, 2.0 %, 22 trees' cells to fell, houses 183 m N and 279 m S, map edge 333 m S; 7.3 km out `?cam=-5282,243,1184,-5282,83,864`; **Stelzlhof** (-1312,414), flattest (1.6 %) but a house 24 m and a power line at its west end.

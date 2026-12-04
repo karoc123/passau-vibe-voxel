@@ -1,7 +1,7 @@
 import type { Rect } from './ui/help';
 import type { RoadData } from './sim/types';
 import type { Pose } from './sim/contract/pose';
-import type { Label, Meta } from './core/meta';
+import type { Airfield, Label, Meta } from './core/meta';
 import type { Place } from './types';
 import type { Waypoint } from './waypoint';
 import type { Zone } from './sim/contract/commands';
@@ -28,7 +28,10 @@ const LANDMARKS: Record<string, string> = {
   health: 'M0-4V4M-4 0H4', shopping: 'M-4-1H4L3 4H-3ZM-2-1v-3h4v3',
   culture: 'M-5-2l5-3 5 3ZM-3 0v3m3-3v3m3-3v3M-5 5H5', civic: 'M-5 4h10v-6l-5-3-5 3ZM0 4v-3',
   sight: 'M-5 0q5-7 10 0-5 7-10 0ZM0-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2',
+  airfield: 'M0-5V4M-5 0H5M-2 4H2M-1-4H1',
 };
+// the strips as drawn on the maps: a paved one asphalt grey, a grass or gravel one pale
+const STRIP: Record<Airfield['kind'], string> = { paved: '#9aa0a6', grass: '#8fae74', gravel: '#c2b49a' };
 
 const SHOWN_KEY = 'passau.minimap';
 const EXPAND = '<svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>';
@@ -54,6 +57,8 @@ export class MapData {
   readonly W: number;
   readonly D: number;
   readonly labels: Label[];
+  /** the airfields: each one's name, its strip's middle, the strip itself */
+  readonly airfields: readonly (Airfield & { x: number; z: number })[];
   // [name, x, z, size] longest first
   streets: [string, number, number, number][] = [];
   private roads: readonly RoadData[] = [];
@@ -66,6 +71,7 @@ export class MapData {
     this.W = meta.W; this.D = meta.D;
     this.built = meta.built ?? null;
     this.labels = meta.labels.slice().sort((a, b) => (b.far ?? 0) - (a.far ?? 0));
+    this.airfields = (meta.airfields ?? []).map((f) => ({ ...f, x: (f.start[0] + f.end[0]) / 2, z: (f.start[1] + f.end[1]) / 2 }));
   }
 
   setRoads(roads: readonly RoadData[]) { this.roads = roads; this.version++; }
@@ -110,6 +116,29 @@ export class MapData {
     ctx.strokeStyle = '#c5bfa3';
     ctx.lineWidth = 1.5 * cell;
     ctx.stroke(main);
+    // (at least two pixels wide, so a grass strip of 30 m still shows on the minimap)
+    ctx.lineCap = 'butt';
+    for (const f of this.airfields) {
+      ctx.strokeStyle = STRIP[f.kind];
+      ctx.lineWidth = Math.max(f.width, 2 * cell);
+      ctx.beginPath();
+      ctx.moveTo(f.start[0], f.start[1]);
+      ctx.lineTo(f.end[0], f.end[1]);
+      ctx.stroke();
+    }
+  }
+
+  /** an airfield's icon at (x, y) and its name to the right; the name's width (px) */
+  airfield(ctx: CanvasRenderingContext2D, name: string, x: number, y: number) {
+    this.landmark(ctx, 'airfield', x, y);
+    ctx.font = '600 11px Inter, system-ui, sans-serif';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = OUTSIDE;
+    ctx.strokeText(name, x + 11, y + 4);
+    ctx.fillStyle = INK;
+    ctx.fillText(name, x + 11, y + 4);
+    return ctx.measureText(name).width;
   }
 
   landmark(ctx: CanvasRenderingContext2D, category: string | undefined, x: number, y: number) {
@@ -322,6 +351,13 @@ export class Minimap {
     ctx.drawImage(this.atlas, mid - pose.x * zoom, mid - pose.z * zoom, this.atlas.width * CELL * zoom, this.atlas.height * CELL * zoom);
 
     const drawn: [number, number][] = [[mid, mid], [16, 18], [22, size - 17], [size - 16, 16]];
+    for (const f of this.data.airfields) {
+      const x = mid + (f.x - pose.x) * zoom, y = mid + (f.z - pose.z) * zoom;
+      // (under the player's chevron too: a player on the field still sees its name; never under the corner buttons)
+      if (x < 10 || y < 10 || x > size - 10 || y > size - 10 || drawn.slice(1).some(([a, b]) => Math.hypot(x - a, y - b) < 18)) continue;
+      drawn.push([x, y]);
+      this.data.airfield(ctx, f.name, x, y);
+    }
     for (const l of this.data.labels) {
       const x = mid + (l.x - pose.x) * zoom, y = mid + (l.y - pose.z) * zoom;
       if (x < 10 || y < 10 || x > size - 10 || y > size - 10 || drawn.some(([a, b]) => Math.hypot(x - a, y - b) < 18)) continue;

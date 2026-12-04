@@ -176,6 +176,11 @@ export class FullMap {
     const free = (x0: number, y0: number, x1: number, y1: number) => x1 > 0 && y1 > 0 && x0 < w && y0 < h
       && !taken.some((r) => x0 < r[2] && x1 > r[0] && y0 < r[3] && y1 > r[1]);
     ctx.lineJoin = 'round';
+    for (const f of this.data.airfields) {
+      const { sx, sy } = this.toScreen(f.x, f.z);
+      const tw = this.data.airfield(ctx, f.name, sx, sy);
+      taken.push([sx - 10, sy - 10, sx + 13 + tw, sy + 10]);
+    }
     ctx.font = '600 12px Inter, system-ui, sans-serif';
     for (const l of this.data.labels) {
       const { sx, sy } = this.toScreen(l.x, l.y), name = l.name, tw = ctx.measureText(name).width;
