@@ -10,6 +10,7 @@ const { BULLET_SECONDS } = await imp('src/sim/weapons/sniper/sniper.ts');
 const { EYE, CHEST } = await imp('src/sim/figure.ts');
 const { Arms } = await imp('src/nav/arms.ts');
 const { WALK_FOV } = await imp('src/nav/foot.ts');
+const { Glide } = await imp('src/nav/glide.ts');
 const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
 
 const checks = [];
@@ -63,6 +64,18 @@ try {
   const mag = (f) => Math.tan(WALK_FOV * Math.PI / 360) / Math.tan(f * Math.PI / 360);
   check(steps[0] === WALK_FOV && Math.abs(mag(steps[1]) - 4) < 1e-6 && Math.abs(mag(steps[2]) - 8) < 1e-6 && steps[3] === WALK_FOV,
     `the right button steps the scope through two zoom levels and back (fov ${steps.map((f) => f.toFixed(1)).join(' > ')})`);
+  // the page's camera on foot (nav/glide.ts, as nav/foot.ts places it each frame) takes each step's field of view within
+  // three quarters of a second, the glide in from the map long over: the scope once stepped but the camera kept its own
+  const glide = new Glide(camera), pos = new THREE.Vector3(), q = new THREE.Quaternion();
+  camera.fov = WALK_FOV;
+  glide.start(300);
+  const frames = (n) => { for (let i = 0; i < n; i++) glide.place(pos, q, fov(), 1 / 60); };
+  const glide0 = performance.now();
+  while (performance.now() - glide0 < 320) frames(1);
+  const seenMag = [];
+  for (let i = 0; i < 3; i++) { arms.scope(); frames(45); seenMag.push(mag(camera.fov)); }
+  check(Math.abs(seenMag[0] / 4 - 1) < 0.03 && Math.abs(seenMag[1] / 8 - 1) < 0.03 && Math.abs(seenMag[2] - 1) < 0.03,
+    `the camera on foot zooms with it: first right click ${seenMag[0].toFixed(2)}x, second ${seenMag[1].toFixed(2)}x, third out of the scope ${seenMag[2].toFixed(2)}x`);
   arms.scope();
   arms.select(2);
   const away = fov();

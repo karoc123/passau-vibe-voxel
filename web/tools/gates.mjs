@@ -147,7 +147,7 @@ const GATES = [
 // Each weapon package's gate (src/sim/weapons/<name>/gate.mjs, on a synthetic world: no data) is found by its folder,
 // so adding or removing a weapon needs no line here. It guards its package (sim and view) and what fires it: the
 // weapons' core and the world sim, not the map.
-const WEAPON_CORE = ['src/sim/weapons/*.ts', 'src/view/weapons/*.ts', 'src/nav/arms.ts', 'src/nav/gunner.ts', 'src/nav/passenger.ts', ...SIM];
+const WEAPON_CORE = ['src/sim/weapons/*.ts', 'src/view/weapons/*.ts', 'src/nav/arms.ts', 'src/nav/glide.ts', 'src/nav/foot.ts', 'src/nav/gunner.ts', 'src/nav/passenger.ts', ...SIM];
 for (const e of fs.readdirSync(path.join(web, 'src/sim/weapons'), { withFileTypes: true })) {
   const gate = `src/sim/weapons/${e.name}/gate.mjs`;
   if (e.isDirectory() && fs.existsSync(path.join(web, gate))) GATES.push({ name: `weapon-${e.name}`, cmd: [gate], set: 'fast', secs: 3,

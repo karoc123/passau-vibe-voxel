@@ -66,7 +66,7 @@ export class Rider {
     const pose = life?.pose(R.ref);
     if (!pose) return life?.nearest(R.ref.kind, { x: H.camera.position.x, z: H.camera.position.z }, R.ref) ?? 'off';
     const { pos, q, look, fov } = this.camera.frame(R, life!.agent(R.ref)!, pose, H.world(), driving, dt);
-    H.glide.place(pos, q, fov, true, dt);
+    H.glide.place(pos, q, fov, dt);
     H.controls.target.copy(H.camera.position).addScaledVector(look, 10);
     return null;
   }
