@@ -14,7 +14,8 @@
 // holds each message 70 ms, the pilot's page (prediction on) keeps the passenger within 3 cm of their seat on the craft
 // as it draws it, every frame of a flight, while the snapshot's craft lies metres off. A page beside a parked car sees
 // its passenger and its driver through the side windows (a ray meets their figure first), from behind and ahead through
-// its rear window and windscreen, an empty car stays closed; a van's and a camper's the same; the driver's own page draws them in it from the chase
+// its rear window and windscreen, an empty car stays closed; every type with a cabin the same; each at its boxes (seen
+// from afar) and its finer look (seen from beside it); the driver's own page draws them in it from the chase
 // view, not from their own eyes. Another page sees each craft's pilot through its glass (the drone has none); a
 // passenger's page draws the pilot and the others, itself only from the chase view; from each seat's eyes no other
 // figure is within the camera's near plane.
@@ -46,7 +47,7 @@ const { SEATS, plainSeat, placeOf } = await imp('src/sim/seats.ts');
 const { seatEye, SEAT_NEAR } = await imp('src/sim/seat-spec.ts');
 const seatPlace = (kind, type, index) => placeOf(SEATS[kind][type], { role: 'passenger', index });
 const pilotPlace = (type) => placeOf(SEATS.craft[type], { role: 'pilot', index: 0 });
-const { VEHICLES } = await imp('src/sim/vehicles.ts');
+const { VEHICLES, VEHICLE_IDS } = await imp('src/sim/vehicles.ts');
 const { TileCache } = await imp('src/core/tile-cache.ts');
 const { fetchGzip } = await imp('src/fetch.ts');
 const { CRAFT_SCALE } = await imp('src/sim/craft/craft-motion.ts');
@@ -68,12 +69,15 @@ const add = (name) => {
   all.push(p);
   return p;
 };
+// where the pages' street life is seen from: far from what is checked (the vehicles' far looks), or beside it (their
+// finer looks near the camera, view/near-cars.ts)
+let viewer = { x: 0, z: 0 };
 const tick = async (n = 1) => {
   for (let i = 0; i < n; i++) {
     for (const p of all) p.c.update(STEP);
     host.update(STEP);
     for (const p of all) p.link.deliver();
-    for (const l of lives) l.update(STEP, 0, { x: 0, z: 0 });
+    for (const l of lives) l.update(STEP, 0, viewer);
     for (const [v, c] of views) v.update(c, STEP, 0, false);
     await settle();
   }
@@ -98,6 +102,16 @@ const firstSeen = (W, from, to) => {
   ray.far = from.distanceTo(to) + 1;
   const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
   return ray.intersectObject(W.scene, true).find((h) => shown(h.object) && !h.object.material.transparent)?.object ?? null;
+};
+// the levels a vehicle is drawn at (its finer look near the camera, its boxes further off), the far one last; at
+// level, page W's street life seen from beside (x, z) or from far off, a few frames drawn so: what it draws a vehicle
+// of type vt opened (a player in it) with, or null when not with that level's meshes
+const LEVELS = ['near', 'far'];
+const seenAt = async (level, W, vt, x, z) => {
+  viewer = level === 'near' ? { x, z } : { x: 0, z: 0 };
+  await tick(2);
+  const M = W.life.M, V = level === 'near' ? M.near[vt]?.open : M.open[vt];
+  return V && V.body.count > 0 ? `${level} meshes, ${V.body.count} drawn` : null;
 };
 // player name's figure as page W draws it, if it does
 const shownFigure = (W, name) => {
@@ -407,19 +421,23 @@ const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type], extra = {}) =
   E.c.send({ kind: 'enterSeat', entity: { kind: 'car', id: car.id }, role: 'passenger' });
   await tick(10);
   check(seatOf(D)?.role === 'driver' && seatOf(E)?.role === 'passenger', `one at the wheel of a parked car, another beside them (${JSON.stringify([seatOf(D), seatOf(E)])})`);
-  const d = W.life.drawn('car', car.id), side = new THREE.Vector3(Math.cos(H), 0, -Math.sin(H));
-  const looks = [['E', -1, 'the passenger'], ['D', 1, 'the driver']].map(([name, s, who]) => {
-    const f = W.life.avatars.figure(name);
-    if (!f || !d) return `${who}: not drawn`;
-    const head = f.group.localToWorld(new THREE.Vector3(0, HIPS + HEAD, 0)), hit = firstSeen(W, head.clone().addScaledVector(side, 4 * s), head);
-    return of(f, hit) ? null : `${who}: ${hit?.type ?? 'nothing'} met first`;
-  });
-  check(looks.every((l) => l === null), `a page beside the car sees the passenger and the driver through its side windows (${looks.filter(Boolean).join('; ') || 'both'})`);
-  const at = new THREE.Vector3(X + 12, G + 1.3, Z), hit = firstSeen(W, at.clone().addScaledVector(side, -4), at);
-  check(hit?.isInstancedMesh && !hit.material.transparent, `a car nobody sits in keeps its solid cabin (a ray at its windows meets ${hit?.type ?? 'nothing'})`);
-  // from behind, through the rear window; from ahead, through the windscreen
-  const ends = [['V', 'E', [0, 0, -1]], ['V', 'D', [0, 0, 1]]].map(([, who, dir]) => [who, dir[2] < 0 ? 'behind' : 'ahead', seesHead(W, who, dir, 6)]);
-  check(ends.every(([, , l]) => l === null), `a page sees who sits in the car from behind and from ahead, through its rear window and windscreen (${JSON.stringify(ends)})`);
+  const side = new THREE.Vector3(Math.cos(H), 0, -Math.sin(H));
+  for (const level of LEVELS) {
+    const how = await seenAt(level, W, 'car', X, Z);
+    const d = W.life.drawn('car', car.id);
+    const looks = [['E', -1, 'the passenger'], ['D', 1, 'the driver']].map(([name, s, who]) => {
+      const f = W.life.avatars.figure(name);
+      if (!f || !d) return `${who}: not drawn`;
+      const head = f.group.localToWorld(new THREE.Vector3(0, HIPS + HEAD, 0)), hit = firstSeen(W, head.clone().addScaledVector(side, 4 * s), head);
+      return of(f, hit) ? null : `${who}: ${hit?.type ?? 'nothing'} met first`;
+    });
+    check(how && looks.every((l) => l === null), `a page beside the car (${level} look) sees the passenger and the driver through its side windows (${how ?? 'not drawn at that level'}; ${looks.filter(Boolean).join('; ') || 'both'})`);
+    const at = new THREE.Vector3(X + 12, G + 1.3, Z), hit = firstSeen(W, at.clone().addScaledVector(side, -4), at);
+    check(hit?.isInstancedMesh && !hit.material.transparent, `a car nobody sits in keeps its solid cabin (${level} look; a ray at its windows meets ${hit?.type ?? 'nothing'})`);
+    // from behind, through the rear window; from ahead, through the windscreen
+    const ends = [['V', 'E', [0, 0, -1]], ['V', 'D', [0, 0, 1]]].map(([, who, dir]) => [who, dir[2] < 0 ? 'behind' : 'ahead', seesHead(W, who, dir, 6)]);
+    check(ends.every(([, , l]) => l === null), `a page sees who sits in the car (${level} look) from behind and from ahead, through its rear window and windscreen (${JSON.stringify(ends)})`);
+  }
   // the driver's own page: themself in the car from the chase view behind it; from the driver's eyes no own figure,
   // the passenger still beside them
   const chase = seesHead(WD, 'D', [0, 0.1, -1], 8);
@@ -431,8 +449,15 @@ const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type], extra = {}) =
     `the driver's own page draws them in the car seen from behind (${chase ?? 'seen'}), not from their own eyes (${eyes.own ? 'drawn' : 'not drawn'}), the passenger there either way (${eyes.passenger ?? 'seen'})`);
 }
 
-// These cabins must keep their occupants visible, including when a player uses the menu to change the type.
-for (const [id, vt, X, type = vt, Z = 200] of [[9003, 'van', 340], [9004, 'camper', 380], [9005, 'offroad', 420, 'car'], [9006, 'city', 455, 'car'], [9007, 'classic', 484, 'car'], [9008, 'police', 483, 'car', 162], [9009, 'electric', 445, 'car', 162], [9010, 'tractor', 406, 'car', 162], [9011, 'ape', 369, 'car', 162]]) {
+// These cabins must keep their occupants visible at each level they are drawn at, including when a player uses the
+// menu to change the type: every type whose seats are all seats in its cabin (not a gun's mount, not a bike's saddle)
+// has a place here.
+const CABIN_AT = { van: [340], camper: [380], offroad: [420, 'car'], city: [455, 'car'], classic: [484, 'car'], police: [483, 'car', 162],
+  electric: [445, 'car', 162], tractor: [406, 'car', 162], ape: [369, 'car', 162], coupe: [330, 'car', 162], pickup: [296, 'car', 162],
+  bus: [240, 'bus', 230] };
+const cabins = VEHICLE_IDS.filter((id) => id !== 'car' && !VEHICLES[id].build.bike && !SEATS.car[id].some((s) => s.mount));
+check(cabins.every((id) => CABIN_AT[id]), `every type with a cabin is checked for its occupants seen (${cabins.filter((id) => !CABIN_AT[id]).join(', ') || 'all'})`);
+for (const [id, vt, X, type = vt, Z = 200] of cabins.filter((vt) => CABIN_AT[vt]).map((vt, i) => [9040 + i, vt, ...CABIN_AT[vt]])) {
   const H = Math.PI / 2, choice = type !== vt ? vt : undefined;
   const car = { kind: 'car', id, vt: type, e: 0, lane: 0, s: 0, ds: 0, off: 0, dOff: 0, prev: -1, prevOff: 0, next: -1, len: VEHICLES[type].len, bus: false,
     col: '#888888', brake: 0, v: 0, wait: 0, why: 'free', by: null, block: null, geo: { px: 0, py: 0, cx: X, cy: Z, z: G, fx: 0, fy: 1 },
@@ -450,16 +475,21 @@ for (const [id, vt, X, type = vt, Z = 200] of [[9003, 'van', 340], [9004, 'campe
   await tick(10);
   const selected = V.c.traffic.detachedCars.find((c) => c.id === id)?.vt === vt;
   if (SEATS.car[vt].length === 1) {
-    const head = seesHead(W, d, [1, 0, 0], 4);
-    check(selected && seatOf(D)?.role === 'driver' && seatOf(E)?.role === 'walker' && head === null,
-      `the ${VEHICLES[vt].name} selectable from the driver's seat appears on another page with its driver visible and no spare seat (${head ?? 'seen'})`);
+    for (const level of LEVELS) {
+      const how = await seenAt(level, W, vt, X, Z), head = seesHead(W, d, [1, 0, 0], 4);
+      check(how && selected && seatOf(D)?.role === 'driver' && seatOf(E)?.role === 'walker' && head === null,
+        `the ${VEHICLES[vt].name} (${level} look) selectable from the driver's seat appears on another page with its driver visible and no spare seat (${how ?? 'not drawn at that level'}; ${head ?? 'seen'})`);
+    }
     continue;
   }
-  const seen = { type: selected ? null : 'wrong vehicle type',
-    seated: seatOf(D)?.role === 'driver' && seatOf(E)?.role === 'passenger' ? null : 'not seated',
-    side: [seesHead(W, e, [-1, 0, 0], 4), seesHead(W, d, [1, 0, 0], 4)].find(Boolean) ?? null,
-    behind: seesHead(W, e, [0, 0, -1], 9), ahead: seesHead(W, d, [0, 0, 1], 9) };
-  check(Object.values(seen).every((l) => l === null), `a page sees who sits in a ${vt} through its side windows, from behind through its rear window and from ahead through its windscreen (${JSON.stringify(seen)})`);
+  for (const level of LEVELS) {
+    const how = await seenAt(level, W, vt, X, Z);
+    const seen = { level: how ? null : 'not drawn at that level', type: selected ? null : 'wrong vehicle type',
+      seated: seatOf(D)?.role === 'driver' && seatOf(E)?.role === 'passenger' ? null : 'not seated',
+      side: [seesHead(W, e, [-1, 0, 0], 4), seesHead(W, d, [1, 0, 0], 4)].find(Boolean) ?? null,
+      behind: seesHead(W, e, [0, 0, -1], 9), ahead: seesHead(W, d, [0, 0, 1], 9) };
+    check(Object.values(seen).every((l) => l === null), `a page sees who sits in a ${vt} (${level} look) through its side windows, from behind through its rear window and from ahead through its windscreen (${JSON.stringify(seen)})`);
+  }
   if (vt === 'electric') {
     const input = (gas) => D.c.send({ kind: 'seatInput', role: 'driver', input: { gas, brake: 0, steer: 0, handbrake: false } });
     input(1);
