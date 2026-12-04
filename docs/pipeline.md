@@ -187,7 +187,9 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
   Poststeg footbridge. Each module names the Wikimedia Commons photographs it followed
   (`docs/SOURCES.md` lists their authors and licences); Street View is never used.
 - **Airfields** (`scripts/airfields.py`): four strips inland, which no open data holds, levelled into the terrain
-  after the set pieces, so that every plane but the seaplanes stands on one.
+  after the set pieces, so that every plane but the seaplanes stands on one. Their runway lights (edge lights, a
+  green threshold bar and an arrow of lights at each end) are the viewer's, laid out from meta.json `airfields`
+  (`web/src/runway-lights.ts`): on at night and in any weather but clear.
 - **Labels and camera presets**: `scripts/landmarks.py` (`LABELS`, `EXTRA_LABELS`, `make_views`), plus named parks
   over 2.5 ha (`scripts/labels.py`).
 - **Per-object overrides** (see below). Prefer fixing `building:colour`, `height`, `building:part`, `width` and
