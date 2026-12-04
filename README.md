@@ -301,7 +301,12 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
   ZOB's planted roof, LoD2's outline, on slanted post pairs off the bus lanes; the Schanzlturm under its copper roof
   and corbels; the Parkhaus Schanzl's open decks), after Commons photographs by Renardo la vulpo (CC BY-SA 4.0), High
   Contrast (CC BY 3.0 de), Simon Legner (CC BY-SA 4.0), Aconcagua (CC BY-SA 3.0) and -wuppertaler (CC BY 4.0), titles
-  in the module; OSM's walls on the hill as stone
+  in the module; the Universität Passau's campus on the Inn built by hand (`scripts/campus.py`: its blocks on OSM's
+  outlines under LoD2's roofs cell by cell in zinc, in their cream, coral, terracotta or grey render with drawn
+  windows, the Philosophicum's round windows and ivy, the Mensa's glass hall, the library's glass storey; the
+  Innsteg-Aula in brick with tall windows; Nikolakloster's walls drawn again under its roof, LoD2's planes kept), after
+  Commons photographs by Aconcagua (CC BY-SA 3.0), Gras-Ober (CC BY-SA 3.0), Kurt Seebauer (CC BY-SA 3.0), Konrad
+  Lackerbeck (CC0), Tobias K. (CC0) and Mr Thinktank (CC BY 2.0), titles in the module; OSM's walls on the hill as stone
   curtain walls and the bastions' faces built sheer; the Poststeg footbridge over the station's tracks.
 - **Labels and camera presets**: `scripts/landmarks.py` (`LABELS`, `EXTRA_LABELS`, `make_views`), plus named parks
   over 2.5 ha (`scripts/labels.py`).
