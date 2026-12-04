@@ -55,7 +55,6 @@ only); meadows and roofs are never smoothed; the world ticks at 30 Hz.
 Goal: plays well and looks good, Passau recognisable on a meta level; "prettier" means drawn differently, not more
 expensive. Studies on agent branches, not merged, waiting for the owner:
 - Veste Oberhaus by hand (`worktree-agent-af7c74e340f347e00`, `scripts/veste.py`): merge, then region 2048_8192
-  rebuilt. Niederhaus next with the same kit; the bridges need a builder of their own.
 - Streets graded and drawn (`worktree-agent-a65f20e1a63034ff1`): map-wide needs a full rebuild and `road-drive`'s
   budgets set again.
 - Trees as instanced voxel models (`worktree-agent-a052213154dc4281c`, research `docs/plans/trees.md` on it): costs
