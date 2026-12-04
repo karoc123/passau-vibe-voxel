@@ -1,4 +1,4 @@
-// What a session is sent of the world (target step 4): what lies within a radius of its kind (Radii) of where its player is (their view's focus
+// What a session is sent of the world: what lies within a radius of its kind (Radii) of where its player is (their view's focus
 // and viewer, their seat's entity, the entity they follow), their own seat's entity always. A thing sent stays sent
 // until it is HOLD m further out, so one going back and forth along the edge does not blink. A session whose player is
 // nowhere (a tool's, a page's before its first view) is sent everything: one that is somewhere a moment later only

@@ -1,6 +1,6 @@
 # 0011 A craft's look is a package
 
-Status: proposed (2026-11-26). Builds on [ADR 0009](0009-layers-and-owners.md), alongside the weapon packages.
+Status: accepted. Builds on [ADR 0009](0009-layers-and-owners.md), alongside the weapon packages.
 
 ## Context
 

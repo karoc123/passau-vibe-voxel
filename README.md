@@ -295,7 +295,13 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
   gates, the decks over it kept; the Kachlet's locks are their chambers' water overrides; the Hals weir on the Ilz, a
   line in OSM, as a band along its bridge: three fixed crests under steel flaps and a sluice gate after the Stadt
   Passau's published permit plans, the weir turbine's hut and the headrace's walls after Commons photographs by
-  Gras-Ober (CC BY-SA 3.0), Donald Judge (CC BY 2.0) and Mattes (CC BY 3.0 de)); OSM's walls on the hill as stone
+  Gras-Ober (CC BY-SA 3.0), Donald Judge (CC BY 2.0) and Mattes (CC BY 3.0 de)); Passau Hbf, the ZOB and the Schanzl
+  built by hand (`scripts/station.py`: the station's seven parts on OSM's outlines at LoD2's heights in ochre render
+  with white pilasters, cornices and arched windows, the platforms' canopies on posts kept 4 m over the platform; the
+  ZOB's planted roof, LoD2's outline, on slanted post pairs off the bus lanes; the Schanzlturm under its copper roof
+  and corbels; the Parkhaus Schanzl's open decks), after Commons photographs by Renardo la vulpo (CC BY-SA 4.0), High
+  Contrast (CC BY 3.0 de), Simon Legner (CC BY-SA 4.0), Aconcagua (CC BY-SA 3.0) and -wuppertaler (CC BY 4.0), titles
+  in the module; OSM's walls on the hill as stone
   curtain walls and the bastions' faces built sheer; the Poststeg footbridge over the station's tracks.
 - **Labels and camera presets**: `scripts/landmarks.py` (`LABELS`, `EXTRA_LABELS`, `make_views`), plus named parks
   over 2.5 ha (`scripts/labels.py`).
