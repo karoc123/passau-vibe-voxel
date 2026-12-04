@@ -16,10 +16,9 @@ Layers, innermost first; a module imports its own layer and those inside it, not
 - **contract:** what crosses between host and client; types and constants only, all plain data.
 - **shared:** code both sides run (prediction re-runs it).
 - **domain:** the world and its rules.
-- **server:** sessions, snapshots per session, the host and its platform entries. Only the host's entries read a
-  clock, a file or a URL.
+- **server:** sessions, snapshots, the host; only its entries read a clock, a file or a URL.
 - **client:** the link to a host; never imports domain or server.
-- **touch:** fingers as sticks, taps and holds; knows no mode. Touch is read nowhere else.
+- **touch:** fingers as sticks, taps and holds; knows no mode, and touch is read nowhere else.
 - **presentation:** three.js, DOM and input; never imports domain or server.
 - **app:** composition and frame order; the only place that builds server and client together.
 
@@ -28,16 +27,12 @@ the table, and its baseline of old violations may only shrink.
 
 One owner per piece of state:
 
-- **World state** (entities, seats, edits, world time, tick): the domain, changed only by commands applied in a tick.
-- **Connection state** (player id, read cursors, acks): the host's session. It stamps its player on every command, so
-  a client cannot name another.
+- **World state** (entities, seats, edits, world time, tick): the domain, changed only by commands in a tick.
+- **Connection state** (player id, cursors, acks): the host's session, which stamps its player on every command.
 - **Drawn state** (interpolated poses, fades, picks): client and presentation, keyed by entity id.
 - **View state** (camera, graphics, weather look): presentation and app.
 
 Every client checks the host's hello (protocol, data build) before it sends or draws anything; its tuning is the
 host's. The host owns the time of day, the same for everyone. The page draws from snapshots in every mode. Edits
 cross as columns, not ops, so the client needs no determinism.
-
-## Consequences
-
-- A new transport is a new link and a new host entry; nothing below them changes.
+A new transport is a new link and a new host entry; nothing below them changes.
