@@ -763,13 +763,15 @@ for (const [id, vt, X, type = vt, Z = 200] of cabins.filter((vt) => CABIN_AT[vt]
 // From every seat of every vehicle the view out (nav/passenger.ts, nav/ride.ts): a craft's every seat's eyes
 // (sim/seat-spec.ts seatEye; a gunner's at the mount, looking along its middle), a car's first-person view (every seat's:
 // nav/ride.ts carEyes) and every car's mount, each with the craft's or the opened car's look round it (three.js in
-// Node): looked ahead and to either side, the camera inside no solid part (a ray's first face met from behind), and to
-// its best side the world below the horizon seen past the vehicle in at least SEE_OUT of the view (the bomber's
-// passengers had the hull's top 5 cm under their eyes and its blister's roof over them, the hovercraft's rows a window
-// frame across the cabin before their eyes, the dashcam was inside the nose of the long cars)
+// Node): looked ahead and to either side, the camera inside no solid part (a ray's first face met from behind); ahead,
+// the view a seat starts with, the world below the horizon seen past the vehicle in at least AHEAD_OUT of it, and to
+// its best side in at least SEE_OUT (the bomber's passengers had the hull's top under their eyes and its blister's
+// roof over them, then, raised over the roof, the roof hid the ground ahead: 9 % seen, three quarters of the view the
+// plane; the hovercraft's rows a window frame across the cabin before their eyes, the dashcam was inside the nose of
+// the long cars)
 {
   // (a camera within a solid meets faces from behind over most of its view; a few rays may meet a single face's back)
-  const SEE_OUT = 0.3, INSIDE = 0.2;
+  const SEE_OUT = 0.3, AHEAD_OUT = 0.15, INSIDE = 0.2;
   const { craftLook } = await imp('src/view/crafts/index.ts');
   const { makeCore } = await imp('src/sim/crafts/index.ts');
   const { mountPoint } = await imp('src/sim/seats.ts');
@@ -780,25 +782,26 @@ for (const [id, vt, X, type = vt, Z = 200] of cabins.filter((vt) => CABIN_AT[vt]
   const { VEHICLE_IDS } = await imp('src/sim/vehicles.ts');
   const UP = new THREE.Vector3(0, 1, 0), caster = new THREE.Raycaster(), cam = new THREE.PerspectiveCamera(70, 16 / 9, SEAT_NEAR, 1000);
   // (share of the view from eye along fwd whose first face is met from behind; share of its part below the horizon that
-  // meets nothing)
+  // meets nothing; share of it that meets the vehicle)
   const view = (meshes, eye, fwd) => {
     cam.position.copy(eye);
     cam.lookAt(eye.clone().add(fwd));
     cam.updateMatrixWorld(true);
-    let n = 0, inside = 0, low = 0, out = 0;
+    let n = 0, inside = 0, low = 0, out = 0, hid = 0;
     for (let i = 0; i < 32; i++) for (let j = 0; j < 18; j++) {
       caster.setFromCamera(new THREE.Vector2((i + 0.5) / 16 - 1, (j + 0.5) / 9 - 1), cam);
       const h = caster.intersectObjects(meshes, false)[0], d = caster.ray.direction;
       n++;
+      if (h) hid++;
       if (h && h.face.normal.clone().transformDirection(h.object.matrixWorld).dot(d) > 0) inside++;
       if (d.y < 0) { low++; if (!h) out++; }
     }
-    return { inside: inside / n, out: low ? out / low : 1 };
+    return { inside: inside / n, out: low ? out / low : 1, hid: hid / n };
   };
   // ahead along fwd and 90 degrees to either side (a seat's view is looked round); a gun's along its aim alone
   const judge = (meshes, eye, fwd, round) => {
     const looks = (round ? [0, Math.PI / 2, -Math.PI / 2] : [0]).map((a) => view(meshes, eye, fwd.clone().applyAxisAngle(UP, a)));
-    return { inside: Math.max(...looks.map((l) => l.inside)), out: Math.max(...looks.map((l) => l.out)) };
+    return { inside: Math.max(...looks.map((l) => l.inside)), out: Math.max(...looks.map((l) => l.out)), ahead: looks[0] };
   };
   // the opaque meshes drawn (a look's level of detail as for an eye at eye), both sides of their faces met
   const opaque = (root, eye) => {
@@ -818,10 +821,12 @@ for (const [id, vt, X, type = vt, Z = 200] of cabins.filter((vt) => CABIN_AT[vt]
     return meshes;
   };
   const bad = [], seen = [];
-  const verdict = (what, { inside, out }) => {
-    seen.push(`${what} ${Math.round(100 * out)}%`);
-    if (inside > INSIDE) bad.push(`${what}: the camera inside it (${Math.round(100 * inside)}% of the view)`);
-    else if (out < SEE_OUT) bad.push(`${what}: ${Math.round(100 * out)}% of the world below the horizon seen`);
+  const pc = (v) => `${Math.round(100 * v)}%`;
+  const verdict = (what, { inside, out, ahead }) => {
+    seen.push(`${what} ${pc(out)}`);
+    if (inside > INSIDE) bad.push(`${what}: the camera inside it (${pc(inside)} of the view)`);
+    else if (ahead.out < AHEAD_OUT) bad.push(`${what}: ahead ${pc(ahead.out)} of the world below the horizon seen, ${pc(ahead.hid)} of the view its own vehicle`);
+    else if (out < SEE_OUT) bad.push(`${what}: ${pc(out)} of the world below the horizon seen to its best side`);
   };
   for (const [type, seats] of Object.entries(SEATS.craft)) {
     const core = makeCore(type, DEFAULT_TUNING.crafts);
@@ -861,7 +866,7 @@ for (const [id, vt, X, type = vt, Z = 200] of cabins.filter((vt) => CABIN_AT[vt]
       verdict(`${id} ${q.role} ${q.index} at its ${q.mount.weapon}`, judge(opaque(root, new THREE.Vector3(m.x, m.y, m.z)), new THREE.Vector3(m.x, m.y, m.z), new THREE.Vector3(a.x, a.y, a.z), false));
     }
   }
-  check(bad.length === 0 && seen.length > 40, `from every seat of every vehicle the camera is in no solid part and sees out, the world below the horizon at least ${100 * SEE_OUT}% to its best side (${bad.join('; ') || `${seen.length} views`})`);
+  check(bad.length === 0 && seen.length > 40, `from every seat of every vehicle the camera is in no solid part and sees out past its vehicle, of the world below the horizon at least ${100 * AHEAD_OUT}% ahead and ${100 * SEE_OUT}% to its best side (${bad.join('; ') || `${seen.length} views`})`);
 }
 
 host.dispose();

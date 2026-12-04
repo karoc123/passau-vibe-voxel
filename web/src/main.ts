@@ -853,7 +853,7 @@ renderer.setAnimationLoop(frameLoop({
 }, t0, () => prefs.fps));
 hook('__menu', { menu, prefs, fps: () => perf.fps, tags: nameTags });
 
-hook('__three', { camera, controls, nav, bar, scene, renderer, flyTo: goTo.flyTo, setHour: dayWeather.setHour, setDay: dayWeather.setDay, setWeather: dayWeather.setWeather, map, daylight, post, budget,
+hook('__three', { THREE, camera, controls, nav, bar, scene, renderer, flyTo: goTo.flyTo, setHour: dayWeather.setHour, setDay: dayWeather.setDay, setWeather: dayWeather.setWeather, map, daylight, post, budget,
   // the detail, as the visitor would set it (tools)
   level: () => gfx.now.detail, setLevel: (l: number) => { const c = { detail: Math.max(0, Math.min(1, l)) }; gfx.set(c); applyGfx(c); gfxPanel.show(); }, city: () => city, prepass: () => prepass, gfx,
   // any graphics setting, as the visitor would set it (tools)

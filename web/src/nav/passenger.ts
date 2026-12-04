@@ -271,7 +271,9 @@ export class PassengerMode implements PlayerCraft {
 
   place(dt: number) {
     const R = this.riding;
-    const p = R?.ref.kind === 'car' ? this.poseNow() : this.last;
+    // (where it is drawn this frame: the pose update() kept is the frame before's, which a fast plane has left metres
+    // behind, the eyes then inside its hull)
+    const p = (R && !this.out ? this.poseNow() : null) ?? this.last;
     if (!R || !this.ownsCamera || !p) return;
     const v = VIEW[R.type] ?? VIEW.hovercraft;
     this.yaw = followAngle(this.yaw, p.h, 4, dt);
