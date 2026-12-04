@@ -2,14 +2,18 @@ import * as THREE from 'three';
 
 import type { World } from '../core/world';
 import { CRAFT_SCALE } from '../sim/craft/craft-motion';
+import { modelHalf, VEHICLE_IDS, VEHICLES } from '../sim/vehicles';
 import { craftShow } from './crafts';
 import { typeMeshes, vehicleMats } from './meshes';
+import { NEAR_LOOKS } from './near-cars';
 
 // ?showroom: the vehicles with a finer look near the camera, each beside its far look, round the view's first target,
-// so that the two levels are judged side by side in the game's own light: the car (closed, and opened as one a player
-// sits in) in front, the helicopter behind.
+// so that the two levels are judged side by side in the game's own light: each road vehicle's finer look closed, opened
+// (as one a player sits in) and its far look in a row facing +z, the types in rows of COLS from the target back (their
+// order in sim/vehicles.ts), the helicopter behind them.
 
 const RED = new THREE.Color('#9b2a24'), BLUE = new THREE.Color('#24467a'), TAIL = new THREE.Color(0.55, 0.06, 0.05);
+const COLS = 4, CELL = 13, GAP = 4;
 
 export class Showroom {
   readonly group = new THREE.Group();
@@ -17,20 +21,28 @@ export class Showroom {
 
   constructor(at: THREE.Vector3) {
     const mats = vehicleMats(new THREE.MeshBasicMaterial({ color: 0xfff3dd })), m = new THREE.Matrix4();
-    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.6), one = new THREE.Vector3(1, 1, 1);
-    ([['near', false, RED, -5], ['near', true, BLUE, 0], ['far', false, RED, 5]] as const).forEach(([level, open, paint, dx]) => {
-      const V = typeMeshes('car', level, open, 1, mats), holder = new THREE.Group();
-      V.body.setMatrixAt(0, m.compose(new THREE.Vector3(), q, one));
-      V.body.setColorAt(0, paint);
-      V.tail.setColorAt(0, TAIL);
-      const meshes: THREE.InstancedMesh[] = [V.body, V.dark, V.head, V.tail];
-      if ('pane' in V) meshes.push(V.pane as THREE.InstancedMesh);
-      for (const o of meshes) o.count = 1;
-      holder.add(...meshes);
-      this.spot(holder, at.x + dx, at.z, 0);
-    });
+    const types = VEHICLE_IDS.filter((id) => NEAR_LOOKS[id]);
+    let row = 0;
+    for (let i = 0; i < types.length; i += COLS) {
+      const ids = types.slice(i, i + COLS), depth = Math.max(...ids.map((id) => VEHICLES[id].len)) + GAP;
+      ids.forEach((id, j) => {
+        const t = VEHICLES[id], step = 2 * modelHalf(t).x + 1.4, own = t.paint ? new THREE.Color(t.paint) : null;
+        ([['near', false, own ?? RED, -step], ['near', true, own ?? BLUE, 0], ['far', false, own ?? RED, step]] as const).forEach(([level, open, paint, dx]) => {
+          const V = typeMeshes(id, level, open, 1, mats), holder = new THREE.Group();
+          V.body.setMatrixAt(0, m.identity());
+          V.body.setColorAt(0, paint);
+          V.tail.setColorAt(0, TAIL);
+          const meshes: THREE.InstancedMesh[] = [V.body, V.dark, V.head, V.tail];
+          if ('pane' in V) meshes.push(V.pane as THREE.InstancedMesh);
+          for (const o of meshes) o.count = 1;
+          holder.add(...meshes);
+          this.spot(holder, at.x + (j - (COLS - 1) / 2) * CELL + dx, at.z - row - depth / 2, 0);
+        });
+      });
+      row += depth;
+    }
     // (the helicopter's look: its finer level forced on the left, its far one on the right)
-    for (const [level, dx] of [[0, 3], [1, 16]] as const) {
+    for (const [level, dx] of [[0, -6], [1, 7]] as const) {
       const look = craftShow('helicopter').look();
       look.group.visible = true;
       look.group.rotation.y = 0.6;
@@ -39,7 +51,7 @@ export class Showroom {
         o.autoUpdate = false;
         o.levels.forEach((l, i) => { l.object.visible = i === Math.min(level, o.levels.length - 1); });
       });
-      this.spot(look.group, at.x + dx, at.z - 13, -1.05 * CRAFT_SCALE.helicopter);
+      this.spot(look.group, at.x + dx, at.z - row - 8, -1.05 * CRAFT_SCALE.helicopter);
     }
   }
 
