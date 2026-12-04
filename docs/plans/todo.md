@@ -1,52 +1,33 @@
 # To do
 
 Open work only. When something lands, delete its line. Owner questions are in `FRAGEN.md`. Agreed tasks sized for
-one agent each: `backlog.md` (owner 2026-12-02).
+one agent each: `backlog.md`.
 
-## Next, in this order (owner 2026-11-27)
+## Game building blocks (owner)
 
-- Game building blocks (owner 2026-11-27): a stable framework first, the game later; blocks that combine so concepts are
-  tried fast. Direction: the whole map, moving by air, water and land (a squad's chain: helicopter, paraglider, on foot,
-  speedboat), no house or alley fights. Decided: leaving a vehicle has several causes, each its own block (fuel, vehicle
-  damage, fire from guns such as air defence; maybe more); one damage model for players, vehicles and enemies; enemies
-  are NPCs on foot that also use vehicles (stationary guns besides); a seat may carry a tool (a co-pilot's job, not only
-  firing), modular, not every seat; the speedboat gets two seats. No mode-as-data layer: a concept that carries comes
-  later and turns the framework into a game. Loot and routes: not yet. NPCs: the walk run by the host too, ways found on
-  a walkable grid made round them (craters count; no pipeline nav data); today's passers-by may go. An NPC boards with a
-  player's commands and fires a player's weapons; once aboard, a vehicle's own AI may steer instead. Perception (sight
-  lines, noise) built in small steps. A helicopter lands anywhere: that stays (owner 2026-11-27). Wind and weather noted
-  for later. "Only on foot" needs no block. Order (the owner leaves it to us): NPCs on foot (built, ADR 0017, 0018:
-  guard or patrol, sight, MG, search, lives, their samples; spawners built, ADR 0022: at the Oberhaus and the Racklau
-  harbour, hits, hearing, alarms, leash; left: more spawners, the numbers tried in play); a fuel tank (built,
-  ADR 0020, with the fuel can; the minutes halved again after play; left: the minutes tried in play); the gunner built
-  (ADR 0019; left: the swing's numbers tried in play), no scout; the grappling hook built (ADR 0029; left: the numbers
-  tried in play); NPCs in vehicles only once enemies on foot have been seen and played; air defence (owner 2026-11-27):
-  no zones, a gun with a sight line, manned by an NPC, a player may take a gun won, it fires at whatever its mount can
-  aim at, a reaction time and tracers warn (owner: at a
-  chosen place such as the Feste Oberhaus, not spread over the map; built: ADR 0023's lookout, and ADR 0038's
-  anti-aircraft gun in its place at the Oberhaus; left: their numbers tried in play). The combat plane built for a
-  player (ADR 0021; left: its numbers and the swing tried in play; dogfights later, not ruled out; bombs and rockets not
-  yet). The enemy plane built (ADR 0027: the Oberhaus spawner's alarm calls one, it passes at every player; left: its
-  numbers and its feel tried in play at the Oberhaus, boarding a moored plane at the shore, the pilot bailing out on a
-  paraglider, an NPC on a seat as a body of its own). The military helicopter built (ADR 0024: bigger, four seats, two
-  door guns, no pilot's gun, no hover hold, a co-op craft, sandbox only; today's helicopter a two-seater; left: its
-  numbers, the swing and the drawn tilt against the level mount tried in play, firing from a pass at speed, a place on
-  the map such as the Oberhaus once the spawner is cleared, NPC door gunners later). Health and damage built (ADR 0015);
-  left of it: the numbers tried in play (a hard landing or a drone's bump may wreck too readily). Placed vehicles built
-  as a first draft (ADR 0016, 0039; how and where not yet refined with the owner, expect changes); left of it: the draw
-  cost of a dozen standing crafts on the phone (drawn out to 1.2 km, also on a phone), the numbers (wake 150 m and 3 s
-  ahead, refill 300 s) tried in play. A helicopter stands on a vessel's deck (carried by the host; the page's run ahead
-  sets it down but does not carry it: corrected each snapshot); the other crafts meet a deck as a wall.
-- Roads by algorithm, for any map: measured (`road-drive`); rebuilt 2026-12-03 with the road faults fixed (deck ends,
-  pits, a stray asphalt voxel, kinked deck lanes), then with the drawn street network: bumps 26, edges 16, tilt 40,
-  steep 77, tight 284 (narrower class widths nudge lanes: bends just over 0.5 g). What is left: `roads.md`.
-- Traffic gridlock: the double signalled junction at map 6400,2735 (nodes 389/390, a 13.8 m link) locks box-busy for 1.5-4 min at 17:00.
-- Roofs: rule buildings (`scripts/roofs.py`), the owner picked the look `slopes` (2026-11-27), on in the map config
-  and in the committed map (rebuilt 2026-11-27); for the owner to look at in the viewer. Not smoothed.
-- 0.5 m blocks: not pursued (owner 2026-11-27: little gain for 3x the cost).
+A stable framework first, the game later: blocks that combine, so concepts are tried fast. The whole map, moving by
+air, water and land; no house or alley fights. Loot and routes wait for a concept.
 
-Decided: desktop first, the phone must keep running well (the owner tests on it); the traffic sim is frozen (fixes
-only); meadows and roofs are never smoothed; the world ticks at 30 Hz.
+Numbers to try in play: the enemies on foot and their spawners; the fuel tank's minutes; the gunner's swing; the
+grappling hook; the lookout and the anti-aircraft gun at the Oberhaus; the combat plane and its swing; the enemy plane
+and its feel at the Oberhaus; the military helicopter's swing and its drawn tilt against the level mount; health and
+damage (a hard landing or a drone's bump may wreck too readily); placed vehicles' wake and refill.
+
+Open:
+- More spawners. NPCs in vehicles only once enemies on foot have been seen and played.
+- Perception (sight lines, noise) in small steps.
+- The enemy plane: boarding a moored plane at the shore, the pilot bailing out on a paraglider, an NPC on a seat as a
+  body of its own.
+- The military helicopter: firing from a pass at speed, a place on the map once the Oberhaus spawner is cleared, NPC
+  door gunners.
+- Placed vehicles: how and where, refined with the owner; the draw cost of many standing crafts on the phone.
+- Dogfights later, not ruled out. Wind and weather later.
+- Roads by algorithm, for any map: what is left is in `roads.md`.
+- Traffic gridlock: the double signalled junction at map 6400,2735 locks box-busy for minutes in the evening rush.
+- Roofs: the rule buildings' `slopes` look is on, for the owner to look at in the viewer.
+
+Standing rules: desktop first, and the phone must keep running well (the owner tests on it); the traffic sim is
+frozen (fixes only); meadows and roofs are never smoothed.
 
 ## The map's look (owner 2026-12-03)
 
@@ -56,16 +37,14 @@ expensive.
 Then: the play places (6-10, proposed, the owner votes); the house kit at the owner's street once the style is
 picked; the quarters' identity after that (not every settlement a highlight).
 
-## Airfields (candidates; two built in `scripts/airfields.py`, the owner may switch; strips levelled, 1:2 banks)
-- Built, paved: **Oberstadel** (-1992,-723), 500 m, runway 06/24, 1.8 % (relief 14 m), no trees, no house in either approach, a power line 440 m past the WSW end, a farm ~60 m off the middle; 4.2 km from the Dom. `?cam=-1992,260,-403,-1992,98,-723`
-- Built, grass: **Schalding r. d. Donau** by the A3 rest area (-5713,-796), 400 m, runway 15/33, 2.5 % (relief 14 m), houses 195 m past the NNW end and 315 m past the SSE end, a farm ~80 m off the SSE end, map edge 495 m NNW; 7.8 km from the Dom, 3.7 km from Oberstadel. `?cam=-5713,224,-476,-5713,64,-796`
+## Airfields
 
-## The zombies branch taken over, step by step (owner 2026-12-01)
+- The two built strips (Oberstadel, paved; Schalding by the A3 rest area, grass) are for the owner to look at; he may
+  switch them.
 
-Steps 1–4 and 6 landed (sim base, world controls, equipment, enemy packages with crouching, injury, windup and
-knockback; the zombies' bystanders).
-- Step 5, a plan of its own (owner 2026-12-02): the gamemaster through the controls (`gamemaster.md`): the director (kinds weighted by escalation), waves
-  (bells, sirens), the outbreak's timer and escalation (crowd thinned, street lights out by sector).
+## The gamemaster (owner)
+
+- The gamemaster through the controls: `gamemaster.md`.
 
 ## Now: the server (ADR 0041)
 
