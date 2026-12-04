@@ -2,13 +2,15 @@ import * as THREE from 'three';
 import type { CraftView } from '../../client/sim-client';
 import type { CraftFamilies, CraftType } from '../../sim/contract/ids';
 import type { CoreOf } from '../../sim/crafts';
+import type { Mount } from '../../sim/seat-spec';
 
 // A craft type's look is a package of its own (view/crafts/<type>/, listed once in index.ts): its model and what
 // moves on it. The same draw runs for the craft the local player flies (its shell), another player's and one left in
 // the world (crafts-view.ts), so a rotor or a fan that turns is the package's business alone.
 
 /** what a frame gives every look: s since the last, between the world's last two ticks (alpha), 0 day .. 1 night, ms */
-export interface CraftFrame { dt: number; alpha: number; night: number; now: number }
+/** mount: the one on this craft the page's player looks out from (a look leaves out what is in front of their eyes) */
+export interface CraftFrame { dt: number; alpha: number; night: number; now: number; mount?: Mount }
 
 export interface CraftLook<K extends CraftType = CraftType> {
   /** what the look adds to the scene (hidden until drawn) */

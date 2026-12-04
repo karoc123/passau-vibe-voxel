@@ -21,6 +21,8 @@ export interface WeaponView {
   update(dt: number, eye: THREE.Vector3): void;
   /** a new model of the gun in the hand (m): the hand at its origin, the barrel along +z, up +y */
   model?(): THREE.Object3D;
+  /** its model is in the page's player's hands at a mount too (what they let go of there), not only on foot */
+  readonly handAtMount?: true;
   /** Apply a player's active attack to the weapon model in their hand. */
   pose?(player: string, model: THREE.Object3D, held: boolean): void;
 }

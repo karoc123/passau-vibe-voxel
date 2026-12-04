@@ -5,7 +5,7 @@ import type { SimClient } from '../client/sim-client';
 import type { CraftType, EntityRef } from '../sim/contract/ids';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import { makeCore } from '../sim/crafts';
-import type { PlaneDrawn } from '../sim/craft/plane-core';
+import { planeNose, type PlaneDrawn } from '../sim/craft/plane-core';
 import { CRAFT_SCALE } from '../sim/craft/craft-motion';
 import { VoxelCollision } from '../sim/craft/voxel-collision';
 import { ChaseRig, clearShare, followAngle } from './chase-rig';
@@ -159,6 +159,8 @@ export class PassengerMode implements PlayerCraft {
 
   get mountView() { return !!this.gun && !this.out; }
 
+  get mounted() { return this.gun && this.ownsCamera ? this.gun.weapon : null; }
+
   private get ownsCamera() { return !!this.riding && !this.out && (this.riding.ref.kind === 'craft' || this.mountView); }
 
   private seats(r: Riding) {
@@ -280,8 +282,9 @@ export class PassengerMode implements PlayerCraft {
     const gun = this.gun;
     this.near(this.seatView || !!gun);
     if (gun) {
-      // (at the mount, where the host's shot leaves from, looking along the aim)
-      const e = mountPoint(gun, p), a = aimDir(this.aim.h, this.aim.pitch);
+      // (at the mount, where the host's shot leaves from, looking along the aim; on a plane pitched and rolled with its
+      // nose as drawn, so the eyes stay in the look's nose and not in its glass or walls)
+      const e = mountPoint(gun, p.attitude ? planeNose({ p, fwd: p.attitude.fwd, up: p.attitude.up }) : p), a = aimDir(this.aim.h, this.aim.pitch);
       this.pos.set(e.x, e.y, e.z);
       this.at.copy(this.pos).add(this.off.set(a.x, a.y, a.z));
       fov = 70;

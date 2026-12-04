@@ -58,9 +58,9 @@ const AIRCRAFT = Object.fromEntries(PLANES.map((id): [AircraftId, Aircraft] => {
 })) as Record<AircraftId, Aircraft>;
 // the first in the panel: in the air where the camera is, or afloat on the river nearest the view
 const FIRST = PLANES[0];
-// offered in the menu's Debug alone, in the air where the camera is (owner 2026-12-03); else it is met at its stand on
-// an airfield's runway
-const DEBUG_ONLY: readonly AircraftId[] = ['bomberPlane'];
+// started from the menu in the air where the camera is, not on the ground under the view: too long a run to lift off
+// (owner 2026-12-04)
+const AIR_START: readonly AircraftId[] = ['bomberPlane'];
 
 const readInvert = () => { try { return localStorage.getItem(INVERT_KEY) === '1'; } catch { return false; } };
 
@@ -122,9 +122,7 @@ export class PlaneMode implements PlayerCraft {
     const first = AIRCRAFT[FIRST];
     this.enterButton = P.button({ group: 'Air', name: first.name, id: FIRST }, () => this.toggle(false, first));
     this.enterWater = P.button({ group: 'Air', name: `${first.name} on the river`, id: FIRST }, () => this.toggle(true, first));
-    this.enterOthers = PLANES.slice(1).map((id) => DEBUG_ONLY.includes(id)
-      ? ctx.debug({ group: 'Air', name: AIRCRAFT[id].name, id }, () => this.toggle(false, AIRCRAFT[id], true))
-      : P.button({ group: 'Air', name: AIRCRAFT[id].name, id }, () => this.toggle(false, AIRCRAFT[id])));
+    this.enterOthers = PLANES.slice(1).map((id) => P.button({ group: 'Air', name: AIRCRAFT[id].name, id }, () => this.toggle(false, AIRCRAFT[id], AIR_START.includes(id))));
     this.telemetry = P.line('telemetry');
     this.rig = new ChaseRig(camera);
     this.use(first);

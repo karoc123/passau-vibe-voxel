@@ -8,7 +8,7 @@
 // in the background, emulated: headless Chrome keeps every page shown), holds its world still and goes on from there
 // when shown again; its menu's Graphics set a lower detail (a lower budget, kept over a fresh load) and the
 // illustrated look (a reload, kept over a fresh load, and back), and its Time & weather 22:00 (night). A's menu's
-// Debug puts A at the wheel of an armoured car, then into the bomber plane, in the air (each offered there alone).
+// Debug puts A at the wheel of an armoured car (offered there alone), its Vehicles into the bomber plane, in the air.
 // usage (in web/): node tools/menu.mjs [-v] [--headed]; prints PASS/FAIL lines
 import fs from 'node:fs';
 import path from 'node:path';
@@ -300,16 +300,16 @@ const inArmoured = await A.waitForFunction(() => {
 }, null, { timeout: 30000 }).then((h) => h.jsonValue(), () => null);
 check(inArmoured && !carInVehicles, `the menu's Debug puts A at the wheel of an armoured car (${JSON.stringify(inArmoured)}); the Vehicles offer none`);
 
-// the bomber plane from the menu's Debug (there alone, not among the Vehicles): A in it, in the air where the view is
+// the bomber plane from the menu's Vehicles (too long a run to lift off under the view): A in it, in the air where the
+// view is
 await A.keyboard.press('Escape');
-await A.click('#menu [role=tab]:has-text("Debug")');
-await A.click('#menu [role=tabpanel]:not([hidden]) button:has-text("Bomber plane")');
-const inVehicles = await A.evaluate(() => [...document.querySelectorAll('#menu .garage button')].some((b) => b.textContent.includes('Bomber plane')));
+await A.click('#menu [role=tab]:has-text("Vehicles")');
+await A.click('#menu [role=tabpanel]:not([hidden]) button.tile:has-text("Bomber plane")');
 const inBomber = await A.waitForFunction(() => {
   const c = window.__sim.craftOf();
   return c?.type === 'bomberPlane' && c.core.flight.aloft && window.__sim.seat()?.role === 'pilot' && !window.__menu.menu.isOpen() && { y: Math.round(c.core.pose.y), mode: window.__three.nav.mode };
 }, null, { timeout: 20000 }).then((h) => h.jsonValue(), () => null);
-check(inBomber && !inVehicles, `the menu's Debug puts A into the bomber plane, flying (${JSON.stringify(inBomber)}); the Vehicles offer none`);
+check(!!inBomber, `the menu's Vehicles put A into the bomber plane, flying (${JSON.stringify(inBomber)})`);
 
 await browser.close();
 const ok = results.every(Boolean);

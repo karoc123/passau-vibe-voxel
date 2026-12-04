@@ -128,10 +128,11 @@ export class WeaponsView {
     for (const [p, c] of this.carried) if (!here.has(p)) { c.obj.removeFromParent(); this.carried.delete(p); }
   }
 
-  /** after the frame is drawn: the weapon in the page's player's hand over it (null: none) */
-  drawHeld(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, weapon: WeaponId | null, night: number) {
+  /** after the frame is drawn: the weapon in the page's player's hand over it (null: none); mounted: the weapon of the
+   * mount they look from, drawn only if it is held there */
+  drawHeld(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, weapon: WeaponId | null, night: number, mounted = false) {
     const v = weapon ? this.views.get(weapon) : undefined;
-    if (!v?.model) return;
+    if (!v?.model || (mounted && !v.handAtMount)) return;
     let m = this.held.get(v.id);
     if (!m) this.held.set(v.id, m = v.model());
     for (const o of this.hand.children) if (o !== m) this.hand.remove(o);

@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import type { CraftView, SimClient } from '../client/sim-client';
 import type { CraftSpot as SimSpot } from '../sim/contract/commands';
 import type { CraftEvents } from '../sim/contract/crafts';
-import type { CraftId, CraftType } from '../sim/contract/ids';
+import type { CraftId, CraftType, WeaponId } from '../sim/contract/ids';
 import type { PilotInput } from '../sim/contract/inputs';
 import type { CraftWorld } from '../sim/craft/craft-core';
 import { craftOf, CRAFT_TYPES, makeCore, type CoreOf } from '../sim/crafts';
@@ -39,6 +39,8 @@ export interface PlayerCraft {
   readonly inSeat?: boolean;
   /** a road passenger at a mount aims the camera while keeping the car's ride and seat controls */
   readonly mountView?: boolean;
+  /** the weapon of the mount its camera looks from now (none: no mount, or the view elsewhere) */
+  readonly mounted?: WeaponId | null;
   /** it takes the mouse now (Nav takes it, and again after the menu): its moves turn the view (turnView; a 'ride'
    * craft's are Nav's ride look; not an aircraft's pilot's: mouseTurns) or aim a gun. Every craft a player sits in says so (owner 2026-11-27: a vehicle that
    * leaves the mouse free felt broken); not one a player flies from afar */
