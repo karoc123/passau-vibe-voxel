@@ -1,6 +1,7 @@
 # Lines: rails and pitch markings drawn as strips
 
-A concept, nothing built. The prototype it rests on is commit `d0bc5ffd0` (reverted in the next one).
+Step 1 is built (`scripts/lines.py`, `lines.json`, `web/src/core/lines-data.ts`); the voxels are still painted. The
+prototype it rests on is commit `d0bc5ffd0` (reverted in the next one).
 
 ## Today
 
@@ -39,15 +40,21 @@ tiles' material, so night, wet, the seasons and both looks come along.
 
 ## Steps (one agent each)
 
-1. Pipeline: a step beside the streets' one writes the lines (kind, points; rails on the ground and on bridge
-   decks, pitch outlines, the tennis template); `voxelize.py` stops painting rails and pitch lines into the exported
-   ground but keeps its own rail mask (the station, the trees' and the decks' rules read it). The regions with rails
-   or pitches are rebuilt (about 300 of 2,571 nodes change): the owner asks for that rebuild.
-2. Viewer: the strips, laid with the streets' strips (same node bookkeeping, budget, reach, edits: a piece whose
-   ground an edit moved is not drawn), pieces of one height merged, a pitch line taking its ground's snow cover.
-   A shot gate over the station and one court.
-3. Only if wanted: soccer templates (halfway line, circle, boxes), lane and stop lines on the drawn carriageways,
-   fences and guard rails as thin upright strips (7 km and 1.3 km mapped; walls and hedges stay voxels).
+1. Done: `scripts/lines.py` writes `lines.json` (tracks as centrelines on the ground and on decks, pitch outlines
+   0.5 m inside the mapped edge, the tennis template where a pitch's rectangle holds one court: 12 of 21). The
+   painting stays until step 2 draws, so no track is ever invisible; `voxelize.py` is untouched because any change to
+   it marks every region changed.
+2. Viewer: the strips (decoded by `lines-data.ts`), laid with the streets' strips (same node bookkeeping, budget,
+   reach, edits: a piece whose ground an edit moved is not drawn), pieces of one height merged, a pitch line taking
+   its ground's snow cover, rails ~10 cm high (owner), sleepers every 1.2 m. With it, `voxelize.py` stops painting
+   `rails`, `bridge_rails` and `pitch_lines` into the exported ground (it keeps its rail mask) and imports
+   `lines.py`'s rules (TRACKS, `marked`), which today copy its own. Then the regions the lines touch are rebuilt
+   (`JUST=` these 33: 0_0,0_1024,0_2048,0_4096,0_5120,1024_1024,1024_2048,1024_5120,1024_6144,1024_8192,2048_2048,
+   2048_3072,2048_4096,2048_5120,2048_6144,2048_7168,2048_8192,2048_9216,3072_2048,3072_3072,3072_4096,3072_5120,
+   3072_6144,3072_7168,3072_8192,3072_9216,4096_2048,4096_3072,4096_4096,4096_5120,4096_6144,5120_2048,5120_6144;
+   333 nodes of 2,571). A shot gate over the station and one court.
+3. Only if wanted: fences and guard rails as thin upright strips (backlog 25). No soccer template, no road markings
+   (owner).
 
 ## Open questions (owner)
 

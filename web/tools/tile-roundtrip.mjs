@@ -1,4 +1,4 @@
-// The node file's format end to end: scripts/tile_roundtrip.py writes a synthetic node (tiles.column_runs,
+// The node file's format end to end (and lines.json's, below): scripts/tile_roundtrip.py writes a synthetic node (tiles.column_runs,
 // tilefile.write) and what it holds, src/tile-data.ts decodeTile reads it back; every column's ground and runs, the
 // planes, buildings, fields and room spans compared (roomOffsets: each column's), and the two sides' N (tilefile.N,
 // TILE_N); the same node without its room section decodes to the same, rooms null; with sections decodeTile does not
@@ -115,6 +115,22 @@ for (const [file, withRooms, withExtra] of [['tile.bin', true, false], ['tile_no
   if (RF.roofField(2, { counts, runs: new Uint16Array(runs), roofCaps: null }) !== null) fail('roofField without a section: not null');
 }
 
+// lines.json (scripts/lines.py encode, core/lines-data.ts decodeLines): the kinds named alike, every known line's
+// points to the centimetre, the record of an unknown kind left out
+{
+  const LD = await imp('src/core/lines-data.ts');
+  const exp = JSON.parse(fs.readFileSync(path.join(dir, 'lines_expected.json'), 'utf8'));
+  const got = LD.decodeLines(JSON.parse(fs.readFileSync(path.join(dir, 'lines.json'), 'utf8')));
+  if (JSON.stringify(exp.kinds) !== JSON.stringify(LD.LINE_KIND)) fail(`line kinds: lines.py ${JSON.stringify(exp.kinds)}, lines-data.ts ${JSON.stringify(LD.LINE_KIND)}`);
+  if (got.length !== exp.lines.length) fail(`lines: ${got.length} decoded, not ${exp.lines.length}`);
+  exp.lines.forEach((w, i) => {
+    const g = got[i];
+    if (!g || g.kind !== w.kind) return fail(`line ${i}: kind ${g?.kind}, not ${w.kind}`);
+    same(`line ${i} x (cm)`, [...g.x].map((v) => Math.round(v * 100)), w.x);
+    same(`line ${i} y (cm)`, [...g.y].map((v) => Math.round(v * 100)), w.y);
+  });
+}
+
 // the ids the tiles hold: the palette registry parses, keeps every colour it had at its id and has none twice
 // (scripts/palette_check.py, against HEAD and where the branch left main)
 try {
@@ -149,4 +165,4 @@ if (bad.length) {
   process.exit(1);
 }
 fs.rmSync(dir, { recursive: true, force: true });
-console.log(`tile round trip: ok (${S * S} columns, ${nruns} runs, ${exp.rooms.length / 4} room spans; without the room section; written before rivr; with extra sections ${Object.keys(exp.extra).sort().join(' ')}; caps and their liveness; roof; registries agree; paved and road ids agree; palette append-only)`);
+console.log(`tile round trip: ok (lines.json; ${S * S} columns, ${nruns} runs, ${exp.rooms.length / 4} room spans; without the room section; written before rivr; with extra sections ${Object.keys(exp.extra).sort().join(' ')}; caps and their liveness; roof; registries agree; paved and road ids agree; palette append-only)`);
