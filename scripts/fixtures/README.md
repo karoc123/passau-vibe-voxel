@@ -13,9 +13,8 @@ must hold no water.
 ## Gotchas
 
 Some general checks fail on main for a fixture as a whole, outside its local defects; compare with main before
-blaming a change. The LoD2 ratio measures how many outlines were shifted among those already
-matched to LoD2. The lower ratios in Gaißa and Kachlet describe fewer shifts,
-while the checks on the share of building cells using LoD2 roofs pass.
+blaming a change. The LoD2 ratio counts the outlines shifted among those already matched to LoD2, so a low ratio
+means fewer shifts, not a failure of the LoD2 roofs.
 
 A full fixture `build` runs `phenology.py` after voxelization. On Gaißa, its
 iNaturalist query yielded no observations for the fixture's urban tree genera.
