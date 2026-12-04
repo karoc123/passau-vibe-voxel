@@ -62,8 +62,10 @@ const parked = T.parkAgain({ len: 4.6, bus: false, col: '#888888' }, { x: 20, y:
 things.push(['a parked car (no body)', { x: 20, z: ROW }, carY(parked)]);
 
 // the launcher's craters (r 3 m) at map points, handed to the host as its blasts' are, 40 a tick
+// (the host's own left out: the planes put down empty crash onto the deck at their flying speed, which breaks it under
+// them, sim/world-sim.ts crashCrater; here the deck goes only when these take it away under everything at once)
 const frame = frameOf(data.meta), take = sim.takeDamage.bind(sim), craters = [];
-sim.takeDamage = () => [...take(), ...craters.splice(0, 40)];
+sim.takeDamage = () => { take(); return craters.splice(0, 40); };
 const crater = (x, y, z) => {
   const [col, row] = mapToGrid(frame, Math.floor(x), Math.floor(z));
   craters.push({ player: watcher.player, op: { kind: 'sphere', col, row, z: cellToAbsZ(frame, y), r: 3, colour: 0 } });
