@@ -78,6 +78,10 @@ export class StandsView {
     const n = this.list.filter((s) => s.type === type).length;
     this.pose(type, look, core, { x: 0, y: 0, z: 0, h: 0 });
     const inv = place.matrixWorld.clone().invert(), parts: THREE.BufferGeometry[] = [];
+    // (a look with levels of detail baked at its coarsest: a far stand is seen from afar)
+    const finer: THREE.Object3D[] = [];
+    place.traverse((o) => { if (o instanceof THREE.LOD) for (const l of o.levels.slice(0, -1)) if (l.object.visible) finer.push(l.object); });
+    for (const o of finer) o.visible = false;
     place.traverseVisible((o) => {
       const m = o as THREE.Mesh, mat = m.material as THREE.MeshStandardMaterial;
       if (!m.isMesh || Array.isArray(mat) || mat.transparent || !mat.color) return;
@@ -93,6 +97,7 @@ export class StandsView {
       out.setAttribute('color', new THREE.BufferAttribute(col, 3));
       parts.push(out.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)));
     });
+    for (const o of finer) o.visible = true;
     look.hide();
     const mesh = new THREE.InstancedMesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), Math.max(1, n));
     mesh.count = 0;

@@ -9,7 +9,8 @@
 // - Every figure drawn as part of a look is the figure's size: a vehicle's rider (its clothes, sim/vehicles.ts WEAR) no
 //   longer and no wider than the passer-by's torso and no taller than its shoulders, a craft's own pilot (a group named
 //   'figure') no taller than the figure.
-// Prints the traffic's triangles and meshes a type (its draw cost).
+// A look with levels of detail (a craft's THREE.LOD, a vehicle type's finer look near the camera) is checked at each.
+// Prints the traffic's triangles and meshes a type and every craft's a level (their draw cost).
 // usage (in web/): node tools/looks.mjs [-v]; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp } from './lib.mjs';
@@ -102,15 +103,18 @@ function exposed(occ, ax, s, c, u0, u1, v0, v1) {
 }
 
 const scene = new THREE.Scene(), M = new LifeMeshes(scene, []);
+const tris = (m) => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position?.count ?? 0) / 3;
 scene.updateMatrixWorld(true);
 const parts = (V, open) => [V.body, V.dark, V.head, V.tail, ...(open ? [V.pane] : [])];
 const named = (list, names) => list.map((m, i) => Object.assign(m, { name: names[i] }));
 
 // the vehicles, the ships, the crafts, the figures and the bike: nothing flickers
 const looks = [];
-for (const id of VEHICLE_IDS) {
-  looks.push([`${id} (traffic)`, named(parts(M.vehicles[id]), ['paint', 'fixed', 'head', 'tail'])]);
-  looks.push([`${id} (opened)`, named(parts(M.open[id], true), ['paint', 'fixed', 'head', 'tail', 'pane'])]);
+// (every level a type is drawn at: its boxes, and its finer look near the camera where it has one, view/near-cars.ts)
+const levels = (id) => [['', M.vehicles[id], M.open[id]], ...(M.near[id] ? [[' near', M.near[id].closed, M.near[id].open]] : [])];
+for (const id of VEHICLE_IDS) for (const [level, closed, open] of levels(id)) {
+  looks.push([`${id}${level} (traffic)`, named(parts(closed), ['paint', 'fixed', 'head', 'tail'])]);
+  looks.push([`${id}${level} (opened)`, named(parts(open, true), ['paint', 'fixed', 'head', 'tail', 'pane'])]);
 }
 looks.push(['passer-by', named([M.legs, M.torso], ['legs', 'torso'])], ['bike', [M.bike]]);
 // a ship's meshes in their order: hull, accent, lit windows, dark windows (boats.ts kind()), four a ship; a window
@@ -120,13 +124,27 @@ for (const [s, name] of [[0, 'cruise ship'], [4, 'excursion boat']]) {
   looks.push([`${name} (windows lit)`, named([ships[s], ships[s + 1], ships[s + 2]], ['hull', 'accent', 'windows'])]);
   looks.push([`${name} (windows dark)`, named([ships[s], ships[s + 1], ships[s + 3]], ['hull', 'accent', 'windows'])]);
 }
+// (a look with levels of detail (THREE.LOD) checked level by level: each drawn alone, with what is outside the levels)
+function lodLevels(g) {
+  const lods = [];
+  g.traverse((o) => { if (o.isLOD) lods.push(o); });
+  const n = Math.max(1, ...lods.map((l) => l.levels.length));
+  return Array.from({ length: n }, (_, i) => {
+    const meshes = [], left = new Set(lods.flatMap((l) => l.levels.filter((_, j) => j !== Math.min(i, l.levels.length - 1)).map((v) => v.object)));
+    const walk = (o) => { if (left.has(o)) return; if (o.isMesh) meshes.push(o); o.children.forEach(walk); };
+    walk(g);
+    return [n > 1 ? ` (level ${i})` : '', meshes];
+  });
+}
+const craftCost = [];
 for (const type of CRAFT_TYPES) {
   const look = craftLook(type), g = look.group;
   g.visible = true;
   g.updateMatrixWorld(true);
-  const meshes = [];
-  g.traverse((o) => { if (o.isMesh) meshes.push(o); });
-  looks.push([type, meshes]);
+  for (const [level, meshes] of lodLevels(g)) {
+    looks.push([`${type}${level}`, meshes]);
+    craftCost.push(`${type}${level}: ${meshes.reduce((s, m) => s + tris(m), 0)} triangles in ${meshes.length} meshes (${meshes.filter((m) => m.castShadow).length} casting a shadow)`);
+  }
 }
 for (const [name, meshes] of looks) {
   const f = fights(meshes);
@@ -154,10 +172,10 @@ function glassSeen(meshes, dir) {
   return n;
 }
 const DIRS = { ahead: new THREE.Vector3(0, 0, -1), behind: new THREE.Vector3(0, 0, 1), left: new THREE.Vector3(-1, 0, 0), right: new THREE.Vector3(1, 0, 0) };
-for (const id of VEHICLE_IDS) {
-  const seen = Object.entries(DIRS).map(([side, d]) => [side, glassSeen(parts(M.vehicles[id]), d), glassSeen(parts(M.open[id], true), d)]);
+for (const id of VEHICLE_IDS) for (const [level, closedV, openV] of levels(id)) {
+  const seen = Object.entries(DIRS).map(([side, d]) => [side, glassSeen(parts(closedV), d), glassSeen(parts(openV, true), d)]);
   const short = seen.filter(([, closed, open]) => closed < 0.8 * open);
-  check(short.length === 0, `a ${id} of the traffic shows its glass from each side as one a player sits in (rays meeting glass first, closed/opened: ${seen.map(([s, c, o]) => `${s} ${c}/${o}`).join(', ')})`);
+  check(short.length === 0, `a ${id}${level} of the traffic shows its glass from each side as one a player sits in (rays meeting glass first, closed/opened: ${seen.map(([s, c, o]) => `${s} ${c}/${o}`).join(', ')})`);
 }
 
 // the figures' size
@@ -187,13 +205,14 @@ for (const type of CRAFT_TYPES) {
 }
 
 // the draw cost: the traffic's triangles and meshes a type, closed (as most of it is drawn) and opened
-const tris = (m) => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position?.count ?? 0) / 3;
-for (const id of VEHICLE_IDS) {
-  const closed = parts(M.vehicles[id]), open = parts(M.open[id], true), model = VEHICLES[id].model.length * 12;
-  const line = `${id}: traffic ${closed.reduce((s, m) => s + tris(m), 0)} triangles in ${closed.length} meshes (the model's boxes: ${model}), opened ${open.reduce((s, m) => s + tris(m), 0)} in ${open.length}`;
+for (const id of VEHICLE_IDS) for (const [level, closedV, openV] of levels(id)) {
+  const closed = parts(closedV), open = parts(openV, true), model = VEHICLES[id].model.length * 12;
+  const line = `${id}${level}: traffic ${closed.reduce((s, m) => s + tris(m), 0)} triangles in ${closed.length} meshes (the model's boxes: ${model}), opened ${open.reduce((s, m) => s + tris(m), 0)} in ${open.length}`;
   if (verbose) console.log(line);
   else console.log(`  ${line}`);
 }
+
+for (const line of craftCost) console.log(verbose ? line : `  ${line}`);
 
 if (fail.length) { for (const f of fail) console.log(f); process.exit(1); }
 console.log('PASS looks');

@@ -87,10 +87,13 @@ const watch = (p) => {
   return { scene, life, crafts };
 };
 // what a ray from `from` to `to` meets first in page W's scene that is drawn and not glass seen through
-const ray = new THREE.Raycaster();
+const ray = new THREE.Raycaster(), eye = new THREE.PerspectiveCamera();
 const firstSeen = (W, from, to) => {
   W.scene.updateMatrixWorld(true);
-  W.scene.traverse((o) => { if (o.isInstancedMesh) o.boundingSphere = null; });
+  // (a look's levels of detail as a renderer would pick them for an eye at from)
+  eye.position.copy(from);
+  eye.updateMatrixWorld(true);
+  W.scene.traverse((o) => { if (o.isInstancedMesh) o.boundingSphere = null; if (o.isLOD) o.update(eye); });
   ray.set(from, to.clone().sub(from).normalize());
   ray.far = from.distanceTo(to) + 1;
   const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
