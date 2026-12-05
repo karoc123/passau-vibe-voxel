@@ -529,7 +529,7 @@ for (const [id, vt, X, type = vt, Z = 200] of cabins.filter((vt) => CABIN_AT[vt]
 
 }
 
-// the armoured car (taken as the menu's Debug takes it: a parked car's wheel with the type chosen) seats four: its
+// the armoured car (taken as the menu's Vehicles take it: a parked car's wheel with the type chosen) seats four: its
 // driver, the turret's gunner, two more; a fifth refused; it drives on with all four aboard
 {
   const id = 9030, X = 380, Z = 100, ref = { kind: 'car', id };

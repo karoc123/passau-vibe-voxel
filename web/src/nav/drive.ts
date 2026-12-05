@@ -22,8 +22,6 @@ import './drive.css';
 // car parks). Out of focus it holds still (input.ts). The road physics is the host's to load (host/sim-host.ts): a
 // wheel refused while it loads is asked for again every RETRY_MS.
 const RETRY_MS = 400;
-// the cars offered in the menu's Debug alone, not in the Vehicles
-const DEBUG_ONLY: readonly VehicleId[] = ['armouredCar'];
 
 const KEYS: ReadonlySet<string> = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space']);
 // the touch stick's steering: |x|^STEER_CURVE, so a small deflection steers gently and the full one locks
@@ -58,7 +56,7 @@ export class DriveMode implements PlayerCraft {
   // the world sim's client, once it is there
   private world: SimClient | null = null;
 
-  constructor({ nav, target, sim, host, canvas, offer, debug }: CraftContext) {
+  constructor({ nav, target, sim, host, canvas, offer }: CraftContext) {
     this.nav = nav; this.focus = target;
     sim.then((world) => { this.world = world; }, () => {});
     // (the right side is the camera's: no stick, so a drive never steers from the right thumb; dragged, it looks round
@@ -68,7 +66,7 @@ export class DriveMode implements PlayerCraft {
     this.park = P.button({ group: 'Road', name: '' }, () => { if (this.driving) this.nav.leaveCraft(); });
     this.tiles = VEHICLE_IDS.map((id) => {
       const tile = { group: 'Road', name: VEHICLES[id].name, id, paint: VEHICLES[id].paint } as const;
-      return DEBUG_ONLY.includes(id) ? debug(tile, () => this.take(id)) : P.button(tile, () => this.take(id));
+      return P.button(tile, () => this.take(id));
     });
     this.speed = P.line('speed');
     addEventListener('keydown', e => {

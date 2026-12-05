@@ -43,7 +43,7 @@ const RAPIER = (await import('@dimforge/rapier3d-compat')).default;
 await RAPIER.init();
 
 // km/h: the top speed each type should reach on the flat
-const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], classic: [122, 132], police: [137, 147], electric: [185, 196], fireEngine: [96, 106], tractor: [24, 31], ape: [32, 39], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150], armouredCar: [84, 96] };
+const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], classic: [122, 132], police: [137, 147], electric: [185, 196], fireEngine: [96, 106], tractor: [24, 31], ape: [32, 39], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150], armouredCar: [46, 50.5] };
 // the share of the driving vehicles each type has (the rest cars), and of the parked those which never drive
 const MIX = { city: 1 / 10, van: 1 / 12, coupe: 1 / 14, pickup: 1 / 16, moto: 1 / 20, electric: 1 / 25, offroad: 1 / 30, camper: 1 / 56, classic: 1 / 60, police: 1 / 80 };
 const PARKED_ONLY = { tractor: 1 / 40, ape: 1 / 40, fireEngine: 1 / 80 };

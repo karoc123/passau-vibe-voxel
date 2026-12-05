@@ -91,15 +91,21 @@ export class WeaponsView {
     return camera.localToWorld(p);
   }
 
-  /** Flash from the mount as drawn while its shot is on the way to the host. */
+  /** the gunners' guns as drawn (view/mount-guns.ts): a mount's flash at the muzzle of its gun, along its barrel */
+  guns: { muzzleOf(player: string, at: THREE.Vector3, dir: THREE.Vector3): boolean } | null = null;
+
+  /** Flash from the mount as drawn while its shot is on the way to the host: at the muzzle of its gun as drawn, else
+   * at the mount (at) along dir */
   firedFromMount(weapon: WeaponId, at: THREE.Vector3Like, dir: THREE.Vector3Like) {
-    const v = this.views.get(weapon), a = new THREE.Vector3().copy(at), d = new THREE.Vector3().copy(dir);
+    const v = this.views.get(weapon), a = new THREE.Vector3().copy(at), d = new THREE.Vector3().copy(dir), me = this.client.player;
+    if (me !== null) this.guns?.muzzleOf(me, a, d);
     v?.fired?.(a.clone(), d.clone(), true);
     if (v && 'muzzle' in v.fire) this.flashes.flash(weapon, v.fire.flash, a, d, true, true);
   }
 
   // another's fire seen: its flash at the muzzle of the gun in their figure's hand (none drawn: before their eyes), a
-  // mount's at the mount; where their shot is drawn from (undefined: as the host has it)
+  // mount's at the muzzle of its gun as drawn, along its barrel (none drawn: at the mount); where their shot is drawn
+  // from (undefined: as the host has it)
   private theirFire(e: WeaponEvent, sign: FireSign) {
     if (!('muzzle' in sign)) return undefined;
     const dir = new THREE.Vector3();
@@ -111,11 +117,12 @@ export class WeaponsView {
     dir.normalize();
     const mounted = 'mounted' in e && !!e.mounted, c = this.carried.get(e.player);
     const inHand = !mounted && c?.weapon === e.weapon && !!c.obj.parent;
-    let at: THREE.Vector3;
+    let at = new THREE.Vector3();
+    const onGun = mounted && !!this.guns?.muzzleOf(e.player, at, dir);
     if (inHand) { c.obj.updateWorldMatrix(true, false); at = c.obj.localToWorld(new THREE.Vector3(...sign.muzzle)); }
-    else at = new THREE.Vector3().copy(e.at).addScaledVector(dir, mounted ? 0 : AHEAD);
+    else if (!onGun) at.copy(e.at).addScaledVector(dir, mounted ? 0 : AHEAD);
     this.flashes.flash(e.weapon, sign.flash, at, dir, false, mounted);
-    return inHand ? at : undefined;
+    return inHand || onGun ? at : undefined;
   }
 
   /** the frame's events and effects; avatars: the others on foot as drawn, each given the gun in their hand; eye:

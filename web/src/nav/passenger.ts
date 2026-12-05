@@ -248,6 +248,8 @@ export class PassengerMode implements PlayerCraft {
       this.aim.turn(m, p.h);
       const from = mountPoint(m, p), dir = aimDir(this.aim.h, this.aim.pitch), nav = this.ctx.nav;
       nav.arms.update(dt, sim, this.aim.h, this.aim.pitch, this.ctx.camera, this.trigger || !!d?.held, { weapon: w.id, from, to: () => aimPoint(sim, nav.world, from, dir, w.range) });
+      // (the gun drawn turned with the crosshair, here at once and on the others' pages through the host)
+      sim.aimMount(this.aim.yaw, this.aim.pitch);
     }
     this.draw();
   }

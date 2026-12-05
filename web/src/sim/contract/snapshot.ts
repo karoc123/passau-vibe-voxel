@@ -144,6 +144,13 @@ export interface SeenHook extends HookLineSample { player: PlayerId; craft?: Cra
  * bodies and the avatars as what changed for the session since its last snapshot (sim/agent-wire.ts: the client
  * keeps the rest; gone: those it holds no more), the rest whole. Its cars, people, bodies, avatars, crafts and events
  * are those near the session's player only (its own seat's entity always) */
+/** a passenger sent: what they ride in, the passenger's seat they hold; a gunner's with its mount aim */
+export type Passenger = [kind: 'car' | 'craft', id: number, player: PlayerId, seat: number, aim?: MountAim];
+
+/** where a gunner has a mount's gun turned on the vehicle: yaw (rad, to the vehicle's left of the mount's middle,
+ * within its swing) and pitch (rad, up, within its limits) */
+export type MountAim = readonly [yaw: number, pitch: number];
+
 export interface Snapshot extends Partial<SentWhenChanged> {
   /** the tick whose state this is; what moves is drawn between it and the tick before */
   tick: number;
@@ -171,8 +178,8 @@ export interface Snapshot extends Partial<SentWhenChanged> {
   /** the cars driven by players, by car id with its driver (for a map's markers) */
   drivers: [car: number, player: PlayerId][];
   /** the players riding along in a car or a craft sent, by the passenger's seat they hold (its free seats, its riders
-   * drawn in their seats and not on foot, map markers) */
-  passengers: [kind: 'car' | 'craft', id: number, player: PlayerId, seat: number][];
+   * drawn in their seats and not on foot, map markers); a gunner's with where its gun is turned (GunAim) */
+  passengers: Passenger[];
   /** Lines currently out on visible players. Absence means all lines are in. */
   hooks?: SeenHook[];
   /** the ids of the stands (stands.json) the host has nothing at, used and not yet refilled: the page draws none

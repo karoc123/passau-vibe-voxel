@@ -33,7 +33,7 @@ import type { CraftId, CraftType, PlayerId, Role, Seat } from '../sim/contract/i
 import type { FrameTime } from '../sim/contract/inputs';
 import { EVENT_TICKS, type DriveNote, type SimEvent } from '../sim/contract/events';
 import { SENT_KEYS, SENT_WHEN_CHANGED, type Ack, type AvatarState, type DriverSnapshot, type EditNote, type KitWire, type PickupWire, type PlayerReads, type SeenHook, type SentKey,
-  type SentWhenChanged, type Snapshot, type TimeOfDay } from '../sim/contract/snapshot';
+  type MountAim, type Passenger, type SentWhenChanged, type Snapshot, type TimeOfDay } from '../sim/contract/snapshot';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import type { BodyDraw, BoatView, CarState, Person, PersonState } from '../sim/contract/agents';
 import { AgentRead, reckon, type Sampled } from '../sim/agent-wire';
@@ -119,8 +119,11 @@ export interface SimClient {
   readonly ownAlpha: number;
   /** the cars driven by players near this one (its own among them), by car id with its driver */
   drivers(): readonly [number, PlayerId][];
-  /** the players riding along in a car or a craft near the player (theirs too) */
-  passengers(): readonly [kind: 'car' | 'craft', id: number, player: PlayerId, seat: number][];
+  /** the players riding along in a car or a craft near the player (theirs too; at a mount, with its mount aim: the
+   * player's own as aimMount last had it) */
+  passengers(): readonly Passenger[];
+  /** the player at a mount turns its gun: drawn so at once, told the host (the aim command) as it changes */
+  aimMount(yaw: number, pitch: number): void;
   /** the crafts put down in the world, piloted or left (any player may enter one left: enterSeat) */
   crafts(): readonly CraftView[];
   hooks(): readonly SeenHook[];
@@ -235,6 +238,9 @@ export interface Flag { player: PlayerId; x: number; z: number; end: number }
 // (long enough to be seen and gone to, short enough that an old one does not mislead)
 const FLAG_S = 30;
 const FLAG_TICKS = Math.round(FLAG_S / STEP);
+// a gunner's aim told the host 20 times a second at most (the others' turrets as smooth as their snapshots), and not
+// for a turn under 0.005 rad (what the wire's hundredths would round away)
+const AIM_HZ = 20, AIM_STILL = 0.005;
 
 // what a page holds of what is sent when changed before any is sent
 const sentNone = () => Object.fromEntries(SENT_KEYS.map((k) => [k, SENT_WHEN_CHANGED[k].empty])) as unknown as { [K in SentKey]: Readonly<SentWhenChanged[K]> };
@@ -590,7 +596,30 @@ export class MirrorSimClient implements SimClient {
   crafts(): readonly CraftView[] { return [...this.craftList.values()]; }
   hooks(): readonly SeenHook[] { return this.drawn?.hooks ?? []; }
   drivers(): readonly [number, PlayerId][] { return this.last?.drivers ?? []; }
-  passengers() { return this.last?.passengers ?? []; }
+  passengers() {
+    const all = this.last?.passengers ?? [], own = this.ownAim, me = this.last?.player.id, seat = this.seat();
+    if (!own || !seat || seat.role !== 'passenger' || own.on !== `${seat.entity.kind} ${seat.entity.id} ${seat.index}`) return all;
+    if (this.aimedFor?.of !== all || this.aimedFor.aim !== own.a) {
+      this.aimedFor = { of: all, aim: own.a, out: all.map((p) => (p[2] === me ? [p[0], p[1], p[2], p[3], own.a] as Passenger : p)) };
+    }
+    return this.aimedFor.out;
+  }
+  // The own gunner's mount aim: drawn as the page has it (the host's comes back a round trip later, a turret behind the
+  // crosshair), sent at most AIM_HZ times a second and only when it moved (a gun held still sends nothing)
+  private ownAim: { on: string; a: MountAim } | null = null;
+  private aimSent: { at: number; a: MountAim | null } = { at: -Infinity, a: null };
+  private aimedFor: { of: readonly Passenger[]; aim: MountAim; out: Passenger[] } | null = null;
+  aimMount(yaw: number, pitch: number) {
+    const seat = this.seat();
+    if (!seat || seat.role !== 'passenger' || !Number.isFinite(yaw) || !Number.isFinite(pitch)) return;
+    const on = `${seat.entity.kind} ${seat.entity.id} ${seat.index}`, a: MountAim = [yaw, pitch], was = this.ownAim?.a;
+    if (!was || this.ownAim!.on !== on || Math.abs(was[0] - yaw) > 1e-4 || Math.abs(was[1] - pitch) > 1e-4) this.ownAim = { on, a };
+    const S = this.aimSent, now = performance.now(), last = S.a;
+    if (now - S.at < 1000 / AIM_HZ || (last && Math.abs(last[0] - yaw) < AIM_STILL && Math.abs(last[1] - pitch) < AIM_STILL)) return;
+    S.at = now;
+    S.a = a;
+    this.send({ kind: 'aim', yaw, pitch });
+  }
   // (the craft run ahead tells its own a round trip before the host's word on them: those then not told again)
   craftEvents(): CraftEventOf[] {
     if (!this.last) return [];

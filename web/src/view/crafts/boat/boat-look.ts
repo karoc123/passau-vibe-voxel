@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CraftView } from '../../../client/sim-client';
 import type { CoreOf } from '../../../sim/crafts';
-import type { CraftFrame, CraftLook, CraftShow } from '../craft-look';
+import type { CraftFrame, CraftLook, CraftShow, GunLook } from '../craft-look';
 
 // The speedboat: boxes merged into one geometry with vertex colours, as the cars and the river boats; its nav lights
 // brightened at night (the bloom picks them up, as the cars' lamps); a trail of foam behind it at speed. Local frame as
@@ -142,8 +142,22 @@ class BoatLook implements CraftLook<'boat'> {
   }
 }
 
+// the MG on a post ahead of the gunner's seat, its barrel over the windscreen and under their eyes (sim/crafts/boat):
+// none was drawn, its shots came from the air
+const PINTLE: GunLook = {
+  seat: 0, pivot: { x: 0.45, y: 1.3, z: 0.3 }, trunnion: { x: 0, y: 0.3, z: 0 }, muzzle: { x: 0, y: 0, z: 1.05 },
+  build(part, turn, lift, rod) {
+    part(turn, 0xb8bcc2, [0.08, 0.3, 0.08], 0, 0.15, 0);
+    part(lift, DARK, [0.12, 0.14, 0.5], 0, 0, 0.05);
+    part(lift, 0x4a5035, [0.14, 0.12, 0.18], -0.13, -0.04, 0);
+    rod(lift, DARK, 0.025, 0, 0, 0.3, 1.0);
+    rod(lift, DARK, 0.04, 0, 0, 0.95, 1.05);
+  },
+};
+
 export const show: CraftShow<'boat'> = {
   look: () => new BoatLook(),
+  guns: [PINTLE],
   name: 'Boat',
   icon: 'boat',
 };

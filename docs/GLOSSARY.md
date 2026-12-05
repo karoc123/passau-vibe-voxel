@@ -22,9 +22,9 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Bomber plane**: a twin-engined plane on wheels: its pilot flies, the **bomb sight** in its glazed nose (a gunner's
   seat) drops its bombs. From the sandbox it starts in the air. `bomberPlane` in code. Not "bomber" alone (the zombie
   that bursts).
-- **Armoured car**: a car on four big wheels for four: the driver, the **turret** MG on its roof (a gunner's seat), two
-  seats. Bullets and blades do it no harm, a blast does. Reached from the menu's Debug. `armouredCar` in code. Not
-  "tank" (it has no tracks) or "APC".
+- **Armoured car**: a car on four big wheels for four, up to 50 km/h: the driver, the **turret** MG on its roof (a
+  gunner's seat, turning with its aim), two seats. Bullets and blades do it no harm, a blast does. Reached from the
+  menu's Vehicles. `armouredCar` in code. Not "tank" (it has no tracks) or "APC".
 - **Passenger**: riding along in a car or craft another player drives or flies; steers nothing.
 - **Opened car**: a car drawn with someone in it: its windows see-through (**panes**), its cabin hollowed. Every other
   car keeps a solid cabin with dark glass in the same places.
@@ -140,6 +140,9 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Mount**: a weapon fixed to a seat of a vehicle's type, in its data: the point a shot leaves from, its **swing**
   (how far either side of its middle off the bow it turns) and its pitch's limits; at a **stop** the crosshair greys.
   A **nose mount** turns with the vehicle's nose, pitch too (the combat plane's). Not "turret".
+- **Mount aim**: where a gunner has their mount's gun: its turn off the mount's middle and its pitch, held within the
+  swing and the pitch's limits. Each page draws the gun turned so, its **muzzle** (the barrel's end) where its flash
+  shows. `aim` in the snapshot's passengers and the aim command.
 - **Gunner**: a passenger at a mount; no role of its own. Not "co-pilot".
 - **Aim point**: the world point under a gunner's crosshair (a pilot's: along the nose) as their page sees it, sent
   with each shot; the host aims at it from the mount where it has the vehicle.
