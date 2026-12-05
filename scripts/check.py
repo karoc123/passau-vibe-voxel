@@ -594,13 +594,18 @@ def verify(fx, jobs, ws=None):
     if any(u is None for u in tu):
         bad.append("tunnels: no tunnels counter in the report (tunnels.py)")
     else:
-        tot = {k: sum(u[k] for u in tu) for k in ("ways", "blocked", "low", "holes")}
+        tot = {k: sum(u[k] for u in tu) for k in ("ways", "blocked", "low", "holes", "rooms")}
         worst = [w for u in tu for w in u["worst"]]
         print(f"  tunnels: {tot['ways']} carriageways and railways, {tot['blocked']} blocked, {tot['holes']} with a hole "
               f"in the street over them (0 each); lower than the vehicle's clearance {tot['low']}")
         if tot["blocked"] or tot["holes"]:
             bad.append(f"tunnels: {tot['blocked']} blocked, {tot['holes']} with a hole in the street over them "
                        f"(way, col, row, least room m, blocked m, holes): {worst[:5]}")
+        # (a later step's wall, post or piece standing in a way's clear room as tunnels.py recorded it)
+        print(f"  tunnel and passage rooms: {tot['rooms']} cells with something solid in a way's clear room (0)")
+        if tot["rooms"]:
+            bad.append(f"tunnels: {tot['rooms']} cells of a bore's or passage's clear room hold something solid "
+                       f"(col, row): {[w for u in tu for w in u['rooms_worst']][:10]}")
     # a way over water with no bridge tag (scripts/culvert.py, voxelize.py's way_water counter): metres of centreline
     # on water per way; a carriageway or a railway with WET_MAX m or more left on water fails (paths are listed)
     ww = [r.get("way_water") for r in regions]
