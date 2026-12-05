@@ -163,18 +163,11 @@ What the architecture changes:
   half of `tile-memory`, the late-joiner checks of `collapse` and the launcher gate. `edit-roundtrip`'s foliage cases
   move in as fixed cases. `road-headroom` stays as the build-time check, calling the ways view. `fall`, `collapse`,
   `volley`, `mesh-golden` stay: they assert behaviour or cost, not agreement.
-- **The runner** (step 0, not architecture, but where the minutes are): the browser gates share one Chrome and one
-  warm vite through `tools/keeper.mjs`; layout-touch, layout-desktop, menu and maps become one session per input
-  kind; a change under `src/core/` or `src/world/` selects every Node gate and one browser gate, not all eight;
-  `load` runs when the host, the wire or the tick changed. Expected for a world-model change: about 70 s, set by
-  `pilot` (60 s). The real seconds of each run are written to a file, so the next consolidation starts from numbers.
 
 ## Steps (one agent each, in order; the game may be broken from 2 to 5)
 
-0. **Runner.** As above. Done when: a `--changed` run for a file of `src/core/` is under 90 s; the browser gates
-   together under half of 537 s; seconds per gate written by every run; no gate retried alone in a fast run on an
-   idle machine. The hand-kept `expect` counts leave `gates.mjs` (they collide between branches and go stale): each
-   gate states the checks it means to run, the runner holds it to them.
+0. **Runner.** Landed 2026-12-05: full fast set 421 s (was 726), a `src/core/` change 87 s; left: the browser
+   gates sum to ~400 s against 268 (menu, maps; the maps flag wait is 35 s), one unexplained menu flake under load.
 1. **The model and the guard.** `src/world/` with the log, `columns` at level 1, `hold`, `query`, `attach`; today's
    `TileCache`, `LiveEdits`, `tileWorld`, `world-edits` move behind it. Collision terrain, host queries and the NPC
    grid attach as views. `world-oracle` with those views. The import rule in `core-deps`, with a baseline of today's
