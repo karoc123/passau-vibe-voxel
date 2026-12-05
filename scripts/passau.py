@@ -776,15 +776,22 @@ def poststeg(vol, g, note):
     note(f"Poststeg: {moved} deck cells lifted back to level, {steps} steps down at its south end")
 
 
+def _snap(path, vol, g, pal):
+    """each set piece wholly in this region: its box of the volume and the ground, and the palette (scripts/preview.py)"""
+    from aoi import C0, D, R0, W
+    out = dict(entries=np.array(pal.entries, np.int32))
+    for k, (r0, r1, c0, c1) in SET_PIECES.items():
+        if R0 <= r0 and r1 <= R0 + D and C0 <= c0 and c1 <= C0 + W:
+            out[f"{k}_vol"] = vol[:, r0 - R0:r1 - R0, c0 - C0:c1 - C0]
+            out[f"{k}_g"] = g[r0 - R0:r1 - R0, c0 - C0:c1 - C0]
+    np.savez(path, **out)
+
+
 def build(vol, g, pal, note, osm=None):
     import os
-    if os.environ.get("PASSAU_SNAP"):  # the volume as the set pieces find it, for iterating on them alone
-        import pickle
-        os.makedirs("data/cache", exist_ok=True)
-        np.save("data/cache/passau_vol.npy", vol)
-        np.save("data/cache/passau_g.npy", g)
-        pickle.dump(dict(entries=pal.entries, lines=list(osm.lines) if osm is not None else []),
-                    open("data/cache/passau_rest.pkl", "wb"))
+    if os.environ.get("PASSAU_SNAP"):  # the volume as the set pieces find it, so preview.py rebuilds one in seconds
+        _snap(os.environ["PASSAU_SNAP"], vol, g, pal)
+        raise SystemExit(0)  # (before the export writes any tile)
     from aoi import C0, D, R0, W
     _WAYS[0] = None
     if osm is not None:
