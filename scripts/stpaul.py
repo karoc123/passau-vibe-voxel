@@ -1,4 +1,7 @@
-"""St. Paul, the Altstadt's parish church (Carlo Antonio Carlone, 1678), built by hand over the open data
+"""Look at what you build: `node tools/preview.mjs stpaul` (in web/, ~30 s) rebuilds only this piece and puts it from
+every side and at eye height beside the photographs below (data/cache/preview/stpaul/sheet.png).
+
+St. Paul, the Altstadt's parish church (Carlo Antonio Carlone, 1678), built by hand over the open data
 (passau.stpaul), as Mariahilf (mariahilf.py) and the castles (veste.py) are: OSM's outlines and LoD2's heights read at
 build time, the hand work in the silhouette, the roofs, the tower and its spire, the openings and the colours.
 

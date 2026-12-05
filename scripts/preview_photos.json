@@ -1,0 +1,44 @@
+{
+  "_": "Per set piece (passau.SET_PIECES): the Wikimedia Commons photographs web/tools/preview.mjs puts beside its renders, each with the view it pairs with (n, e, s, w: from that side; top: from above at views.top's bearing and elevation; ped, ped2, ...: at eye height from the views.ped bearings in turn, compass degrees where the camera stands). Only files on Commons under a free licence; preview.mjs reads author and licence from Commons and prints them on the sheet.",
+  "stpaul": {
+    "views": {"top": {"az": 66, "el": 28}, "ped": [245, 280]},
+    "photos": [
+      {"file": "Church of St. Paul in Passau.jpg", "view": "n"},
+      {"file": "Stadtpfarrkirche St. Paul, Passau.jpg", "view": "w"},
+      {"file": "Kirche St. Paul, Passau.jpg", "view": "ped2"},
+      {"file": "Passau St Paul Turm.jpg", "view": "ped2"},
+      {"file": "St. Paul und Dom St. Stephan (Passau).jpg", "view": "top"},
+      {"file": "20230214 St. Paul Passau.jpg", "view": "top"},
+      {"file": "20230212 St. Paul Passau 01.jpg", "view": "e"}
+    ]
+  },
+  "dom": {
+    "views": {"top": {"az": 42, "el": 22}, "ped": [265]},
+    "photos": [
+      {"file": "Passau-(Sankt Stephan Dom von Donauseite-1)-damir-zg.jpg", "view": "n"},
+      {"file": "Passau St. Stephan vom Residenzplatz.JPG", "view": "e"},
+      {"file": "Passau, Blick von der Wallfahrtskirche Mariahilf zum Dom.jpg", "view": "s"},
+      {"file": "Dom St. Stephan Passau Westfassade 01.jpg", "view": "w"},
+      {"file": "Dom St. Stephan, Passau.jpg", "view": "ped"},
+      {"file": "20230214 St. Stephen's Cathedral Passau 01.jpg", "view": "top"}
+    ]
+  },
+  "oberhaus": {
+    "views": {"top": {"az": 225, "el": 30}},
+    "photos": [
+      {"file": "Passau - Veste Oberhaus.jpg", "view": "s"},
+      {"file": "Aerial image of Veste Oberhaus.jpg", "view": "top"},
+      {"file": "Museum Veste Oberhaus - top view.jpg", "view": "top"},
+      {"file": "Veste Oberhaus Fuerstenbau.jpg", "view": "ped"}
+    ]
+  },
+  "niederhaus": {
+    "views": {"top": {"az": 340, "el": 30}},
+    "photos": [
+      {"file": "20230214 Veste Niederhaus.jpg", "view": "s"},
+      {"file": "Passau Veste Niederhaus-03.JPG", "view": "e"},
+      {"file": "Passau, Veste Oberhaus, Blick zur Festung Niederhaus.jpg", "view": "top"},
+      {"file": "Passau GO61 Veste Niederhaus Bergfried.JPG", "view": "ped"}
+    ]
+  }
+}

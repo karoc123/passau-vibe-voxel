@@ -1,4 +1,7 @@
-"""Veste Oberhaus and Veste Niederhaus built by hand over the open data (passau.castle): each range on its OSM outline,
+"""Look at what you build: `node tools/preview.mjs oberhaus` or `niederhaus` (in web/, about a minute) rebuilds only
+that castle and puts it from every side and at eye height beside the photographs below (data/cache/preview/NAME/).
+
+Veste Oberhaus and Veste Niederhaus built by hand over the open data (passau.castle): each range on its OSM outline,
 its eaves and ridge at LoD2's heights, and what the data cannot give -- roof forms, the towers, the window rhythm, the
 painted Fuerstenbau, the stone of the walls -- drawn after photographs. The surface model's fortress (one lumpy mass:
 LoD2 has the whole inner castle as one building) goes first. A castle is a row of CASTLES.
