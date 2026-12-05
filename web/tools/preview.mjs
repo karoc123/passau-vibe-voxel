@@ -6,7 +6,7 @@
 // NAME: a set piece (scripts/passau.py SET_PIECES: stpaul, dom, oberhaus, mariahilf, ...). scripts/preview.py builds
 // it again alone over the volume as the set pieces find it (cached; --fresh takes that again, about a minute: after a
 // change to anything before the set pieces) and hands its level-1 columns over; this page takes them in place of the shipped
-// nodes' (the world's live edits, core/live-edits.ts) and shoots the piece from the north, east, south and west, from
+// nodes' (as edits of the page's world model, world/model.ts) and shoots the piece from the north, east, south and west, from
 // above at the bearing of its photographs, and at eye height from the street (scripts/preview_photos.json: the views
 // and the Commons files per piece). The photographs come from Wikimedia Commons once (data/cache/photos/, never
 // committed) with their author and licence. Writes DIR (default data/cache/preview/NAME/): sheet.png (each render
@@ -129,7 +129,7 @@ try {
     const b = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
     const u16 = (s) => new Uint16Array(b(s).buffer);
     const cols = (c) => c && { counts: u16(c.counts), runs: u16(c.runs), ground: b(c.ground), ...(c.planes ? { planes: u16(c.planes) } : {}), ...(c.roofCaps !== undefined ? { roofCaps: u16(c.roofCaps) } : {}) };
-    for (const n of nodes) window.__streamer.edits.set(n.tx, n.ty, { base: cols(n.base), foliage: cols(n.foliage) }, null);
+    window.__streamer.model.write([], nodes.map((n) => [n.tx, n.ty, { base: cols(n.base), foliage: cols(n.foliage) }]), null);
   }, cols.nodes);
   await settle();
   console.log(`page ready in ${secs()} s`);

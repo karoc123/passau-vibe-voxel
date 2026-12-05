@@ -144,7 +144,7 @@ for (const [name, ways] of Object.entries(UNDER)) {
   const { MAT, roadFace } = await load('core/materials.ts');
   const read = (f) => JSON.parse(fs.readFileSync(`${DATA}${f}`, 'utf8'));
   const S = new Streets(new THREE.Scene(), read('streets.json'), { meta, N, world: W, nodes: new Map(), columns: (k) => src.columns(k) },
-    { get: () => null }, makeUniforms(meta), read('lines.json'));
+    { edited: () => undefined }, makeUniforms(meta), read('lines.json'));
   for (const k of S.linesIn.keys()) { const [tx, ty] = k.split('_').map(Number); if (src.columns(`1/${k}`)) S.lay(k, tx, ty, S.deps(tx, ty), null); }
   // the rails' tops as segments [ax, ar, atop, bx, br, btop] in 4 m cells; the pitches' lines' faces [x, r, z] (their middles)
   const railId = S.pal.rail, plineId = S.pal.pline, bars = [], railGrid = new Map(), lineMids = [];

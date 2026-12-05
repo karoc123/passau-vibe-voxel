@@ -1,6 +1,6 @@
 // The server side of a SimClient (client/sim-client.ts; ADR 0008): the world sim and the connections to it: one Session
 // each (docs/adr/0009-layers-and-owners.md). An edit is a player's command like the others, held here until the
-// level-1 nodes it touches are in the world's TileCache (EditTiles: core/world-edits.ts ready), then sent on to the
+// level-1 nodes it touches are held in the world's model (EditTiles: world/edits.ts ready), then sent on to the
 // sim, which applies it in its next tick if the host allows edits (WorldSim.apply, edits). Run in a Web Worker on its
 // own clock, or by a Node tool. No three.js, no DOM (tools/core-deps.mjs).
 //   SimServer  the world's: hello (what each session is told first: sim/contract/hello.ts; the protocol, the data build
@@ -16,8 +16,7 @@
 //              player each get everything; leaving the last one of a player frees the player's seat
 //              and drops the player from the world sim, unless the host holds the player for their coming back
 //              (leave(true): seat, name and view kept, hands off; connect(player) takes them up again, free lets go)
-import { liveEdits } from '../../core/live-edits';
-import { nodeMetres, ready, touched, type WorldOp } from '../../core/world-edits';
+import { nodeMetres, ready, touched, worldModel, type WorldOp } from '../../world/edits';
 import type { DataBuild } from '../../core/data-contract';
 import { hello } from '../hello';
 import { cleanName } from '../player-name';
@@ -36,8 +35,8 @@ import type { WorldSim } from '../world-sim';
 type Edit = Extract<SimCommand, { kind: 'edit' }>;
 type SeatInputCmd = Extract<SimCommand, { kind: 'seatInput' }>;
 
-/** the host's tiles for the edits (the port; by default the world's, core/world-edits.ts touched, ready): the level-1
- * nodes an op touches (throws: none known), and those nodes held in the world's TileCache, resolved once each is in
+/** the host's tiles for the edits (the port; by default the world's, world/edits.ts touched, ready): the level-1
+ * nodes an op touches (throws: none known), and those nodes held in the world's model, resolved once each is in
  * or has failed, to their release */
 export interface EditTiles {
   nodes(op: WorldOp): [number, number][];
@@ -69,7 +68,7 @@ export class SimServer {
   readonly hello: Hello;
 
   /** build: the data build the host loaded (host/sim-host.ts hostSim: checkBuild; null: none said);
-   * tiles: where an edit's nodes are made ready (the world's TileCache) */
+   * tiles: where an edit's nodes are made ready (the world's model) */
   constructor(readonly sim: WorldSim, build: DataBuild | null = null,
     private readonly tiles: EditTiles = WORLD_TILES) {
     this.hello = hello(build, sim.tuning);
@@ -132,12 +131,13 @@ export class SimServer {
     return seen === this.changed ? null : { names: [...this.names], seen: this.changed };
   }
 
-  /** the world's edits go with every session's snapshots (a client with live edits of its own: another thread) */
+  /** the world's edits go with every session's snapshots (a client with a world model of its own: another thread) */
   trackEdits() {
     if (this.tracking) return;
     this.tracking = true;
     for (const s of this.sessions) s.edits ??= new EditFeed();
-    this.disposers.push(liveEdits.listen((tx, ty, node) => { if (!node) for (const s of this.sessions) s.edits?.dropped(tx, ty); }));
+    const model = worldModel();
+    if (model) this.disposers.push(model.attach({ name: 'wire', update: (c) => { for (const [tx, ty, node] of c.nodes) if (!node) for (const s of this.sessions) s.edits?.dropped(tx, ty); } }));
   }
 
   /** the sim's update (the views sent, then the ticks due after dt s, each with the commands due first); the blasts'
@@ -147,7 +147,7 @@ export class SimServer {
     for (const { player, op } of this.sim.takeDamage()) this.hold(op, (release) => this.sim.damage(player, op, release));
   }
 
-  // after the edits and craters held before: op's nodes held in the world's TileCache, then handed their release
+  // after the edits and craters held before: op's nodes held in the world's model, then handed their release
   private hold(op: WorldOp, then: (release: () => void) => void) {
     let nodes: [number, number][] = [];
     try { nodes = this.tiles.nodes(op); } catch { /* (no world to edit: the sim refuses or fails it) */ }
@@ -367,8 +367,8 @@ export class EditFeed {
     }
     this.reset.clear();
     // (no node edited: no world to edit perhaps)
-    const N = liveEdits.size ? nodeMetres() : 0;
-    for (const [tx, ty, node] of liveEdits.entries()) {
+    const model = worldModel(), N = model?.editedCount ? nodeMetres() : 0;
+    for (const [tx, ty, node] of model?.editedNodes() ?? []) {
       const k = `${tx}_${ty}`, n = this.sent.get(k) ?? 0, ops = node.ops ?? [];
       if (ops.length <= n) continue;
       if (!n && near && !this.mine.has(k) && !near((tx + 0.5) * N, (ty + 0.5) * N, N * Math.SQRT1_2)) continue;

@@ -7,6 +7,7 @@ import { Wet } from './swim';
 import { Walker, type WalkWorld } from './walker';
 import { FlowField, WalkGrid, type WayWorld } from './way';
 import { Trigger } from './weapons/weapon';
+import { digestOf } from '../world/model';
 
 // An NPC gives up on a way when it got no nearer the point it walks to by NEAR m in STUCK s, and finds it again; after
 // TRIES such searches in a row it gives up the goal. A search with columns not yet loaded is made again after RETRY s.
@@ -152,6 +153,18 @@ export class Npcs<B = unknown> {
       if (P.x >= box[0] - 1 && P.x <= box[2] + 1 && P.z >= box[1] - 1 && P.z <= box[3] + 1) n.settled = false;
     }
     for (const f of this.flows) if (f.covers(box)) f.stale = true;
+  }
+
+  /** the floors of the grids the NPCs walk by (an edit not over them, every column in them loaded), hashed; over
+   * world: each made again there (equal unless a grid missed an edit) */
+  grids(world?: NpcWorld) {
+    const parts: (number | Float32Array)[] = [], w = world ? this.wayOver(world) : null;
+    for (const n of [...this.all.values()].sort((a, b) => a.id - b.id)) {
+      const g = n.grid;
+      if (!g || g.stale || g.partial) continue;
+      parts.push(n.id, (w ? g.again(w) : g).floor);
+    }
+    return digestOf(parts);
   }
 
   /** each NPC alive within r m of (x, z), to fn (as they stood at the start of the tick) */
@@ -347,9 +360,13 @@ export class Npcs<B = unknown> {
   private ground(): WayWorld {
     const w = this.world!;
     if (this.way && this.wayOf === w) return this.way;
-    const wet = new Wet(() => w);
     this.wayOf = w;
-    return this.way = {
+    return this.way = this.wayOver(w);
+  }
+
+  private wayOver(w: NpcWorld): WayWorld {
+    const wet = new Wet(() => w);
+    return {
       support: (x, z, top) => wet.support(x, z, top), blocked: (x, z, y0, y1) => wet.blocked(x, z, y0, y1),
       surface: (x, z) => wet.surface(x, z), loaded: (x, z) => (w.hasColumn ? w.hasColumn(x, z) : w.waterColumn(x, z) !== null),
     };

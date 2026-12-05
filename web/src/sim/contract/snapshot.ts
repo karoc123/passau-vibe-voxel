@@ -35,7 +35,7 @@ export const NPC_MOVING = 1, NPC_SWIM = 2, NPC_DOWN = 4, NPC_ARMED = 8, NPC_WARN
 export type DetachedWire = { id: number } & { [K in keyof CarState]?: CarState[K] | null };
 
 /** a level-1 node's edits since the last snapshot: the ops from its from-th on, which the client applies in order over
- * its own copy of the node (core/world-edits.ts editNode: the same columns as the host's); ops null: the node is its
+ * its own copy of the node (world/edits.ts editNode: the same columns as the host's); ops null: the node is its
  * files again */
 export interface EditNote { tx: number; ty: number; from: number; ops: WorldOp[] | null }
 

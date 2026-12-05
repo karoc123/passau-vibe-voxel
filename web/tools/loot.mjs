@@ -180,7 +180,7 @@ const bk = B.kit();
 check(!!strong && bk?.held[0] === strong.item && bk.bandages === 2 && bk.rounds.find(([id]) => id === strong.item)?.[2] > 0 &&
   !lying().some((s) => load.includes(s)), `walked over, the player takes the ${strong?.item}, its rounds and the bandages: none left lying`);
 
-// A walk through a hilly town whose ground comes in late, as a page's host loads it (core/tile-world.ts: a column not
+// A walk through a hilly town whose ground comes in late, as a page's host loads it (world/query.ts: a column not
 // yet in reads as height 0): a car passes along the footway first (its focus only, nothing held), then a player walks
 // it. What the page draws: every item on the floor under it, as many as the host holds within the page's reach, and
 // along the footway at the rate set in one place (sim/loot.ts PER_100M).

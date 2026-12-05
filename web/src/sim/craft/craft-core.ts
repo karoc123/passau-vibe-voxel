@@ -19,7 +19,7 @@
 // The shells (nav/boat.ts, ...) keep the panel, the camera, the model and the input mapping; they read the core.
 import type { FixedStep } from '../../core/fixed-step';
 import type { Meta } from '../../core/meta';
-import type { TileCache } from '../../core/tile-cache';
+import type { WorldModel } from '../../world/model';
 import type { Vec3 } from '../../core/vec';
 import type { CraftSpot } from '../contract/commands';
 import type { CraftId, CraftType, PlayerId } from '../contract/ids';
@@ -40,9 +40,9 @@ export interface Craft<C extends CraftCore = CraftCore> {
   readonly placed: boolean;
 }
 
-/** what the crafts' collisions read: the map, the node files (the viewer's shared TileCache) and the clock (ms) their
+/** what the crafts' collisions read: the map, the world's model (the page's: its client's) and the clock (ms) their
  * fetch pacing reads (WorldSim's crafts; a shell's own, nav/craft.ts) */
-export interface CraftWorld { meta: Meta; cache: TileCache; now: () => number }
+export interface CraftWorld { meta: Meta; model: WorldModel; now: () => number }
 
 export interface CraftCore<I = unknown, E = unknown, D = unknown, S = unknown> {
   /** its fixed step (step size), run by WorldSim each world tick for STEP s */

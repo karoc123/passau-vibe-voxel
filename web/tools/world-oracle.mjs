@@ -1,0 +1,160 @@
+// The world model's oracle (docs/plans/one-world.md): a host in Node over a synthetic world (checks/world.ts: varied
+// ground, a wall, a deck, water; 2 x 2 nodes), with the views a player's world is built into attached to its model:
+// the host's own (its ground and water: world/query.ts; its NPCs' walk grids), the road physics' terrain (Rapier
+// chunks round three points) and a craft's collision tiles. Seeded batches of edits (craters, blocks, pieces cut free
+// and let fall, a node and all nodes given their files again) go through world/edits.ts as the host's do; after each,
+// and again once the NPCs have searched anew, every view attached must digest as it would if built from scratch from
+// the model's columns now (an update that missed an edit, or touched too little, differs). Across the views: the
+// query's support and ground against the terrain's and the craft collision's, and each edited node's columns against
+// its files with its ops applied again (what a client is sent). Prints the readers that hear of the edits but cannot
+// be checked yet, and those that do not hear of them at all.
+// usage (in web/): node tools/world-oracle.mjs [-v]; prints PASS with the counts, or the failures and exit code 1
+import { imp, synthData } from './lib.mjs';
+console.log('PLAN 1');
+
+const t0 = performance.now(), verbose = process.argv.includes('-v');
+const bad = [];
+const check = (ok, what) => { if (!ok) { bad.push(what); console.log(`  FAIL ${what}`); } return ok; };
+
+// a varied ground (1 to 9 m, slopes and 1 m steps), a wall, a deck on posts, a pond
+const W = 256, D = 256;
+const { dir, data } = await synthData({
+  size: [W, D],
+  ground: (x, z) => 5 + Math.round(2.5 * Math.sin(x / 19) + 1.5 * Math.cos(z / 13)),
+  surface: (x, z) => ((x >> 4) + (z >> 4)) % 3 === 0 ? 'earth' : 'road',
+  boxes: [
+    { x0: 100, z0: 40, x1: 102, z1: 200, y0: 0, y1: 14, mat: 'wall' },
+    { x0: 150, z0: 120, x1: 190, z1: 150, y0: 11, y1: 12, mat: 'deck' },
+    { x0: 150, z0: 120, x1: 152, z1: 122, y0: 0, y1: 11, mat: 'deck' },
+    { x0: 188, z0: 148, x1: 190, z1: 150, y0: 0, y1: 11, mat: 'deck' },
+    { x0: 30, z0: 170, x1: 80, z1: 230, y0: 0, y1: 9, mat: 'water' },
+  ],
+});
+const { meta } = data, N = meta.tiles.N;
+const { nodeHost, nodeModel, worldEdits: WE } = await imp('src/host/node.ts');
+const T = await imp('src/physics/rapier/terrain.ts'), { VoxelCollision } = await imp('src/sim/craft/voxel-collision.ts');
+const { PENDING } = await imp('src/world/model.ts'), { frameOf, mapToGrid, cellToAbsZ } = await imp('src/core/layers.ts');
+const R = (await import('@dimforge/rapier3d-compat')).default;
+await R.init();
+
+const server = nodeHost(dir, { world: 'tiles', edits: true, physics: { bodies: false } }, data);
+server.trackEdits();
+const model = server.model, ground = server.sim.ground, npcs = server.sim.npcs, frame = frameOf(meta);
+const settle = () => new Promise((r) => setImmediate(r));
+ground.hold([{ x: W / 2, z: D / 2 }], W);
+
+// the terrain round three points (one by the wall, one on the deck, one by the pond)
+const spots = [{ x: 96, z: 100 }, { x: 170, z: 135 }, { x: 60, z: 160 }];
+const terrain = new T.RapierTerrain(R, new R.World({ x: 0, y: -9.81, z: 0 }), meta, { x: 0, z: 0 }, { model, budgetMs: 1e9, reach: 40, needNow: 24 });
+let clock = 0;
+const buildTerrain = async () => {
+  for (let z = N / 2; z < D; z += N) for (let x = N / 2; x < W; x += N) await terrain.prefetch(x, z);
+  clock += 100;
+  check(terrain.update(spots, clock).every(Boolean), 'the terrain round its points built');
+};
+// a craft hovering over the middle (its 3 x 3: every node)
+let craftNow = 0;
+const craft = new VoxelCollision(meta, model, () => craftNow);
+const buildCraft = async () => {
+  for (let i = 0; i < 50 && !(craftNow += 200, craft.prefetch({ x: 128, y: 30, z: 128 }, { x: 0, y: 0, z: 0 }), craft.ready); i++) await settle();
+  check(craft.ready, 'the craft collision in');
+};
+for (let i = 0; i < 20 && model.size < 4; i++) await settle();
+await buildTerrain();
+await buildCraft();
+
+// NPCs walking across the map (round the wall, onto the deck's foot, along the pond): their grids made by their searches
+const walks = [[[80, 100], [130, 110]], [[140, 60], [200, 160]], [[20, 150], [100, 200]], [[110, 30], [90, 220]], [[200, 200], [120, 140]]];
+walks.forEach(([[x, z]], i) => npcs.add(i + 1, { x, y: (ground.support(x, z, 400) ?? 5) + 0.1, z }));
+const search = async () => {
+  walks.forEach(([, [x, z]], i) => npcs.goTo(i + 1, { x, z }));
+  for (let k = 0; k < 90; k++) { npcs.tick(1 / 30, () => [], [{ x: 128, z: 128 }]); if (k % 10 === 0) await settle(); }
+};
+await search();
+
+// a seeded random
+let seed = 7;
+const rnd = () => ((seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x297a2d39 | 0) >>> 0) / 2 ** 32;
+const at = () => { const x = 4 + rnd() * (W - 8), z = 4 + rnd() * (D - 8); return { x, z, y: Math.floor(ground.support(x, z, 400) ?? 5) }; };
+const block = (p, w, d, h, colour) => {
+  const [col, row] = mapToGrid(frame, Math.floor(p.x), Math.floor(p.z));
+  return { kind: 'box', col, row, z: cellToAbsZ(frame, p.y), w, d, h, colour };
+};
+
+let checks = 0, crossed = 0, replayed = 0;
+const views = new Set();
+function oracle(when) {
+  for (const v of model.views) {
+    views.add(v.name);
+    const a = v.digest(), b = v.scratch();
+    checks++;
+    check(a === b, `${when}: view ${v.name} kept up ${a}, built anew ${b}`);
+  }
+}
+
+// the query (the host's ground) against the terrain's chunks and the craft's columns, on a grid round the points
+function cross(when) {
+  for (const s of spots) for (let dz = -30; dz <= 30; dz += 3) for (let dx = -30; dx <= 30; dx += 3) {
+    const x = s.x + dx + 0.5, z = s.z + dz + 0.5;
+    const q = ground.support(x, z, 400), t = terrain.groundAt(x, z, 400);
+    crossed++;
+    // (the query stands on water's top, the terrain's bodies float in it)
+    if (q !== null && t !== null && terrain.waterAt(x, z) < 0) check(Math.abs(q - t) < 1e-3, `${when}: support at ${x}, ${z}: query ${q}, terrain ${t}`);
+    const g = ground.groundAt(x, z), c = craft.voxelGround(x, z);
+    if (g !== null && c !== null) check(Math.abs(Math.floor(g) - c) < 1e-3 || Math.abs(g - c) < 1e-3, `${when}: ground at ${x}, ${z}: query ${g}, craft ${c}`);
+  }
+}
+
+// each edited node's columns against its files (a fresh model's) with its ops applied again
+const files = nodeModel(dir, N, 9);
+async function replay(when) {
+  for (const [tx, ty, node] of [...model.editedNodes()]) {
+    const v = await files.acquire(tx, ty), again = WE.editNodeOps(frame, tx, ty, v, node.ops ?? [], []);
+    files.release(tx, ty);
+    replayed++;
+    const same = (a, b) => a && b && a.length === b.length && a.every((x, i) => x === b[i]);
+    check(same(again.base.runs, node.base.runs) && same(again.base.counts, node.base.counts) && same(again.base.ground, node.base.ground)
+      && same(again.foliage?.runs ?? v.foliage.runs, node.foliage?.runs ?? v.foliage.runs), `${when}: node ${tx}_${ty} replayed from its files and ops`);
+  }
+}
+
+async function after(when) {
+  oracle(when);
+  await buildTerrain();
+  await buildCraft();
+  await search();
+  oracle(`${when}, searched again`);
+  cross(when);
+  await replay(when);
+}
+
+await after('loaded');
+for (let batch = 0; batch < 6; batch++) {
+  const ops = [];
+  for (let k = 0; k < 6; k++) { const p = at(); ops.push(WE.crater(p.x, p.y, p.z, 1 + Math.floor(rnd() * 12) / 4)); }
+  // (craters on the wall and the deck's posts too, so pieces come free)
+  ops.push(WE.crater(101, 6, 60 + rnd() * 100, 3), WE.crater(151, 6, 121, 2.5));
+  for (let k = 0; k < 3; k++) ops.push(block(at(), 2 + Math.floor(rnd() * 4), 2 + Math.floor(rnd() * 4), 1 + Math.floor(rnd() * 3), 4));
+  // a block across a node's edge
+  ops.push(block({ x: N - 2, z: 60 + Math.floor(rnd() * 100), y: 6 }, 4, 3, 2, 3));
+  for (const op of ops) await WE.apply(op);
+  // what they cut free: taken out, and set down where it lands
+  const { falls } = WE.freed(ops.filter((o) => o.colour === 0));
+  for (const f of falls) { await WE.apply(f.cut); if (f.land) await WE.apply(f.land); }
+  if (batch === 2) WE.drop(0, 1);
+  if (batch === 4) WE.dropAll();
+  await after(`batch ${batch}${batch === 2 ? ' (a node dropped)' : batch === 4 ? ' (all dropped)' : ''}`);
+}
+
+const pending = [...new Set([...model.pending, ...PENDING])];
+const deaf = ['the 2, 4 and 8 m meshes (client/stream.ts: the files only)', 'the trains', 'far cars (core/world.ts heights off the files)', 'the ways (traffic.json)'];
+terrain.dispose(); craft.release(); server.dispose();
+const ms = performance.now() - t0;
+if (verbose || bad.length) console.log(`  log ${model.log.length} entries; views ${[...views].join(', ')}`);
+console.log(`  not yet attached: ${pending.join(', ')} (hear of the edits, no digest); ${deaf.join('; ')} (do not hear of them)`);
+if (!check(views.size >= 4, `the views attached: ${[...views].join(', ')}`) || bad.length) {
+  console.log(`FAIL world-oracle: ${bad.length} failures`);
+  process.exit(1);
+}
+console.log(`PASS world-oracle: ${views.size} views (${[...views].join(', ')}) equal to themselves built anew, ${checks} digests over 7 states; ${crossed} points across query, terrain and craft; ${replayed} nodes replayed (${(ms / 1000).toFixed(1)} s)`);
+process.exit(0);

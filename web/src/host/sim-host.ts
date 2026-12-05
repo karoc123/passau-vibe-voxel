@@ -1,19 +1,20 @@
 // The one host (docs/adr/0009-layers-and-owners.md): the world sim made and wired as a
 // server would, the same for the Web Worker (host/sim.worker.ts), the Node tools and a
 // Node server (host/node.ts). The WorldSim (sim/world-sim.ts) with its road physics' loader (Rapier, the tiles through
-// the host's TileCache), its crafts' world (the same TileCache, the clock), its ground and water, the river boats' timetable,
-// and the world's edits: set up here (core/world-edits.ts initWorldEdits), each one told to the sim (its box; the road
-// physics loaded on the first unless asked not to).
+// the host's world model), its crafts' world (the same model, the clock), its ground and water, the river boats'
+// timetable, and the world's edits: set up here (world/edits.ts initWorldEdits), each one told to the sim's agents
+// (its box; the road physics loaded on the first unless asked not to) and to its NPCs' grids, a view of the model.
 // Its options are the host's (a page's: host/start.ts hostStart, from its URL). The host connects the page's session,
 // its player named by the server (SimServer.connect); the page holds only the client
 // (client/sim-client.ts SimClient). The data comes in loaded and everything outside is a port (HostPorts: the node
 // files, the clock, the log, the road physics' code): no fetch, no clock, no console here (tools/core-deps.mjs), so the
 // wiring that ships is the one host-smoke runs in Node. No three.js, no DOM.
 import { checkBuild } from '../core/data-contract';
-import { liveEdits } from '../core/live-edits';
 import { frameOf } from '../core/layers';
 import { paletteMask, RULES, semanticTable } from '../core/semantics';
-import { initWorldEdits } from '../core/world-edits';
+import { initWorldEdits } from '../world/edits';
+import type { WorldModel } from '../world/model';
+import { scratchWorld } from '../world/query';
 import type { BoatData } from '../sim/boat-traffic';
 import { readStands, type StandsFile } from '../sim/stands-file';
 import type { WaterColumns } from '../sim/river';
@@ -27,7 +28,6 @@ import type { VoxelRay } from '../sim/weapons/weapon';
 import type { TrafficData } from '../sim/types';
 import { WorldSim } from '../sim/world-sim';
 import type { Meta } from '../core/meta';
-import type { TileCache } from '../core/tile-cache';
 import type { PhysicsOptions } from '../sim/contract/worker';
 import type { TimeOfDay } from '../sim/contract/snapshot';
 
@@ -47,9 +47,8 @@ type LifePhysicsModule = typeof import('../physics/rapier/life-phys');
 
 /** what the host reads of the world outside it (host/browser.ts: the page's and the worker's; host/node.ts: files) */
 export interface HostPorts {
-  /** the world's node files (the tile loader): the page's is shared with its streamer (viewer-tiles.ts); it sees the
-   * world's live edits (core/live-edits.ts liveEdits) */
-  tiles: TileCache;
+  /** the world's model (its node files and edits) */
+  model: WorldModel;
   /** the clock, ms (the crafts' collisions' budget) */
   now: () => number;
   /** what went wrong where (a load failed, an unknown mode, a build without its identity) */
@@ -61,7 +60,7 @@ export interface HostPorts {
 export interface HostOptions {
   /** the traffic's seed (without: the traffic's default, sim/traffic.ts DEFAULT_SEED) */
   seed?: number;
-  /** what the agents stand on and the boats float on (the viewer: the streamer's World; the worker: tileWorld) */
+  /** what the agents stand on and the boats float on (the viewer: the streamer's World; the worker: world/query.ts query) */
   world: (Ground & WaterColumns & VoxelRay) | null;
   /** the road physics (sim/contract/worker.ts PhysicsOptions) */
   physics: PhysicsOptions;
@@ -94,28 +93,33 @@ export interface HostOptions {
 export function hostSim(data: HostData, ports: HostPorts, opts: HostOptions) {
   // the build: one this code reads, or none said (core/data-contract.ts: a wrong formatVersion throws)
   const build = checkBuild(data.meta, (w) => ports.log(w));
-  const { meta } = data, N = meta.tiles.N, cache = ports.tiles, level = meta.tiles.levels.find((l) => l.s === 1)!;
+  const { meta } = data, N = meta.tiles.N, model = ports.model, level = meta.tiles.levels.find((l) => l.s === 1)!;
   const sim = new WorldSim(data.traffic, { seed: opts.seed, loadPhysics: (tuning) => loadLifePhysics(meta, tuning, opts.physics, ports),
-    crafts: { meta, cache, now: ports.now }, activeR: opts.activeR,
+    crafts: { meta, model, now: ports.now }, activeR: opts.activeR,
     stands: opts.stands ?? true, standSpots: readStands(data.stands, build?.buildId), tuning: opts.tuning, spawners: opts.spawners ?? SPAWNERS, edits: opts.edits, loot: opts.loot ?? 1 });
   sim.setWorld(opts.world, opts.world, opts.world);
   if (opts.time) sim.setTime(opts.time.hour, opts.time.day);
-  // (the world's edits: through the one TileCache; the people over a hole in them fall, the cars near them are bodies;
-  // a node freed is its file again)
-  initWorldEdits({ cache, frame: frameOf(meta), nx: level.nx, ny: level.ny, water: paletteMask(semanticTable(meta.palette), RULES.water) });
-  const unlisten = liveEdits.listen((tx, ty, node, region) => {
-    sim.edited(node && region ? region : [tx * N, ty * N, tx * N + N, ty * N + N], !node);
-    if (node && opts.physics.bodies) sim.loadPhysics().catch(() => {});
-  });
+  // (the world's edits: through the one model; the people over a hole in them fall, the cars near them are bodies, the
+  // NPCs' ways over it are searched again; a node freed is its file again)
+  initWorldEdits({ model, frame: frameOf(meta), nx: level.nx, ny: level.ny, water: paletteMask(semanticTable(meta.palette), RULES.water) });
+  const detach = [model.attach({ name: 'agents', update: (c) => {
+    for (const [tx, ty, node] of c.nodes) sim.edited(node && c.box ? c.box : [tx * N, ty * N, tx * N + N, ty * N + N], !node);
+    if (c.nodes.some(([, , node]) => node) && opts.physics.bodies) sim.loadPhysics().catch(() => {});
+  } }), model.attach({
+    name: 'npc-grids',
+    update: (c) => { for (const [tx, ty, node] of c.nodes) sim.npcs.edited(node && c.box ? c.box : [tx * N, ty * N, tx * N + N, ty * N + N]); },
+    digest: () => sim.npcs.grids(),
+    scratch: () => sim.npcs.grids(scratchWorld(meta, model)),
+  })];
   if (opts.eager) sim.loadPhysics().catch(() => {});
   const boats = data.boats;
   if (boats instanceof Promise) boats.then((bd) => sim.setBoats(bd)).catch((e) => ports.log('boats', e));
   else if (boats) sim.setBoats(boats);
   // (the build goes into the hello each session is told: SimServer.hello; the edits' nodes made ready in the world's
-  // TileCache: SimServer's default EditTiles; the listener and the road physics gone with the server, SimServer.dispose)
+  // model: SimServer's default EditTiles; the listener and the road physics gone with the server, SimServer.dispose)
   const server = new SimServer(sim, build);
   server.interest = radii(opts.activeR ?? ACTIVE_R, opts.interest);
-  server.onDispose(() => { unlisten(); sim.dispose(); });
+  server.onDispose(() => { for (const d of detach) d(); sim.dispose(); });
   return server;
 }
 
@@ -127,6 +131,6 @@ async function loadLifePhysics(meta: Meta, tuning: Tuning, opts: HostOptions['ph
     return await LifePhysics.load(meta, {
       near: opts.bodies ? opts.near ?? DEFAULTS.near : 0, maxBodies: opts.maxBodies ?? DEFAULTS.maxBodies,
       ...(opts.look !== undefined ? { look: opts.look } : {}),
-    }, { cache: ports.tiles }, tuning.ride);
+    }, { model: ports.model }, tuning.ride);
   } catch (error) { ports.log('road physics', error); throw error; }
 }

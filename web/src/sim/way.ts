@@ -40,10 +40,14 @@ export class WalkGrid {
   partial = false;
   /** the cells read */
   cells = 0;
+  // what it was made with and asked, to make it again (again)
+  private readonly made: readonly [number, number, number, number, number, number];
+  private asked: readonly [number, number, number, number, number] | null = null;
 
   /** the grid round the walker at (x, z), its soles at feet, wide enough for the goal (gx, gz) within side cells (at
    * most MAX_SIDE); drop: m its way may go down from one cell to the next */
   constructor(private readonly w: WayWorld, x: number, z: number, feet: number, gx: number, gz: number, private readonly drop = DROP, side = MAX_SIDE) {
+    this.made = [x, z, feet, gx, gz, side];
     const lo = (a: number, b: number) => Math.floor(Math.min(a, b)) - MARGIN, hi = (a: number, b: number) => Math.floor(Math.max(a, b)) + MARGIN;
     side = Math.min(side, MAX_SIDE, Math.max(hi(x, gx) - lo(x, gx), hi(z, gz) - lo(z, gz)) + 1);
     // (the window centred between start and goal, the start always in it)
@@ -54,6 +58,14 @@ export class WalkGrid {
     this.read = new Uint8Array(side * side);
     const s = this.at(x, z);
     this.floor[s] = feet; this.read[s] = 1;
+  }
+
+  /** the grid made again over w and asked its first way again: the floors it reads there (each cell is read as the
+   * search first reaches it, so the same search must be run) */
+  again(w: WayWorld) {
+    const [x, z, feet, gx, gz, side] = this.made, g = new WalkGrid(w, x, z, feet, gx, gz, this.drop, side);
+    if (this.asked) g.way(...this.asked);
+    return g;
   }
 
   /** the cell index of map point (x, z), -1 outside the window */
@@ -89,6 +101,7 @@ export class WalkGrid {
    * stretches between them shortened to their ends), the goal's cell last, or the reached cell nearest the goal when
    * the goal is out of reach, outside the window or past the most cells searched; null: the start is no floor */
   way(x: number, z: number, gx: number, gz: number, most = Infinity): { x: number; z: number }[] | null {
+    this.asked ??= [x, z, gx, gz, most];
     const n = this.n, F = this.floor, s = this.at(x, z);
     if (s < 0 || Number.isNaN(F[s])) return null;
     const ti = Math.max(0, Math.min(n - 1, Math.floor(gx) - this.x0)), tj = Math.max(0, Math.min(n - 1, Math.floor(gz) - this.z0));

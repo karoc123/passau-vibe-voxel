@@ -9,7 +9,7 @@ import { web } from './data-dir.mjs';
 
 const dir = path.resolve(process.argv[2] ?? path.join(web, 'public/data'));
 const out = path.resolve(process.argv[3] ?? path.join(dir, 'stands.json'));
-const { readHostData, nodeTileCache } = await imp('src/host/node.ts');
+const { readHostData, nodeModel } = await imp('src/host/node.ts');
 const { RoadNet } = await imp('src/sim/road-net.ts');
 const { VoxelCollision } = await imp('src/sim/craft/voxel-collision.ts');
 const { StandFinder, blocksOf } = await imp('src/sim/stand-finder.ts');
@@ -22,7 +22,7 @@ if (!meta.world?.buildId) throw new Error(`${dir}/meta.json has no world.buildId
 // (the roads as the host's traffic has them: the finder samples their lanes)
 const finder = new StandFinder({ roads: new RoadNet(data.traffic).roads, berths: data.boats?.berths ?? [], boat: DEFAULT_TUNING.crafts.boat.law,
   airfields: meta.airfields ?? [] });
-const cache = nodeTileCache(dir, meta.tiles.N), now = () => performance.now();
+const cache = nodeModel(dir, meta.tiles.N), now = () => performance.now();
 const { side: S, nx, nz } = blocksOf(meta), stands = [];
 for (let bz = 0; bz < nz; bz++) for (let bx = 0; bx < nx; bx++) {
   const box = [bx * S, bz * S, (bx + 1) * S, (bz + 1) * S], col = new VoxelCollision(meta, cache, now);

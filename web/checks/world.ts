@@ -3,8 +3,7 @@
 // function -- and the plane's world of boxes (BoxWorld, swept analytically, no node files).
 import type { Meta } from '../src/core/meta';
 import { VoxelCollision, type CollisionOptions } from '../src/sim/craft/voxel-collision';
-import { TileCache } from '../src/core/tile-cache';
-import { liveEdits } from '../src/core/live-edits';
+import { WorldModel } from '../src/world/model';
 import { fetchGzip } from '../src/fetch';
 import { MAT } from '../src/core/materials';
 import { TILE_MAGIC as MAGIC, TILE_N } from '../src/core/tile-data';
@@ -111,10 +110,10 @@ function tile(spec: WorldSpec, tx: number, ty: number, foliage: boolean) {
   return encode(sections);
 }
 
-// a VoxelCollision as the viewer's crafts had theirs: its own TileCache of the node files fetched (data/tiles/: the stub
-// below, or tools/lib.mjs serveTiles) with the live edits, on the wall clock
+// a VoxelCollision over its own world model of the node files fetched (data/tiles/: the stub below, or tools/lib.mjs
+// serveTiles), on the wall clock
 export const fetchedCollision = (meta: Meta, opts?: CollisionOptions) =>
-  new VoxelCollision(meta, new TileCache({ N: meta.tiles.N, load: (p) => fetchGzip(`data/tiles/${p}`), edits: liveEdits }), () => performance.now(), opts);
+  new VoxelCollision(meta, new WorldModel({ N: meta.tiles.N, load: (p) => fetchGzip(`data/${p}`) }), () => performance.now(), opts);
 
 export interface TestWorld { meta: Meta; collision: VoxelCollision; files: Map<string, Uint8Array> }
 

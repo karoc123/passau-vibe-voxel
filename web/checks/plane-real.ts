@@ -10,8 +10,7 @@ import { holdPath } from './plane-checks';
 import { jetHold } from './jet-checks';
 import { VoxelCollision } from '../src/sim/craft/voxel-collision';
 import { fetchedCollision, makeWorld } from './world';
-import { TileCache } from '../src/core/tile-cache';
-import { liveEdits } from '../src/core/live-edits';
+import { WorldModel } from '../src/world/model';
 import { fetchGzip } from '../src/fetch';
 
 // The plane on the real data (web/tools/plane.mjs, which serves the node files from public/data/tiles to fetch): the
@@ -261,10 +260,10 @@ export async function runJetRealChecks(meta: Meta, c: PlaneConfig): Promise<Chec
   // (each file due LATENCY after it was asked for, in flight time; the flight waits for a due file still being read,
   // so the run does not depend on the machine's speed)
   const due: { at: number; file: ArrayBuffer | null; go: (b: ArrayBuffer) => void }[] = [];
-  const slow = new TileCache({ N: meta.tiles.N, edits: liveEdits, load: (path) => new Promise<ArrayBuffer>((go) => {
+  const slow = new WorldModel({ N: meta.tiles.N, load: (path) => new Promise<ArrayBuffer>((go) => {
     const d = { at: t + LATENCY, file: null as ArrayBuffer | null, go };
     due.push(d);
-    fetchGzip(`data/tiles/${path}`).then((b) => { d.file = b; });
+    fetchGzip(`data/${path}`).then((b) => { d.file = b; });
   }) });
   const col = new VoxelCollision(meta, slow, () => performance.now(), { radius: c.RADIUS, horizon: c.HORIZON });
   try {

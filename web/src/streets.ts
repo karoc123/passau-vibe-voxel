@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { LiveEdits } from './core/live-edits';
+import type { WorldModel } from './world/model';
 import type { TileStreamer } from './stream';
 import { makeVoxelMaterial, type VoxelUniforms } from './voxelMaterial';
 import { MAT, paletteId, roadFace, pavedGround, type PaletteEntry } from './core/materials';
@@ -179,7 +179,7 @@ export class Streets {
   private readonly pal: Record<keyof typeof HEX, number>;
   private readonly palette: readonly PaletteEntry[];
 
-  constructor(scene: THREE.Scene, data: { ways: number[][] }, private readonly streamer: TileStreamer, private readonly edits: LiveEdits,
+  constructor(scene: THREE.Scene, data: { ways: number[][] }, private readonly streamer: TileStreamer, private readonly model: WorldModel,
     uniforms: VoxelUniforms, lines: { lines: number[][] } = { lines: [] }) {
     this.palette = streamer.meta.palette as PaletteEntry[];
     this.pal = Object.fromEntries(Object.entries(HEX).map(([k, hex]) =>
@@ -273,7 +273,7 @@ export class Streets {
     const { streamer } = this, N = streamer.N, world = streamer.world;
     const loaded = (x: number, y: number) => !!streamer.columns(`1/${Math.floor(x / N)}_${Math.floor(y / N)}`);
     const pos: number[] = [], attr: number[] = [], pals: number[] = [], hs: number[] = [];
-    const base = old?.base ?? null, edited = !!this.edits.get(tx, ty);
+    const base = old?.base ?? null, edited = !!this.model.edited(tx, ty);
     let v = 0;
     // a quad facing up (vattr: face +y, full AO, the ground's top voxel level for the shader's cell, no roof), its palette entry
     const quad = (a: number[], b: number[], c: number[], d: number[], pal: number) => {

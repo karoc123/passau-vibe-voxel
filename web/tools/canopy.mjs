@@ -12,7 +12,7 @@ import { imp, sessionLink } from './lib.mjs';
 console.log('PLAN 20');
 
 const { makeWorld } = await imp('checks/world.ts');
-const { TileCache } = await imp('src/core/tile-cache.ts');
+const { WorldModel } = await imp('src/world/model.ts');
 const { fetchGzip } = await imp('src/fetch.ts');
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');
@@ -35,9 +35,9 @@ const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.lo
 const G = 10, WALL = { x0: 200, x1: 204, z0: 150, z1: 250, y0: G, y1: G + 80, mat: 'wall' };
 const pond = (x, z) => x >= 36 && x < 96 && z >= 44 && z < 76;
 const { meta } = await makeWorld({ size: [256, 256], ground: () => G, surface: (x, z) => pond(x, z) ? 'water' : 'grass', boxes: [WALL] });
-const cache = new TileCache({ N: meta.tiles.N, load: (p) => fetchGzip(`data/tiles/${p}`) });
+const cache = new WorldModel({ N: meta.tiles.N, load: (p) => fetchGzip(`data/${p}`) });
 const traffic = () => ({ roads: [], peds: [], ctrls: [] });
-const sim = new WorldSim(traffic(), { crafts: { meta, cache, now: () => performance.now() } });
+const sim = new WorldSim(traffic(), { crafts: { meta, model: cache, now: () => performance.now() } });
 const server = new SimServer(sim, null, { nodes: () => [], ready: async () => () => {} });
 server.interest = 400;
 
@@ -51,7 +51,7 @@ const tick = () => { for (const p of all) p.c.update(STEP); server.update(STEP);
 tick();
 
 // A's shell: its CraftLink, and its walk (the page's Foot over the same ground)
-const ctx = { nav: { stepOut: null }, sim: Promise.resolve(A.c), tiles: { meta, cache, now: () => performance.now() } };
+const ctx = { nav: { stepOut: null }, sim: Promise.resolve(A.c), tiles: { meta, model: cache, now: () => performance.now() } };
 const glider = new CraftLink(ctx, 'paraglider');
 await null;
 const world = { support: () => G, blocked: () => false };

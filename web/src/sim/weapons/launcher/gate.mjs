@@ -10,13 +10,12 @@
 // each weapon has a model of its own. An air strike (sim/air-strike.ts, the same blasts nobody fired) rings its circle
 // on both pages at once, then nothing for its warning, then its bombs: craters both pages have, one inside harmed, one
 // far off not; its ring gone after (view/strike-view.ts). Then over a real WebSocket (host/ws.ts): the crater whole in the shooter's and a
-// late joiner's live edits.
+// late joiner's world model.
 // usage (in web/): node src/sim/weapons/launcher/gate.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from '../../../../tools/lib.mjs';
 console.log('PLAN 30');
 
-const { nodeHost, nodeTileCache, worldEdits } = await imp('src/host/node.ts');
-const { LiveEdits } = await imp('src/core/live-edits.ts');
+const { nodeHost, nodeModel } = await imp('src/host/node.ts');
 const { frameOf } = await imp('src/core/layers.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
@@ -32,14 +31,11 @@ const { dir, data } = await synthData({ size: [384, 256], ground: () => G, surfa
 const solid = (x, y, z) => y < G || (x >= WALL && x < WALL + 2 && y < G + 10);
 const server = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, interest: 80 }, data);
 server.trackEdits();
-const N = data.meta.tiles.N, live = worldEdits.liveEdits;
+const N = data.meta.tiles.N, live = server.model;
 
 const traffic = () => ({ roads: [], peds: [], ctrls: [] });
-// a client applies the edits' ops over its own node files, as the page does over its TileCache
-const client = (link, hello) => {
-  const edits = new LiveEdits();
-  return new MirrorSimClient(link, traffic(), null, hello, edits, { cache: nodeTileCache(dir, N, edits), frame: frameOf(data.meta) });
-};
+// a client applies the edits' ops over its own node files, as the page does over its world model
+const client = (link, hello) => new MirrorSimClient(link, traffic(), null, hello, { model: nodeModel(dir, N), frame: frameOf(data.meta) });
 // the edits the snapshots carried: the ops (not the nodes' columns), and their bytes as JSON
 let opNotes = 0, opBytes = 0, notOps = 0;
 
@@ -101,10 +97,10 @@ check(blast.length === 1 && Math.abs(at.x - WALL) < 0.05 && at.y > G && at.y < G
 check(of(B.c, t0, 'launch').length === 1 && of(B.c, t0, 'blast').length === 1, 'B, near, is sent the flight and the blast');
 check(of(C.c, t0, 'launch').length === 0 && of(C.c, t0, 'blast').length === 0, 'C, 250 m off, is sent neither');
 
-// the crater: within r of the blast's cell air, beyond it as it was (in the host's live edits)
+// the crater: within r of the blast's cell air, beyond it as it was (in the host's world model)
 // (a run over the cell, whatever its palette id: the test world's soil is id 0)
 const cell = (edits, x, y, z) => {
-  const tx = Math.floor(x / N), ty = Math.floor(z / N), n = edits.get(tx, ty);
+  const tx = Math.floor(x / N), ty = Math.floor(z / N), n = edits.edited(tx, ty);
   if (!n) return solid(x, y, z);
   const S = N + 2, c = x - tx * N + 1 + S * (z - ty * N + 1), { counts, runs } = n.base;
   let k = 0;
@@ -126,12 +122,12 @@ const hc = crater(live, at);
 check(hc.ok, `the crater: ${hc.text}`);
 
 // the same edit for everyone: every client's nodes as the host's
-const nodesOf = () => [...live.entries()].map(([tx, ty]) => [tx, ty]);
+const nodesOf = () => [...live.editedNodes()].map(([tx, ty]) => [tx, ty]);
 const bytes = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
 const eq = (a, b) => !!a && !!b && a.constructor === b.constructor && bytes(a).equals(bytes(b));
 // (cell for cell: the columns and the ground, the foliage's too)
 const same = (c) => nodesOf().length > 0 && nodesOf().every(([tx, ty]) => {
-  const h = live.get(tx, ty), e = c.edits.get(tx, ty);
+  const h = live.edited(tx, ty), e = c.model.edited(tx, ty);
   return e && ['counts', 'runs', 'ground'].every((k) => eq(e.base[k], h.base[k]) && eq(e.foliage[k], h.foliage[k]));
 });
 // (a client loads a node's files before it applies the ops: a few ticks)
@@ -139,7 +135,7 @@ const settle = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await tick
 await settle(() => same(A.c) && same(B.c));
 check(same(A.c) && same(B.c), `A and B have the crater's ${nodesOf().length} node(s) as the host has them, cell for cell`);
 check(opNotes > 0 && notOps === 0 && opBytes / opNotes < 200, `the crater crosses as its op: ${opNotes} note(s) of ${(opBytes / opNotes).toFixed(0)} bytes`);
-check(C.c.edits.size === 0, 'C, 250 m off, is sent none of it');
+check(C.c.model.editedCount === 0, 'C, 250 m off, is sent none of it');
 const D = player('d', 44, 120), E = player('e', 46, 122, true);
 all.push(D, E);
 await settle(() => same(D.c) && same(E.c));
@@ -180,7 +176,7 @@ check(up.length === 1 && up[0].at.y > G + 20 && Math.abs(up[0].tick - upL.tick -
   `a grenade fired up bursts in the air (${up[0]?.at.y.toFixed(0)} m up) after ${up[0]?.tick - upL?.tick} ticks, its range of ${RANGE} m flown`);
 
 // (many ops on the same nodes: each client applies them in the order the host did)
-const opsOn = () => Math.max(...nodesOf().map(([tx, ty]) => live.get(tx, ty).ops.length));
+const opsOn = () => Math.max(...nodesOf().map(([tx, ty]) => live.edited(tx, ty).ops.length));
 await settle(() => all.every((p) => same(p.c)));
 check(opsOn() > 3 && all.every((p) => same(p.c)), `after ${opsOn()} ops on a node every client has the craters' nodes as the host has them`);
 
@@ -233,7 +229,7 @@ check(models.length >= 2 && models.every((m) => m?.children.length > 0) && new S
   B.c.send({ kind: 'request', request: { kind: 'walk', pose: { x: S.x + 3, y: G, z: S.z + 2, h: 0, moving: false } } });
   await tick(5);
   const ring = new StrikeView(new THREE.Scene(), A.c, () => null);
-  const opCount = () => nodesOf().reduce((n, [tx, ty]) => n + live.get(tx, ty).ops.length, 0), ops0 = opCount();
+  const opCount = () => nodesOf().reduce((n, [tx, ty]) => n + live.edited(tx, ty).ops.length, 0), ops0 = opCount();
   const hb = hpOf('b'), ha = hpOf('a'), t0 = sim.tick;
   A.c.send({ kind: 'request', request: { kind: 'strike', x: S.x, z: S.z } });
   let seen = null, early = [];
@@ -259,7 +255,7 @@ check(models.length >= 2 && models.every((m) => m?.children.length > 0) && new S
 
 server.dispose();
 
-// over a real WebSocket (host/ws.ts, client/sim-worker-link.ts SocketLink): A's crater in A's live edits and in those
+// over a real WebSocket (host/ws.ts, client/sim-worker-link.ts SocketLink): A's crater in A's world model and in those
 // of a player who joins after it, cell for cell
 {
   const { serve } = await imp('src/host/ws.ts');
@@ -284,12 +280,12 @@ server.dispose();
   for (let i = 0; i < 120 && !b; i++) { await run([P], 1); b = P.eventsSince(t).find((e) => e.kind === 'blast'); }
   // (the client loads the node files before it applies the ops: ticks until they are in)
   const until = async (cs, ok) => { for (let i = 0; i < 3000 && !ok(); i++) await run(cs, 1); };
-  await until([P], () => P.edits.size > 0);
+  await until([P], () => P.model.editedCount > 0);
   const L = join(44, 120);
-  await until([P, L], () => L.edits.size >= P.edits.size);
-  const a = b ? crater(P.edits, b.at) : { ok: false, text: 'no blast' }, l = b ? crater(L.edits, b.at) : a;
-  const typed = (c) => [...c.edits.entries()].every(([, , n]) => n.base.runs instanceof Uint16Array && n.base.counts instanceof Uint16Array && n.base.ground instanceof Uint8Array);
-  check(a.ok && l.ok && P.edits.size > 0 && L.edits.size === P.edits.size && typed(P) && typed(L), `over a WebSocket the shooter's crater (${a.text}) and a late joiner's (${l.text}) are whole`);
+  await until([P, L], () => L.model.editedCount >= P.model.editedCount);
+  const a = b ? crater(P.model, b.at) : { ok: false, text: 'no blast' }, l = b ? crater(L.model, b.at) : a;
+  const typed = (c) => [...c.model.editedNodes()].every(([, , n]) => n.base.runs instanceof Uint16Array && n.base.counts instanceof Uint16Array && n.base.ground instanceof Uint8Array);
+  check(a.ok && l.ok && P.model.editedCount > 0 && L.model.editedCount === P.model.editedCount && typed(P) && typed(L), `over a WebSocket the shooter's crater (${a.text}) and a late joiner's (${l.text}) are whole`);
   host.close();
 }
 

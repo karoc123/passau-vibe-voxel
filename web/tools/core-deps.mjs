@@ -3,7 +3,7 @@
 // trains and river boats, the rivers' water, and in sim/craft/ the player's vehicles' cores a server would step or
 // check) and src/physics/ (the Rapier bodies: the traffic's, the player's car); their presentation lives in view/ and
 // nav/. And the client (src/client/sim-client.ts: SimClient, the mirror, the links but the worker's), which a Node
-// client would share. A static scan of every module under src/core/, src/sim/ and src/physics/, of
+// client would share. A static scan of every module under src/core/, src/world/, src/sim/ and src/physics/, of
 // src/client/sim-client.ts and src/host/sim-host.ts, and everything they import, transitively (relative imports,
 // type-only ones included):
 //   - no import of three (or three/...), util.ts (three.js helpers and the DOM) or voxelMaterial.ts (the shaders);
@@ -26,7 +26,11 @@
 //      (function or arrow) but a type guard's (its return type `x is T`); its constants are data.
 //   R6 touch is read in touch/ only: no pointerType compared with 'touch' or 'pen', no maxTouchPoints, TouchEvent,
 //      .touches or touch* event names elsewhere, so a mode takes the fingers as touch/ hands them (sticks' axes, intents).
-// R1, R2, R4-R6 are a ratchet: today's violations are BASELINE below. A violation not in it fails; a baseline entry that no
+//   R7 the voxels are read through the world model (docs/plans/one-world.md): outside src/world/ no module calls
+//      decodeTile, imports world/tile-cache.ts or makes a tile file's URL (core/tile-data.ts and data-contract.ts, the
+//      format and the files' names, aside)
+//      (HOST_FILES.tiles, a 'tiles/' string), so every reader hears of an edit from the one model.
+// R1, R2, R4-R7 are a ratchet: today's violations are BASELINE below. A violation not in it fails; a baseline entry that no
 // longer occurs fails too (delete it, so the list stays true). After a fix or a move, `node tools/core-deps.mjs
 // --baseline` prints the list as it is now, to paste over BASELINE; it may only get shorter (review the diff).
 // usage (in web/): node tools/core-deps.mjs [-v] [--baseline]; prints PASS and the modules scanned (-v: and the
@@ -108,7 +112,7 @@ const packageOf = (f) => { const r = path.relative(weapons, f).split(path.sep); 
 const walk = (d, out) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f, out); else if (/\.(ts|tsx|mjs|js)$/.test(e.name)) out.push(f); } return out; };
 // the headless directories, whole, and the headless client (A4 moved it out of sim/)
 // (a weapon package's gate.mjs is a node tool beside its code, not part of the app)
-for (const d of ['core', 'sim', 'physics']) for (const f of walk(path.join(src, d), [])) if (path.basename(f) !== 'gate.mjs') queue.push([f, null]);
+for (const d of ['core', 'world', 'sim', 'physics']) for (const f of walk(path.join(src, d), [])) if (path.basename(f) !== 'gate.mjs') queue.push([f, null]);
 queue.push([path.join(src, 'client', 'sim-client.ts'), null]);
 // the one host's wiring (A12): headless, and its clock, log and loaders are ports (PORTS_ONLY below)
 queue.push([path.join(src, 'host', 'sim-host.ts'), null]);
@@ -163,7 +167,7 @@ for (const file of apps) {
 // Layer of a module (path relative to src/), first match wins: 'dir/' a folder, else one file. Today's layout (A2-A4
 // move files; this table follows them). A mixed module is placed where its main code goes in section 3.
 const LAYERS = [
-  ['core/', 'data'],
+  ['core/', 'data'], ['world/', 'data'], // (world/: the voxels' one model, over core/)
   ['sim/contract/', 'contract'],
   ['sim/craft/', 'shared'], ['sim/path.ts', 'shared'],
   ['sim/vehicles.ts', 'shared'], ['sim/river.ts', 'shared'],
@@ -212,6 +216,7 @@ const ALLOWED = {
 };
 const HOOKS_OWNER = 'app/debug-hooks.ts';
 const TYPES_ONLY = 'contract'; // R5
+const TILE_FORMAT = ['core/tile-data.ts', 'core/data-contract.ts']; // R7 (the format and the files' names, which src/world/ reads)
 const TOUCH_RE = /pointerType\s*[!=]==?\s*['"](?:touch|pen)['"]|['"](?:touch|pen)['"]\s*[!=]==?\s*[\w$.]*pointerType|\bmaxTouchPoints\b|\bTouch(?:Event|List)\b|\.touches\b|['"]touch(?:start|move|end|cancel)['"]/g; // R6
 
 // R5: where a module (bare: comments and strings blanked) has code rather than types and data: a class, a function
@@ -245,6 +250,8 @@ const BASELINE = [
   "R6 nav/nav.ts: pointerType==='touch'",
   "R6 nav/nav.ts: pointerType==='touch'",
   "R6 nav/orbit.ts: .touches",
+  "R7 mesher.worker.ts: decodeTile",
+  "R7 stream.ts: a tile URL",
 ];
 
 const srcRel = (f) => path.relative(src, f).split(path.sep).join('/');
@@ -273,6 +280,13 @@ for (const file of apps) {
     const to = srcRel(target), type = typeOnly(m), tl = layerOf(to);
     out.push({ to, type });
     if (tl && !ALLOWED[layer].includes(tl)) found.push([`R1 ${r} (${layer}) -> ${to} (${tl})${type ? ' type' : ''}`, lineOf(code, m.index)]);
+  }
+  if (!r.startsWith('world/') && !TILE_FORMAT.includes(r)) {
+    const reads = new Set();
+    if (/(?<![\w$.])decodeTile(?![\w$])/.test(bare)) reads.add('decodeTile');
+    if (out.some((e) => e.to === 'world/tile-cache.ts')) reads.add('imports world/tile-cache.ts');
+    if (/\bHOST_FILES\s*\.\s*tiles\b|[`'"]tiles\//.test(code)) reads.add('a tile URL');
+    for (const k of reads) found.push([`R7 ${r}: ${k}`, null]);
   }
   if (layer !== 'touch') for (const m of code.matchAll(TOUCH_RE)) found.push([`R6 ${r}: ${m[0].replace(/\s+/g, '').replace(/"/g, "'")}`, lineOf(code, m.index)]);
   if (layer === TYPES_ONLY) for (const [what, at] of codeOf(bare)) found.push([`R5 ${r}: ${what}`, lineOf(bare, at)]);
@@ -323,5 +337,5 @@ if (verbose || bad.length) console.log(`scanned: ${scanned.join(', ')}`);
 if (verbose) { console.log(`baseline (${BASELINE.length}):`); for (const k of BASELINE) console.log(`  ${k}`); }
 if (bad.length) { for (const b of bad) console.log(`  FAIL ${b}`); console.log(`FAIL core-deps: ${bad.length} violation(s)`); process.exit(1); }
 const of = (r) => BASELINE.filter((k) => k.startsWith(r)).length;
-console.log(`PASS core-deps: ${scanned.length} modules (src/core/, src/sim/, src/physics/, src/client/sim-client.ts, src/host/sim-host.ts and what they import) free of three.js, util.ts, voxelMaterial.ts and DOM globals, a weapon package imported only by sim/weapons/index.ts; ${apps.length} modules of src/ import nothing from checks/ a craft's and an enemy's packages only through their registries`);
-console.log(`PASS core-deps layers: ${edges.size} modules, ${[...edges.values()].reduce((s, e) => s + e.length, 0)} imports in src/, no value-import cycle; baseline: R1 ${of('R1')} imports, R2 ${of('R2')} type cycles, R4 ${of('R4')}, R5 ${of('R5')} (sim/contract/ types only), R6 ${of('R6')} (touch read outside touch/); none new, none gone`);
+console.log(`PASS core-deps: ${scanned.length} modules (src/core/, src/world/, src/sim/, src/physics/, src/client/sim-client.ts, src/host/sim-host.ts and what they import) free of three.js, util.ts, voxelMaterial.ts and DOM globals, a weapon package imported only by sim/weapons/index.ts; ${apps.length} modules of src/ import nothing from checks/ a craft's and an enemy's packages only through their registries`);
+console.log(`PASS core-deps layers: ${edges.size} modules, ${[...edges.values()].reduce((s, e) => s + e.length, 0)} imports in src/, no value-import cycle; baseline: R1 ${of('R1')} imports, R2 ${of('R2')} type cycles, R4 ${of('R4')}, R5 ${of('R5')} (sim/contract/ types only), R6 ${of('R6')} (touch read outside touch/), R7 ${of('R7')} (the voxels read past the world model); none new, none gone`);

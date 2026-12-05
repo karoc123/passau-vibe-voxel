@@ -102,7 +102,7 @@ if (!isMainThread) {
     const update = host.server.update.bind(host.server);
     host.server.update = (dt) => { const t0 = performance.now(); update(dt); if (measuring) sims.push(performance.now() - t0); };
     const port = await host.port, sim = host.server.sim;
-    const tiles = host.tiles;
+    const tiles = host.model;
     // wait for the ground by the cathedral and the road physics
     const ground = (x, z) => sim.traffic.ground?.support(x, z, 1000) ?? 0;
     for (const t0 = performance.now(); !(ground(spot.x, spot.y) > 0 && sim.physics); await new Promise((r) => setTimeout(r, 50)))
@@ -225,7 +225,7 @@ if (!isMainThread) {
     const w = new Worker(new URL(import.meta.url), { workerData: { port, plans, seconds: 600 } });
     const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
     const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))] ?? 0; };
-    await settle(sim, host.tiles, warm * 30);
+    await settle(sim, host.model, warm * 30);
     ticks = [];
     await wait(WINDOW);
     const before = q(ticks, 0.5);

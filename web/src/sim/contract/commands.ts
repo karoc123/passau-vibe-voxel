@@ -40,7 +40,7 @@ export type SimCommand = PlayerCommand;
  *                 Tuning.walk.board of the vehicle (as the request's walk)
  *   request       a control the player turns (ControlRequest, sim/controls.ts: a craft made, put down again, reset
  *                 or dropped; the car reset; ...); its outcome a result of the request's kind
- *   edit          a change to the world's voxels (op: core/world-edits.ts), made if the host was started with edits
+ *   edit          a change to the world's voxels (op: world/edits.ts), made if the host was started with edits
  *                 (a tool's: no page sends one). The host holds it until the level-1 nodes it touches are in (sim/server/sim-server.ts
  *                 EditTiles) and then sends it on: it is applied at the start of the next tick run after that, so a
  *                 tick or more after the commands sent with it. Its outcome (ref: the client's number for it; nodes:

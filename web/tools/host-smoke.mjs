@@ -115,9 +115,9 @@ async function eager() {
 // An edit through the command path (A9), on a host of its own with edits allowed (no bodies: nothing loads the road
 // physics): held until its nodes are in (not in the update right after it is sent), applied in the sim's next tick,
 // its outcome to the sending session alone, carrying that tick; refused by a mode without mayEdit; after dispose, the
-// host's listeners are gone (dropping the edit is no longer told to the sim; its tile world's too)
+// host's views of its world model are detached (dropping the edit is no longer told to the sim; its tile world's too)
 async function edits() {
-  const { frameOf, mapToGrid, cellToAbsZ } = await load('core/layers.ts'), listened = WE.liveEdits['listeners'].size;
+  const { frameOf, mapToGrid, cellToAbsZ } = await load('core/layers.ts');
   const server = nodeHost(DATA, { seed: 3, world: 'tiles', edits: true, physics: { bodies: false } },
     { ...data, traffic: structuredClone(raw) });
   const a = server.connect(), b = server.connect(P2), sim = server.sim, T = sim.traffic, frame = frameOf(data.meta);
@@ -150,23 +150,24 @@ async function edits() {
   const n = T.edits.length;
   server.dispose();
   WE.dropAll();
-  if (T.edits.length !== n || WE.liveEdits.size) out.push(`after dispose: the sim told of the edit dropped (${n} -> ${T.edits.length}), ${WE.liveEdits.size} left`);
-  // (this host's listeners on the world's edits gone with it, its tile world's among them)
-  const listening = WE.liveEdits['listeners'].size;
-  if (listening !== listened) out.push(`after dispose: ${listening - listened} listener(s) of this host's on the world's edits left`);
+  const M = server.model;
+  if (T.edits.length !== n || M.editedCount) out.push(`after dispose: the sim told of the edit dropped (${n} -> ${T.edits.length}), ${M.editedCount} left`);
+  // (this host's views of its model detached with it, its tile world's among them)
+  const left = [...M.views.map((v) => v.name), ...M.pending];
+  if (left.length) out.push(`after dispose: still attached to this host's world model: ${left.join(', ')}`);
   if (verbose) console.log(`  edit at ground ${h.toFixed(1)} m: ${ra[0]?.nodes?.length} node(s), applied in tick ${ra[0]?.tick} (sent at ${sent})`);
   return { out, nodes: ra[0]?.nodes?.length ?? 0, ticks: (ra[0]?.tick ?? sent) - sent };
 }
 
 const fail = [];
-// (the hosts' listeners on the world's edits: each host's, its tile world's and, once loaded, its road physics'
-// terrain's; all gone with dispose)
-const listening = () => WE.liveEdits['listeners'].size, before = listening();
+// (what is attached to each host's world model: its own readers, its tile world and, once loaded, its road physics'
+// terrain; all detached by dispose)
+const attached = (server) => [...server.model.views.map((v) => v.name), ...server.model.pending];
 const r1 = await direct(), w = await worker();
 const T = r1.server.sim.traffic, sim = w.server.sim;
 if (!sim.physics) fail.push('the road physics not attached');
 for (const r of [r1, w]) r.server.dispose();
-if (listening() !== before) fail.push(`after dispose: ${listening() - before} listener(s) of the 2 hosts' on the world's edits left`);
+for (const r of [r1, w]) if (attached(r.server).length) fail.push(`after dispose: still attached to a host's world model: ${attached(r.server).join(', ')}`);
 if (sim.physics) fail.push('after dispose: the road physics still attached');
 const ed = await edits();
 fail.push(...ed.out);

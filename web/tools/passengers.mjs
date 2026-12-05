@@ -50,7 +50,7 @@ const { seatEye, SEAT_NEAR } = await imp('src/sim/seat-spec.ts');
 const seatPlace = (kind, type, index) => placeOf(SEATS[kind][type], { role: 'passenger', index });
 const pilotPlace = (type) => placeOf(SEATS.craft[type], { role: 'pilot', index: 0 });
 const { VEHICLES, VEHICLE_IDS } = await imp('src/sim/vehicles.ts');
-const { TileCache } = await imp('src/core/tile-cache.ts');
+const { WorldModel } = await imp('src/world/model.ts');
 const { fetchGzip } = await imp('src/fetch.ts');
 const { CRAFT_SCALE } = await imp('src/sim/craft/craft-motion.ts');
 const BOARD = DEFAULT_TUNING.walk.board;
@@ -352,8 +352,8 @@ const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type], extra = {}) =
       },
     };
   };
-  const link = lagged(host.connect('P2')), world = { meta: data.meta, cache: new TileCache({ N: data.meta.tiles.N, load: (p) => fetchGzip(`data/tiles/${p}`) }), now: () => performance.now() };
-  const P = { c: new MirrorSimClient(link, traffic(), null, host.hello, undefined, null, world), link, name: 'P2' };
+  const link = lagged(host.connect('P2')), world = { meta: data.meta, model: new WorldModel({ N: data.meta.tiles.N, load: (p) => fetchGzip(`data/${p}`) }), now: () => performance.now() };
+  const P = { c: new MirrorSimClient(link, traffic(), null, host.hello, null, world), link, name: 'P2' };
   const scene = new THREE.Scene(), life = new StreetLife(scene, P.c), Q = add('Q');
   // a frame of P's page (a host tick every other one), then who rides along as P's page draws them on its craft
   let n = 0;

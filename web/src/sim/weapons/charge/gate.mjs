@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { imp, sessionLink, synthData } from '../../../../tools/lib.mjs';
 console.log('PLAN 7');
 
-const { nodeHost, worldEdits } = await imp('src/host/node.ts');
+const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { SPAWN_HEIGHT } = await imp('src/sim/craft/craft-collision.ts');
@@ -29,7 +29,7 @@ const { dir, data } = await synthData({ size: [128, 128], ground: () => G, surfa
   ] });
 const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, interest: 150 }, data);
 host.trackEdits();
-const N = data.meta.tiles.N, live = worldEdits.liveEdits, sim = host.sim;
+const N = data.meta.tiles.N, live = host.model, sim = host.sim;
 const traffic = () => ({ roads: [], peds: [], ctrls: [] }), players = [];
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
 const add = (name, x, z) => {
@@ -54,7 +54,7 @@ const shown = (name) => { let n = 0; scene.traverse((o) => { if (o.name === name
 // (whether a cell of the host's world is solid: its live edit, else the synthetic world)
 const solid = (x, y, z) => y < G || (y < G + H + 1 && x >= X0 && x < X1 && z >= Z0 && z < Z1 && (y >= G + H || x === X0 || x === X1 - 1 || z === Z0 || z === Z1 - 1));
 const cell = (x, y, z) => {
-  const tx = Math.floor(x / N), ty = Math.floor(z / N), n = live.get(tx, ty);
+  const tx = Math.floor(x / N), ty = Math.floor(z / N), n = live.edited(tx, ty);
   if (!n) return solid(x, y, z);
   const S = N + 2, c = x - tx * N + 1 + S * (z - ty * N + 1), { counts, runs } = n.base;
   let k = 0;
@@ -94,7 +94,7 @@ try {
     `fire again sets it off where it stuck (its middle in the wall), a blast of ${blast?.r} m; it is gone from the slot and the wall`);
 
   // the crater: the wall within 4 m of the charge's cell air, a doorway (2 m wide, 2.5 m high) through it, the wall 5 m along as it was
-  for (let i = 0; i < 100 && !live.size; i++) await tick();
+  for (let i = 0; i < 100 && !live.editedCount; i++) await tick();
   await tick(5);
   const cx = Math.floor(blast.at.x), cy = Math.floor(blast.at.y), cz = Math.floor(blast.at.z);
   let inWall = 0, left = 0;

@@ -16,7 +16,7 @@ import { imp } from './lib.mjs';
 console.log('PLAN 32');
 
 const { makeWorld } = await imp('checks/world.ts');
-const { TileCache } = await imp('src/core/tile-cache.ts');
+const { WorldModel } = await imp('src/world/model.ts');
 const { fetchGzip } = await imp('src/fetch.ts');
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');
@@ -31,7 +31,7 @@ const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.lo
 const G = 10, { meta } = await makeWorld({ size: [256, 256], ground: () => G });
 // (the tile files read counted: each warm frame waits for those asked for, so what is in when hangs on no machine's load)
 let reading = 0;
-const tiles = () => new TileCache({ N: meta.tiles.N, load: (p) => (reading++, fetchGzip(`data/tiles/${p}`).finally(() => reading--)) });
+const tiles = () => new WorldModel({ N: meta.tiles.N, load: (p) => (reading++, fetchGzip(`data/${p}`).finally(() => reading--)) });
 const settle = async () => { do await new Promise((r) => setImmediate(r)); while (reading); };
 // a track along x at z 65 with a station at x 128: its train of four coaches comes in at 1736 s of the world clock and
 // stands there 25 s, from x 96.5 to 159.5 (no train on the map before 1714 s)
@@ -55,7 +55,7 @@ async function fly(type, spot, script, hook = () => {}, link0 = {}) {
   // (the clock the collisions pace their tile fetches by: the simulated one, ms)
   let t = 0;
   const now = () => t * 1000;
-  const sim = new WorldSim(traffic(link0.roads), { crafts: { meta, cache: tiles(), now } });
+  const sim = new WorldSim(traffic(link0.roads), { crafts: { meta, model: tiles(), now } });
   sim.traffic.t = link0.t ?? 0;
   const server = new SimServer(sim, null, { nodes: () => [], ready: async () => () => {} });
   server.interest = 400;
@@ -67,9 +67,9 @@ async function fly(type, spot, script, hook = () => {}, link0 = {}) {
     send(commands) { lastUp = Math.max(lastUp, t + upDelay()); up.push([lastUp, JSON.parse(JSON.stringify(commands))]); },
     close() {},
   };
-  const client = new MirrorSimClient(link, traffic(link0.roads), null, hello(null), undefined, null, { meta, cache, now });
+  const client = new MirrorSimClient(link, traffic(link0.roads), null, hello(null), null, { meta, model: cache, now });
   link.onHello(session.hello);
-  const ctx = { sim: Promise.resolve(client), tiles: { meta, cache, now }, nav: { stepOut: null } };
+  const ctx = { sim: Promise.resolve(client), tiles: { meta, model: cache, now }, nav: { stepOut: null } };
   const craft = new CraftLink(ctx, type);
   await null;
   client.send({ kind: 'view', view: { focus: { x: spot.x, z: spot.z } } });

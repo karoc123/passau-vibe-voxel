@@ -12,7 +12,7 @@ console.log('PLAN 13');
 
 const { makeWorld } = await imp('checks/world.ts');
 const { worldOf } = await imp('checks/collision-checks.ts');
-const { TileCache } = await imp('src/core/tile-cache.ts');
+const { WorldModel } = await imp('src/world/model.ts');
 const { fetchGzip } = await imp('src/fetch.ts');
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');
@@ -38,9 +38,9 @@ const tw = await makeWorld({
   boxes: [{ x0: 56, x1: 114, z0: 150, z1: 154, y0: DECK - 1, y1: DECK, mat: 'deck' }],
 });
 const world = await worldOf(tw), meta = tw.meta;
-const cache = new TileCache({ N: meta.tiles.N, load: (p) => fetchGzip(`data/tiles/${p}`) });
+const cache = new WorldModel({ N: meta.tiles.N, load: (p) => fetchGzip(`data/${p}`) });
 const traffic = () => ({ roads: [], peds: [], ctrls: [] });
-const sim = new WorldSim(traffic(), { crafts: { meta, cache, now: () => performance.now() } });
+const sim = new WorldSim(traffic(), { crafts: { meta, model: cache, now: () => performance.now() } });
 const server = new SimServer(sim, null, { nodes: () => [], ready: async () => () => {} });
 server.interest = 400;
 const player = (name, x, z) => {

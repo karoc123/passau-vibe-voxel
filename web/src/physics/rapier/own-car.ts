@@ -4,9 +4,8 @@
 // What else the host's car meets (the traffic's bodies, other players' cars, coaches, crafts) is not in it: the
 // host's word on those comes a round trip later, as a correction.
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { LiveEdits } from '../../core/live-edits';
 import type { Meta } from '../../core/meta';
-import type { TileCache } from '../../core/tile-cache';
+import type { WorldModel } from '../../world/model';
 import type { CarInput } from '../../sim/contract/inputs';
 import type { CarBody } from '../../sim/contract/snapshot';
 import { STEP as TICK } from '../../sim/road-net';
@@ -33,19 +32,19 @@ export class OwnCar {
   // the clock the terrain's chunks age by (ms): a tick each step, replays too
   private clock = 0;
 
-  /** Rapier initialised (load). cache: the page's node files; edits: its client's (they rebuild the colliders);
+  /** Rapier initialised (load). model: the page's world (its client's: its edits rebuild the colliders);
    * terrain: what differs from the page's (a tool's chunks built all at once) */
-  constructor(meta: Meta, cache: TileCache, edits: LiveEdits, terrain: TerrainOptions = {}) {
+  constructor(meta: Meta, model: WorldModel, terrain: TerrainOptions = {}) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = TICK / SUB;
     this.origin = mapOrigin(meta);
-    this.terrain = new RapierTerrain(RAPIER, this.world, meta, this.origin, { reach: REACH, needNow: NEED_NOW, budgetMs: 1, ...terrain, cache, edits });
+    this.terrain = new RapierTerrain(RAPIER, this.world, meta, this.origin, { reach: REACH, needNow: NEED_NOW, budgetMs: 1, ...terrain, model });
   }
 
-  static async load(meta: Meta, cache: TileCache, edits: LiveEdits, terrain: TerrainOptions = {}) {
+  static async load(meta: Meta, model: WorldModel, terrain: TerrainOptions = {}) {
     await RAPIER.init();
     warmUp();
-    return new OwnCar(meta, cache, edits, terrain);
+    return new OwnCar(meta, model, terrain);
   }
 
   /** the car of c's type at body b, run with the host's tuning t: a new body when the type or t differs from the one

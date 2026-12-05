@@ -92,7 +92,7 @@ export interface CraftContext {
    * host stamps the player) */
   sim: Promise<SimClient>;
   /** what a shell's own collision reads (sim/craft/voxel-collision.ts: its spawn search, its camera, its panel): the
-   * map, the viewer's TileCache, the page's clock */
+   * map, the page's world model, the page's clock */
   tiles: CraftWorld;
 }
 
@@ -137,7 +137,7 @@ export class CraftLink<K extends CraftType> {
     this.close();
     this.type = type;
     const t = this.ctx.tiles;
-    this.col = new VoxelCollision(t.meta, t.cache, t.now, makeCore(type, this.sim!.tuning.crafts).reach);
+    this.col = new VoxelCollision(t.meta, t.model, t.now, makeCore(type, this.sim!.tuning.crafts).reach);
     return this.col;
   }
 

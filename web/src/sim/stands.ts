@@ -5,7 +5,7 @@
 // harmed or wrecked it is an ordinary left one (WorldSim keeps it while players are near) and the stand is empty until
 // it refills, out of sight. No three.js, no DOM (tools/core-deps.mjs).
 import type { Meta } from '../core/meta';
-import type { TileCache } from '../core/tile-cache';
+import type { WorldModel } from '../world/model';
 import type { CraftSpot } from './contract/commands';
 import type { CraftType, EntityRef, VehicleId } from './contract/ids';
 import type { Pose } from './contract/pose';
@@ -29,7 +29,7 @@ export interface Stand extends StandSpot {
 /** what the stands act through (WorldSim's) */
 export interface StandWorld {
   readonly meta: Meta;
-  readonly cache: TileCache;
+  readonly model: WorldModel;
   readonly now: () => number;
   readonly tuning: Tuning;
   readonly roads: readonly Road[];
@@ -235,7 +235,7 @@ export class Stands {
     let b = this.blocks.get(k);
     if (!b) this.blocks.set(k, b = { found: false, col: null, run: null, since: now });
     const box = [(k % nx) * S, Math.floor(k / nx) * S, (k % nx + 1) * S, (Math.floor(k / nx) + 1) * S] as const;
-    const c = (b.col ??= new VoxelCollision(W.meta, W.cache, W.now));
+    const c = (b.col ??= new VoxelCollision(W.meta, W.model, W.now));
     c.prefetch({ x: box[0] + S / 2, y: 0, z: box[1] + S / 2 }, { x: 0, y: 0, z: 0 });
     let found: Found[] = [];
     if (c.ready) {
