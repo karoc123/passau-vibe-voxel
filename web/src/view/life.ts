@@ -6,7 +6,7 @@ import { lerp, wrapAngle } from '../util';
 import { ACTIVE_CELL, activeKey, PED_POP_R, STEP, type CarPose } from '../sim/road-net';
 import type { SimClient } from '../client/sim-client';
 import { Trains } from './trains';
-import { Boats } from './boats';
+import { Boats, type Eye } from './boats';
 import { Avatars, HIPS, type Seated } from './avatars';
 import { gunLooks, MountGuns, type DrawnVehicle } from './mount-guns';
 import { TRUCK_GUNS } from './near-trucks';
@@ -205,6 +205,9 @@ export class StreetLife {
   // ------------------------------------------------------------------ drawing
   // trains, boats and avatars between their last two ticks (lead: time since the last one), the cars and people where
   // the mirror reckons them now, so motion is smooth at any frame rate
+  // where the near looks are chosen from: the camera; without one the viewer, its height if it has one
+  private eye(): Eye { return this.viewOn ? this.viewAt : this.viewer; }
+
   private render(dt: number, night: number, lead: number) {
     this.frame++;
     this.openCars();
@@ -213,7 +216,7 @@ export class StreetLife {
     const back = this.back = 1 - lead / STEP;
     this.coaches = [...this.traffic.trains.coaches()];
     this.trains.render(this.coaches, night);
-    if (this.traffic.boats) this.boats?.render(this.traffic.boats, back, night);
+    if (this.traffic.boats) this.boats?.render(this.traffic.boats, back, night, this.eye());
     const n = this.drawPeople(dt) + this.drawRiders(dt, this.people.length);
     const C = this.client, seated = new Set<string>(C.drivers().map(([, p]) => p));
     for (const c of C.crafts()) if (c.pilot !== null) seated.add(c.pilot);
@@ -285,8 +288,7 @@ export class StreetLife {
     const n = {} as Record<VehicleId, number>, no = {} as Record<VehicleId, number>;
     const nn = {} as Record<VehicleId, number>, nno = {} as Record<VehicleId, number>;
     for (const id of VEHICLE_IDS) n[id] = no[id] = nn[id] = nno[id] = 0;
-    // (seen from the camera; without one from the viewer, its height if it has one)
-    const eye = this.viewOn ? this.viewAt : { x: this.viewer.x, y: this.viewer.y, z: this.viewer.z }, R2 = NEAR_R * NEAR_R;
+    const eye = this.eye(), R2 = NEAR_R * NEAR_R;
     // the meshes and the instance a car of type id at (x, y, z) is drawn as, none when its type's are full
     const slot = (id: VehicleId, open: boolean, x: number, y: number, z: number): [VehicleMeshes, number] | null => {
       const N = M.near[id];

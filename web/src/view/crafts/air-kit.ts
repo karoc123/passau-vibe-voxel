@@ -4,8 +4,9 @@ import { Kit } from '../kit';
 
 export { Kit, superellipsoid } from '../kit';
 
-// The parts the aircraft's looks share, in the helicopter's style (view/kit.ts): a fuselage lofted through rounded
-// sections, wings, fins and blades as hulls of airfoil sections, propellers, wheels and the navigation lamps. Each look
+// The parts the crafts' looks share, in the helicopter's style (view/kit.ts): a fuselage lofted through rounded
+// sections, a boat's hull through vee sections, wings, fins and blades as hulls of airfoil sections, propellers, wheels
+// and the navigation lamps. Each look
 // builds two levels once (near the camera with its seams, frames and see-through glass; further out the same shape
 // coarser, one solid mesh) and shares their geometry between every craft of its type.
 
@@ -67,12 +68,50 @@ export const ring = (s: Station, around: number, clip?: readonly [number, number
 /** a fuselage through stations (from the nose back): the hull of each two next to each other, its triangles coloured
  * by sort (from their middle and their normal; null: left out); the faces between two hulls left out. clip: only the
  * slice between these heights (its cut faces sorted too: a cabin's floor, its ceiling) */
-export function loft(k: Parts, stations: readonly Station[], around: number, sort: (c: THREE.Vector3, n: THREE.Vector3) => readonly [Role, number] | null,
-  clip?: readonly [number, number]) {
-  const inner = stations.slice(1, -1).map((s) => s.z);
-  for (let i = 0; i + 1 < stations.length; i++) {
-    const g = new ConvexGeometry([...ring(stations[i], around, clip), ...ring(stations[i + 1], around, clip)]);
+export function loft(k: Parts, stations: readonly Station[], around: number, sort: Sort, clip?: readonly [number, number]) {
+  lofted(k, stations.map((s) => ring(s, around, clip)), sort);
+}
+
+type Sort = (c: THREE.Vector3, n: THREE.Vector3) => readonly [Role, number] | null;
+// the hull of each two sections next to each other (each at one z), the faces between two hulls left out
+function lofted(k: Parts, sections: readonly THREE.Vector3[][], sort: Sort) {
+  const inner = sections.slice(1, -1).map((s) => s[0].z);
+  for (let i = 0; i + 1 < sections.length; i++) {
+    const g = new ConvexGeometry([...sections[i], ...sections[i + 1]]);
     k.sorted(g, (c, n) => (Math.abs(n.z) > 0.999 && inner.some((z) => Math.abs(c.z - z) < 1e-4) ? null : sort(c, n)));
+  }
+}
+
+/** a section across a boat's hull at z: the keel's height, the chine (half width, height) where the bottom turns up
+ * into the side, the sheer (half width, height) at the gunwale; flare: m the side bows out between them */
+export interface Frame { z: number; keel: number; chine: readonly [number, number]; sheer: readonly [number, number]; flare?: number }
+
+/** a frame's side's half width at height y (between its chine and its sheer) */
+export function beamAt(f: Frame, y: number) {
+  const t = Math.min(1, Math.max(0, (y - f.chine[1]) / (f.sheer[1] - f.chine[1])));
+  return f.chine[0] + (f.sheer[0] - f.chine[0]) * t + (f.flare ?? 0) * Math.sin(Math.PI * t);
+}
+
+/** a frame's outline: the keel, the chines, the sides up to the sheer (or to top, cut there) through points at the
+ * heights bands (those between: the colours sorted by height meet along them) */
+function section(f: Frame, bands: readonly number[], top: number) {
+  const hi = Math.min(top, f.sheer[1]), ys = [f.chine[1], ...bands.filter((y) => y > f.chine[1] + 0.01 && y < hi - 0.01), hi];
+  const pts = [new THREE.Vector3(0, f.keel, f.z)];
+  for (const y of ys) { const x = beamAt(f, y); pts.push(new THREE.Vector3(x, y, f.z), new THREE.Vector3(-x, y, f.z)); }
+  return pts;
+}
+
+/** a boat's hull through frames (from the stern forward), its triangles sorted as loft's; top: cut level there (a
+ * cockpit's sole, the cut face sorted too) */
+export function hullLoft(k: Parts, frames: readonly Frame[], sort: Sort, bands: readonly number[] = [], top = Infinity) {
+  lofted(k, frames.map((f) => section(f, bands, top)), sort);
+}
+
+/** a strip along the frames' sides at height y (each side; out m off the side): a rubbing strake, a spray rail */
+export function strake(k: Parts, frames: readonly Frame[], y: (f: Frame) => number, r: number, sides: number, hex: number, out = 0) {
+  for (let i = 0; i + 1 < frames.length; i++) for (const sx of [-1, 1]) {
+    const at = (f: Frame) => { const h = y(f); return { x: sx * (beamAt(f, h) + out), y: h, z: f.z }; };
+    k.rod('solid', at(frames[i]), at(frames[i + 1]), r, r, sides, hex);
   }
 }
 
@@ -187,11 +226,11 @@ export class Lamps {
     return this;
   }
 
-  /** night: 0 day .. 1 night; now ms */
-  update(night: number, now: number) {
+  /** night: 0 day .. 1 night; now ms; live: switched on (a craft with no one in it: all dim) */
+  update(night: number, now: number, live = true) {
     const k = 1 + 3 * night;
     for (const l of this.list) {
-      const on = l.kind === 'strobe' ? now % 1000 < 80 : l.kind === 'night' ? night > 0.3 : true;
+      const on = live && (l.kind === 'strobe' ? now % 1000 < 80 : l.kind === 'night' ? night > 0.3 : true);
       (l.mesh.material as THREE.MeshBasicMaterial).color.copy(l.base).multiplyScalar(on ? k : 0.15);
     }
   }
