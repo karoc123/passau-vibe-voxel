@@ -178,7 +178,7 @@ What the architecture changes:
    grid attach as views. `world-oracle` with those views. The import rule in `core-deps`, with a baseline of today's
    offenders that may only shrink (`stream.ts`, `mesher.worker.ts`, `viewer-tiles.ts`). Done when: `world-oracle` is
    green for these views and prints the readers not yet attached; the old gates still pass.
-2. **The log on the wire.** One sequence for the world, a tick per entry, sent to every session, binary on connect;
+2. **The log on the wire.** (Voxel ops and resets only; no third entry kind, see `one-world-moving.md`.) One sequence for the world, a tick per entry, sent to every session, binary on connect;
    the keeper's drop is a reset entry; the client makes nodes by need. Done when: the replication part of
    `world-oracle` is green; `load` and `drive-bytes` hold their bytes; `EditFeed`'s nearness rule is gone.
 3. **Meshes through the model.** A mesh job names node, level and log position; the worker builds columns with
@@ -187,19 +187,25 @@ What the architecture changes:
    unedited nodes; `volley` and `fly-stream` hold; the baseline of step 1 is empty.
 4. **Coarse levels.** The patch rule, the coarse nodes meshed again from patched columns. Done when: the three
    coarse views are green; with `playtest.mjs` a span blown at the Haitzinger Brücke is gone for a page 600 m away
-   and for one that joins afterwards (a shot each); held nodes on the page not above today's.
-5. **Ways.** The ways view on host and page; agents read it; `traffic.ts` stops asking the ground inside
-   `EditBoxes`; `road-headroom` calls the view. Done when: the ways view is green; host and page agree on every
-   stretch in the replication check; `fall` is green; no agent is over a gap for a second without falling.
-6. **Far cars.** Flow reads the ways; the host states its active cells and promotes whole cells. Done when: the flow
-   view is green; over a random walk of two foci every flow car of a cell taken is an agent within 2 m, and every road
-   is drawn by exactly one of the two, checked on the real roads.
-7. **Trains.** The host checks each train's front against the ways view and logs a wreck; the timetable on host and
-   page leaves out wrecked runs and puts their coaches where they fell. Done when: on the synthetic world a train
-   meets a blown span and debris on the rails, its coaches end below or before it, alike on the host and two pages;
-   no coach's middle is inside a solid voxel in an hour of timetable.
+   and for one that joins afterwards (a shot each); held nodes on the page not above today's. Also the levels guard
+   and the season rule of `one-world-moving.md`: a coarse level reduces the 1 m result, never decides; trees jump
+   between levels in summer too (owner), so the guard's summer shot must hold as well as the winter one.
+5. **Ways, on the host only.** Agents read it; `traffic.ts` stops asking the ground inside `EditBoxes`;
+   `road-headroom` calls the view. No ways view on the page, no node files fetched for far roads. Done when: the ways
+   view is green; `fall` is green; no agent is over a gap for a second without falling.
+6. **The roster** (replaces "far cars", `one-world-moving.md` concept B): the host owns every car of the city as a
+   leg (way, place at a tick, speed); inside a player's ring the same car, same id, runs in the full sim; promote and
+   demote at the rings; the far fall is a plain arc without physics; legs on the wire with the pixel rule; the page
+   draws what it is sent. Done when: the movers check is green; in a two-page session both pages show the same car
+   ids on a street 1 km from both; the camera ring and `farCars` are gone; `load` and `drive-bytes` stay under their
+   limits.
+7. **Trains.** The timetable writes legs on the host, cut at a break; the page evaluates legs with the code it has.
+   Done when: on the synthetic world a train meets a blown span, alike on the host and two pages, in the movers
+   check; no coach's middle is inside a solid voxel in an hour of timetable.
 8. **Tidy.** Retire the gates named above; a new ADR for this; amend 0001 (levels show edits), 0009 (edits cross as
-   a log), 0041 (trains have wrecks; far traffic reads the world); delete this plan and `world-state.md`. Done when:
+   a log), 0041 (the host owns every car and train as legs; far traffic is no longer drawn per device); `flow` and
+   the far half of `popin-check` are folded into the movers check; delete this plan, `one-world-moving.md` and
+   `world-state.md`. Done when:
    the fast set's time and gate count are in the commit message, both lower than today's.
 
 ## Risks
@@ -218,7 +224,10 @@ What the architecture changes:
 
 ## Owner's answers (2026-12-05)
 
-1. Far traffic: open, asked again (stays a picture that ends at a broken road, or goes).
+1. Far traffic: concept B of `one-world-moving.md` (owner 2026-12-05): far cars become real cars the host owns.
+   A car or train falling beyond about 350 m from every player drops in a plain arc and stays as a wreck. Roads
+   behind a blown bridge run empty; no rerouting. The 1 m look of a tree is the truth in every season; coarse levels
+   reduce it (and trees jump between levels in summer too). No people beyond 200 m for now.
 2. Trains keep coming on their timetable and fall into the gap each time, like the cars. At the wreck limit the
    oldest wreck goes, never one within a player's view distance.
 3. Cars drive into a gap and fall. No braking, not later either.
