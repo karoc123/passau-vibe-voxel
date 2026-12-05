@@ -217,6 +217,17 @@ What the architecture changes:
 5. **Ways, on the host only.** Agents read it; `traffic.ts` stops asking the ground inside `EditBoxes`;
    `road-headroom` calls the view. No ways view on the page, no node files fetched for far roads. Done when: the ways
    view is green; `fall` is green; no agent is over a gap for a second without falling.
+   *Built (2026-12-06):* the view lives in the domain layer beside the traffic (the layer rule: data may not know
+   roads); it is every metre of every lane and of a footway's line and a metre either side, carried, over a gap or
+   blocked by the walk's rule, asked only inside the regions of each edited node's ops (the base is the answer
+   elsewhere). The agents' hooks on the model ride on this checked view, so the model's unchecked readers are gone.
+   On a gap a person falls, a car with a body falls by physics, one without is put out as a loose wreck; cars drive
+   in (no braking, as decided). Blocked ahead: a car stands before it, turns round where nothing of its road is
+   open; a person turns round. The first edit lays out all metres (about 86 ms once on the real data), then about
+   0.02 ms an op. The real base misses the rule on 74 lane metres (30 roads, at most 17 m on one) and on 2.6% of
+   footway metres (baked heights; the old hole check missed them alike): road-headroom bounds the lanes' exceptions,
+   and its roads-under-roads check now asks "never blocked" (a 1 m gap there is counted in the budget). Far nodes not
+   drawn while pieces fall there: not this step.
 6. **The roster** (replaces "far cars", `one-world-moving.md` concept B): the host owns every car of the city as a
    leg (way, place at a tick, speed); inside a player's ring the same car, same id, runs in the full sim; promote and
    demote at the rings; the far fall is a plain arc without physics; legs on the wire with the pixel rule; the page

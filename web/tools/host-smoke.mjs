@@ -153,7 +153,7 @@ async function edits() {
   const M = server.model;
   if (T.edits.length !== n || M.editedCount) out.push(`after dispose: the sim told of the edit dropped (${n} -> ${T.edits.length}), ${M.editedCount} left`);
   // (this host's views of its model detached with it, its tile world's among them)
-  const left = [...M.views.map((v) => v.name), ...M.pending];
+  const left = M.views.map((v) => v.name);
   if (left.length) out.push(`after dispose: still attached to this host's world model: ${left.join(', ')}`);
   if (verbose) console.log(`  edit at ground ${h.toFixed(1)} m: ${ra[0]?.nodes?.length} node(s), applied in tick ${ra[0]?.tick} (sent at ${sent})`);
   return { out, nodes: ra[0]?.nodes?.length ?? 0, ticks: (ra[0]?.tick ?? sent) - sent };
@@ -162,7 +162,7 @@ async function edits() {
 const fail = [];
 // (what is attached to each host's world model: its own readers, its tile world and, once loaded, its road physics'
 // terrain; all detached by dispose)
-const attached = (server) => [...server.model.views.map((v) => v.name), ...server.model.pending];
+const attached = (server) => server.model.views.map((v) => v.name);
 const r1 = await direct(), w = await worker();
 const T = r1.server.sim.traffic, sim = w.server.sim;
 if (!sim.physics) fail.push('the road physics not attached');

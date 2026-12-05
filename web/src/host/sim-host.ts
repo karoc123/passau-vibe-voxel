@@ -27,6 +27,7 @@ import type { Tuning } from '../sim/tuning';
 import type { VoxelRay } from '../sim/weapons/weapon';
 import type { TrafficData } from '../sim/types';
 import { WorldSim } from '../sim/world-sim';
+import { Ways, type WayWorld } from '../sim/ways';
 import type { Meta } from '../core/meta';
 import type { PhysicsOptions } from '../sim/contract/worker';
 import type { TimeOfDay } from '../sim/contract/snapshot';
@@ -99,13 +100,22 @@ export function hostSim(data: HostData, ports: HostPorts, opts: HostOptions) {
     stands: opts.stands ?? true, standSpots: readStands(data.stands, build?.buildId), tuning: opts.tuning, spawners: opts.spawners ?? SPAWNERS, edits: opts.edits, loot: opts.loot ?? 1 });
   sim.setWorld(opts.world, opts.world, opts.world);
   if (opts.time) sim.setTime(opts.time.hour, opts.time.day);
-  // (the world's edits: through the one model; the people over a hole in them fall, the cars near them are bodies, the
-  // NPCs' ways over it are searched again; a node freed is its file again)
-  initWorldEdits({ model, frame: frameOf(meta), nx: level.nx, ny: level.ny, water: paletteMask(semanticTable(meta.palette), RULES.water) });
-  const detach = [model.attach({ name: 'agents', update: (c) => {
-    for (const [tx, ty, node] of c.nodes) sim.edited(node && c.box ? c.box : [tx * N, ty * N, tx * N + N, ty * N + N], !node);
-    if (c.nodes.some(([, , node]) => node) && opts.physics.bodies) sim.loadPhysics().catch(() => {});
-  } }), model.attach({
+  // (the world's edits: through the one model; the ways asked again where they changed them, which the agents read
+  // (over a gap they fall, before a block they stop), the cars near them bodies, what rests near them woken, the
+  // NPCs' ways over them searched again; a node freed is its file again)
+  const frame = frameOf(meta), T = sim.traffic, world = opts.world;
+  initWorldEdits({ model, frame, nx: level.nx, ny: level.ny, water: paletteMask(semanticTable(meta.palette), RULES.water) });
+  const ways = T.ways = new Ways(T.roads, T.peds, frame, () => (world && 'blocked' in world ? world as WayWorld : null));
+  const detach = [model.attach({
+    name: 'ways',
+    update: (c) => {
+      ways.update(c);
+      for (const [tx, ty, node] of c.nodes) sim.edited(node && c.box ? c.box : [tx * N, ty * N, tx * N + N, ty * N + N], !node);
+      if (c.nodes.some(([, , node]) => node) && opts.physics.bodies) sim.loadPhysics().catch(() => {});
+    },
+    digest: () => ways.digest(),
+    scratch: () => ways.scratch(model, scratchWorld(meta, model)),
+  }), model.attach({
     name: 'npc-grids',
     update: (c) => { for (const [tx, ty, node] of c.nodes) sim.npcs.edited(node && c.box ? c.box : [tx * N, ty * N, tx * N + N, ty * N + N]); },
     digest: () => sim.npcs.grids(),

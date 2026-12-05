@@ -5,7 +5,8 @@
 // Live streets on the real OSM networks (scripts/traffic.py): fixed-time signals; cars with the Intelligent Driver
 // Model per lane, turn lanes, OSM turn restrictions and junction "box" locks; people on footpaths, waiting for green
 // at signalled crossings. Density follows the hour. Near player edits some cars are physical bodies (`bodies`:
-// physics/rapier/life-phys.ts, stepped in the tick), and the people over a hole fall (`dropped`: drawn falling).
+// physics/rapier/life-phys.ts, stepped in the tick); over a gap the edits left cars and people fall, before what
+// blocks the way they stop (`ways`: sim/ways.ts).
 import { clamp, pushTo, rng, type Rng } from '../core/num';
 import { BoatTraffic, type BoatData, type InTheWay } from './boat-traffic';
 import type { WaterColumns } from './river';
@@ -22,6 +23,7 @@ import { MAX_BIKES, MAX_CARS, MAX_PEOPLE, type BodyDraw, type Person } from './c
 import type { Fallen } from './contract/events';
 import type { RoadPose } from './contract/pose';
 import { EditBoxes } from './edit-boxes';
+import { BLOCKED as WAY_BLOCKED, GAP, type Ways } from './ways';
 
 const BOX_IN = 7, BOX_OUT = 9;
 // a focus moved more than its circle's radius over this at once (or is new): its circle is filled anew at once, near
@@ -45,11 +47,12 @@ const PARKED = 8, PARKED_MAX = 128, STANDING_MAX = 64;
 // people scared (a zombie near, a blow): they run (m/s; on a bike) away from it for PANIC s, over a red light too; one
 // put down off a motorbike stands on the nearest footway within OFF_BIKE m
 const RUN = 5.2, RUN_BIKE = 7.5, PANIC = 8, OFF_BIKE = 30;
-// Player edits (world/model.ts, told by edited()): the paths' heights are baked (scripts/traffic.py), so only
-// where the city was edited is the ground under a person looked at (Ground.support): more than HOLE m under their
-// path's height and they fall (dropped: drawn falling, view/life.ts). The cars there are bodies (life-phys.ts): theirs fall.
-// Nothing edited: nothing looked at.
-const HOLE = 1;
+// Player edits: what they did to the ways is the world model's ways view (sim/ways.ts), so nothing here looks at the
+// voxels. A person on a metre over a gap falls (dropped: drawn falling, view/life.ts); a car there falls too: its body
+// if it has one (life-phys.ts), else it is put out of the traffic where it is and its ground asked for (loose: a
+// wreck's body). Neither brakes for a gap (owner). What blocks the way is stood before like a craft, BLOCK_AHEAD m
+// ahead at most; a person turns round TURN_BACK m short of it. Nothing comes into being on a way an edit broke.
+const BLOCK_AHEAD = 40, TURN_BACK = 1.5;
 // a walker this far (m) across a car's line (its half width, the walker's, a little room) is in its way
 const WALKER_LAT = 0.9 + WALKER_R + 0.3;
 // Something standing in a car's way (a craft, a player on foot, a car out of the traffic) is got past: after PASS_WAIT s
@@ -130,6 +133,8 @@ export class Traffic {
   // wherever they are (not removed out of the circle, trimmed, dropped into a hole or knocked down)
   readonly held = { car: new Set<number>(), person: new Set<number>() };
   bodies: TrafficBodies | null = null;
+  /** the ways as the edits left them (the host's view of its world model; none: every way carried) */
+  ways: Ways | null = null;
   readonly roads: Road[];
   readonly peds: PedEdge[];
   readonly ctrls: Controller[];
@@ -162,7 +167,7 @@ export class Traffic {
   dropped: ({ tick: number } & Fallen)[] = [];
   struck: ({ tick: number; pose: RoadPose; vx: number; vz: number; by: number } & Fallen)[] = [];
   tickNumber = 0;
-  // the boxes edited (map metres [x0, z0, x1, z1), a metre round): only an agent in one has its ground looked at
+  // the boxes edited (map metres [x0, z0, x1, z1), a metre round): the cars near one are bodies (life-phys.ts)
   readonly editBoxes = new EditBoxes();
   day = 180;
   /** the share of the hour's people and riders wanted (1: all): a host over its tick thins its crowd first */
@@ -215,6 +220,8 @@ export class Traffic {
   private readonly sC = pt();
   private readonly pA = pt();
   private readonly pB = pt();
+  private readonly wP = pt();
+  private readonly gapPose: CarPose = { x: 0, y: 0, z: 0, h: 0, pitch: 0 };
   // the people running scared: till when, and their pace before
   private readonly panic = new Map<Person, { until: number; v: number }>();
 
@@ -365,6 +372,7 @@ export class Traffic {
   // road into the circle (fromSource) or anywhere in it; one with no flow car on it now, anywhere along it
   private spawnCar(r: Region, fromSource: boolean) {
     const ei = fromSource && r.sources.length ? this.anyOf(r.sources) : r.roadAct[this.pick(r.roadW)];
+    if (this.ways?.roadBroken(ei)) return false;
     const e = this.roads[ei], n = this.flow.count(ei, this.flowDensity);
     let f: FlowCar;
     if (n > 0) f = this.flow.car(ei, (this.rand() * n) | 0, n, this.t, this.flowCar);
@@ -393,6 +401,7 @@ export class Traffic {
 
   private spawnPed(r: Region) {
     const ei = r.pedAct[this.pick(r.pedW)], e = this.peds[ei], s = this.rand() * e.L;
+    if (this.ways?.pedBroken(ei)) return false;
     const P = at(e, s, 0, this.tmp);
     if (!this.mayAppear(r, P.x, P.y, P.z, PED_POP_R)) return false;
     this.people.push({ kind: 'person', id: this.personSeq++, e: ei, dir: this.rand() < 0.5 ? 1 : -1, s, v: 1.05 + this.rand() * 0.55,
@@ -402,7 +411,7 @@ export class Traffic {
 
   private spawnRider(r: Region) {
     const ei = r.bikeAct[this.pick(r.bikeW)], e = this.peds[ei];
-    if (!e || !e.bk) return false;
+    if (!e || !e.bk || this.ways?.pedBroken(ei)) return false;
     const s = this.rand() * e.L;
     const P = at(e, s, 0, this.tmp);
     if (!this.mayAppear(r, P.x, P.y, P.z, PED_POP_R)) return false;
@@ -499,9 +508,10 @@ export class Traffic {
     let standGap = -1, sx = 0, sz = 0, sExt = 0, sNeed = 0;
     // (short of it by the road it takes to pull out beside it)
     // (not the one it is out beside, clear of it across the road: on a bend its line ahead would cut it)
-    const standStop = (d0: number, reason: string, x: number, z: number, ext: number, need: number, who: Agent | null = null) => {
+    // (short: the room across it stops short for, when need is more than the road has: there is no getting past)
+    const standStop = (d0: number, reason: string, x: number, z: number, ext: number, need: number, who: Agent | null = null, short = need) => {
       if (car.pass && this.besideClear(car, e, car.s + d0 + ext, x, z)) return;
-      const d = stopShort(d0, need);
+      const d = stopShort(d0, short);
       if (d >= gap) return;
       stop(d, reason, who);
       standGap = gap; sx = x; sz = z; sExt = ext; sNeed = need;
@@ -552,6 +562,24 @@ export class Traffic {
     for (const s of this.crafts) {
       const d0 = craftAhead(g, s, AHEAD);
       if (!Number.isNaN(d0)) standStop(d0, 'craft', s.x, s.z, AHEAD.ext, AHEAD.need);
+    }
+    // what the edits left in its lane (sim/ways.ts): stood before like a craft, got past where the lanes beside it are
+    // clear there (the way back's too), else turned round from
+    const W = this.ways;
+    if (W?.any) {
+      const blockAt = (r: Road, lane: number, s0: number, s1: number, base: number) => {
+        const k = W.ahead(W.laneLine(r.i, lane), s0, s1, WAY_BLOCKED);
+        if (Number.isNaN(k)) return false;
+        const P = at(r, k, laneOffset(r, lane), this.wP), back = this.back(r);
+        let open = false;
+        for (let l = 0; l < r.lanes && !open; l++) if (l !== lane && W.at(W.laneLine(r.i, l), k) !== WAY_BLOCKED) open = true;
+        if (back >= 0) for (let l = 0; l < this.roads[back].lanes && !open; l++) if (W.at(W.laneLine(back, l), this.roads[back].L - k) !== WAY_BLOCKED) open = true;
+        const [lo, hi] = this.width(r);
+        standStop(base + k - car.s - 0.5, 'blocked', P.x, P.y, 0.5, open ? 1.7 : hi - lo + 2, null, 1.7);
+        return true;
+      };
+      if (!blockAt(e, car.lane, car.s, car.s + BLOCK_AHEAD, 0) && nextRoad && e.L - car.s < BLOCK_AHEAD)
+        blockAt(nextRoad, nextLane, 0, BLOCK_AHEAD - (e.L - car.s), e.L);
     }
     // one coming the other way, out beside something on its way back across this car's line: waited for short of
     // where it will be past; so is one that stopped for something standing first and has waited to get past (the
@@ -618,7 +646,7 @@ export class Traffic {
     if (this.half) this.breakDeadlocks();
     this.populate(density);
     this.snapshot();
-    if (this.editBoxes.length) this.dropOverHoles();
+    if (this.ways?.any) this.overGaps();
     this.stepCars(dt);
     if (this.panic.size) this.calm();
     this.stepPeople(dt);
@@ -644,32 +672,25 @@ export class Traffic {
   /** the boxes edited, as edited() was told of them */
   get edits() { return this.editBoxes.all; }
 
-  // is (x, z) in an edited box?
-  private inEdit(x: number, z: number) { return this.editBoxes.has(x, z); }
-
-  // is the ground at (x, z) more than HOLE m under height y, in an edited box?
-  private hole(x: number, z: number, y: number) {
-    const G = this.ground;
-    if (!G || !this.inEdit(x, z)) return false;
-    return G.support(x, z, y + 1.5) < y - HOLE;
-  }
-
-  // the people and riders over a hole fall (out of the crowd: dropped, drawn falling)
-  private dropOverHoles() {
-    const P = this.pA, all = this.editBoxes.bounds;
-    const drop = (list: Person[]) => list.filter((p) => {
+  // the people and riders on a metre over a gap fall (out of the crowd: dropped, drawn falling), those before what
+  // blocks their way turn round; the cars on one without a body are put out of the traffic there, to fall as wrecks
+  private overGaps() {
+    const W = this.ways!;
+    const step = (list: Person[]) => list.filter((p) => {
       if (this.held.person.has(p.id)) return true;
-      // (where they are on the map first: their height reads the ground's voxels, every person every tick while an
-      // edit stands)
-      this.personPoint(p, 0, P, true);
-      if (P.x < all[0] || P.y < all[1] || P.x >= all[2] || P.y >= all[3] || !this.inEdit(P.x, P.y)) return true;
-      this.personPoint(p, 0, P);
-      if (!this.hole(P.x, P.y, P.z)) return true;
-      this.dropped.push({ tick: this.tickNumber, ...fallen(p) });
-      return false;
+      const e = this.peds[p.e], l = W.pedLineAt(p.e, p.bike || e.side === undefined ? p.lat * p.dir : p.lat * e.side);
+      if (W.at(l, p.s) === GAP) { this.dropped.push({ tick: this.tickNumber, ...fallen(p) }); return false; }
+      if (!Number.isNaN(W.ahead(l, p.s, p.s + TURN_BACK * p.dir, WAY_BLOCKED))) p.dir *= -1;
+      return true;
     });
-    this.people = drop(this.people);
-    this.riders = drop(this.riders);
+    this.people = step(this.people);
+    this.riders = step(this.riders);
+    for (const c of [...this.cars]) {
+      // (its middle: a car half over the edge tips in only with a body, which needs none of this)
+      if (this.bodies?.owns(c) || this.held.car.has(c.id) || W.at(W.laneLine(c.e, c.lane), c.s - c.len / 2) !== GAP) continue;
+      const q = this.carPose(c, c.s, c.off, this.gapPose);
+      if (this.detachCar(c, { x: q.x, y: q.y, z: q.z, h: q.h, pitch: q.pitch, roll: 0 })) this.loose.add(c);
+    }
   }
 
   // As many as the hour wants in each player's circle, a few more a tick out of sight (all at once anywhere in a circle
