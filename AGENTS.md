@@ -26,10 +26,11 @@
 - `web/tools/wt.sh` runs setup, tsc, gates and vite (`npm` is not on PATH). In an agent worktree, `tools/wt.sh setup`
   comes first (it fast-forwards to main and links node_modules and the pipeline's inputs under data/). Port 5173 is
   the owner's dev server, 5300 the owner's game server.
-- `tools/wt.sh vite-own PORT` serves the worktree's own `web/public` (a branch's rebuilt data).
+- `tools/wt.sh vite-own PORT` serves the worktree's own `web/public` (a branch's rebuilt data). `tools/wt.sh reap`
+  stops your worktree's processes; `pkill -f` hits other worktrees' too.
 - Commits stay local (the owner pushes); `.github/` is the owner's.
 - Test by need: before a merge `node tools/gates.mjs --changed` (tsc and the gates guarding what the branch
   changed); the full fast set after a series of merges.
 - A branch that changes the pipeline rebuilds only the regions it needs to check its work (`JUST=…`) and does not
-  commit that data: branches' tile data collide on merge. The lead merges the code and rebuilds the whole map on main
-  after a series of such merges (owner 2026-12-05). `scripts/palette.json` is append-only. Open data only.
+  commit that data (a commit hook refuses it): branches' tile data collide on merge. The lead merges with
+  `tools/wt.sh merge BRANCH` and rebuilds the whole map on main after a series of such merges (owner 2026-12-05). `scripts/palette.json` is append-only. Open data only.

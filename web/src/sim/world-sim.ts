@@ -12,8 +12,8 @@
 //             host was started with edits, core/world-edits.ts applyNow, its nodes held in by the host before);
 //             the crafts made, put down and taken away (addCraft, placeCraft, removeCraft); the controls the
 //             players' requests turn (sim/controls.ts), applied with the commands; the spawners (spawnerPlaces)
-//   owns:     the world's time of day (hour, day); each player's view (the active circle round the first player's
-//             focus; several circles are interest management, not yet); the seat table (seat: one seat a player, one player a seat; the driver's car's state is the road
+//   owns:     the world's time of day (hour, day); each player's view (an active circle round every
+//             player's focus); the seat table (seat: one seat a player, one player a seat; the driver's car's state is the road
 //             physics', a craft's pilot field follows the table); the walks' last poses (bounded: Tuning.walk);
 //             which of the world's edits are kept (sim/edit-keeper.ts: while a player is near them); the player
 //             crafts (sim/craft/craft-core.ts), each stepped in every world tick, STEP worth of its own fixed steps

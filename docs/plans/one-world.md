@@ -172,7 +172,9 @@ What the architecture changes:
 ## Steps (one agent each, in order; the game may be broken from 2 to 5)
 
 0. **Runner.** As above. Done when: a `--changed` run for a file of `src/core/` is under 90 s; the browser gates
-   together under half of 537 s; seconds per gate written by every run.
+   together under half of 537 s; seconds per gate written by every run; no gate retried alone in a fast run on an
+   idle machine. The hand-kept `expect` counts leave `gates.mjs` (they collide between branches and go stale): each
+   gate states the checks it means to run, the runner holds it to them.
 1. **The model and the guard.** `src/world/` with the log, `columns` at level 1, `hold`, `query`, `attach`; today's
    `TileCache`, `LiveEdits`, `tileWorld`, `world-edits` move behind it. Collision terrain, host queries and the NPC
    grid attach as views. `world-oracle` with those views. The import rule in `core-deps`, with a baseline of today's
