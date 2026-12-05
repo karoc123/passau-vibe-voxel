@@ -1,7 +1,9 @@
 """The thin lines the viewer draws as strips on the ground, not painted into the voxels: every open-air track (its
 centreline: the viewer lays its two rails and its sleepers along it; one on a bridge on the deck, not on the ground
 under it) and every pitch's white line (its outline, 0.5 m inside the mapped edge; a pitch mapped as one tennis court:
-the court's lines from a template instead). voxelize.py takes TRACKS and pitch_key from here.
+the court's lines from a template instead), and every fence, guard rail, handrail and low wall OSM maps (the viewer stands
+it upright on its ground: nothing in the volume builds them; one on a bridge is left to the deck's own railing).
+voxelize.py takes TRACKS and pitch_key from here.
 
 Writes web/public/data/lines.json: {"lines": [[kind, x0 * 100, y0 * 100, dx1 * 100, dy1 * 100, ...], ...]} in map
 cells (x: column, y: row), centimetres (a court's lines meet within a centimetre); kind: KIND below. Every line lies
@@ -17,10 +19,15 @@ from shapely.geometry import LineString, box
 
 import aoi
 from osm import OSM
-from ways import cells, on_bridge, underground
+from ways import cells, on_bridge, parse_len, underground
 
 OUT = Path("web/public/data/lines.json")
-KIND = {"track": 0, "pitch": 1, "deck": 2}  # deck: a track on a bridge
+KIND = {"track": 0, "pitch": 1, "deck": 2, "fence": 3, "guard_rail": 4, "handrail": 5, "wall": 6}  # deck: a track on a bridge
+# OSM's barrier=* drawn as each kind (a hedge is the crowns' and the volume's; a retaining or city wall the volume's)
+BARRIER = {"fence": "fence", "guard_rail": "guard_rail", "handrail": "handrail", "metal_rail": "handrail", "wall": "wall"}
+# m: a wall mapped this high or lower is drawn; a higher one or one of no height (a house's, a noise barrier, the
+# Veste's curtain walls, which voxelize.py builds) is not
+WALL_LOW = 1.5
 # the railways drawn (voxelize.py lays their beds by the same list)
 TRACKS = ("rail", "tram", "light_rail")
 PITCH_MIN = 150  # m2
@@ -83,6 +90,16 @@ def tennis(t):
     return "tennis" in (t.get("sport") or "").split(";")
 
 
+def barrier(t):
+    """the line kind a barrier way is drawn as, None: not drawn"""
+    kind = BARRIER.get(t.get("barrier"))
+    if not kind or underground(t) or on_bridge(t):
+        return None
+    if kind == "wall" and (t.get("wall") == "noise_barrier" or not (parse_len(t.get("height")) or 99) <= WALL_LOW):
+        return None
+    return kind
+
+
 def encode(kind, line):
     """one line's record: [kind, x0, y0, dx1, dy1, ...] in centimetres"""
     p = np.round(np.asarray(line.coords)[:, :2] * 100).astype(np.int64)
@@ -99,7 +116,7 @@ def main():
         raise SystemExit(f"data/prep.npz cellcol is {cellcol.shape[:2]}, the map {(D, W)}: rerun scripts/prep.py")
     inside = box(0, 0, W, D)
     out, n = [], {"track": 0, "pitch": 0, "court": 0}
-    metres = {"track": 0.0, "deck": 0.0, "pitch": 0.0}
+    metres = {k: 0.0 for k in KIND}
 
     def add(kind, geom):
         geom = geom.intersection(inside)
@@ -124,10 +141,18 @@ def main():
             lines = [p.exterior for p in getattr(ring, "geoms", [ring]) if not p.is_empty]
         for l_ in lines:
             add("pitch", l_)
+    for _, t, line in sorted(osm.lines_with("barrier"), key=lambda e: e[0]):
+        if (kind := barrier(t)) and line.intersects(inside):
+            add(kind, line)
+    for _, _, t, geom in sorted(osm.areas_with("barrier"), key=lambda e: e[0]):
+        if (kind := barrier(t)) and geom.intersects(inside):
+            for p in getattr(geom, "geoms", [geom]):
+                add(kind, p.exterior)
     out_path.write_text(json.dumps({"lines": out}, separators=(",", ":")))
     print(f"lines: {n['track']} tracks ({metres['track'] / 1000:.1f} km on the ground, {metres['deck'] / 1000:.1f} km on "
           f"bridges), {n['pitch']} pitches ({n['court']} as one tennis court; {metres['pitch'] / 1000:.1f} km of line), "
-          f"{len(out)} lines, {out_path.stat().st_size // 1024} kB")
+          + ", ".join(f"{k} {metres[k] / 1000:.1f} km" for k in dict.fromkeys(BARRIER.values()))
+          + f"; {len(out)} lines, {out_path.stat().st_size // 1024} kB")
 
 
 if __name__ == "__main__":
