@@ -139,8 +139,9 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
 
 ## How the data is fused (scripts/voxelize.py)
 
-- **Buildings.** OSM outlines are moved onto the LoD2 footprints (OSM stands ~3 m off the Bavarian data here);
-  buildings LoD2 has and OSM lacks (sheds, back houses) are added from LoD2. Roofs are LoD2's planes where they agree
+- **Buildings.** OSM outlines are moved onto the LoD2 footprints (OSM stands ~3 m off the Bavarian data here; an
+  outline traced up to 12 m beside its house, mostly on the yard, too: `scripts/beside.py`, else a grey slab stood
+  before the neighbours' facades); buildings LoD2 has and OSM lacks (sheds, back houses) are added from LoD2. Roofs are LoD2's planes where they agree
   with the surface model or a crown the laser saw stands over them (walls and a tower's rim return as vegetation too,
   so not beside LoD2's own higher part) or where the surface model's step between two roofs lies a cell or two off
   LoD2's, otherwise the surface model; OSM's `height` wins only for spires the model

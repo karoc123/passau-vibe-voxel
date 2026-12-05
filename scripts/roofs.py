@@ -51,6 +51,36 @@ AGREE = 3.5  # m between LoD2's roof and the surface model within which the two 
 REACH = 2  # cells: how far the surface model's step between two roofs lies off LoD2's
 
 
+def wall_clean(dsm):
+    """The DSM is interpolated across vertical walls: a sample on a tower's edge reads 69, 95, 115 m between a 150 m
+    roof and a 21 m podium. Taken as the cell's max, each became a 1 m column of partial height glued to
+    the facade, ending mid-air (dark streaks down the towers). A sample on a step of 10 m or more (7x7), 3 m or more
+    from both levels around it and steep goes to the nearer level. Returns (the DSM so cleaned, the samples snapped)"""
+    # the two levels from 3.5 m around: a wall the DSM ramps across in 3-4 samples (12, 25, 36, 43 m
+    # between a 4 m podium and a 50 m roof) snapped sample by sample to its ramp neighbours stayed a ramp
+    lo = ndimage.minimum_filter(dsm, 7)
+    hi = ndimage.maximum_filter(dsm, 7)
+    mixed = (hi - lo >= 10) & (dsm - lo >= 3) & (hi - dsm >= 3)
+    # and steep: 3 m or more to a 4-neighbour (6 m per metre; a pitched roof rises under 2) -- a ramp along a straight
+    # wall repeats row after row, so similar neighbours along the wall do not make it a surface
+    pad = np.pad(dsm, 1, mode="edge")
+    steep = np.zeros(dsm.shape, bool)
+    for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        steep |= np.abs(pad[1 + dr:1 + dr + dsm.shape[0], 1 + dc:1 + dc + dsm.shape[1]] - dsm) >= 3
+    mixed &= steep
+    # below a broad upper level only: spires, lanterns and stepped crowns (church towers, a hotel's crown)
+    # were cut down to flat boxes; a wall edge has a roof beside it
+    # (the upper level must survive a 6.5 m opening: a roof does, a spire's tip or a tower's stepped crown does not)
+    mixed &= ndimage.maximum_filter(ndimage.grey_opening(dsm, size=(13, 13)), 7) >= hi - 3
+    up = mixed & (dsm - lo >= hi - dsm)
+    # a cell (2x2 samples) takes its highest: one sample snapped up pushed the wall out a cell, a sawtooth along every
+    # wall top. Up only where at least two of the cell's samples go up
+    n_up = up.reshape(dsm.shape[0] // 2, 2, dsm.shape[1] // 2, 2).sum((1, 3))
+    up &= np.repeat(np.repeat(n_up >= 2, 2, 0), 2, 1)
+    out = np.where(mixed, np.where(up, hi, lo), dsm)
+    return out, int(mixed.sum())
+
+
 def lod2_cells(top_dsm, lz, cand, tower, crowned):
     """The cells whose roof LoD2 gives (voxelize.py lod2_roofs), from the surface model's top `top_dsm` and LoD2's
     roof `lz` (m over the ground) on the building cells `cand`; tower: OSM maps a part taller than LoD2 there; crowned:

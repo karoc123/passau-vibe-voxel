@@ -40,6 +40,7 @@ from constants import (M_BRONZE, M_CAR, M_CLASSIC, M_CLOCK, M_CONCRETE, M_FLOODL
                        M_LEAF, M_MARK, M_METAL, M_ROOF, M_SIGN, M_SOIL, M_SOLID, M_TENEMENT, M_WALL, M_WATER, M_WOOD)
 import aoi
 import airfields
+import beside
 import bridgeworks
 import culvert
 import debris
@@ -245,37 +246,6 @@ class Ctx(SimpleNamespace):
     report) are the module's."""
 
 
-def wall_clean(dsm):
-    """The DSM is interpolated across vertical walls: a sample on a tower's edge reads 69, 95, 115 m between a 150 m
-    roof and a 21 m podium. Taken as the cell's max, each became a 1 m column of partial height glued to
-    the facade, ending mid-air (dark streaks down the towers). A sample on a step of 10 m or more (7x7), 3 m or more
-    from both levels around it and steep goes to the nearer level."""
-    # the two levels from 3.5 m around: a wall the DSM ramps across in 3-4 samples (12, 25, 36, 43 m
-    # between a 4 m podium and a 50 m roof) snapped sample by sample to its ramp neighbours stayed a ramp
-    lo = ndimage.minimum_filter(dsm, 7)
-    hi = ndimage.maximum_filter(dsm, 7)
-    mixed = (hi - lo >= 10) & (dsm - lo >= 3) & (hi - dsm >= 3)
-    # and steep: 3 m or more to a 4-neighbour (6 m per metre; a pitched roof rises under 2) -- a ramp along a straight
-    # wall repeats row after row, so similar neighbours along the wall do not make it a surface
-    pad = np.pad(dsm, 1, mode="edge")
-    steep = np.zeros(dsm.shape, bool)
-    for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-        steep |= np.abs(pad[1 + dr:1 + dr + dsm.shape[0], 1 + dc:1 + dc + dsm.shape[1]] - dsm) >= 3
-    mixed &= steep
-    # below a broad upper level only: spires, lanterns and stepped crowns (church towers, a hotel's crown)
-    # were cut down to flat boxes; a wall edge has a roof beside it
-    # (the upper level must survive a 6.5 m opening: a roof does, a spire's tip or a tower's stepped crown does not)
-    mixed &= ndimage.maximum_filter(ndimage.grey_opening(dsm, size=(13, 13)), 7) >= hi - 3
-    up = mixed & (dsm - lo >= hi - dsm)
-    # a cell (2x2 samples) takes its highest: one sample snapped up pushed the wall out a cell, a sawtooth along every
-    # wall top. Up only where at least two of the cell's samples go up
-    n_up = up.reshape(dsm.shape[0] // 2, 2, dsm.shape[1] // 2, 2).sum((1, 3))
-    up &= np.repeat(np.repeat(n_up >= 2, 2, 0), 2, 1)
-    out = np.where(mixed, np.where(up, hi, lo), dsm)
-    note("DSM wall-edge samples snapped to roof or street:", int(mixed.sum()))
-    return out
-
-
 def cells_of(geom, all_touched=False, fallback=True):
     """ways.cells on the region's grid; a geometry holding no cell's centre takes the cells it touches"""
     return _way_cells(geom, D, W, all_touched, fallback)
@@ -392,7 +362,10 @@ def rasters(ctx):
     nd_max = dsm_max - dtm
     nd_mean = dsm_mean - dtm
 
-    nd_max_b = wall_clean(dsm).reshape(D, 2, W, 2).max((1, 3)) - dtm  # building tops
+    _dsm_b, _n_wall = roofs.wall_clean(dsm)
+    note("DSM wall-edge samples snapped to roof or street:", _n_wall)
+    nd_max_b = _dsm_b.reshape(D, 2, W, 2).max((1, 3)) - dtm  # building tops
+    del _dsm_b
     rgbsum = cellcol.sum(-1) + 1
     exg = (2 * cellcol[..., 1] - cellcol[..., 0] - cellcol[..., 2]) / rgbsum
     lum = cellcol @ np.array([0.299, 0.587, 0.114], np.float32)
@@ -1248,6 +1221,12 @@ def buildings(ctx):
             _, iou, dx, dy = best
             if (dx or dy) and iou >= 0.6 and iou - iou0 >= 0.04:
                 shifts.append((o, dx, dy))
+        far_shifts = beside.beside_lod2(outlines, lb, (lb == 0) & (nd_max_b < beside.LOW),
+                                        {id(o) for o, _, _ in shifts}, matched)
+        sh = np.array([(dx, dy) for _, dx, dy in shifts]) if shifts else np.zeros((0, 2))
+        mean_shift = sh.mean(0).round(2).tolist() if len(sh) else None  # (the grids' offset: not the far ones)
+        shifts += far_shifts
+        outlines[:] = [o for o in outlines if not o.get("gone")]
         from shapely.affinity import translate
         n_moved = 0
         for o, dx, dy in shifts:
@@ -1256,11 +1235,11 @@ def buildings(ctx):
                 f["rr"], f["cc"] = f["rr"][ok] + dy, f["cc"][ok] + dx
                 f["geom"] = translate(f["geom"], dx, dy)
                 n_moved += len(f["rr"])
-        sh = np.array([(dx, dy) for _, dx, dy in shifts]) if shifts else np.zeros((0, 2))
-        mean_shift = sh.mean(0).round(2).tolist() if len(sh) else None
-        report["counters"]["osm_lod2"] = dict(moved=len(shifts), matched=len(matched), mean_shift_m=mean_shift)
+        report["counters"]["osm_lod2"] = dict(moved=len(shifts), matched=len(matched), mean_shift_m=mean_shift,
+                                              moved_far=len(far_shifts))
         note(f"OSM outlines moved onto their LoD2 footprints: {len(shifts)} of {len(matched)} matched "
-             f"(mean shift {mean_shift if mean_shift is not None else 0} m east/south)")
+             f"(mean shift {mean_shift if mean_shift is not None else 0} m east/south); of them from the open ground "
+             f"beside their house: {len(far_shifts)}", [(o["id"], dx, dy) for o, dx, dy in far_shifts][:12])
         # the cells: owner of every building cell (outlines by size, small last; then rendered parts)
         owner = np.zeros((D, W), np.int32)
         allf = sorted(outlines, key=lambda f: -f["area"]) + [p for p in parts if p.get("parent") is not None]
@@ -1304,6 +1283,8 @@ def buildings(ctx):
              f"left to the streets and paths on the ground they came onto")
 
     align_to_lod2(outlines, parts)
+    feats[:] = [f for f in feats if not f.get("gone")]
+    render[:] = [f for f in render if not f.get("gone")]
 
     def close_slots():
         """A slot 1 m wide between two buildings that the surface model sees roofed (3 m and more up, not green): two OSM
