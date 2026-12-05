@@ -6,11 +6,13 @@
 // sent): a car parked with no body (a stand's), a car a player drove there and left (its body at rest), a car of the
 // traffic shot to a wreck, a car of the traffic held up behind it, a craft of every type left empty and one of every
 // type asleep as the stands put them, an NPC standing, and a player on foot standing still (the page's walk on the
-// host's voxels).
+// host's voxels). Before that a crater takes the lane and the footway beside it away at GAP_X, the traffic running:
+// no car and no person is on a metre over the hole (the host's ground asked, the walk's rule: sim/ways.ts wayAt) for
+// OVER_S s or more without falling (a car's drawn pose under the deck, a person out of the crowd).
 // usage (in web/): node tools/fall.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink, synthData } from './lib.mjs';
-console.log('PLAN 31');
+console.log('PLAN 32');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
@@ -25,11 +27,15 @@ const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.lo
 // the ground, the deck's top, the lane's z and the row's beside it where the rest stand, the seconds a thing has to
 // be under the deck (a free fall of 2 m takes 0.64 s)
 const G = 5, DECK = 17, LANE = 124, ROW = 132, FALL_S = 4, UNDER = 2;
+// the footway along the deck's edge, the hole in the lane and the footway, the seconds the traffic runs into it, the
+// seconds an agent may be over it without falling
+const WALK = 120, GAP_X = 330, GAP_S = 10, OVER_S = 1;
 const deck = { x0: 4, x1: 380, z0: 118, z1: 155, y0: DECK - 1, y1: DECK, mat: 'road' };
 // (a pier under its east end, where the craters come last: a deck held by nothing would fall as one piece at the first)
 const pier = { x0: 377, x1: 380, z0: 118, z1: 155, y0: G, y1: DECK - 1, mat: 'wall' };
 const { dir, data } = await synthData({ size: [384, 256], ground: () => G, surface: () => 'earth', boxes: [deck, pier] });
 data.traffic.roads = [{ a: 0, b: 1, w: 1, lanes: 1, v: 12, c: 1, o0: 0, p: [[8, LANE, DECK], [376, LANE, DECK]] }];
+data.traffic.peds = [{ a: 2, b: 3, w: 1, side: 1, p: [[8, WALK, DECK], [376, WALK, DECK]] }];
 const server = nodeHost(dir, { world: 'tiles', stands: false, spawners: [], physics: { bodies: true }, interest: 400 }, data);
 const sim = server.sim, T = sim.traffic;
 
@@ -141,6 +147,52 @@ const B = sim.physics.bodies;
 check(drove && up.length === 0 && !B.has(parked.id) && B.get(left.id)?.state === 'rest' && crashed.every((c) => c.core.flight.state === 'crashed') && T.cars.includes(queued) && queued.v < 0.1 && !T.cars.includes(wreck) && sim.wrecked({ kind: 'car', id: wreck.id }),
   `${things.length} things rest on the deck at ${DECK} m, the parked car no body, the car left a body at rest (${B.get(left.id)?.state}), the planes crashed, the traffic's car held up behind the wreck (not on it: ${up.map(([w, , y]) => `${w} at ${y().toFixed(2)}`).join(', ') || 'none'})`);
 things[3][1] = { x: queued.geo.cx, z: queued.geo.cy };
+
+// the hole in the lane and the footway, the traffic running into it: each car and person over it (the ground asked)
+// timed while it has not fallen
+{
+  const { wayAt, GAP } = await imp('src/sim/ways.ts'), P = { x: 0, y: 0, z: 0 };
+  // two cars of the traffic east of the wreck and two of the footway's people heading for the hole, a few seconds short
+  // of it (on so short a road the spawns are too few to wait for; people moved, not added: the crowd's count is kept to
+  // the footway's target, the ones over it trimmed)
+  const at = GAP_X - 8;
+  for (const [id, s] of [[9005, at - 40], [9006, at - 25]]) { const c = blank(id, { s, v: 10 }); road.lists[0].push(c); T.cars.push(c); }
+  T.people.slice(0, 2).forEach((p, k) => Object.assign(p, { s: k ? at + 5 : at - 4, dir: k ? -1 : 1, v: 1.3, lat: 0.5, wait: false }));
+  const before = { cars: T.cars.filter((c) => c.s > 210).length, people: T.people.length };
+  crater(GAP_X, DECK - 1, WALK + 2.5);
+  while (craters.length) await tick();
+  // (a person who fell is gone from the crowd, last seen at the hole: the host's dropped events are sent and cleared
+  // within the tick)
+  const over = new Map(), fell = new Set(), people = new Set(), seen = new Map();
+  let worst = 0, who = '';
+  await run(GAP_S, () => {
+    walk();
+    const now = new Set();
+    for (const c of T.cars) {
+      T.pathPoint(c, c.s - c.len / 2, P);
+      if (wayAt(sim.ground, P.x, P.y, P.z) !== GAP) continue;
+      if ((sim.entities.pose({ kind: 'car', id: c.id })?.y ?? P.z) < P.z - 0.5) { fell.add(c.id); continue; }
+      now.add(`car ${c.id}`);
+    }
+    for (const c of T.detachedCars) if (c.detachedPose.y < DECK - UNDER && Math.abs(c.detachedPose.x - GAP_X) < 6) fell.add(c.id);
+    const crowd = new Set();
+    for (const p of [...T.people, ...T.riders]) {
+      T.personPoint(p, 0, P, true);
+      crowd.add(p.id);
+      seen.set(p.id, Math.hypot(P.x - GAP_X, P.y - WALK - 2.5));
+      if (wayAt(sim.ground, P.x, P.y, P.z) === GAP) now.add(`person ${p.id}`);
+    }
+    for (const [id, d] of seen) if (!crowd.has(id)) { if (d < 4) people.add(id); seen.delete(id); }
+    for (const k of over.keys()) if (!now.has(k)) over.delete(k);
+    for (const k of now) {
+      const t = (over.get(k) ?? 0) + STEP;
+      over.set(k, t);
+      if (t > worst) { worst = t; who = k; }
+    }
+  });
+  check(before.cars > 0 && before.people > 0 && fell.size > 0 && people.size > 0 && worst < OVER_S,
+    `a hole in the lane and the footway at ${GAP_X} m, the traffic running (${before.cars} cars east of the wreck, ${before.people} people): in ${GAP_S} s ${fell.size} cars and ${people.size} people fell into it, none over it ${OVER_S} s without falling (longest ${worst.toFixed(2)} s${who ? `, ${who}` : ''})`);
+}
 
 // the deck blown away under them all
 for (let x = deck.x0 + 1; x < deck.x1; x += 3) for (let z = deck.z0 + 1; z < deck.z1; z += 3) crater(x, DECK - 1, z);

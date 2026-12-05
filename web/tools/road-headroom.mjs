@@ -1,7 +1,8 @@
-// A road that passes under another one (a bridge's deck, a junction on a deck, the street over a passage) is open: on
-// the built data (traffic.json, the tiles) every metre of a road's lanes that another road crosses over, OVER m or
-// more higher within NEAR m, stands on a surface with HEAD m free over it (the Rapier terrain's solids, as the cars
-// meet them: tools/real-city.mjs). And the street OSM maps under the junction Am Schanzl (UNDER: Obere Donaulände;
+// Every metre of every road's lanes, on the built data (traffic.json, the tiles), carried as the ways view (sim/ways.ts)
+// takes the base to be: the walk's rule (wayAt) finds a surface within a metre under it with room over it. A road that
+// passes under another one (a bridge's deck, a junction on a deck, the street over a passage: another road OVER m or
+// more higher within NEAR m) never blocked; and but a few metres in all over a gap or blocked (data spots: the view asks a metre again
+// only inside an edit, so these never stop a car unedited). And the street OSM maps under the junction Am Schanzl (UNDER: Obere Donaulände;
 // the service road joining it under the deck is no road of the traffic, the build's own check has it: scripts/check.py
 // verify, tunnels) is a road of the traffic, under something, with HEAD m free all along. And the trains on their
 // rails (below).
@@ -9,10 +10,10 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { DATA, nodeWorld, readMeta, realTile, trafficRoads, load } from './real-city.mjs';
-console.log('PLAN 16');
+console.log('PLAN 17');
 
 const verbose = process.argv.includes('-v');
-const HEAD = 2.5, OVER = 3, NEAR = 2;
+const OVER = 3, NEAR = 2;
 // OSM ways (traffic.json roads' w) under the junction Am Schanzl, and the junction in the project grid (a map that
 // does not hold it has none of them)
 const SCHANZL = [1240, 660];
@@ -23,6 +24,10 @@ const { surfaceAt } = await load('core/surface.ts');
 // roads known low under another: the B 12 (way 1110709995) under its link's bridge at map cell 3525, 4003 stands on
 // no surface for 4 m
 const KNOWN = new Set([1110709995]);
+const city = await nodeWorld(), { W } = city, { wayAt, CARRIED, BLOCKED, HEAD } = await load('sim/ways.ts');
+// the metres not carried elsewhere: at most NOT_CARRIED in all (74 m on 30 roads when written, each a short stretch
+// under something low or over a step of a little more than a metre), at most ONE_ROAD on one road
+const NOT_CARRIED = 100, ONE_ROAD = 20;
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : fail.push(`FAIL ${s}`));
 
 // the surface a car on a path at height y stands on at (x, z) and the room over it (m; none: no surface, a wall)
@@ -61,20 +66,27 @@ const above = (p) => {
   }
   return out;
 };
-let under = 0;
-const low = new Map(), crossed = new Map(); // road -> its metres under another road with less than HEAD m; the roads over it
+let under = 0, elsewhere = 0;
+// road -> its metres under another road not carried; the roads over it; road -> its other metres not carried
+const low = new Map(), crossed = new Map(), off = new Map();
+const VERDICT = ['carried', 'over a gap', 'blocked'];
 for (const p of pts) {
-  const up = above(p);
-  if (!up.size) continue;
-  under++;
-  if (!crossed.has(p.i)) crossed.set(p.i, new Set());
-  for (const j of up) crossed.get(p.i).add(j);
-  const r = await room(p.x, p.z, p.y);
-  if (r && r.head < HEAD && !KNOWN.has(roads[p.i].w)) { if (!low.has(p.i)) low.set(p.i, []); low.get(p.i).push(`${p.x.toFixed(0)},${p.z.toFixed(0)}: ${r.s === null ? 'no surface' : `${r.head.toFixed(1)} m`}`); }
+  const v = wayAt(W, p.x, p.z, p.y), up = above(p), at_ = `${p.x.toFixed(0)},${p.z.toFixed(0)}: ${VERDICT[v]}`;
+  if (up.size) {
+    under++;
+    if (!crossed.has(p.i)) crossed.set(p.i, new Set());
+    for (const j of up) crossed.get(p.i).add(j);
+    if (v === BLOCKED && !KNOWN.has(roads[p.i].w)) { (low.get(p.i) ?? low.set(p.i, []).get(p.i)).push(at_); continue; }
+  }
+  if (v !== CARRIED) { elsewhere++; (off.get(p.i) ?? off.set(p.i, []).get(p.i)).push(at_); }
 }
-if (verbose) for (const [i, at_] of low) console.log(`  road ${i} (way ${roads[i].w}): ${at_.length} m low, ${at_.slice(0, 4).join('; ')}`);
-check(under > 0 && low.size === 0, `roads under other roads: ${under} m on ${crossed.size} roads, each with ${HEAD} m free over its surface`
-  + (low.size ? ` -- ${[...low].map(([i, a]) => `road ${i} (way ${roads[i].w}) ${a.length} m, at ${a[0]}`).slice(0, 6).join('; ')}` : ''));
+const list = (m) => [...m].map(([i, a]) => `road ${i} (way ${roads[i].w}) ${a.length} m, at ${a[0]}`).slice(0, 6).join('; ');
+if (verbose) for (const [i, at_] of [...low, ...off]) console.log(`  road ${i} (way ${roads[i].w}): ${at_.length} m not carried, ${at_.slice(0, 4).join('; ')}`);
+check(under > 0 && low.size === 0, `roads under other roads: ${under} m on ${crossed.size} roads, none blocked by the ways' rule (${HEAD} m free over its surface)`
+  + (low.size ? ` -- ${list(low)}` : ''));
+const longest = Math.max(0, ...[...off.values()].map((a) => a.length));
+check(elsewhere <= NOT_CARRIED && longest <= ONE_ROAD, `every road's lanes, ${pts.length} m, carried by the ways' rule but ${elsewhere} m on ${off.size} roads (at most ${NOT_CARRIED}, ${ONE_ROAD} on one: ${longest})`
+  + (elsewhere > NOT_CARRIED || longest > ONE_ROAD ? ` -- ${list([...off].sort((a, b) => b[1].length - a[1].length))}` : ''));
 
 // every metre of every lane at most FLOAT m over the surface under it: the road's profile, which the traffic drives, on
 // the voxels as drawn (scripts/traffic.py fit). The cars had driven 2-3 m in the air over the B 12's ramp at Eggendobl
@@ -138,7 +150,7 @@ for (const [name, ways] of Object.entries(UNDER)) {
 {
   const RAIL_NEAR = 3, COACH_UP = 4, LEVEL_OFF = 0.15, LEVEL_SHARE = 0.9, ON_TRACK = 1.5, STEP = 0.5, STATION_TRIS = 10000;
   const { unpackTraffic } = await load('sim/traffic-pack.ts'), { Timetable } = await load('sim/coaches.ts');
-  const { W, src } = await nodeWorld(), meta = readMeta();
+  const { W, src } = city, meta = readMeta();
   const { Streets, RAIL_H, PITCH_LIFT, BARRIER, WALL_DROP } = await load('streets.ts'), { makeUniforms } = await load('voxelMaterial.ts');
   const { LINE_KIND } = await load('core/lines-data.ts');
   const { MAT, roadFace } = await load('core/materials.ts');

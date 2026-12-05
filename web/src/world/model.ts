@@ -21,10 +21,6 @@ export interface Change { seq: number; box: Region; nodes: readonly (readonly [n
 /** what is built from the voxels and kept up by the changes: digest() it as it is, scratch() as it would be built now
  * from the voxels (equal unless an update missed something) */
 export interface View { name: string; update(c: Change): void; digest(): string; scratch(): string }
-/** the readers that hear of the changes but cannot yet be checked against a build from scratch (they come with the
- * plan's later steps, docs/plans/one-world.md) */
-export const PENDING = ['agents'] as const;
-export interface Reader { name: (typeof PENDING)[number]; update(c: Change): void }
 
 export interface WorldModelOptions {
   N: number;
@@ -53,7 +49,7 @@ export class WorldModel {
   // each node's last entry (nodeSeq)
   private readonly seqs = new Map<string, number>();
   private readonly nodes = new Map<string, LiveNode>();
-  private readonly attached: (View | Reader)[] = [];
+  private readonly attached: View[] = [];
   /** the writes, oldest first; a reset takes its nodes out of the entries before it (those left with none go), so
    * the log holds what makes the edited nodes from their files, and a client that joins is sent it whole */
   readonly log: Entry[] = [];
@@ -316,16 +312,14 @@ export class WorldModel {
     L.length = w;
   }
 
-  /** v hears every write from now on; returns its detach. A reader not yet checkable is one of PENDING */
-  attach(v: View | Reader) {
-    if (!('digest' in v) && !(PENDING as readonly string[]).includes(v.name)) throw new Error(`world model: ${v.name} is neither a view nor a pending reader`);
+  /** v hears every write from now on; returns its detach */
+  attach(v: View) {
     this.attached.push(v);
     return () => { const i = this.attached.indexOf(v); if (i >= 0) this.attached.splice(i, 1); };
   }
 
-  /** the views attached (those with a digest) and the readers still pending, by name */
-  get views(): readonly View[] { return this.attached.filter((v): v is View => 'digest' in v); }
-  get pending(): readonly string[] { return this.attached.filter((v) => !('digest' in v)).map((v) => v.name); }
+  /** the views attached */
+  get views(): readonly View[] { return this.attached; }
 }
 
 /** a short hash of typed arrays and numbers (FNV-1a over their bytes), for the views' digests */

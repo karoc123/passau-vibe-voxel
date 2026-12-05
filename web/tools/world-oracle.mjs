@@ -4,13 +4,14 @@
 // chunks round three points), a craft's collision tiles and the page's 1, 2, 4 and 8 m meshes. Seeded batches of
 // edits (craters, blocks, pieces cut free and let fall, a node and all nodes given their files again) go through world/edits.ts as the host's do; after each,
 // and again once the NPCs have searched anew, every view attached must digest as it would if built from scratch from
-// the model's columns now (an update that missed an edit, or touched too little, differs). Across the views: the
+// the model's columns now (an update that missed an edit, or touched too little, differs). The ways (sim/ways.ts:
+// lanes and footways over the ground, one on the deck): every metre carried as built, and after each batch each
+// metre's verdict the walk's rule asks of the query's ground. Across the views: the
 // query's support and ground against the terrain's and the craft collision's, and each edited node's columns against
 // its files with its ops applied again. The wire: two clients' models (mirrors) fed the sessions' log bytes, cut at
 // random writes and joined in random runs, one joining at a random write, one starting over from another host's log;
 // their nodes held and let go at random (made from the log, dropped with their files): each node as the host's, and
-// the log through its encoding as it was. Prints the readers that hear of the edits but cannot be checked yet, and
-// those that do not hear of them at all.
+// the log through its encoding as it was. Prints what does not hear of the edits at all.
 // usage (in web/): node tools/world-oracle.mjs [-v]; prints PASS with the counts, or the failures and exit code 1
 import { imp, synthData } from './lib.mjs';
 console.log('PLAN 1');
@@ -38,16 +39,28 @@ const { dir, data } = await synthData({
   foliage: trees.map(([x, z]) => ({ x0: x - 3, z0: z - 3, x1: x + 4, z1: z + 4, y0: 11, y1: 17, mat: 'leaf' })),
 });
 const { meta } = data, N = meta.tiles.N;
+// the ways, on the ground's height every 2 m (clear of the wall, the pond, the trunks, under no deck): two two-lane
+// roads across the map and one down it, a road onto the deck and along it on its top, footways
+const groundAt = (x, z) => 5 + Math.round(2.5 * Math.sin(x / 19) + 1.5 * Math.cos(z / 13));
+const line = (x0, z0, x1, z1, y) => {
+  const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 2);
+  return Array.from({ length: n + 1 }, (_, i) => { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; return [x, z, y ?? groundAt(Math.floor(x), Math.floor(z))]; });
+};
+const road = (a, b, lanes, p) => ({ a, b, w: a + 1, lanes, v: 12, c: 1, o0: 1.5, p });
+data.traffic.roads = [road(0, 1, 2, line(4, 16, 250, 16)), road(2, 3, 2, line(4, 240, 250, 240)), road(4, 5, 1, line(120, 4, 120, 250)),
+  road(6, 7, 1, line(154, 135, 186, 135, 12))];
+data.traffic.peds = [{ a: 10, b: 11, w: 1, p: line(40, 4, 40, 160) }, { a: 12, b: 13, w: 1, side: 1, p: line(108, 110, 145, 110) },
+  { a: 14, b: 15, w: 1, p: line(200, 30, 245, 100) }];
 const { nodeHost, nodeModel, worldEdits: WE } = await imp('src/host/node.ts');
 const T = await imp('src/physics/rapier/terrain.ts'), { VoxelCollision } = await imp('src/sim/craft/voxel-collision.ts');
-const { PENDING, digestOf } = await imp('src/world/model.ts'), { frameOf, mapToGrid, cellToAbsZ, encodeOps, decodeOps } = await imp('src/core/layers.ts');
+const { digestOf } = await imp('src/world/model.ts'), WAYS = await imp('src/sim/ways.ts'), { frameOf, mapToGrid, cellToAbsZ, encodeOps, decodeOps } = await imp('src/core/layers.ts');
 const { encodeLog, decodeLog, joinLogs } = await imp('src/world/log-wire.ts');
 const R = (await import('@dimforge/rapier3d-compat')).default;
 await R.init();
 
 const server = nodeHost(dir, { world: 'tiles', edits: true, physics: { bodies: false } }, data);
 server.trackEdits();
-const model = server.model, ground = server.sim.ground, npcs = server.sim.npcs, frame = frameOf(meta);
+const model = server.model, ground = server.sim.ground, npcs = server.sim.npcs, frame = frameOf(meta), ways = server.sim.traffic.ways;
 const settle = () => new Promise((r) => setImmediate(r));
 ground.hold([{ x: W / 2, z: D / 2 }], W);
 
@@ -333,6 +346,28 @@ function cross(when) {
   }
 }
 
+// every metre of every way: as the view has it, the walk's rule asked of the query (outside the edits' boxes:
+// carried, as the base is). loaded: every metre carried. The metres not carried counted by verdict
+const { at: pathAt, pt } = await imp('src/sim/path.ts'), { laneOffset } = await imp('src/sim/road-net.ts'), { opRegion } = await imp('src/world/node-edit.ts');
+const T0 = server.sim.traffic, wayMetres = [];
+T0.roads.forEach((e, i) => { for (let k = 0; k < e.lanes; k++) wayMetres.push([e, ways.laneLine(i, k), laneOffset(e, k)]); });
+T0.peds.forEach((e, i) => WAYS.PED_OFFS.forEach((o) => wayMetres.push([e, ways.pedLineAt(i, o), o])));
+const unbroken = new Map(), wayCounts = [0, 0, 0];
+let wayed = 0;
+function waysCross(when) {
+  const P = pt(), n = [0, 0, 0];
+  const edited = (x, z) => (model.ops(Math.floor(x / N), Math.floor(z / N)) ?? []).some((op) => { const r = opRegion(frame, op); return x >= r[0] && x < r[2] && z >= r[1] && z < r[3]; });
+  for (const [e, l, off] of wayMetres) for (let s = 0; s <= Math.floor(e.L); s++) {
+    pathAt(e, s, off, P);
+    const want = edited(Math.floor(P.x), Math.floor(P.y)) ? WAYS.wayAt(ground, P.x, P.y, P.z) : WAYS.CARRIED, got = ways.at(l, s);
+    n[got]++; wayed++;
+    if (when === 'loaded') unbroken.set(l, (unbroken.get(l) ?? true) && want === WAYS.CARRIED);
+    check(got === want, `${when}: way line ${l} at ${s} m (${P.x.toFixed(1)}, ${P.y.toFixed(1)}, ${P.z.toFixed(1)}): view ${got}, the rule ${want}`);
+  }
+  for (let k = 0; k < 3; k++) wayCounts[k] += n[k];
+  if (verbose) console.log(`  ${when}: ways ${n[0]} m carried, ${n[1]} over a gap, ${n[2]} blocked`);
+}
+
 // each edited node's columns against its files (a fresh model's) with its ops applied again
 const files = nodeModel(dir, N, 9);
 async function replay(when) {
@@ -357,6 +392,7 @@ async function after(when) {
   oracle(`${when}, searched again`);
   wireOut();
   cross(when);
+  waysCross(when);
   await replay(when);
 }
 
@@ -369,6 +405,9 @@ for (let batch = 0; batch < 6; batch++) {
   // (and in a crown)
   const [tx0, tz0] = trees[batch % trees.length];
   ops.push(WE.crater(tx0 + rnd() * 4 - 2, 14, tz0 + rnd() * 4 - 2, 2));
+  // (and on the ways: a road's lanes, the deck's road, a footway)
+  { const x = 20 + rnd() * 200; ops.push(WE.crater(x, groundAt(Math.floor(x), 16), 16 + rnd() * 4, 2.5)); }
+  ops.push(WE.crater(158 + rnd() * 24, 11.5, 135, 2), WE.crater(40, groundAt(40, 50), 30 + rnd() * 120, 2));
   for (let k = 0; k < 3; k++) ops.push(block(at(), 2 + Math.floor(rnd() * 4), 2 + Math.floor(rnd() * 4), 1 + Math.floor(rnd() * 3), 4));
   // a block across a node's edge
   ops.push(block({ x: N - 2, z: 60 + Math.floor(rnd() * 100), y: 6 }, 4, 3, 2, 3));
@@ -390,15 +429,16 @@ check(back.length === 1 && back[0].host === model.id && canon(back[0].entries) =
 check(clients[1].session !== null, `the second client joined (at write ${joinAt} of ${writes})`);
 const sent = clients.reduce((n, c) => n + c.bytes, 0), firsts = clients[1].first;
 
-const pending = [...new Set([...model.pending, ...PENDING])];
-const deaf = ['the trains', 'far cars (core/world.ts heights off the files)', 'the ways (traffic.json)'];
+check([...unbroken.values()].every(Boolean) && unbroken.size === wayMetres.length, `the ways as built: all ${unbroken.size} lines carried every metre`);
+check(wayCounts[1] > 0 && wayCounts[2] > 0, `the edits broke the ways: ${wayCounts[1]} metres over a gap, ${wayCounts[2]} blocked over the states`);
+const deaf = ['the trains', 'far cars (core/world.ts heights off the files)'];
 terrain.dispose(); craft.release(); server.dispose();
 const ms = performance.now() - t0;
 if (verbose || bad.length) console.log(`  log ${model.log.length} entries; views ${[...views].join(', ')}`);
-console.log(`  not yet attached: ${pending.join(', ')} (hear of the edits, no digest); ${deaf.join('; ')} (do not hear of them)`);
-if (!check(views.size >= 9, `the views attached: ${[...views].join(', ')}`) || bad.length) {
+console.log(`  ${deaf.join('; ')}: do not hear of the edits`);
+if (!check(views.size >= 10, `the views attached: ${[...views].join(', ')}`) || bad.length) {
   console.log(`FAIL world-oracle: ${bad.length} failures`);
   process.exit(1);
 }
-console.log(`PASS world-oracle: ${views.size} views (${[...views].join(', ')}) equal to themselves built anew, ${checks} digests over 7 states; ${crossed} points across query, terrain and craft; ${replayed} nodes replayed; ${meshed} 1 m nodes meshed again in sections, ${coarseMeshed} coarse; the wire: ${writes} writes, ${sent} B to 2 clients, one joining at write ${joinAt} sent ${firsts} B (${(ms / 1000).toFixed(1)} s)`);
+console.log(`PASS world-oracle: ${views.size} views (${[...views].join(', ')}) equal to themselves built anew, ${checks} digests over 7 states; ${crossed} points across query, terrain and craft; ${wayed} way metres against the rule (${wayCounts[1]} over a gap, ${wayCounts[2]} blocked); ${replayed} nodes replayed; ${meshed} 1 m nodes meshed again in sections, ${coarseMeshed} coarse; the wire: ${writes} writes, ${sent} B to 2 clients, one joining at write ${joinAt} sent ${firsts} B (${(ms / 1000).toFixed(1)} s)`);
 process.exit(0);

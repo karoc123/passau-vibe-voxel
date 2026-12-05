@@ -74,7 +74,7 @@ const { SimServer } = await load('sim/server/sim-server.ts');
 const { hello } = await load('sim/hello.ts'), ownHello = hello(null);
 const sessionsOf = (sim, ...players) => { const server = new SimServer(sim, null); return Object.fromEntries(players.map((p) => [p, server.connect(p)])); };
 const LP = await load('physics/rapier/life-phys.ts'), VH = await load('sim/vehicles.ts'), V = await load('core/vec.ts');
-const WE = LP.worldEdits, LY = await load('core/layers.ts'), WM = await load('world/model.ts');
+const WE = LP.worldEdits, LY = await load('core/layers.ts'), WM = await load('world/model.ts'), WAYS = await load('sim/ways.ts');
 // (a node file by its path under data/)
 const file = async (p) => raw(p.slice('tiles/'.length));
 const td = unpackTraffic(JSON.parse(fs.readFileSync(`${DATA}traffic.json`, 'utf8')));
@@ -91,7 +91,9 @@ const realRandom = Math.random;
 const noRandom = () => { throw new Error('Math.random in the world sim (it draws from its seeded rng)'); };
 
 // an edit (as a crater is): applied to the world (world/edits.ts, over the world model the colliders read); the World's
-// source is given the edited nodes' columns as the viewer's streamer is; the world sim is told the box, as main.ts does
+// source is given the edited nodes' columns as the viewer's streamer is; the world sim is told the box, as main.ts does,
+// and its ways view the edited nodes (as the host's model tells it: host/sim-host.ts; here once the World has the
+// columns, which the model's own change comes before)
 const frame = LY.frameOf(meta), model = new WM.WorldModel({ N, load: file });
 WE.initWorldEdits({ model, frame, ...meta.tiles.levels[0] });
 // op in map cells (as the tools write them) -> in the project grid (core/layers.ts WorldOp)
@@ -103,6 +105,7 @@ async function edit(ctx, op, box) {
   await WE.apply(worldOp(op), box);
   for (const [tx, ty, node] of model.editedNodes()) ctx.src.nodes.set(`1/${tx}_${ty}`, ctx.colData(tx, ty, node.base));
   ctx.src.version++;
+  ctx.T.ways.update({ seq: 0, box: null, nodes: [...model.editedNodes()] });
   ctx.sim.edited(box);
 }
 const clearEdits = () => WE.dropAll();
@@ -119,6 +122,7 @@ async function setup(at) {
   const sim = new WorldSim(td, { seed: SEED, loadPhysics: (tuning) => LP.LifePhysics.load(meta, {}, { model }, tuning.ride) });
   sim.setWorld(W);
   const phys = await sim.loadPhysics(), T = sim.traffic;
+  T.ways = new WAYS.Ways(T.roads, T.peds, frame, () => W);
   // (the tiles round the bridge decoded up front, as the page's streaming has them: no load lands mid-run)
   const want = 400;
   for (let tz = Math.floor((at.y - want) / N); tz <= Math.floor((at.y + want) / N); tz++)
@@ -557,8 +561,14 @@ async function players() {
     const q = T2.people.find((r) => !r.wait), Q = q && T2.personPoint(q, 0, { x: 0, y: 0, z: 0 });
     if (!check(q, 'a person near the bridge')) return;
     const near = (x, z) => Math.hypot(x - Q.x, z - Q.y) < 40;
-    sim2.setWorld({ surface: (x, z, y) => y, support: (x, z, top) => (near(x, z) ? -1000 : top) });
+    const hole = { surface: (x, z, y) => y, support: (x, z, top) => (near(x, z) ? -1000 : top), blocked: () => false };
+    sim2.setWorld(hole);
     sim2.edited([Q.x - 40, Q.y - 40, Q.x + 40, Q.y + 40]);
+    // (its ways view told of an edit there: a sphere of 40 m round the person, in each node it meets)
+    const W2 = T2.ways = new WAYS.Ways(T2.roads, T2.peds, frame, () => hole), op = worldOp({ kind: 'sphere', x: Math.floor(Q.x), y: Math.floor(Q.y), z: Q.z, r: 40, id: 0 }), nodes = [];
+    for (let ty = Math.floor((Q.y - 40) / N); ty <= Math.floor((Q.y + 40) / N); ty++)
+      for (let tx = Math.floor((Q.x - 40) / N); tx <= Math.floor((Q.x + 40) / N); tx++) nodes.push([tx, ty, { base: null, foliage: null, ops: [op] }]);
+    W2.update({ seq: 0, box: null, nodes });
     const every = [], slow = [];
     let seen = sim2.tick, slowSeen = sim2.tick;
     const from = sim2.tick;
