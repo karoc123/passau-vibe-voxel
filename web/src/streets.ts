@@ -29,7 +29,27 @@ const BUDGET = 4; // ms of a frame for laying nodes (at least one an update)
 // the palette entries drawn where the voxel under a band is not of its kind (scripts/voxelize.py C: asphalt, paving, kerb);
 // a rail's (C rail, metal), a sleeper's (C trambed: concrete) and a pitch's line (C pline's colour, plain: it takes the
 // snow as the ground beside it, not a road's slush)
-const HEX = { road: '#5f636b', walk: '#c6c2b8', kerb: '#cfc7b8', rail: '#55575d', sleeper: '#a9a59c', pline: '#eeede6' };
+const HEX = { road: '#5f636b', walk: '#c6c2b8', kerb: '#cfc7b8', rail: '#55575d', sleeper: '#a9a59c', pline: '#eeede6',
+  // the barriers': a fence's steel (C crane_d's girder grey), a guard rail's and a handrail's (bridgeworks.py's railing,
+  // C fence), a low wall's concrete (C concrete)
+  fence: '#6f777c', guard: '#8a8f93', handrail: '#dfe3e6', wall: '#a7a49d' };
+const HEX_MAT: Partial<Record<keyof typeof HEX, number>> = { rail: MAT.METAL, fence: MAT.METAL, handrail: MAT.METAL, wall: MAT.CONCRETE };
+// A barrier (lines.json fence, guard_rail, handrail, wall) stands upright on its ground, drawn only (nothing meets it):
+// its bands, [bottom, top] over the ground, each a strip standing along the line; a post every `post` m, `postW` wide,
+// from the ground to h; a wall a box `thick` wide with its top at h. None on a deck (the bridge's railing is the
+// volume's: bridgeworks.py) nor where a voxel stands at the rails' height (a house, a hedge)
+export const BARRIER = {
+  fence: { h: 1.5, bands: [[1.44, 1.5], [0.74, 0.79], [0.06, 0.11]], post: 2.5, postW: 0.08, thick: 0, hex: 'fence' },
+  guard_rail: { h: 0.75, bands: [[0.45, 0.75]], post: 2, postW: 0.12, thick: 0, hex: 'guard' },
+  handrail: { h: 1.0, bands: [[0.95, 1.0], [0.48, 0.52]], post: 1.5, postW: 0.05, thick: 0, hex: 'handrail' },
+  wall: { h: 0.6, bands: [], post: 0, postW: 0, thick: 0.25, hex: 'wall' },
+} as const satisfies Record<string, { h: number; bands: readonly (readonly [number, number])[]; post: number; postW: number; thick: number; hex: keyof typeof HEX }>;
+export type BarrierKind = keyof typeof BARRIER;
+const isBarrier = (k: LineKind): k is BarrierKind => k in BARRIER;
+// m: a wall's sides reach at least this far under its line's ground, and at most WALL_DROP
+export const WALL_SINK = 0.1, WALL_DROP = 1;
+const BAR_MIN = 0.05; // m: a barrier's piece shorter than this (over a cell's corner) is left out
+const BLOCK_Z = 1.1; // m over the ground: a voxel there (the ground's own top voxel reaches under it) keeps a barrier off
 const GAUGE = 0.75; // m: a rail off the track's centreline
 const RAIL_W = 0.12; // m: a rail's width
 export const RAIL_H = 0.1; // m: a rail's top over the ground (owner: about a kerb's)
@@ -163,7 +183,7 @@ export class Streets {
     uniforms: VoxelUniforms, lines: { lines: number[][] } = { lines: [] }) {
     this.palette = streamer.meta.palette as PaletteEntry[];
     this.pal = Object.fromEntries(Object.entries(HEX).map(([k, hex]) =>
-      [k, Math.max(0, paletteId(this.palette, hex, k === 'rail' ? MAT.METAL : MAT.SOLID))])) as Record<keyof typeof HEX, number>;
+      [k, Math.max(0, paletteId(this.palette, hex, HEX_MAT[k as keyof typeof HEX] ?? MAT.SOLID))])) as Record<keyof typeof HEX, number>;
     const mat = makeVoxelMaterial(uniforms);
     Object.assign(mat, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     this.mat = mat;
@@ -340,7 +360,7 @@ export class Streets {
         return false;
       };
       const onDeck = (p: number[]) => {
-        if (l.kind === 'pitch') return null;
+        if (l.kind !== 'track' && !deck) return null;
         const d = world.deckTop(p[0], p[1]);
         return d !== null && (deck || level(p, d)) ? d : null;
       };
@@ -350,13 +370,15 @@ export class Streets {
       // the line s m off the middle in pieces of a cell each: [t0, t1, ground at t0, at t1] (each end's just inside the
       // piece: its cell's), null where not laid; mid: the ground at the line's middle there, a rail's piece left out
       // that far off it
+      const fenced = isBarrier(l.kind);
+      const blocked = (p: number[], g: number) => world.deckTop(p[0], p[1]) !== null || world.solid(p[0], p[1], g + BLOCK_Z);
       const pieces = (s: number, mid: boolean) => {
         const [pa, pb] = [at(part[0], s), at(part[1], s)], cuts = cellCuts(pa[0], pa[1], pb[0] - pa[0], pb[1] - pa[1]), out: (Piece | null)[] = [];
         for (let m = 0; m + 1 < cuts.length; m++) {
           const t0 = part[0] + (part[1] - part[0]) * cuts[m], t1 = part[0] + (part[1] - part[0]) * cuts[m + 1], e = (t1 - t0) * 1e-3;
           if (t1 - t0 < 1e-6) continue;
           const tm = (t0 + t1) / 2, h0 = H(at(t0 + e, s)), h1 = H(at(t1 - e, s)), hm = H(at(tm, s)), hc = mid ? H(at(tm, 0)) : hm;
-          if (!Number.isFinite(h0 + h1 + hm) || Math.abs(hm - hc) > OFF_TRACK) { out.push(null); continue; }
+          if (!Number.isFinite(h0 + h1 + hm) || Math.abs(hm - hc) > OFF_TRACK || (fenced && blocked(at(tm, s), hm))) { out.push(null); continue; }
           // (a cap's ground bends within its cell: there pieces by its middle, and theirs)
           const split = (a: number, b: number, ha: number, hb: number, hab: number, n: number) => {
             if (n === 0 || Math.abs(hab - (ha + hb) / 2) <= FLAT) { out.push([a, b, ha, hb]); return; }
@@ -368,6 +390,45 @@ export class Streets {
         }
         return merge(out);
       };
+      if (isBarrier(l.kind)) {
+        const b = BARRIER[l.kind], pal = this.pal[b.hex], l_ = len || 1, fx = dy / l_, fy = -dx / l_;
+        const runs_ = pieces(0, false).filter(([t0, t1]) => (t1 - t0) * len >= BAR_MIN);
+        const left = sideFace(fx, fy), right = sideFace(-fx, -fy);
+        // (a band's a single face, the material's two sides: lit as its left side from both)
+        runs_.forEach(([t0, t1, h0, h1], m) => {
+          const p0 = at(t0, 0), p1 = at(t1, 0), gz = Math.round((h0 + h1) / 2);
+          for (const [lo, hi] of b.bands) face([[...p0, h0 + lo], [...p1, h1 + lo], [...p1, h1 + hi], [...p0, h0 + hi]], left, gz, pal);
+          if (!b.thick) return;
+          const w = b.thick / 2, q0 = at(t0, w), q1 = at(t1, w), r0 = at(t0, -w), r1 = at(t1, -w);
+          // (a side down to the ground beside it where that lies lower, at its ends or its middle, by WALL_DROP at
+          // most: a quay's edge, the volume's wall under it)
+          const foot = (s: number) => {
+            let d = -WALL_SINK;
+            for (const [t, h] of [[t0, h0], [t1, h1], [(t0 + t1) / 2, (h0 + h1) / 2]]) { const g = H(at(t, s)); if (Number.isFinite(g)) d = Math.min(d, g - h); }
+            return Math.max(-WALL_DROP, d);
+          };
+          const fl = foot(w), fr = foot(-w);
+          face([[...q0, h0 + fl], [...q1, h1 + fl], [...q1, h1 + b.h], [...q0, h0 + b.h]], left, gz, pal);
+          face([[...r1, h1 + fr], [...r0, h0 + fr], [...r0, h0 + b.h], [...r1, h1 + b.h]], right, gz, pal);
+          face([[...q0, h0 + b.h], [...q1, h1 + b.h], [...r1, h1 + b.h], [...r0, h0 + b.h]], 5, gz, pal);
+          // (its ends where it does not go on: a gap, a step)
+          const prev = runs_[m - 1], next = runs_[m + 1];
+          if (!prev || prev[1] !== t0 || Math.abs(prev[3] - h0) > JOIN) face([[...r0, h0], [...q0, h0], [...q0, h0 + b.h], [...r0, h0 + b.h]], sideFace(-dx / l_, -dy / l_), gz, pal);
+          if (!next || next[0] !== t1 || Math.abs(next[2] - h1) > JOIN) face([[...q1, h1], [...r1, h1], [...r1, h1 + b.h], [...q1, h1 + b.h]], sideFace(dx / l_, dy / l_), gz, pal);
+        });
+        // the posts: every b.post m along the whole line (across the nodes' borders), each two faces crossed
+        if (b.post) {
+          const ux = dx / l_, uy = dy / l_, w = b.postW / 2;
+          for (let d = Math.ceil((l.at[k] + len * part[0]) / b.post) * b.post; d < l.at[k] + len * part[1]; d += b.post) {
+            const p = [ax + ux * (d - l.at[k]), ay + uy * (d - l.at[k])], g = H(p);
+            if (!Number.isFinite(g) || blocked(p, g)) continue;
+            const gz = Math.round(g);
+            face([[p[0] - ux * w, p[1] - uy * w, g], [p[0] + ux * w, p[1] + uy * w, g], [p[0] + ux * w, p[1] + uy * w, g + b.h], [p[0] - ux * w, p[1] - uy * w, g + b.h]], left, gz, pal);
+            face([[p[0] - fx * w, p[1] - fy * w, g], [p[0] + fx * w, p[1] + fy * w, g], [p[0] + fx * w, p[1] + fy * w, g + b.h], [p[0] - fx * w, p[1] - fy * w, g + b.h]], sideFace(ux, uy), gz, pal);
+          }
+        }
+        continue;
+      }
       if (l.kind === 'pitch') {
         const w = PITCH_W / 2, runs_ = pieces(0, false), lift = PITCH_LIFT, pal = this.pal.pline;
         runs_.forEach(([t0, t1, h0, h1], m) => {
