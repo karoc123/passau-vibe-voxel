@@ -3574,6 +3574,25 @@ def bridges(ctx):
     deck_col[deck & (deck_col == 0)] = C["deck"]
     zt_ = np.where(deck, np.round(deck_abs - BASE).astype(np.int32), zt_)
     note("deck cells added beside the drawn ways where the surface model holds the deck:", _n_wide)
+    # a deck under a track is a deck the viewer sees -- DECK_ROOM voxels of air or more under its slab
+    # (web/src/core/world.ts floatingSurface: nearer the ground it is something standing on it) -- or ground at its
+    # level, for the viewer lays a bridge's rails on World.deckTop or, without one, on the ground. Between the two it
+    # was neither: the rails lay on the ground under the slab while the train ran on it, 2-3 m over them (the
+    # Ilztalbahn over a forest track, 5226, 120 on the map: a deck 3 m over the ground, 1 m of it air). Such a cell is a
+    # bridge way drawn on the ground, the ground lifted to the deck's level, as where the ground comes up to the way
+    # (above); not over water (the stream stays open: a deck), nor over a way the ground passes keep open under it
+    # (ground.under_bridge), nor over a building. Not under a road: cars drive on the voxels, a low deck is no gap to them
+    DECK_ROOM = 3
+    _rrm = np.zeros((D, W), np.uint8)
+    burn(_rrm, [(s_[0], 1) for s_, b_ in zip(bridge_shapes, bridge_ways) if b_[1].get("railway") in TRACKS])
+    _low = deck & (_rrm > 0) & ~bmask & (gcol != C["water"]) & ~GCTX.corridor \
+        & (ground.deck_underside(zt_, g, GCTX.corridor_clear) - g < DECK_ROOM)
+    deck &= ~_low
+    _bw |= _low
+    gcol[_low] = deck_col[_low]
+    _rb, _cb = np.nonzero(_low)
+    vol[g[_rb, _cb] - 1, _rb, _cb] = deck_col[_rb, _cb]
+    note("deck cells too low over the ground to be a deck, ground at the deck's level:", int(_low.sum()))
 
     # the ground at the bridgeheads and under the bridge ways drawn on it (ground.py, phase "decks")
     GCTX.__dict__.update(g=g, deck=deck, zt=zt_, bw=_bw, bmask=bmask, veg=veg, water=gcol == C["water"], river_lv=RIVER_LV,

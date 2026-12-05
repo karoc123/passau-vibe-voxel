@@ -174,6 +174,44 @@ for (const [name, ways] of Object.entries(UNDER)) {
     }
   }
   check(onDeck > 20 && !below.length, `tracks on bridges: ${onDeck} points every 5 m, their rails on the deck, not the ground under it${below.length ? ` -- ${below.length} not, at ${below.slice(0, 6).join('; ')}` : ''}`);
+  // every metre of a track on a bridge, not the 5 m samples above: on a deck the viewer sees (World.deckTop), or on its
+  // ground with no slab DECK_OVER m or more over the rails laid there -- a deck too low over the ground for the viewer to
+  // see it, the train running on it over its rails (scripts/voxelize.py DECK_ROOM makes such a deck ground)
+  const DECK_OVER = 2, runsAt = (x, r) => {
+    const n = src.columns(`1/${Math.floor(x / N)}_${Math.floor(r / N)}`);
+    if (!n) return null;
+    const i = Math.floor(x - n.x0) + 1 + n.S * (Math.floor(r - n.y0) + 1);
+    return { n, i, g: n.ground[i] };
+  };
+  // the top of the lowest stack of solids over the ground (starting within 6 m of it), null none
+  const slab = ({ n, i, g }) => {
+    let z0 = null, top = 0;
+    for (let k = n.off[i]; k < n.off[i + 1]; k++) {
+      const a = n.runs[k * 3], b = a + n.runs[k * 3 + 1];
+      if (b <= g) continue;
+      if (z0 === null) { if (a - g > 6) break; z0 = a; top = b; } else if (a === top) top = b; else break;
+    }
+    return z0 === null ? null : top;
+  };
+  let bridgeM = 0;
+  const buried = [];
+  for (const q of read('lines.json').lines) {
+    if (q[0] !== 2) continue;
+    let x = q[1] / 100, r = q[2] / 100;
+    for (let j = 3; j + 1 < q.length; j += 2) {
+      const dx = q[j] / 100, dr = q[j + 1] / 100, L = Math.hypot(dx, dr);
+      for (let s = 0.5; s < L; s += 1) {
+        const px = x + dx * s / L, pr = r + dr * s / L, c = W.hasColumn(px, pr) ? runsAt(px, pr) : null;
+        if (!c) continue;
+        bridgeM++;
+        const top = W.deckTop(px, pr) === null ? slab(c) : null;
+        if (top !== null && top - c.g >= DECK_OVER) buried.push(`${px.toFixed(0)},${pr.toFixed(0)} (${top - c.g} m)`);
+      }
+      x += dx; r += dr;
+    }
+  }
+  check(bridgeM > 500 && !buried.length, `tracks on bridges: ${bridgeM} m, every metre on a deck the viewer sees or on the ground with no slab ${DECK_OVER} m or more over its rails`
+    + (buried.length ? ` -- ${buried.length} m under one, at ${buried.slice(0, 8).join('; ')}` : ''));
   const notFlat = lineMids.filter(([x, r, z]) => Math.abs(z - PITCH_LIFT - W.groundAt(x, r)) > 0.04).length;
   const plain = meta.palette[plineId][3] === MAT.SOLID && !roadFace(meta.palette[plineId]) && railId > 0 && meta.palette[railId][3] === MAT.METAL;
   check(lineMids.length > 500 && !notFlat && plain, `the pitches' lines: ${lineMids.length} pieces, each flat ${PITCH_LIFT} m over its ground (4 cm)${notFlat ? ` -- ${notFlat} not` : ''}, in a plain entry, no road's (the rails' metal)${plain ? '' : ' -- not'}`);
@@ -196,8 +234,8 @@ for (const [name, ways] of Object.entries(UNDER)) {
     }
     return false;
   };
-  // a bridge's track where the volume has no deck (the bridge not built: a stream's culvert under an embankment the
-  // terrain model dips at): the rail on the ground, the train at the track's level over it; counted, not failed
+  // a bridge's track where the volume has no deck the viewer sees: the rail laid on the ground, the train at the
+  // track's level over it -- failed, as a train off its rail (scripts/voxelize.py DECK_ROOM makes such a deck ground)
   const unbuilt = (x, r, y) => bridgeCells.has(rc(x, r)) && W.deckTop(x, r) === null && railAt(x, r, RAIL_NEAR, (g) => g < y);
   let gaps = 0;
   const off = [], grid = new Map(), cell = (x, z) => Math.floor(x / 2) * 65536 + Math.floor(z / 2), P = { x: 0, y: 0, z: 0 };
@@ -212,13 +250,13 @@ for (const [name, ways] of Object.entries(UNDER)) {
       grid.get(k).push([P.x, P.y]);
       const rail_ = W.inside(P.x, P.y) && onRail(P.x, P.y, P.z), gap = !rail_ && W.inside(P.x, P.y) && unbuilt(P.x, P.y, P.z);
       gaps += gap ? 1 : 0;
-      const why = !W.inside(P.x, P.y) ? 'off the built map' : !rail_ && !gap ? 'no rail'
+      const why = !W.inside(P.x, P.y) ? 'off the built map' : gap ? 'over a bridge with no deck seen, its rail on the ground under it' : !rail_ ? 'no rail'
         : W.blocked(P.x, P.y, Math.ceil(P.z), P.z + COACH_UP) ? 'no room' : null;
       if (why) off.push(`track ${i} at ${d} m, ${P.x.toFixed(0)},${P.y.toFixed(0)},${P.z.toFixed(0)}: ${why}`);
     }
   }
   if (verbose) for (const o of off) console.log(`  ${o}`);
-  check(tracks.length > 0 && !off.length, `trains: ${tracks.length} tracks, ${metres} m, every metre on a drawn rail (within ${RAIL_NEAR} m) on the built map with ${COACH_UP} m free over it (${gaps} m over a bridge the volume has no deck for)`
+  check(tracks.length > 0 && !off.length, `trains: ${tracks.length} tracks, ${metres} m, every metre on a drawn rail (within ${RAIL_NEAR} m) on the built map with ${COACH_UP} m free over it${gaps ? ` (${gaps} m over a bridge with no deck seen)` : ''}`
     + (off.length ? ` -- ${off.length} m not: ${off.slice(0, 6).join('; ')}` : ''));
   const table = new Timetable(tracks), away = [];
   let coaches = 0;
