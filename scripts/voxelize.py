@@ -3580,13 +3580,34 @@ def bridges(ctx):
     # was neither: the rails lay on the ground under the slab while the train ran on it, 2-3 m over them (the
     # Ilztalbahn over a forest track, 5226, 120 on the map: a deck 3 m over the ground, 1 m of it air). Such a cell is a
     # bridge way drawn on the ground, the ground lifted to the deck's level, as where the ground comes up to the way
-    # (above); not over water (the stream stays open: a deck), nor over a way the ground passes keep open under it
-    # (ground.under_bridge), nor over a building. Not under a road: cars drive on the voxels, a low deck is no gap to them
+    # (above); not over water (the stream stays open: a deck), nor over a building. Over a railway or carriageway on the
+    # ground (ground.bed: what ground.under_bridge keeps open, also where it ends under the deck) the way passes under
+    # the deck's thin slab, dipped to DECK_ROOM voxels under it where it stands higher (the Voglau under the Passauer
+    # Bahn's end, 7451, 3580 on the map, 2 m under it: the rails had lain on the road; lifted, the Haitzinger Straße
+    # under the Rottalbahn, 4210, 3107, climbed onto the bridgehead). Not under a road's deck: cars drive on the voxels,
+    # a low deck is no gap to them
     DECK_ROOM = 3
     _rrm = np.zeros((D, W), np.uint8)
     burn(_rrm, [(s_[0], 1) for s_, b_ in zip(bridge_shapes, bridge_ways) if b_[1].get("railway") in TRACKS])
-    _low = deck & (_rrm > 0) & ~bmask & (gcol != C["water"]) & ~GCTX.corridor \
+    _way = np.zeros((D, W), np.uint8)
+    burn(_way, [(l_.buffer(ground.bed(t_)[1] + 1, cap_style="flat"), 1) for _, t_, l_ in osm.lines
+                if ground.bed(t_) and t_.get("bridge") in (None, "no") and not underground(t_)])
+    _low = deck & (_rrm > 0) & ~bmask & (gcol != C["water"]) \
         & (ground.deck_underside(zt_, g, GCTX.corridor_clear) - g < DECK_ROOM)
+    _wl = _low & (_way > 0) & ~GCTX.corridor
+    GCTX.corridor_clear[_wl] = ground.T["ub_clear"]["road"]  # (a way passes under: deck_underside's thin slab)
+    GCTX.corridor |= _wl
+    _dip = _low & GCTX.corridor & (zt_ - 1 - g < DECK_ROOM)
+    _rb, _cb = np.nonzero(_dip)
+    _g0, _g1 = g[_rb, _cb], zt_[_rb, _cb] - 1 - DECK_ROOM  # (the slab one voxel thin over a corridor: deck_underside)
+    _top = vol[_g0 - 1, _rb, _cb]
+    for _k in range(int((_g0 - _g1).max()) if len(_rb) else 0):
+        _m = _g1 + _k < _g0
+        vol[_g1[_m] + _k, _rb[_m], _cb[_m]] = 0
+    vol[_g1 - 1, _rb, _cb] = _top
+    g[_rb, _cb] = _g1
+    note("track deck cells too low over a way under them, the way dipped under them:", len(_rb))
+    _low &= ~GCTX.corridor
     deck &= ~_low
     _bw |= _low
     gcol[_low] = deck_col[_low]
@@ -4073,9 +4094,11 @@ def qa_lists(ctx):
     qa[(gcol == C["trambed"]) | ctx.rail_m] = 2
     CORE_OUT["qa"] = qa
     # what traffic.py drives on (regions.py runs it over the map): vehicles on a bridge way take the deck under them, or
-    # the nearest deck cell within 2 m (a way's centreline can run just off the deck)
+    # the nearest deck cell within 2 m (a way's centreline can run just off the deck) -- its level, not its height over
+    # its own ground: beside it the ground may stand higher (a bridgehead lifted to the deck's level, a deck too low for
+    # one made ground), and the Passauer Bahn had run 4 m over its lifted bridgehead at 7420, 3355 on the map
     _dd, (_ir, _ic) = ndimage.distance_transform_edt(~deck, return_indices=True)
-    deck_near = np.where(_dd <= 2, deck_h[_ir, _ic], 0).astype(np.float32)
+    deck_near = np.where(_dd <= 2, np.maximum(g[_ir, _ic] + deck_h[_ir, _ic] - g, 0), 0).astype(np.float32)
     # off the deck mask, on a bridge way (a viaduct whose arches are OSM buildings, a deck end): the top of what the
     # voxels hold there -- lamps, poles and leaves aside -- within the LiDAR's reach
     _skip = np.zeros(len(pal.entries) + 64, bool)
