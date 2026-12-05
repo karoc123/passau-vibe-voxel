@@ -4,7 +4,8 @@
 #   overrides   scripts/overrides.py check: every per-object override valid (needs data/raw/osm.json; stale ones are
 #               printed, not failed)
 #   interiors   scripts/interiors.py --test: the synthetic checks of carving rooms
-#   ground      scripts/ground.py --test: the synthetic checks of the ground under a deck and of a carriageway graded
+#   ground      scripts/ground.py --test: the synthetic checks of the ground under a deck and of a carriageway and
+#               a yard's tracks graded
 #   tunnels     scripts/tunnels.py --test: the synthetic checks of the passages under a junction's deck
 #   roofs       scripts/roofs.py --test: the synthetic checks of where a roof is LoD2's (a step between two roofs)
 #   sites       scripts/sites.py --test: the synthetic checks of the building sites' props (where they stand, what a

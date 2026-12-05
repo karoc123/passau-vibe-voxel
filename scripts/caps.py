@@ -15,7 +15,7 @@ flat cap is no cap); no section at all in a node without caps.
 import numpy as np
 
 # what a cell's ground is: data/ground.npz cls, the class raster voxelize.py writes (constants.py)
-from constants import CLS_DECK, CLS_PAVED, CLS_STEPS, M_CONCRETE, M_MARK, M_ROOF, M_SOIL, M_SOLID
+from constants import CLS_BALLAST, CLS_DECK, CLS_PAVED, CLS_STEPS, M_CONCRETE, M_MARK, M_ROOF, M_SOIL, M_SOLID
 
 
 def zigzag(v):
@@ -71,10 +71,10 @@ def decode(buf):
 # at the column's ground with air above, the cell's ground paved or a bare deck (data/ground.npz cls: CLS_PAVED,
 # CLS_DECK, a bridge's way drawn on the ground at its end) -- or on a carriageway (data/qa_roadmask.bin.gz 1) any
 # ground but grass and water (a strip of earth the data paints where a bridge's way meets the road: a 15 cm dip at
-# 50 km/h), and any ground but water and steps that is a hole in the paving or the carriageway's verge (region_fields)
-# --, and the column's last run above the ground, its top a deck's surface (deck_ids: paving, concrete, a rail deck's
-# ballast or track bed), within DECK_TOL of the deck's profile (a slab over a passage under the carriageway counts as a
-# deck: SLAB). Lawns, fields, steps, water and anything standing on the ground stay voxels.
+# 50 km/h), and any ground but water and steps that is a hole in the paving or the carriageway's verge, and a
+# track's ballast where ground.grade made its bed (region_fields) --, and the column's last run above the ground, its
+# top a deck's surface (deck_ids: paving, concrete, a rail deck's ballast or track bed), within DECK_TOL of the deck's
+# profile (a slab over a passage under the carriageway counts as a deck: SLAB). Lawns, fields, steps, water and anything standing on the ground stay voxels.
 SRC_TOL, WALL_TOL, DECK_TOL = 0.75, 0.6, 0.75  # m
 N_SMOOTH, N_RELAX = 16, 48
 # a deck's nodes alone, more rounds after those (with the fallback nodes'): a deck is smooth in truth, and its profile
@@ -424,7 +424,10 @@ def region_fields(region, D, W, base, tmp="data"):
     strip = road.copy()
     for _ in range(STRIP):
         strip = strip | sum(_shift(strip, dy, dx, False).astype(np.int8) for dy, dx in dirs).astype(bool)
-    F["paved"] = paved | (~ok & ~water & ~bld & ~steps & ((near >= 3) | verge | (strip & made)))
+    # a track's ballast where ground.grade made its bed (made): the rails lie on its smooth level, not on the voxels'
+    # metre steps
+    F["paved"] = paved | (~ok & ~water & ~bld & ~steps & ((near >= 3) | verge | (strip & made))) \
+        | (made & (cls == CLS_BALLAST) & ~water & ~bld & ~steps)
     F["deck"], F["bld"] = deck, bld
     F["at"] = (region[0], region[2])
     return F
