@@ -58,7 +58,10 @@ const PARS = `
 const SURFACE = `
   {
     bool lkNature = m == ${MAT.LEAF} || m == ${MAT.GRASS} || m == ${MAT.WATER} || m == ${MAT.WOOD};
-    bool lkKeep = lkNature || m == ${MAT.LAMP} || m == ${MAT.SIGN} || m == ${MAT.JET} || m == ${MAT.CLOCK} || indoor;
+    // painted metal that is no building's (a crane, a container, a rail) keeps its paint: the warm stone below took the
+    // cranes' yellow to a tan
+    bool lkKeep = lkNature || m == ${MAT.LAMP} || m == ${MAT.SIGN} || m == ${MAT.JET} || m == ${MAT.CLOCK} || indoor
+      || (m == ${MAT.METAL} && vBid < 0.5);
     bool lkGround = cut || (vRoof < 0.5 && (vert ? lvl < -0.5 && vBid < 0.5 : lvl < 0.5 || vBid < 0.5));
     bool lkMark = !lkGround && lookMark(vVox.xz) > 0.5;
     // (what stands on it, a trunk, a lamp, keeps its outline)
