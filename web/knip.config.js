@@ -21,6 +21,7 @@ for (const f of fs.readdirSync(tools).filter((f) => f.endsWith('.mjs'))) {
 export default {
   entry: [
     'src/mesher.worker.ts', 'src/host/sim.worker.ts', // workers (new Worker(new URL(...)))
+    'src/bench.ts', // the page of bench.html (tools/bench.mjs), which knip's vite plugin does not read
     'tools/*.mjs', // run by hand or by tools/gates.mjs
     ...[...loaded].sort(),
   ],

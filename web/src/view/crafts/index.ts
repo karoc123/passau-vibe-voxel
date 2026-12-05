@@ -21,6 +21,8 @@ const SHOWS: { readonly [K in CraftType]: CraftShow<K> } = {
   boat, jetski, hovercraft, helicopter, paraglider, drone, floatplane, gyroplane, jet, fighter, bomberPlane, gunship, airship, aaGun,
 };
 
+/** every craft type with a look */
+export const CRAFT_TYPES = Object.keys(SHOWS) as CraftType[];
 /** what a craft of type is to the page */
 export const craftShow = <K extends CraftType>(type: K): CraftShow<K> => SHOWS[type] as CraftShow<K>;
 /** a new look of a craft of type */

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 
 import type { World } from '../core/world';
-import type { CraftType } from '../sim/contract/ids';
+import type { CraftType, VehicleId } from '../sim/contract/ids';
 import { modelHalf, VEHICLE_IDS, VEHICLES } from '../sim/vehicles';
 import { shipLook } from './boats';
 import { craftShow } from './crafts';
-import { typeMeshes, vehicleMats } from './meshes';
+import { typeMeshes, vehicleMats, type VehicleMats } from './meshes';
 import { NEAR_LOOKS } from './near-cars';
 
 // ?showroom: the vehicles with a finer look near the camera, each beside its far look, round the view's first target,
@@ -18,6 +18,32 @@ const RED = new THREE.Color('#9b2a24'), BLUE = new THREE.Color('#24467a'), TAIL 
 const COLS = 4, CELL = 13, GAP = 4;
 const AIRCRAFT: readonly CraftType[] = ['helicopter', 'gyroplane', 'paraglider', 'drone', 'floatplane', 'jet', 'fighter', 'bomberPlane', 'gunship', 'airship'];
 const BOATS: readonly CraftType[] = ['jetski', 'boat', 'hovercraft'];
+/** a road vehicle's look alone, facing +z: its finer look (opened, as one a player sits in) or its far one, in its own
+ * paint or else red (blue opened); mats: vehicleMats, shared between the looks of one scene */
+export function vehicleLook(id: VehicleId, level: 'near' | 'far', open: boolean, mats: VehicleMats) {
+  const t = VEHICLES[id], V = typeMeshes(id, level, open, 1, mats), holder = new THREE.Group();
+  V.body.setMatrixAt(0, new THREE.Matrix4());
+  V.body.setColorAt(0, t.paint ? new THREE.Color(t.paint) : open ? BLUE : RED);
+  V.tail.setColorAt(0, TAIL);
+  const meshes: THREE.InstancedMesh[] = [V.body, V.dark, V.head, V.tail];
+  if ('pane' in V) meshes.push(V.pane as THREE.InstancedMesh);
+  for (const o of meshes) o.count = 1;
+  holder.add(...meshes);
+  return holder;
+}
+
+/** a craft's look with one of its levels forced on (0: the finer, 1: the far one) */
+export function craftLevel(type: CraftType, level: number) {
+  const look = craftShow(type).look();
+  look.group.visible = true;
+  look.group.traverse((o) => {
+    if (!(o instanceof THREE.LOD)) return;
+    o.autoUpdate = false;
+    o.levels.forEach((l, i) => { l.object.visible = i === Math.min(level, o.levels.length - 1); });
+  });
+  return look.group;
+}
+
 // a level's look and its box
 type Shown = { group: THREE.Object3D; box: THREE.Box3 };
 
@@ -27,38 +53,23 @@ export class Showroom {
   private readonly spots: { o: THREE.Object3D; x: number; z: number; drop: number; float?: number; placed: boolean }[] = [];
 
   constructor(at: THREE.Vector3, water: THREE.Vector3 | null) {
-    const mats = vehicleMats(new THREE.MeshBasicMaterial({ color: 0xfff3dd })), m = new THREE.Matrix4();
+    const mats = vehicleMats(new THREE.MeshBasicMaterial({ color: 0xfff3dd }));
     const types = VEHICLE_IDS.filter((id) => NEAR_LOOKS[id]);
     let row = 0;
     for (let i = 0; i < types.length; i += COLS) {
       const ids = types.slice(i, i + COLS), depth = Math.max(...ids.map((id) => VEHICLES[id].len)) + GAP;
       ids.forEach((id, j) => {
-        const t = VEHICLES[id], step = 2 * modelHalf(t).x + 1.4, own = t.paint ? new THREE.Color(t.paint) : null;
-        ([['near', false, own ?? RED, -step], ['near', true, own ?? BLUE, 0], ['far', false, own ?? RED, step]] as const).forEach(([level, open, paint, dx]) => {
-          const V = typeMeshes(id, level, open, 1, mats), holder = new THREE.Group();
-          V.body.setMatrixAt(0, m.identity());
-          V.body.setColorAt(0, paint);
-          V.tail.setColorAt(0, TAIL);
-          const meshes: THREE.InstancedMesh[] = [V.body, V.dark, V.head, V.tail];
-          if ('pane' in V) meshes.push(V.pane as THREE.InstancedMesh);
-          for (const o of meshes) o.count = 1;
-          holder.add(...meshes);
-          this.spot(holder, at.x + (j - (COLS - 1) / 2) * CELL + dx, at.z - row - depth / 2, 0);
+        const step = 2 * modelHalf(VEHICLES[id]).x + 1.4;
+        ([['near', false, -step], ['near', true, 0], ['far', false, step]] as const).forEach(([level, open, dx]) => {
+          this.spot(vehicleLook(id, level, open, mats), at.x + (j - (COLS - 1) / 2) * CELL + dx, at.z - row - depth / 2, 0);
         });
       });
       row += depth;
     }
-    // a craft's two levels, each forced on
     const craft = (type: CraftType) => [0, 1].map((level): Shown => {
-      const look = craftShow(type).look();
-      look.group.visible = true;
-      look.group.rotation.y = 0.6;
-      look.group.traverse((o) => {
-        if (!(o instanceof THREE.LOD)) return;
-        o.autoUpdate = false;
-        o.levels.forEach((l, i) => { l.object.visible = i === Math.min(level, o.levels.length - 1); });
-      });
-      return { group: look.group, box: new THREE.Box3().setFromObject(look.group) };
+      const group = craftLevel(type, level);
+      group.rotation.y = 0.6;
+      return { group, box: new THREE.Box3().setFromObject(group) };
     });
     // one a row back from o: the finer level on the left, the far one on the right; float, given: where it rides on water
     const pair = (looks: Shown[], o: THREE.Vector3, back: number, float?: (box: THREE.Box3) => number) => {
