@@ -72,8 +72,8 @@ sh scripts/build_data.sh               # the data, from open sources (see docs/p
 viewer copies one); `focus=bld:<id>|bld:r<id>|street:<id>` with `az=`, `el=`, `fit=`; `crop=R|x0,z0,x1,z1|fit`;
 `date=M-D`, `hour=`, `weather=clear|cloudy|rain|snow`; `ui=0`; `look=d|0`; `server=ws://host:port` (bare: this
 machine, 5300); `play` (no start menu); `seed=`; `zombies=`, `horde=`; `lifephys=0`, `lpnear=`, `lpmax=`;
-`autores=`; `showroom[=x,z]` (the vehicles and aircraft with a finer look near the camera beside their far look, round that grid
-point or the view's target; `showroom=-5713,-798&cam=-5713,130,-700,-5713,65,-830` all of them on the field by the Schalding airstrip, `crop=160` enough); and the graphics settings (`res=`, `detail=`, `shadow=`, … each described in `settings.ts`; the URL wins
+`autores=`; `showroom[=x,z]` (the vehicles, aircraft and boats with a finer look near the camera beside their far look, round that grid
+point or the view's target; `showroom=-5713,-798&cam=-5713,130,-700,-5713,65,-830` all of them on the field by the Schalding airstrip, `crop=160` enough; `&boats=x,z` the boats and the river's ships round a point of their own, on the water there: `showroom=-5713,-798&boats=-5700,-1520&cam=-5700,160,-1480,-5700,0,-1640&crop=300` on the Danube at Schalding); and the graphics settings (`res=`, `detail=`, `shadow=`, … each described in `settings.ts`; the URL wins
 over what the browser stored). Page globals for tools: `__ready`, `__three`, `__streamer`, `__sim`, `__life`.
 
 ## Agent tools

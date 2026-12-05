@@ -117,10 +117,10 @@ for (const id of VEHICLE_IDS) for (const [level, closed, open] of levels(id)) {
   looks.push([`${id}${level} (opened)`, named(parts(open, true), ['paint', 'fixed', 'head', 'tail', 'pane'])]);
 }
 looks.push(['passer-by', named([M.legs, M.torso], ['legs', 'torso'])], ['bike', [M.bike]]);
-// a ship's meshes in their order: hull, accent, lit windows, dark windows (boats.ts kind()), four a ship; a window
-// is drawn lit or dark, never both
+// a ship's meshes in their order: hull, accent, lit windows, dark windows (boats.ts kind()), four a level, each ship's
+// far then near; a window is drawn lit or dark, never both
 const ships = new Boats().group.children;
-for (const [s, name] of [[0, 'cruise ship'], [4, 'excursion boat']]) {
+for (const [s, name] of [[0, 'cruise ship'], [4, 'cruise ship near'], [8, 'excursion boat'], [12, 'excursion boat near']]) {
   looks.push([`${name} (windows lit)`, named([ships[s], ships[s + 1], ships[s + 2]], ['hull', 'accent', 'windows'])]);
   looks.push([`${name} (windows dark)`, named([ships[s], ships[s + 1], ships[s + 3]], ['hull', 'accent', 'windows'])]);
 }
