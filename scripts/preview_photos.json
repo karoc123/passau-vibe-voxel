@@ -1,7 +1,7 @@
 {
   "_": "Per set piece (passau.SET_PIECES): the Wikimedia Commons photographs web/tools/preview.mjs puts beside its renders, each with the view it pairs with (n, e, s, w: from that side; top: from above at views.top's bearing and elevation; ped, ped2, ...: at eye height from the views.ped bearings in turn, compass degrees where the camera stands). Only files on Commons under a free licence; preview.mjs reads author and licence from Commons and prints them on the sheet.",
   "stpaul": {
-    "views": {"top": {"az": 66, "el": 28}, "ped": [245, 280]},
+    "views": {"top": {"az": 66, "el": 28}, "ped": [245, 320]},
     "photos": [
       {"file": "Church of St. Paul in Passau.jpg", "view": "n"},
       {"file": "Stadtpfarrkirche St. Paul, Passau.jpg", "view": "w"},
