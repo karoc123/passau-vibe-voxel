@@ -30,6 +30,9 @@ WALK = {"footway", "pedestrian", "path", "steps", "living_street", "platform", "
 _T = Transformer.from_crs(4326, CRS, always_xy=True)
 
 
+REACH = 6
+
+
 def fit(p, offs, vol, solid, W, D, step=0.5, decks=False, rise_ahead=True):
     """a path's heights onto the voxels as drawn: every 0.5 m, across the offsets the bodies use, the free level over
     the drawn surface nearest the path's own height (a deck, not the street under it); the highest across, then over
@@ -70,7 +73,23 @@ def fit(p, offs, vol, solid, W, D, step=0.5, decks=False, rise_ahead=True):
             cand = np.where((cand == -99) & free, zz, cand)
         blocked |= cand == -99
         best = np.maximum(best, cand)
-    best = np.where(best == -99, zi, best)
+    # no offset with a free level within a metre of the path's own height: the highest drawn surface within REACH m
+    # under it. The height the path came with (a deck's height over its ground) can stand over the deck the volume
+    # holds: kept, the cars drove 2-3 m over the B 12's ramp at Eggendobl (7292-7309, 2530) in the air. Not up: a path
+    # buried in a building (a passage under it) climbed onto its roof
+    lost = best == -99
+    for dz in range(-2, -REACH - 1, -1):
+        if not lost.any():
+            break
+        zz = np.clip(zi + dz, 1, H - 2)
+        hit = np.zeros(len(s), bool)
+        for o in offs:
+            c = np.clip((x - t[:, 1] * o).astype(int), 0, W - 1)
+            r = np.clip((y + t[:, 0] * o).astype(int), 0, D - 1)
+            hit |= solid[vol[zz - 1, r, c]] & ~solid[vol[zz, r, c]] & ~solid[vol[zz + 1, r, c]]
+        best = np.where(lost & hit, zz, best)
+        lost &= ~hit
+    best = np.where(lost, zi, best)
     # a way not tagged as a bridge leaving a deck has its nodes at the
     # street under the deck: the path dipped under the deck and climbed back to the embankment. Where the path runs
     # lower than on both sides within 20 m, and the drawn surface at that higher level is free, it takes it (vehicles
@@ -1103,7 +1122,11 @@ def _test():
     ok = moved == 0 and q == p
     print(f"{'PASS' if ok else 'FAIL'} a deck's lane over a road crossing under it stays as mapped"
           + ("" if ok else f": moved {moved} m, {q}"))
-    return ok
+    # a path come 3 m over that deck (its height over the ground read off a lifted bridgehead): on the deck
+    f, _, _ = fit([[10.0, 50.0, 15], [90.0, 50.0, 15]], (-1.5, 1.5), vol, solid, n, n, decks=True)
+    on = all(h == 12 for _, _, h in f)
+    print(f"{'PASS' if on else 'FAIL'} a path given 3 m over a deck fitted onto it" + ("" if on else f": {f}"))
+    return ok and on
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--lane-check"]:
