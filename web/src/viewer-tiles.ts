@@ -1,5 +1,5 @@
-// The page's one world model (world/model.ts) over data/: the crafts' collisions, the streamer's edited nodes and its
-// client's edits share each node's fetch and decode. The Web Worker running the sim makes its own.
+// The page's one world model (world/model.ts) over data/: the crafts' collisions and its client's edits share each
+// node's fetch and decode; the streamer forwards its log to the meshers. The Web Worker running the sim makes its own.
 import { WorldModel } from './world/model';
 import type { Frame } from './core/layers';
 import { dataUrl } from './core/data-contract';

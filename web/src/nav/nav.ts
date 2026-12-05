@@ -62,6 +62,9 @@ export class Nav {
   craft: PlayerCraft | null = null;
   readonly actors = new THREE.Group();
   world: World | null = null;
+  /** what the player on foot stands on, level 1 alone: what the 1 m tiles show (stream.ts walk); world, every level,
+   * for what is looked at and where to get out */
+  walk: World | null = null;
   streamer: TileStreamer | null = null;
   // the map's corner in the project grid (meta.origin): ?cam= links are in the project grid's coordinates
   origin: [number, number] = [0, 0];
@@ -124,7 +127,7 @@ export class Nav {
       world: () => this.world, hitAt: (cx, cy) => this.hitAt(cx, cy), flyTo: (v) => this.flyTo(v), land: (opts) => { this.setWalk(opts); },
     });
     dom.style.cursor = 'grab';
-    this.foot = new Foot(camera, controls, this.keys, this.glide, () => this.world, (near, r) => this.life?.solids(near, r) ?? []);
+    this.foot = new Foot(camera, controls, this.keys, this.glide, () => this.walk, (near, r) => this.life?.solids(near, r) ?? []);
     this.arms.kick = (pitch, yaw) => { if (this.onFoot) this.foot.look(yaw, pitch); };
     this.rider = new Rider({
       camera, controls, glide: this.glide, life: () => this.life, sim: () => this.sim, world: () => this.world,
@@ -155,7 +158,7 @@ export class Nav {
 
   /** the grappling hook fired on foot (the right button, the touch button) */
   hookShot() {
-    const miss = this.onFoot && !this.held && this.world ? this.foot.hookShot(this.world) : null;
+    const miss = this.onFoot && !this.held && this.walk ? this.foot.hookShot(this.walk) : null;
     if (miss) this.hookLine.cast(miss);
   }
 
@@ -549,7 +552,7 @@ export class Nav {
   // Out of the vehicle sat in (the paraglider let go, an aircraft left) into a free fall on foot from feet at `at` with velocity v,
   // facing yaw: at once, as the craft is gone this frame; the tiles where it lands asked for meanwhile
   fall(at: THREE.Vector3, v: { x: number; y: number; z: number }, yaw: number) {
-    if (!this.inVehicle || !this.world) return false;
+    if (!this.inVehicle || !this.walk) return false;
     this.foot.fallAt(at, v, yaw);
     this.streamer?.ensure(at.x, at.z, 200).catch(() => {});
     this.glide.start(250);
@@ -618,7 +621,7 @@ export class Nav {
 
   // down to street level at (or facing) a spot; waits for the full-detail tiles there
   async setWalk(opts: WalkOpts = {}) {
-    const w = this.world;
+    const w = this.walk;
     if (!w || this.walkPending) return;
     const target = opts.at ?? this.controls.target;
     const t = target.clone();

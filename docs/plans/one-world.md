@@ -195,6 +195,13 @@ What the architecture changes:
    `src/world/`; every mesh carries its position; the page's walk reads level 1 only. The tile's edit flags go. Done
    when: the mesh view is green in `world-oracle` (sections equal the whole node); `mesh-golden` is unchanged for
    unedited nodes; `volley` and `fly-stream` hold; the baseline of step 1 is empty.
+   *Built (2026-12-05):* each mesher keeps its own mirror model (four nodes), fed the log before each job; every
+   job, at every level, reads its node through it, the page sends no columns and no URLs. A 1 m tile's data come back
+   with its mesh, of one log position, so the page no longer edits columns itself (volley: edits' work 19 to 3 ms/s).
+   A node whose position moved is meshed again in sections from the worker's memo; a node's jobs go to one worker.
+   The walk stands on level 1 alone; getting out of a craft and the canopy keep all levels (where no 1 m tile is in,
+   the walk has nothing). In `world-oracle` the mesh view runs the worker's job on a mirror fed the host's log,
+   compared with the node meshed whole in `section-check`'s canonical form (now shared).
 4. **Coarse levels.** The patch rule, the coarse nodes meshed again from patched columns. Done when: the three
    coarse views are green; with `playtest.mjs` a span blown at the Haitzinger Brücke is gone for a page 600 m away
    and for one that joins afterwards (a shot each); held nodes on the page not above today's. Also the levels guard

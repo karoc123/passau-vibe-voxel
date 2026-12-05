@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import type { ColumnData, Meta, TileLevel } from './core/meta';
-import type { MeshOut, MeshRequest, MeshReply, SectionMeshes } from './mesher.worker';
+import type { MeshOut, MeshReply, SectionMeshes, ToMesher } from './mesher.worker';
 import { roomOffsets, type Columns, type Fields } from './core/tile-data';
 import { Built } from './core/built';
 import { World, type ColumnSource } from './core/world';
+import { frameOf, type Frame } from './core/layers';
 import { paletteFlags, tileRequest, type TileContext } from './tile-request';
-import type { LiveNode, Region, WorldModel } from './world/model';
-import { dataUrl, HOST_FILES } from './core/data-contract';
-import { hotBox, perSide, union, type Box } from './sections';
+import type { WorldModel } from './world/model';
+import { perSide } from './sections';
 
 export interface TileNode {
   key: string;
@@ -26,27 +26,18 @@ export interface TileNode {
   covers?: boolean;
   // meshed again after a lost WebGL context (remeshLost): hidden until the new geometry is in (city.ts shows it again)
   remesh?: boolean;
-  // its columns (data) are no longer its file's (replaceColumns): every mesh job of it sends them in its place
-  edited?: boolean;
-  // a level-1 tile's: the world's edit of the node (world/model.ts) its columns are (null: its files again,
-  // undefined: never edited here)
-  shows?: LiveNode | null;
-  // meshed again in place after an edit (replaceColumns): the mesh shown stays until the new one is in; editKey: the
-  // job's key, its reply's (each job's own); again: changed once more while a worker had it
-  editJob?: Job;
-  editKey?: string;
-  again?: boolean;
-  // a 1 m tile edited while its foliage's cover is its mesh: not meshed again plain (replaceColumns), its mesh shown
-  // stays until the foliage tile's new cover takes its place (onEdited)
-  stale?: boolean;
-  // Meshed in sections (sections.ts; an edited 1 m node, its foliage tile): sec, each section's mesh (a child of mesh,
-  // whose own geometry then draws nothing: sectionParent), null where it has none; secId: the job they are of (the
-  // worker's memo of the node, mesher.worker.ts meshSections); secHot: what the next job is to mesh again
-  // (null: every section; undefined: no sectioned job); secCovered: a base's sections are its foliage's cover;
-  // worker: the worker its sectioned jobs go to (it keeps the memo)
+  // a level-1 tile's: the log position of its node (world/model.ts nodeSeq) its mesh and data are of; a base whose
+  // foliage's cover is its mesh: the cover's
+  seq?: number;
+  // meshed again in place at its node's position (sync): the mesh shown stays until the new one is in
+  redo?: Job;
+  // the position a redo failed at: not asked again until the node changes
+  failed?: number;
+  // Meshed in sections (sections.ts; a 1 m node meshed again, its foliage tile): sec, each section's mesh (a child of
+  // mesh, whose own geometry then draws nothing: applySections), null where it has none: those of the job at seq (the
+  // worker's memo of the node, mesher.worker.ts meshSections); secCovered: a base's sections are its foliage's cover;
+  // worker: the worker its level-1 jobs go to (it keeps the node and the memo)
   sec?: (THREE.Mesh | null)[];
-  secId?: string;
-  secHot?: Box | null;
   secCovered?: boolean;
   worker?: Pooled;
   data?: ColumnData;
@@ -60,9 +51,12 @@ export interface TileNode {
 
 interface Job {
   node: TileNode;
+  // its reply's key: a redo's its own (a reply to one the node no longer waits for is dropped)
+  key: string;
   dataOnly: boolean;
-  // an edited node meshed again in place (TileNode.editJob)
-  edit: boolean;
+  // meshed again in place (TileNode.redo); cover: a foliage tile's, its base's cover put in the base's place
+  redo: boolean;
+  cover: boolean;
   state: 'queued' | 'loading';
   prio: number;
   // its place in the queue's heap, -1 when not in it
@@ -71,7 +65,8 @@ interface Job {
   resolve: () => void;
 }
 
-interface Pooled { worker: Worker; busy: number; idle: number }
+// host, seq: the log the worker's model has taken, and how far (the page forwards the rest before each job)
+interface Pooled { worker: Worker; busy: number; idle: number; host: number | null; seq: number }
 
 const releaseArray = function (this: THREE.BufferAttribute) { (this as { array: unknown }).array = null; };
 
@@ -162,17 +157,10 @@ function facingInShadow(this: THREE.Mesh, _r: THREE.WebGLRenderer, _o: THREE.Obj
 function drawRestInView(this: THREE.Mesh, r: THREE.WebGLRenderer, _s: THREE.Scene, _c1: THREE.Camera, geo: THREE.BufferGeometry) { drawRest.call(this, r, geo); }
 function drawRestInShadow(this: THREE.Mesh, r: THREE.WebGLRenderer, _o: THREE.Object3D, _c1: THREE.Camera, _sc: THREE.Camera, geo: THREE.BufferGeometry) { drawRest.call(this, r, geo); }
 
-function makeJob(node: TileNode, dataOnly: boolean, prio: number, edit = false): Job {
+function makeJob(node: TileNode, dataOnly: boolean, prio: number, key = node.key, cover = false): Job {
   let resolve = () => {};
   const done = new Promise<void>((r) => { resolve = r; });
-  return { node, dataOnly, edit, state: 'queued', prio, at: -1, done, resolve };
-}
-
-// a copy of a node's columns to send to a worker, and their buffers
-function sendColumns(b: Columns) {
-  // (caps: shared, read only; core/surface.ts capField reads them against these columns)
-  const c: Columns = { counts: b.counts.slice(), runs: b.runs.slice(), ground: b.ground.slice(), planes: b.planes?.slice() ?? null, bld: b.bld?.slice() ?? null, caps: b.caps ?? null, roofCaps: b.roofCaps ?? null };
-  return { c, transfer: [c.counts.buffer, c.runs.buffer, c.ground.buffer, ...(c.planes ? [c.planes.buffer] : []), ...(c.bld ? [c.bld.buffer] : [])] as Transferable[] };
+  return { node, key, dataOnly, redo: key !== node.key, cover, state: 'queued', prio, at: -1, done, resolve };
 }
 
 // Loads voxel tiles (scripts/tiles.py: N x N cells of s metres) and meshes them in a pool of workers. What to load and
@@ -184,10 +172,13 @@ export class TileStreamer implements ColumnSource {
   readonly nodes = new Map<string, TileNode>();
   readonly group = new THREE.Group();
   readonly world: World;
+  // the same at level 1 alone: what the player on foot stands on is what the 1 m tiles show (their data come with
+  // their meshes, at their node's log position)
+  readonly walk: World;
   // what of the map is built (core/built.ts)
   readonly built: Built;
   version = 0;
-  private editSeq = 0;
+  private redoSeq = 0;
   update: (camera: THREE.Camera) => void = () => {};
   // the jobs waiting, a binary max-heap by prio (pump takes the first; a new priority moves a job in it, or, for many at
   // once, marks it for one heapify before the next take: stale)
@@ -199,8 +190,7 @@ export class TileStreamer implements ColumnSource {
   private quadIdx: THREE.BufferAttribute | null = null;
   // what the tiles are meshed with (tile-request.ts)
   private readonly ctx: TileContext;
-  // the level-1 nodes held in the model for the tiles here (need), by "tx_ty"
-  private readonly needs = new Map<string, { held: boolean }>();
+  private readonly frame: Frame;
 
   constructor(readonly meta: Meta, private readonly material: THREE.Material, scene: THREE.Scene, private readonly model: WorldModel) {
     this.N = meta.tiles.N;
@@ -209,36 +199,27 @@ export class TileStreamer implements ColumnSource {
     this.ctx = { N: this.N, W: meta.W, D: meta.D, ...paletteFlags(meta.palette) };
     this.built = new Built(meta);
     scene.add(this.group);
+    this.frame = frameOf(meta);
     this.spawn();
     this.world = new World(this, meta);
-    // (the world's edits as the page's client sees them: SimClient.model, handed by the app)
-    model.attach({ name: 'mesh-1m', update: (c) => {
-      for (const [tx, ty, live] of c.nodes) { this.onLive(tx, ty, live, c.box); if (live) this.need(tx, ty); else this.unneed(tx, ty); }
-      for (const [tx, ty] of c.logged ?? []) this.need(tx, ty);
-    } });
+    const src = this;
+    this.walk = new World({ N: this.N, levels: [1], get version() { return src.version; }, columns: (k) => this.columns(k) }, meta);
+    // (the world's edits as the page's client sees them: SimClient.model, handed by the app). A node that changed is
+    // meshed again where it is here (sync); the view's digest is each 1 m tile's position, its scratch its node's
+    model.attach({ name: 'mesh-1m',
+      update: (c) => {
+        for (const [tx, ty] of c.nodes) this.sync(tx, ty);
+        for (const [tx, ty] of c.logged ?? []) this.sync(tx, ty);
+      },
+      digest: () => this.positions((n) => n.seq ?? 0),
+      scratch: () => this.positions((n) => model.nodeSeq(n.tx, n.ty)) });
   }
 
-  // A 1 m tile here whose node has edits holds the node in the model, which makes it (from its files and the log)
-  // only while someone does; it shows once made (onLive). The token: an acquire that lands after its tile went and
-  // came again is not taken for the new one's
-  private need(tx: number, ty: number) {
-    const k = `${tx}_${ty}`, n = this.nodes.get(this.key(1, tx, ty)), { model } = this;
-    if (this.needs.has(k) || !n || n.foliage || !model.logged(tx, ty)) return;
-    const t = { held: false };
-    this.needs.set(k, t);
-    model.acquire(tx, ty).then(() => {
-      if (this.needs.get(k) !== t) { model.release(tx, ty); return; }
-      t.held = true;
-      const live = model.edited(tx, ty);
-      if (live && this.nodes.get(this.key(1, tx, ty))?.shows !== live) this.onLive(tx, ty, live, null);
-    }, (e) => { if (this.needs.get(k) === t) this.needs.delete(k); console.warn(`${k}: its files for its edits`, e); });
-  }
-
-  private unneed(tx: number, ty: number) {
-    const k = `${tx}_${ty}`, t = this.needs.get(k);
-    if (!t) return;
-    this.needs.delete(k);
-    if (t.held) this.model.release(tx, ty);
+  // the 1 m tiles in, each with a position (digest, scratch)
+  private positions(at: (n: TileNode) => number) {
+    const out: string[] = [];
+    for (const n of this.nodes.values()) if (n.s === 1 && n.state === 'ready' && !n.empty) out.push(`${n.key}@${at(n)}`);
+    return out.sort().join(' ');
   }
 
   columns(key: string) { return this.nodes.get(key)?.data; }
@@ -297,7 +278,6 @@ export class TileStreamer implements ColumnSource {
     n.job = makeJob(n, false, 0);
     n.ready = n.job.done;
     this.nodes.set(key, n);
-    if (s === 1 && !foliage) this.need(tx, ty);
     if (!this.built.node(this.N * s, tx, ty)) { // (a block not built has no node files: empty, nothing to fetch)
       n.state = 'ready'; n.empty = true;
       n.job.resolve();
@@ -364,15 +344,15 @@ export class TileStreamer implements ColumnSource {
 
   // new priorities for the queued tiles (not the data-only jobs): ordered again once, at the next pump
   reprioritize(prio: (n: TileNode) => number) {
-    for (const j of this.queue) if (!j.dataOnly && !j.edit) j.prio = prio(j.node);
+    for (const j of this.queue) if (!j.dataOnly && !j.redo) j.prio = prio(j.node);
     this.stale = true;
   }
 
   dropQueued(keep: (n: TileNode) => boolean) {
     this.queue = this.queue.filter((j) => {
-      if (j.state !== 'queued' || keep(j.node) || j.node.remesh || j.edit) return true;
+      if (j.state !== 'queued' || keep(j.node) || j.node.remesh || j.redo) return true;
       j.at = -1;
-      if (j.dataOnly) { j.node.dataJob = undefined; j.resolve(); } else { this.nodes.delete(j.node.key); if (j.node.s === 1 && !j.node.foliage) this.unneed(j.node.tx, j.node.ty); }
+      if (j.dataOnly) { j.node.dataJob = undefined; j.resolve(); } else this.nodes.delete(j.node.key);
       return false;
     });
     this.stale = true;
@@ -380,8 +360,10 @@ export class TileStreamer implements ColumnSource {
 
   private spawn() {
     const worker = new Worker(new URL('./mesher.worker.ts', import.meta.url), { type: 'module' });
-    const p: Pooled = { worker, busy: 0, idle: performance.now() };
+    const p: Pooled = { worker, busy: 0, idle: performance.now(), host: null, seq: 0 };
     worker.onmessage = (e: MessageEvent<MeshReply>) => this.onReply(e.data, p);
+    const init: ToMesher = { type: 'init', frame: this.frame, base: new URL('.', location.href).href, inner: this.ctx.innerPal };
+    worker.postMessage(init);
     this.pool.push(p);
   }
 
@@ -404,62 +386,64 @@ export class TileStreamer implements ColumnSource {
     while (this.queue.length && this.inflight < this.pool.length * 2) {
       const job = this.take();
       if (job.state !== 'queued') continue;
-      // (a node's edits to one worker: it keeps the node's memo for its sectioned jobs)
-      const pin = job.edit && job.node.worker && this.pool.includes(job.node.worker) ? job.node.worker : null;
-      const p = pin ?? this.pool.reduce((a, b) => (a.busy <= b.busy ? a : b));
-      if (job.edit) job.node.worker = p;
+      const n = job.node, p = this.workerFor(n, job.redo);
+      if (n.s === 1) n.worker = p;
       p.busy++; this.inflight++;
       job.state = 'loading';
-      const { msg, transfer } = this.requestFor(job);
-      p.worker.postMessage(msg, transfer);
+      this.forward(p);
+      p.worker.postMessage(this.requestFor(job));
     }
   }
 
-  private requestFor({ node: n, dataOnly, edit }: Job): { msg: MeshRequest; transfer: Transferable[] } {
-    const file = (k: string) => new URL(dataUrl(`${HOST_FILES.tiles}${k}.bin`), location.href).href;
-    const msg = tileRequest(this.ctx, n.s, n.tx, n.ty, n.foliage, file, n.keep, dataOnly);
-    const transfer: Transferable[] = [];
-    // (a level-1 tile the world has an edit of: its columns, not its file's; a new one's fields from its file still)
-    const fresh = n.s === 1 && !edit && n.state !== 'ready' && this.syncLive(n);
-    if (edit) msg.key = n.editKey!;
-    // (in sections: those the edits since its last job can have changed)
-    if (edit && n.secHot !== undefined) {
-      msg.sections = { hot: n.secHot, id: n.editKey, from: n.secId ?? null };
-      n.secHot = undefined;
-    }
-    if (n.edited && n.data) {
-      // (its columns, not its file; the data stays as it is here)
-      const { c, transfer: t } = sendColumns(n.data);
-      msg.cols = c; msg.keep = false;
-      if (!fresh || n.foliage) msg.url = undefined;
-      transfer.push(...t);
-    }
-    // (the base's columns sent are an edit's: what it uncovered is told against its file)
-    const was = { url: file(`1/${n.tx}_${n.ty}`), inner: this.ctx.innerPal };
-    if (n.s === 1 && !n.foliage && msg.cols) msg.was = was;
-    if (n.foliage) {
-      // the base tile's column data is still here: hand over a copy instead of fetching it again
-      const bn = this.nodes.get(this.key(1, n.tx, n.ty)), b = bn?.data;
-      if (b) {
-        const { c, transfer: t } = sendColumns(b);
-        msg.under = c;
-        if (bn.edited) msg.was = was;
-        transfer.push(...t);
-      }
-    }
-    return { msg, transfer };
+  // A level-1 node's jobs go to one worker, which keeps its files, its columns and the memo of its sections: a redo
+  // always (the memo), a node coming in where it is not much busier than the least busy (its files fetched and decoded
+  // once for the base and the foliage tile)
+  private workerFor(n: TileNode, redo: boolean) {
+    const least = this.pool.reduce((a, b) => (a.busy <= b.busy ? a : b));
+    if (n.s !== 1) return least;
+    const sib = this.nodes.get(n.foliage ? this.key(1, n.tx, n.ty) : `f/${n.tx}_${n.ty}`);
+    const w = n.worker ?? sib?.worker;
+    return w && this.pool.includes(w) && (redo || w.busy <= least.busy + 1) ? w : least;
+  }
+
+  // the log the worker has not taken yet (all of it, from another host's), before a job
+  private forward(p: Pooled) {
+    const { model } = this, host = model.logHost;
+    if (host === null || (p.host === host && p.seq === model.seq)) return;
+    const bytes = model.logAfter(p.host === host ? p.seq : 0);
+    p.host = host; p.seq = model.seq;
+    if (bytes) p.worker.postMessage({ type: 'log', bytes } satisfies ToMesher);
+  }
+
+  private requestFor(j: Job): ToMesher {
+    const n = j.node, req = tileRequest(this.ctx, n.s, n.tx, n.ty, n.foliage, (k) => k, n.keep, j.dataOnly);
+    // (the worker's model reads the files)
+    req.url = req.under = undefined;
+    req.key = j.key;
+    // A redo in sections (sections.ts): a base alone, or a foliage tile with its base's cover; each from the job the
+    // tile shows the sections of (the worker's memo: what changed since; none, every section)
+    const b = n.foliage ? this.nodes.get(this.key(1, n.tx, n.ty)) : n;
+    const sections = j.redo && (n.foliage ? j.cover : !this.nodes.has(`f/${n.tx}_${n.ty}`));
+    const from = sections && n.sec && !(n.secCovered ?? false) ? n.seq ?? null : null;
+    const coverFrom = sections && j.cover && b?.sec && b.secCovered ? b.seq ?? null : null;
+    return { type: 'job', req, tx: n.tx, ty: n.ty, foliage: n.foliage, sections, from, coverFrom,
+      fields: !j.redo && !j.dataOnly && !n.foliage, cover: j.cover };
   }
 
   private onReply(m: MeshReply, p: Pooled) {
     p.busy--; this.inflight--; p.idle = performance.now();
     const at = m.key.indexOf('!'), n = this.nodes.get(at < 0 ? m.key : m.key.slice(0, at));
     if (at >= 0) {
-      if (n?.editJob && n.editKey === m.key) this.onEdited(n, m);
+      if (n?.redo?.key === m.key) this.onRedone(n, m);
     } else if (n && m.dataOnly) {
       const job = n.dataJob;
       n.dataJob = undefined;
       if (m.type === 'error') console.warn(m.error);
-      else if (m.data && !n.data) this.setData(n, m.data);
+      else if (m.data && !n.data) {
+        this.setData(n, m.data);
+        // (data of another position than its mesh: both again, at the node's now)
+        if (n.s === 1 && m.seq !== n.seq) { n.seq = -1; this.sync(n.tx, n.ty); }
+      }
       job?.resolve();
     } else if (n && m.type === 'error') {
       console.warn(m.error);
@@ -479,141 +463,93 @@ export class TileStreamer implements ColumnSource {
       } else if (m.quads) n.mesh = this.makeMesh(m);
       if (n.cover) disposeGeometry(n.cover);
       n.cover = m.base?.quads ? this.makeGeometry(m.base) : undefined;
-      if (m.data && !n.edited) this.setData(n, m.data);
+      if (m.data) this.setData(n, m.data);
       if (m.fields) n.fields = m.fields;
+      if (n.s === 1) n.seq = m.seq;
       n.state = 'ready';
       if (re) this.recover(n);
-      // (the world's edit of it changed while it was on its way: shown now)
-      if (n.s === 1 && (n.shows ?? null) !== (this.model.edited(n.tx, n.ty) ?? null)) this.onLive(n.tx, n.ty, this.model.edited(n.tx, n.ty) ?? null, null);
-      // (edited while it was being meshed from the columns before: again, in place)
-      if (n.again) { n.again = false; this.remeshEdited(n); }
+      // (the node changed while it was on its way: again, in place)
+      if (n.s === 1) this.sync(n.tx, n.ty);
       n.job.resolve();
     }
     this.pump();
   }
 
-  // The world's edits changed node (tx, ty) (live: its columns now, null: its files again): its 1 m tile and its
-  // foliage tile, where they are here, show it (replaceColumns; the files read through the page's model,
-  // viewer-tiles.ts). A tile on its way in takes it when it is sent (syncLive) or comes (onReply).
-  private onLive(tx: number, ty: number, live: LiveNode | null, region: Region) {
-    const key = this.key(1, tx, ty);
-    if (live) { this.replaceColumns(key, live.base, live.foliage as Columns | null, region, live); return; }
-    const n = this.nodes.get(key), f = this.nodes.get(`f/${tx}_${ty}`);
-    if (!n?.shows && !f?.shows) return;
-    const { model } = this;
-    model.acquire(tx, ty).then((v) => {
-      try { if (!model.edited(tx, ty)) this.replaceColumns(key, v.base, v.foliage as Columns, null, null); } finally { model.release(tx, ty); }
-    }, (e) => console.warn(`${key}: its files again`, e));
+  // Node (tx, ty)'s 1 m tile and foliage tile, where they are here, meshed again at its log position now if they show
+  // another. Where the foliage's cover is the base's mesh, the foliage's job meshes both (the base's plain mesh would
+  // be replaced by the cover at once: a whole node's meshing saved per edit, ADR 0003). One redo of a tile at a time;
+  // its reply asks again
+  private sync(tx: number, ty: number) {
+    const b = this.nodes.get(this.key(1, tx, ty)), f = this.nodes.get(`f/${tx}_${ty}`), want = this.model.nodeSeq(tx, ty);
+    const due = (n: TileNode | undefined): n is TileNode => !!n && n.state === 'ready' && !n.empty && !n.remesh && n.failed !== want;
+    if (due(f) && f.covers && due(b) && b.mesh) {
+      if (f.redo || b.redo) return;
+      this.placeCover(f);
+      if (b.seq !== want || f.seq !== want || !b.mesh.geometry.userData.covered) this.redo(f, true);
+      return;
+    }
+    for (const n of [b, f]) if (due(n) && !n.redo && n.seq !== want) this.redo(n, false);
   }
 
-  // a level-1 tile about to be meshed takes the world's edit of it, if it is not what it has (true: it does now)
-  private syncLive(n: TileNode) {
-    const live = this.model.edited(n.tx, n.ty);
-    if (!live || n.shows === live) return !!live && !!n.edited;
-    const cols = n.foliage ? live.foliage : live.base;
-    if (!cols) return false;
-    this.setData(n, cols as Columns);
-    n.edited = true;
-    n.shows = live;
-    return true;
-  }
-
-  // Node `key` (a 1 m tile; not a foliage tile) holds these columns now, foliage its foliage tile's (null: as they
-  // are): its column data is replaced at once (world.ts, occlusion and the like see it: version), and its mesh, and its
-  // foliage tile's with the base's cover (coverBase), are made again from them in place; the meshes shown stay until
-  // the new ones are in. region: the box changed (map metres). shows: the world's edit they are (onLive). Returns when
-  // the new meshes are in (null: the node is not here with its data).
-  private replaceColumns(key: string, base: Columns, foliage: Columns | null, region: Region, shows: LiveNode | null): Promise<void> | null {
-    const n = this.nodes.get(key);
-    if (!n || n.foliage || n.s !== 1 || n.state !== 'ready' || !n.data) return null;
-    n.edited = true;
-    n.shows = shows;
-    // (the columns it changed: what the sectioned jobs mesh again)
-    const hot = region ? hotBox(this.N, n.tx, n.ty, region) : null;
-    this.setData(n, { ...base, planes: base.planes ?? n.data.planes, bld: base.bld ?? n.data.bld, caps: base.caps ?? n.data.caps, roofCaps: base.roofCaps ?? n.data.roofCaps });
-    const f = this.nodes.get(`f/${n.tx}_${n.ty}`), wait: Promise<void>[] = [];
-    // (its foliage's cover in its mesh: the foliage tile's job meshes the base again with the cover anyway, and the
-    // plain mesh would be replaced by it at once -- not made, a whole node's meshing saved per edit; ADR 0003). An
-    // edited node is meshed in sections (ADR 0003): with its foliage tile's cover in its mesh, the foliage's job (its
-    // sections and the cover's); without a foliage tile, its own; else as a whole
-    if (f && f.covers && f.state === 'ready' && n.mesh && !n.editJob) {
-      n.stale = true;
-      this.pend(f, hot, !!(f.sec && n.sec && n.secCovered));
-    } else {
-      if (!f) this.pend(n, hot, !!(n.sec && !n.secCovered));
-      wait.push(this.remeshEdited(n));
-    }
-    if (f) {
-      if (foliage && f.state === 'ready') { f.edited = true; f.shows = shows; this.setData(f, foliage); }
-      wait.push(this.remeshEdited(f));
-    }
+  private redo(n: TileNode, cover: boolean) {
+    n.redo = makeJob(n, false, 2e9, `${n.key}!${++this.redoSeq}`, cover);
+    this.enqueue(n.redo);
     this.pump();
-    return Promise.all(wait).then(() => {});
   }
 
-  // an edited node's mesh made again (a node still on its way in: once it is in)
-  private remeshEdited(n: TileNode): Promise<void> {
-    if (n.state !== 'ready') {
-      // (queued: its job takes the columns as they are then)
-      if (n.state === 'loading') n.again = true;
-      return n.ready;
-    }
-    if (n.editJob) {
-      if (n.editJob.state === 'loading') n.again = true;
-      return n.editJob.done;
-    }
-    n.editKey = `${n.key}!${++this.editSeq}`;
-    n.editJob = makeJob(n, false, 2e9, true);
-    this.enqueue(n.editJob);
-    return n.editJob.done;
-  }
-
-  private onEdited(n: TileNode, m: MeshReply) {
-    const job = n.editJob!;
-    n.editJob = undefined;
+  private onRedone(n: TileNode, m: MeshReply) {
+    const job = n.redo!;
+    n.redo = undefined;
+    const b = n.foliage ? this.nodes.get(this.key(1, n.tx, n.ty)) : undefined;
     if (m.type === 'error') {
       console.warn(m.error);
-      // (its sections lack this job's: all of them the next time)
-      if (n.sec) { n.secId = undefined; n.secHot = null; }
-    } else if (m.sec) {
-      this.applySections(n, m.sec, false);
-      n.secId = n.editKey;
+      n.failed = this.model.nodeSeq(n.tx, n.ty);
+      if (job.cover && b) b.failed = n.failed;
     } else {
-      this.unsection(n);
-      if (m.quads && n.mesh) { disposeGeometry(n.mesh.geometry); n.mesh.geometry = this.makeGeometry(m); }
-      else if (m.quads) n.mesh = this.makeMesh(m);
-      else if (n.mesh) { disposeGeometry(n.mesh.geometry); this.group.remove(n.mesh); n.mesh = undefined; }
-      if (n.foliage) {
-        if (n.cover) disposeGeometry(n.cover);
-        n.cover = m.base?.quads ? this.makeGeometry(m.base) : undefined;
+      if (m.sec) this.applySections(n, m.sec, false);
+      else {
+        this.unsection(n);
+        if (m.quads && n.mesh) { disposeGeometry(n.mesh.geometry); n.mesh.geometry = this.makeGeometry(m); }
+        else if (m.quads) n.mesh = this.makeMesh(m);
+        else if (n.mesh) { disposeGeometry(n.mesh.geometry); this.group.remove(n.mesh); n.mesh = undefined; }
+        if (n.foliage) {
+          if (n.cover) disposeGeometry(n.cover);
+          n.cover = m.base?.quads ? this.makeGeometry(m.base) : undefined;
+        }
+      }
+      n.seq = m.seq;
+      if (!n.foliage && m.data) this.setData(n, m.data);
+      if (job.cover && b?.state === 'ready') {
+        // the cover in the base's place, and the base's data of the same position
+        if (m.baseSec) this.applySections(b, m.baseSec, true);
+        else {
+          const geo = n.cover;
+          n.cover = undefined;
+          this.unsection(b);
+          if (b.mesh) disposeGeometry(b.mesh.geometry);
+          if (geo && b.mesh) b.mesh.geometry = geo;
+          else if (geo) b.mesh = this.makeMesh(geo);
+          else if (b.mesh) { this.group.remove(b.mesh); b.mesh = undefined; }
+          if (geo) geo.userData.covered = true;
+        }
+        b.seq = m.seq;
+        if (m.data && (b.keep || b.data)) this.setData(b, m.data);
       }
     }
-    if (n.again) { n.again = false; this.remeshEdited(n); }
-    const b = this.nodes.get(this.key(1, n.tx, n.ty)), f = this.nodes.get(`f/${n.tx}_${n.ty}`);
-    if (n.foliage && b?.stale) {
-      // the base not meshed again (replaceColumns): the new cover takes its mesh's place (it stays stale while
-      // another job of the foliage is coming); none came (an error): the base meshed again plain after all
-      if (m.type === 'error') { b.stale = false; this.remeshEdited(b); }
-      else if (m.baseSec) {
-        // (in sections: the cover's in the base's place)
-        if (!n.editJob) b.stale = false;
-        this.applySections(b, m.baseSec, true);
-        n.covers = true;
-      } else {
-        if (!n.editJob) b.stale = false;
-        const geo = n.cover;
-        n.cover = undefined;
-        this.unsection(b);
-        if (b.mesh) disposeGeometry(b.mesh.geometry);
-        if (geo && b.mesh) { b.mesh.geometry = geo; geo.userData.covered = true; } else if (b.mesh) { this.group.remove(b.mesh); b.mesh = undefined; }
-        n.covers = true;
-      }
-    }
-    // (a cover in sections the base did not take: the foliage's memo is ahead of what the base shows, all again next time)
-    else if (n.foliage && m.type === 'node' && m.baseSec) { n.secId = undefined; n.secHot = null; }
-    // the base's new mesh lacks what the grass covers once both are in (a base's new mesh has all its faces)
-    else if (f?.covers && f.cover && b?.mesh && !b.mesh.geometry.userData.covered) this.coverBase(f);
+    this.sync(n.tx, n.ty);
     job.resolve();
+  }
+
+  // a foliage tile's cover (its base meshed without what the grass covers) into its base's place, if they are of one
+  // position and the base's mesh is not a cover already
+  private placeCover(f: TileNode) {
+    const b = this.nodes.get(this.key(1, f.tx, f.ty)), geo = f.cover;
+    if (!geo || !b?.mesh || b.redo || b.mesh.geometry.userData.covered || f.seq !== b.seq) return;
+    f.cover = undefined;
+    this.unsection(b);
+    disposeGeometry(b.mesh.geometry);
+    b.mesh.geometry = geo;
+    geo.userData.covered = true;
   }
 
   private makeGeometry({ pos, attr, pal, bld, quads, faces, normals, cuts, box }: MeshOut) {
@@ -688,13 +624,7 @@ export class TileStreamer implements ColumnSource {
   private unsection(n: TileNode, dispose = true) {
     if (!n.sec) return;
     for (const m of n.sec) if (m) { if (dispose) disposeGeometry(m.geometry); n.mesh?.remove(m); }
-    n.sec = n.secId = n.secHot = n.secCovered = undefined;
-  }
-
-  // an edit's columns (hot) for n's next sectioned job; cont: n's sections are there to be meshed again in part (else
-  // all of them)
-  private pend(n: TileNode, hot: Box | null, cont: boolean) {
-    n.secHot = !cont || hot === null || n.secHot === null ? null : union(n.secHot ?? null, hot);
+    n.sec = n.secCovered = undefined;
   }
 
   // one index buffer for every tile: 0 1 2, 0 2 3 quad after quad (the mesher orders each quad's corners to fit it)
@@ -719,19 +649,8 @@ export class TileStreamer implements ColumnSource {
 
   // a foliage tile shows: its base tile's mesh loses the faces under its grass (only ever both, or the base alone)
   coverBase(f: TileNode) {
-    const b = this.nodes.get(this.key(1, f.tx, f.ty));
-    // (either one being meshed again after an edit: once both are in, onEdited)
-    if (f.editJob || b?.editJob) { f.covers = true; return; }
-    const geo = f.cover;
-    f.cover = undefined;
-    if (!geo) return;
-    if (b?.mesh && !b.mesh.geometry.userData.covered) {
-      this.unsection(b);
-      disposeGeometry(b.mesh.geometry);
-      b.mesh.geometry = geo;
-      geo.userData.covered = true;
-      f.covers = true;
-    } else disposeGeometry(geo);
+    f.covers = true;
+    this.sync(f.tx, f.ty);
   }
 
   // A lost WebGL context takes every buffer on the GPU with it, and the tiles' vertex arrays went once they were
@@ -770,24 +689,16 @@ export class TileStreamer implements ColumnSource {
 
   free(n: TileNode) {
     if (n.cover) disposeGeometry(n.cover);
-    // (a foliage tile freed before its base: the base, waiting for its cover after an edit, meshed again plain)
-    const b = n.foliage ? this.nodes.get(this.key(1, n.tx, n.ty)) : undefined;
-    if (b?.stale) { b.stale = false; this.remeshEdited(b); }
-    // (an edit waiting is not meshed; one in a worker is not taken back: onReply finds no job for it)
-    if (n.editJob) { n.editJob.state = 'loading'; n.editJob.resolve(); n.editJob = undefined; }
+    // (a redo waiting is not meshed; one in a worker is not taken back: onReply finds no job for it)
+    if (n.redo) { n.redo.state = 'loading'; n.redo.resolve(); n.redo = undefined; }
     n.dataJob?.resolve();
     n.dataJob = undefined;
     this.unsection(n);
     if (n.mesh) { disposeGeometry(n.mesh.geometry); this.group.remove(n.mesh); }
     this.nodes.delete(n.key);
-    if (n.s === 1 && !n.foliage) this.unneed(n.tx, n.ty);
     if (n.data) this.version++;
-    // (the world's edit of it stays: the world decides how long, sim/edit-keeper.ts; it shows when the node comes again)
-  }
-
-  // the edits' new meshes in (those on their way now)
-  editsMeshed(): Promise<void> {
-    return Promise.all([...this.nodes.values()].flatMap((n) => (n.editJob ? [n.editJob.done] : []))).then(() => {});
+    // (a foliage tile freed before its base: the base, waiting for its cover, meshed again alone)
+    if (n.foliage) this.sync(n.tx, n.ty);
   }
 
   // full detail around (x, z) with its column data, e.g. before landing there

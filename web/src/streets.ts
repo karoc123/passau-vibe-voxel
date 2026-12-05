@@ -273,7 +273,7 @@ export class Streets {
     const { streamer } = this, N = streamer.N, world = streamer.world;
     const loaded = (x: number, y: number) => !!streamer.columns(`1/${Math.floor(x / N)}_${Math.floor(y / N)}`);
     const pos: number[] = [], attr: number[] = [], pals: number[] = [], hs: number[] = [];
-    const base = old?.base ?? null, edited = !!this.model.edited(tx, ty);
+    const base = old?.base ?? null, edited = this.model.logged(tx, ty);
     let v = 0;
     // a quad facing up (vattr: face +y, full AO, the ground's top voxel level for the shader's cell, no roof), its palette entry
     const quad = (a: number[], b: number[], c: number[], d: number[], pal: number) => {

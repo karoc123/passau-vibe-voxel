@@ -31,7 +31,7 @@ const meets = (s, tx, ty, ex, ey, k) => {
 };
 const N = meta.tiles.N, S = N + 2, ctx = { N, W: meta.W, D: meta.D, ...req.paletteFlags(meta.palette) };
 const raw = (f) => { const b = zlib.gunzipSync(fs.readFileSync(path.join(dir, 'tiles', `${f}.bin`))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-const load = async (f) => raw(f);
+const load = async (f) => TD.decodeTile(raw(f), N);
 const has = (f) => fs.existsSync(path.join(dir, 'tiles', `${f}.bin`));
 const verbose = process.argv.includes('-v'), args = process.argv.slice(2).filter((a) => !a.startsWith('-'));
 const { nx, ny } = meta.tiles.levels.find((l) => l.s === 1);

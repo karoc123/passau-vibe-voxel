@@ -250,8 +250,6 @@ const BASELINE = [
   "R6 nav/nav.ts: pointerType==='touch'",
   "R6 nav/nav.ts: pointerType==='touch'",
   "R6 nav/orbit.ts: .touches",
-  "R7 mesher.worker.ts: decodeTile",
-  "R7 stream.ts: a tile URL",
 ];
 
 const srcRel = (f) => path.relative(src, f).split(path.sep).join('/');

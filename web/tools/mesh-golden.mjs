@@ -28,7 +28,7 @@ const TD = await imp('src/core/tile-data.ts'), CO = await imp('src/core/columns.
 const meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
 const N = meta.tiles.N, S = N + 2, ctx = { N, W: meta.W, D: meta.D, ...req.paletteFlags(meta.palette) };
 const raw = (f) => { const b = zlib.gunzipSync(fs.readFileSync(path.join(dir, 'tiles', `${f}.bin`))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-const load = async (f) => raw(f);
+const load = async (f) => TD.decodeTile(raw(f), N);
 const has = (f) => fs.existsSync(path.join(dir, 'tiles', `${f}.bin`));
 const file = (k) => k;
 

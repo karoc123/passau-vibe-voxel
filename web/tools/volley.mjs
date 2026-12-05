@@ -8,7 +8,8 @@
 // applying the edits and taking the workers' meshes, the edits' remeshing queue, and where the main thread's time went
 // (a CPU profile of the fire, self time by file). Twenty fires (sim/fires.ts) burn round the page all along: their
 // drawing's time a frame (view/fire-view.ts update; the GPU's part, two instanced draws, is not measured here).
-// usage (in web/): node tools/volley.mjs [--shooters 16] [--quiet 10] [--fire 20] [--desktop] [--headed] [-v]
+// usage (in web/): node tools/volley.mjs [--shooters 16] [--quiet 10] [--fire 20] [--desktop] [--headed] [--shot FILE] [-v]
+// (--shot: the page drawn again after the volley, its edits' meshes in, and shot to FILE: the craters to look at)
 // The gate (volley, in the full set) guards what a player under fire notices: few frames held up by the edits, none
 // long. Measured 2026-11-27 (4x CPU): a node's edit ~4 ms on the page (its columns ~1.5, the new ones to the mesher
 // ~1), the meshes taken ~1; 16 shooters ~30 ms/s, the worst frame's edits 14-22 ms, no frame over 50 ms by them; 32
@@ -51,6 +52,7 @@ if (!isMainThread) {
   const { imp } = await import('./lib.mjs'), { dataDir, web } = await import('./data-dir.mjs');
   if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP volley: no ${dataDir}/meta.json`); process.exit(0); }
   const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? +args[i + 1] : d; };
+  const shot = args.includes('--shot') ? args[args.indexOf('--shot') + 1] : null;
   const verbose = args.includes('-v'), headed = args.includes('--headed'), PHONE = !args.includes('--desktop');
   const SHOOTERS = opt('shooters', 16), QUIET = opt('quiet', 10), FIRE = opt('fire', 20);
   const { chromium } = createRequire(path.join(web, 'package.json'))('playwright-core');
@@ -108,7 +110,7 @@ if (!isMainThread) {
   await page.waitForFunction(() => window.__three.city()?.settled && window.__streamer?.idle, null, { timeout: 180000, polling: 500 }).catch(() => console.log('(not settled at the start)'));
   log(`city in after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   // (software GL here: a frame drawn takes ~1 s. Not drawn, the loop runs at the pace of its JS, as on a GPU)
-  if (!headed) await page.evaluate(() => { window.__three.renderer.render = () => {}; });
+  if (!headed) await page.evaluate(() => { const R = window.__three.renderer; window.__render = R.render; R.render = () => {}; });
   const cdp = await ctx.newCDPSession(page);
   if (PHONE) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
 
@@ -133,7 +135,7 @@ if (!isMainThread) {
     new PerformanceObserver((l) => { for (const e of l.getEntries()) out.long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: false });
     const loop = (now) => {
       let edits = 0;
-      for (const n of S.nodes.values()) if (n.editJob) edits++;
+      for (const n of S.nodes.values()) if (n.redo) edits++;
       out.frames.push([now, acc.e, acc.en, acc.r, edits, window.__fire ? 1 : 0, 0, acc.one, acc.f]);
       acc.e = acc.en = acc.r = acc.one = acc.f = 0;
       if (!window.__volStop) requestAnimationFrame(loop);
@@ -152,6 +154,21 @@ if (!isMainThread) {
   const res = await page.evaluate(() => { window.__volStop = true; return window.__vol; });
   shooters.postMessage('stop');
   log(`edited nodes on the host: ${edits0} -> ${host.server.model.editedCount}`);
+  if (shot) {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await page.waitForFunction(() => window.__streamer.idle && ![...window.__streamer.nodes.values()].some((n) => n.redo), null, { timeout: 120000, polling: 500 }).catch(() => log('(edits not all meshed for the shot)'));
+    await page.setViewportSize({ width: 960, height: 600 });
+    // (from above, the craters round the page's place)
+    await page.evaluate((p) => {
+      const T = window.__three;
+      if (window.__render) T.renderer.render = window.__render;
+      T.nav.setOrbit();
+      T.flyTo({ pos: [p.x + 20, p.y + 32, p.z + 28], target: [p.x, p.y, p.z], ms: 1 });
+    }, at);
+    await wait(8000);
+    await page.screenshot({ path: shot });
+    log(`shot: ${shot}`);
+  }
 
   // where the main thread's time went under fire: self time by file (and the top functions)
   const byId = new Map(profile.nodes.map((n) => [n.id, n])), self = new Map();

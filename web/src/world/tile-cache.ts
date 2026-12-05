@@ -4,10 +4,11 @@
 //
 // Reference-counted: acquire() a node (its load starts or is shared), release() it when done; a node nobody holds is
 // dropped, the last `keep` of them kept (most recently released last) for a reader coming back to it.
-import { decodeTile, type Columns, type RawColumns } from '../core/tile-data';
+import { decodeTile, type Columns, type Fields, type RawColumns } from '../core/tile-data';
 
-// a node's tiles/1 columns (with the ground, planes, bld, rooms) and its tiles/1f columns
-export interface NodeColumns { base: Columns; foliage: RawColumns }
+// a node's tiles/1 columns (with the ground, planes, bld, rooms) and its tiles/1f columns; fields: its tiles/1's
+// shader fields (kept only if asked for, TileCacheOptions.fields)
+export interface NodeColumns { base: Columns; foliage: RawColumns; fields?: Fields | null }
 
 export interface TileCacheOptions {
   N: number;
@@ -17,10 +18,12 @@ export interface TileCacheOptions {
   keep?: number;
   // a node's files let go ("tx_ty"): held by none and not kept
   dropped?: (key: string) => void;
+  // keep each node's shader fields too (a mesher's: a node's first mesh hands them to the page)
+  fields?: boolean;
 }
 
 // The columns alone, counts and ground copied out of the file: their views would keep the whole file, and the shader's
-// fields with it, which no reader here takes (the mesher reads its own); a node held costs about half
+// fields with it, which no reader here takes unless asked (then copied); a node held costs about half
 const columnsOf = ({ counts, ground, runs, planes, bld, rooms, caps, roofCaps }: ReturnType<typeof decodeTile>): Columns =>
   ({ counts: counts.slice(), ground: ground.slice(), runs, planes, bld, rooms, caps, roofCaps });
 
@@ -31,6 +34,7 @@ export class TileCache {
   private readonly load: (path: string) => Promise<ArrayBuffer>;
   private readonly keep: number;
   private readonly dropped: (key: string) => void;
+  private readonly fields: boolean;
   private readonly entries = new Map<string, Entry>();
   // unheld entries kept, oldest first
   private readonly idle: string[] = [];
@@ -42,6 +46,7 @@ export class TileCache {
     this.load = opts.load;
     this.keep = opts.keep ?? 0;
     this.dropped = opts.dropped ?? (() => {});
+    this.fields = opts.fields ?? false;
   }
 
   // Holds node (tx, ty): resolves to its files when they are in (rejects, and holds nothing, if one fails)
@@ -55,7 +60,8 @@ export class TileCache {
     } else {
       const ready = Promise.all(['1', '1f'].map((s) => this.load(`${s}/${k}.bin`))).then(([b, f]) => {
         this.loads++;
-        const files = { base: columnsOf(decodeTile(b, this.N)), foliage: columnsOf(decodeTile(f, this.N)) };
+        const d = decodeTile(b, this.N), fd = this.fields && d.fields;
+        const files: NodeColumns = { base: columnsOf(d), foliage: columnsOf(decodeTile(f, this.N)), fields: fd ? { cell: fd.cell.slice(), spill: fd.spill.slice() } : null };
         if (this.entries.get(k) === entry) entry.files = files;
         return files;
       });

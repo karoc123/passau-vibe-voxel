@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { absToCellZ, gridToMap, type Frame, type WorldOp } from '../core/layers';
-import type { LiveNode } from '../world/model';
 import { PIECE_G } from '../core/support';
 import type { SimEvent } from '../sim/contract/events';
 
@@ -9,7 +8,7 @@ type Spans = Extract<WorldOp, { kind: 'spans' }>;
 
 /** what the pieces are drawn from: the host's events, and the page's own edits (the op that took a piece out holds
  * its voxels) */
-export interface PiecesSource { readonly tick: number; eventsSince(tick: number): SimEvent[]; readonly model: { edited(tx: number, ty: number): LiveNode | undefined } | null }
+export interface PiecesSource { readonly tick: number; eventsSince(tick: number): SimEvent[]; readonly model: { ops(tx: number, ty: number): readonly WorldOp[] | undefined } | null }
 
 // s an event waits for its op (the node's files may be loading); s a landed piece stays until its node is meshed with
 // the voxels put down; m a box is smaller than its voxels, so those win where both are drawn
@@ -55,7 +54,7 @@ export class FallingPieces {
 
   // the op that took e's piece out, among the edits of the node its middle is in
   private cut(e: Fall): Spans | null {
-    const N = this.frame.N, ops = this.client.model?.edited(Math.floor(e.at.x / N), Math.floor(e.at.z / N))?.ops ?? [];
+    const N = this.frame.N, ops = this.client.model?.ops(Math.floor(e.at.x / N), Math.floor(e.at.z / N)) ?? [];
     for (let i = ops.length - 1; i >= 0; i--) {
       const op = ops[i];
       if (op.kind === 'spans' && op.colour === 0 && op.col === e.col && op.row === e.row && op.z === e.z) return op;

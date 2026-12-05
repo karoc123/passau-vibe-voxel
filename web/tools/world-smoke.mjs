@@ -138,9 +138,9 @@ const colAt = (w, x, y) => { const a = at(x, y), e = w.get(`${a.n.tx}_${a.n.ty}`
 }
 
 // --- 3. re-meshed from the columns ---
-const mesher = await imp('src/mesher.worker.ts'), req = await imp('src/tile-request.ts');
+const mesher = await imp('src/mesher.worker.ts'), req = await imp('src/tile-request.ts'), TD = await imp('src/core/tile-data.ts');
 const ctx = { N, W: meta.W, D: meta.D, ...req.paletteFlags(meta.palette) }, file = (k) => k;
-const load = async (k) => raw(k);
+const load = async (k) => TD.decodeTile(raw(k), N);
 const meshCols = async (k, w) => {
   const n = area.get(k);
   const a = await mesher.meshJob({ ...req.tileRequest(ctx, 1, n.tx, n.ty, false, file), url: undefined, cols: w.base }, load);

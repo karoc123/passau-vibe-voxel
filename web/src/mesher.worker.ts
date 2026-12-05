@@ -1,4 +1,4 @@
-// Fetches, unzips and greedy-meshes one tile (scripts/tiles.py), with baked ambient occlusion.
+// Greedy-meshes one tile (scripts/tiles.py), with baked ambient occlusion, from the columns the world model gives.
 // Data coordinates: x east, y south, z up. Positions go out in three.js axes (x, z, y), metres.
 // A tile is N x N cells of s metres plus a 1-cell apron. The distance levels (2, 4 and 8 m, scripts/tiles.py
 // LOD_LEVELS) are meshed as level 1 is, in cells -- roof planes, chamfered walls, sloped roofs -- and scaled to metres
@@ -8,16 +8,19 @@ import { grow, meets, perSide, SEC, sectionBox, sectionOf, sectionsMeeting, unio
 import { capField, capRamped, capSlot, cornerQ, diagonal02, edgeCorners, NONE, type CapField } from './core/surface';
 import { FOOT_REACH, PAL_FOOT, roofField, slopeRoofs, WALL_TOP, wallFootCode, wallTopCode, type RoofField, type SlopeParts } from './roofs';
 import { STOREY } from './core/materials';
-import { decodeTile, type Columns, type Fields, type RawColumns } from './core/tile-data';
+import type { Columns, Fields, RawColumns } from './core/tile-data';
+import type { Frame } from './core/layers';
+import { dataUrl } from './core/data-contract';
+import { WorldModel, type NodeFile } from './world/model';
 import { fetchGzip } from './fetch';
 
 export interface MeshRequest {
   key: string;
-  // the node's file (tiles/<key>.bin); or, in its place, its columns already decoded (cols: an edited node,
-  // stream.ts replaceColumns; meshed as the same columns from the file are; no fields, unless the url is given too:
-  // then the file is read for its fields alone)
+  // the node's file (tiles/<key>.bin, read by meshJob's load); or, in its place, its columns (cols; with fields, the
+  // shader's, where wanted: else none, unless the url is given too, then the file is read for its fields alone)
   url?: string;
   cols?: Columns | null;
+  fields?: Fields | null;
   under?: RawColumns | Columns | string;
   N: number;
   s: number;
@@ -33,17 +36,19 @@ export interface MeshRequest {
   see?: Uint8Array | null;
   // a foliage tile only: mesh its base tile (under) again too, without the faces its grass and trunks cover
   base?: BaseRemesh | null;
-  // an edited level-1 node meshed in sections (sections.ts, meshSections): only those an edit can have changed
+  // a level-1 node meshed in sections (sections.ts, meshSections): only those an edit can have changed
   sections?: SectionJob | null;
-  // the base node's columns are no longer its file's (an edit): the file, and per palette entry its interior entry
-  // (tile-request.ts innerPal) -- what a crater uncovered is drawn as the house's inside (Uncovered)
-  was?: { url: string; inner: Uint16Array } | null;
+  // the base node's columns are no longer its file's (an edit): the file's columns (or its name, for load), and per
+  // palette entry its interior entry (tile-request.ts innerPal) -- what a crater uncovered is drawn as the house's
+  // inside (Uncovered)
+  was?: { url?: string; file?: RawColumns; inner: Uint16Array } | null;
 }
 
 // hot: the columns an edit changed (apron coordinates), null: every section
-// id: this job's (stream.ts: the edit job's key), from: the job whose sections the node shows (the worker's memo of the
-// node is of that job: what changed since is found from it)
-export interface SectionJob { hot: Box | null; id?: string; from?: string | null }
+// id: this job's (the log position of its columns), from: the job whose sections the node shows (the worker's memo of
+// the node is of that job: what changed since is found from it; none there, every section); coverFrom: a foliage
+// job's, the job whose cover its base shows
+export interface SectionJob { hot: Box | null; id?: string; from?: string | null; coverFrom?: string | null }
 // the sections meshed (sections.ts numbering) and their meshes
 export interface SectionMeshes { ids: number[]; meshes: MeshOut[] }
 
@@ -54,15 +59,27 @@ export interface BaseRemesh { roof: Uint8Array | null; leaf: Uint8Array }
 // box: the vertices' bounds, min x y z then max (the geometry's bounding box, made here rather than on the main thread)
 export interface MeshOut { pos: Int16Array; attr: Uint8Array; pal: Uint16Array; bld: Uint16Array | null; quads: number; faces: Uint32Array; normals: Float32Array; cuts: Uint32Array; box: Float32Array }
 
+// What the page sends a mesher: once, what its world model needs (the frame, data/'s base URL) and the palette's
+// interior entries; then the world's log as it grows, each worker from where it was (a log message, log-wire.ts),
+// and the jobs. A job names the node (req: what it is meshed with, tile-request.ts, without its files); a level-1
+// node's in sections gives the log positions its tile and its base tile show (from, coverFrom); fields: the shader's
+// are wanted; cover: a foliage job's data are its base's columns (its cover takes the base's place)
+export type ToMesher =
+  | { type: 'init'; frame: Frame; base: string; inner: Uint16Array }
+  | { type: 'log'; bytes: Uint8Array }
+  | { type: 'job'; req: MeshRequest; tx: number; ty: number; foliage: boolean; sections: boolean; from: number | null; coverFrom: number | null; fields: boolean; cover: boolean };
+
+// seq: the log position of node (tx, ty) the meshes and data are of (a level-1 node's; else 0)
 export type MeshReply =
-  | ({ type: 'node'; key: string; dataOnly: boolean; data: Columns | null; base?: MeshOut; fields?: Fields | null; sec?: SectionMeshes; baseSec?: SectionMeshes } & MeshOut)
+  | ({ type: 'node'; key: string; dataOnly: boolean; seq: number; data: Columns | null; base?: MeshOut; fields?: Fields | null; sec?: SectionMeshes; baseSec?: SectionMeshes } & MeshOut)
   | { type: 'error'; key: string; dataOnly: boolean; error: string };
 
 const post = (msg: MeshReply, transfer: Transferable[] = []) =>
   (self as unknown as { postMessage(m: MeshReply, t: Transferable[]): void }).postMessage(msg, transfer);
 
-// (runs, rooms and the caps are decodeTile's own copies already)
-const copyColumns = (c: Columns): Columns => ({ counts: c.counts.slice(), ground: c.ground.slice(), runs: c.runs, planes: c.planes?.slice() ?? null, bld: c.bld?.slice() ?? null, rooms: c.rooms ?? null, caps: c.caps ?? null, roofCaps: c.roofCaps ?? null });
+// (a copy: the model keeps its columns, and what is sent is transferred)
+const copyColumns = (c: Columns): Columns => ({ counts: c.counts.slice(), ground: c.ground.slice(), runs: c.runs.slice(), planes: c.planes?.slice() ?? null, bld: c.bld?.slice() ?? null,
+  rooms: c.rooms?.slice() ?? null, caps: c.caps?.slice() ?? null, roofCaps: c.roofCaps?.slice() ?? null });
 const columnBuffers = (c: Columns) => [c.counts.buffer, c.ground.buffer, c.runs.buffer, ...(c.planes ? [c.planes.buffer] : []), ...(c.bld ? [c.bld.buffer] : []), ...(c.rooms ? [c.rooms.buffer] : []), ...(c.caps ? [c.caps.buffer] : []), ...(c.roofCaps ? [c.roofCaps.buffer] : [])];
 
 // A blown-open house shows plain blocks inside, not its facade (the shader paints windows on every upright face of a
@@ -70,15 +87,13 @@ const columnBuffers = (c: Columns) => [c.counts.buffer, c.ground.buffer, c.runs.
 // takes its voxel's interior entry (inner; a floor's band every STOREY m: the next entry) without the facade's wall
 // top, wall direction and roof plane. Drawing only: every page finds it from its own files and the columns it shows.
 interface Uncovered { file: RawColumns; off: Uint32Array; inner: Uint16Array }
-// (a node's edits go to one worker, stream.ts: its file is read once, then kept here; ~0.3 MB each)
-const files = new Map<string, { file: RawColumns; off: Uint32Array }>();
-async function uncovered(was: { url: string; inner: Uint16Array }, N: number, load: (url: string) => Promise<ArrayBuffer>): Promise<Uncovered> {
-  let f = files.get(was.url);
-  files.delete(was.url);
-  if (!f) { const { counts, runs } = decodeTile(await load(was.url), N); f = { file: { counts, runs }, off: offsetsOf(counts, (N + 2) ** 2) }; }
-  files.set(was.url, f);
-  for (const k of files.keys()) if (files.size > 8) files.delete(k);
-  return { ...f, inner: was.inner };
+// (the file's offsets, while the model keeps the file)
+const offsOf = new WeakMap<RawColumns, Uint32Array>();
+async function uncovered(was: NonNullable<MeshRequest['was']>, N: number, load: (url: string) => Promise<NodeFile>): Promise<Uncovered> {
+  const file = was.file ?? (await load(was.url!));
+  let off = offsOf.get(file);
+  if (!off) offsOf.set(file, off = offsetsOf(file.counts, (N + 2) ** 2));
+  return { file, off, inner: was.inner };
 }
 // the interior entry of a voxel of entry a at height z whose cell before it (volume index ni, empty now) was solid in
 // the file; 0: not uncovered, or an entry that keeps its own
@@ -93,21 +108,23 @@ function innerOf(u: Uncovered, SS: number, a: number, ni: number, z: number) {
 }
 
 // One request's meshes: the tile's own (out), a foliage tile's base tile meshed again (base), and the column data kept
-// (keep; dataOnly: that alone, no mesh). load: a tile file, unzipped (tools/tris.mjs reads them from disk)
+// (keep; dataOnly: that alone, no mesh). load: a tile file by name, decoded (the tools read them from disk; the page's
+// workers give the columns, cols)
 // (the buildings of the columns, bld, come with the tile: every level's own; a foliage tile has none)
-export async function meshJob(m: MeshRequest, load: (url: string) => Promise<ArrayBuffer>) {
-  const { counts, ground, runs, planes = null, bld = null, rooms = null, caps = null, roofCaps = null, fields = null } = m.cols ? { ...m.cols, fields: m.url ? decodeTile(await load(m.url), m.N).fields : null } : decodeTile(await load(m.url!), m.N);
+export async function meshJob(m: MeshRequest, load: (url: string) => Promise<NodeFile>) {
+  const { counts, ground, runs, planes = null, bld = null, rooms = null, caps = null, roofCaps = null, fields = null } = m.cols ? { ...m.cols, fields: m.fields ?? (m.url ? (await load(m.url)).fields : null) } : await load(m.url!);
   const keep = m.keep || m.dataOnly ? copyColumns({ counts, ground, runs, planes, bld, rooms, caps, roofCaps }) : null;
   if (m.dataOnly) return { keep, out: null, base: undefined, fields: null };
-  const under = typeof m.under === 'string' ? decodeTile(await load(m.under), m.N) : m.under ?? null;
+  const under = typeof m.under === 'string' ? await load(m.under) : m.under ?? null;
   // (a foliage tile's job: the base's cover is the house's mesh)
   const mark = m.was && m.s === 1 ? await uncovered(m.was, m.N, load) : null;
   if (m.sections && m.s === 1) {
     const ucols = m.base && under && 'ground' in under ? under as Columns : null;
     const node = m.key.split('!')[0];
     const sec = meshSections(m.N, m.x0, m.y0, { counts, ground, runs, caps, roofCaps }, m.roof ? bld : null, under, m.roof, planes, m.see ?? null, m.sections,
-      ucols && m.base ? { feet: true } : null, m.roof ? node : null, m.base ? null : mark);
-    const baseSec = ucols && m.base ? meshSections(m.N, m.x0, m.y0, ucols, ucols.bld ?? null, null, m.base.roof, ucols.planes ?? null, null, m.sections,
+      ucols && m.base ? { feet: true } : null, node, m.base ? null : mark);
+    const baseSec = ucols && m.base ? meshSections(m.N, m.x0, m.y0, ucols, ucols.bld ?? null, null, m.base.roof, ucols.planes ?? null, null,
+      { ...m.sections, from: m.sections.coverFrom === undefined ? m.sections.from : m.sections.coverFrom },
       { fol: { counts, runs }, leaf: m.base.leaf }, `${node} cover`, mark) : undefined;
     return { keep, out: emptyMesh(), base: undefined, fields, sec, baseSec };
   }
@@ -122,21 +139,54 @@ export async function meshJob(m: MeshRequest, load: (url: string) => Promise<Arr
 const emptyMesh = (): MeshOut => ({ pos: new Int16Array(), attr: new Uint8Array(), pal: new Uint16Array(), bld: null, quads: 0, faces: new Uint32Array(GROUPS + 1), normals: new Float32Array(GROUPS * 6), cuts: new Uint32Array(8), box: new Float32Array(6) });
 const meshBuffers = (o: MeshOut) => [o.pos.buffer, o.attr.buffer, o.pal.buffer, o.faces.buffer, o.normals.buffer, o.cuts.buffer, ...(o.bld ? [o.bld.buffer] : [])];
 
-self.onmessage = async (e: MessageEvent<MeshRequest>) => {
-  const m = e.data;
+// The worker's own mirror of the page's world model: a level-1 node is meshed from its files and the log's ops as the
+// model makes them, at the log position the worker has taken (the page forwards the log before each job), so a mesh
+// and the data it hands back are of one position (seq). A few nodes kept: a node's edits, and its base and foliage
+// tiles, come to the same worker (stream.ts). inner: the palette's interior entries (MeshRequest.was)
+let model: WorldModel | null = null, inner: Uint16Array | null = null;
+const noFile = () => Promise.reject(new Error('mesher: a file by name (the model gives the columns)'));
+
+export async function runJob(M: WorldModel, inner: Uint16Array, j: Extract<ToMesher, { type: 'job' }>) {
+  const { req, tx, ty, foliage } = j;
+  if (req.s !== 1) {
+    const f = await M.coarse(req.s, tx, ty);
+    return { seq: 0, ...(await meshJob({ ...req, cols: f, fields: f.fields }, noFile)) };
+  }
+  await M.acquire(tx, ty);
   try {
-    const { keep, out, base, fields, sec, baseSec } = await meshJob(m, fetchGzip);
+    // (read at once, nothing between: the columns and their position are one)
+    const v = M.columns(tx, ty)!, seq = M.nodeSeq(tx, ty), file = v.edited ? M.files(tx, ty)?.base : null;
+    const id = (n: number | null) => (n === null ? null : String(n));
+    const r = await meshJob({ ...req, cols: foliage ? { ...v.foliage, ground: v.base.ground } : v.base,
+      fields: j.fields && v.fields ? { cell: v.fields.cell.slice(), spill: v.fields.spill.slice() } : null,
+      under: foliage ? v.base : undefined, was: file ? { file, inner } : null,
+      sections: j.sections ? { hot: null, id: String(seq), from: id(j.from), coverFrom: id(j.coverFrom) } : null }, noFile);
+    return { seq, ...r, keep: j.cover ? copyColumns(v.base) : r.keep };
+  } finally { M.release(tx, ty); }
+}
+
+self.onmessage = async (e: MessageEvent<ToMesher>) => {
+  const m = e.data;
+  if (m.type === 'init') {
+    model = new WorldModel({ N: m.frame.N, frame: m.frame, keep: 4, fields: true, load: (p) => fetchGzip(dataUrl(p, m.base)) });
+    inner = m.inner;
+    return;
+  }
+  if (m.type === 'log') { model!.take(m.bytes); return; }
+  const key = m.req.key;
+  try {
+    const { seq, keep, out, base, fields, sec, baseSec } = await runJob(model!, inner!, m);
     if (!out) {
-      post({ type: 'node', key: m.key, dataOnly: true, data: keep, ...emptyMesh() }, columnBuffers(keep!));
+      post({ type: 'node', key, dataOnly: true, seq, data: keep, ...emptyMesh() }, columnBuffers(keep!));
       return;
     }
     const transfer: Transferable[] = [];
     for (const o of [out, ...(base ? [base] : []), ...(sec?.meshes ?? []), ...(baseSec?.meshes ?? [])]) transfer.push(...meshBuffers(o));
     if (keep) transfer.push(...columnBuffers(keep));
     if (fields) transfer.push(fields.cell.buffer, fields.spill.buffer);
-    post({ type: 'node', key: m.key, dataOnly: false, data: keep, ...out, base, fields, sec, baseSec }, transfer);
+    post({ type: 'node', key, dataOnly: false, seq, data: keep, ...out, base, fields, sec, baseSec }, transfer);
   } catch (err) {
-    post({ type: 'error', key: m.key, dataOnly: m.dataOnly, error: String(err) });
+    post({ type: 'error', key, dataOnly: m.req.dataOnly, error: String(err) });
   }
 };
 
@@ -273,9 +323,9 @@ function meshInto(N: number, s: number, x0: number, y0: number, cols: Columns, b
 // trunks (feet; under is the base), or a base's cover (fol: its foliage tile's columns,
 // leaf: leafPal). memo: where this worker keeps the node's state for its next job (job.id, job.from).
 const INFLUENCE = 6;
-// a node's state between its sectioned jobs in this worker (stream.ts sends a node's edits to one worker): the columns
-// of job id and its steps (chamfer.ts)
-interface SectionMemo { id: string; cols: RawColumns; steps: ChamferMemo['steps'] | null }
+// a node's state between its sectioned jobs in this worker (stream.ts sends a node's jobs to one worker): the columns
+// of job id, those its faces are of besides (other), and its steps (chamfer.ts)
+interface SectionMemo { id: string; cols: RawColumns; other: RawColumns | null; steps: ChamferMemo['steps'] | null }
 const memos = new Map<string, SectionMemo>();
 // (per job and pass, for tools/section-check.mjs: passes, and the parts of the node read: the volume, chamfers, slopes;
 // jobs that found their node's memo)
@@ -285,12 +335,15 @@ export function meshSections(N: number, x0: number, y0: number, cols: Columns, b
   extra: { feet?: boolean; fol?: RawColumns; leaf?: Uint8Array } | null = null, memo: string | null = null, mark: Uncovered | null = null): SectionMeshes {
   const S = N + 2, SS = S * S, per = perSide(N), all: Box = { x0: 0, y0: 0, x1: S, y1: S };
   const was = memo !== null && job.from ? memos.get(memo) : undefined, kept = was && was.id === job.from ? was : null;
+  // (the columns besides its own that its faces are of: a foliage tile's base under its trunks, a base's cover)
+  const other = extra?.fol ?? (extra?.feet && under ? under : null);
   let hot = job.hot;
-  if (kept && hot) {
-    // (what changed since the memo's columns, rather than what the job says: all of it)
-    hot = changedBox(S, kept.cols, cols);
+  if (kept) {
+    // (what changed since the memo's columns, rather than what the job says; no memo of what the node shows: all)
+    const a = changedBox(S, kept.cols, cols), b = kept.other && other ? changedBox(S, kept.other, other) : null;
+    hot = a && b ? union(a, b) : a ?? b;
     if (!hot) { kept.id = job.id ?? ''; return { ids: [], meshes: [] }; }
-  }
+  } else if (job.from) hot = null;
   const want = new Set<number>();
   if (!hot) for (let k = 0; k < per * per; k++) want.add(k);
   else for (const k of sectionsMeeting(N, grow(hot, INFLUENCE, S))) want.add(k);
@@ -352,8 +405,9 @@ export function meshSections(N: number, x0: number, y0: number, cols: Columns, b
       // (the steps of the whole node: all looked for, or the memo's and those near the edit)
       const steps = roofPal && (full || redo) ? win.found ?? [] : null;
       memos.delete(memo);
-      memos.set(memo, { id: job.id, cols: { counts: cols.counts, runs: cols.runs }, steps });
-      for (const k of memos.keys()) if (memos.size > 8) memos.delete(k);
+      memos.set(memo, { id: job.id, cols: { counts: cols.counts, runs: cols.runs }, other: other && { counts: other.counts, runs: other.runs }, steps });
+      // (a node's base, foliage and cover, for the few nodes round the player that are edited at once)
+      for (const k of memos.keys()) if (memos.size > 16) memos.delete(k);
     }
     return { ids, meshes: ids.map((k) => byFacing(outs[k]!, !!bldIds, N, 1, x0, y0)) };
   }
