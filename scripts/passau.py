@@ -45,10 +45,20 @@ _HAND = [None]
 # so voxelize.py adds these to the underpasses' (underpass.Walked)
 _WALK = [None]
 
+# the roof planes a set piece built its roof to (St. Paul's), per column of the region: the surface's height at the
+# column's middle (cells over the volume's floor) and its rise per metre east and south, NaN elsewhere. The hand-built
+# columns ship no LoD2 plane (_HAND); these go in their place, so the roof caps draw the slopes the voxels step down
+_PLANES = [None]
+
 
 def walked():
     """(way ids, walking levels: int16, the region's shape) of the set pieces' passages, or None before build"""
     return None if _WALK[0] is None else (_WALK[0][0], _WALK[0][1].a)
+
+
+def hand_planes():
+    """(roof_z, gx, gy), float32 each of the region's shape, of the set pieces' own roofs, or None before build"""
+    return None if _PLANES[0] is None else tuple(_PLANES[0].a)
 
 
 def hand_built():
@@ -808,6 +818,7 @@ def build(vol, g, pal, note, osm=None):
         _WAYS[0] = Project(m)
     _HAND[0] = Project(np.zeros(g.shape, bool))
     _WALK[0] = (set(), Project(np.full(g.shape, -1, np.int16)))
+    _PLANES[0] = Project(np.full((3, *g.shape), np.nan, np.float32))
     vol, g = Project(vol), Project(g)
 
     def here(k):
@@ -837,7 +848,9 @@ def build(vol, g, pal, note, osm=None):
     if here("stpaul") and osm is not None:
         r0, r1, c0, c1 = stpaul.BOX
         ways = _WAYS[0][r0:r1, c0:c1] if _WAYS[0] is not None else np.zeros((r1 - r0, c1 - c0), bool)
-        _HAND[0][r0:r1, c0:c1] |= stpaul.build(vol, g, pal, osm, _lod2_abs(stpaul.BOX), ways, note)
+        built, planes = stpaul.build(vol, g, pal, osm, _lod2_abs(stpaul.BOX), ways, note)
+        _HAND[0][r0:r1, c0:c1] |= built
+        _PLANES[0][:, r0:r1, c0:c1] = np.where(np.isfinite(planes), planes, _PLANES[0][:, r0:r1, c0:c1])
     if here("poststeg"):
         poststeg(vol, g, note)
     if osm is not None:

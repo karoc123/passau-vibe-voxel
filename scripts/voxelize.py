@@ -3873,6 +3873,9 @@ def landmarks_tunnels(ctx):
     _hand = passau.hand_built()  # (a castle built by hand: its roofs are none of LoD2's planes, roof_planes ships none)
     if _hand is not None:
         ctx.ROOF_GX[_hand] = ctx.ROOF_GY[_hand] = np.nan
+        _rz, _gx, _gy = passau.hand_planes()
+        _own = np.isfinite(_rz)
+        ctx.ROOF_GX[_own], ctx.ROOF_GY[_own], ctx.roof_exact[_own] = _gx[_own], _gy[_own], _rz[_own]
     _walk = passau.walked()  # (a set piece's covered stair, walked on the treads it built)
     if _walk is not None:
         walked.ids.update(_walk[0])

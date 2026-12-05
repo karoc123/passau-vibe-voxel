@@ -172,6 +172,7 @@ def build(name, box, snap):
         print(f"preview: {len(unknown)} colours not in the shipped palette, shown as their nearest ({', '.join(unknown[:8])}"
               f"{' ...' if len(unknown) > 8 else ''}); the next data build adds them")
     vol = lut[vol]
+    own = _own_roof(vol, ent, passau.hand_planes())
     fv = np.where(fol[vol], vol, 0).astype(np.uint16)
     bv = np.where(fol[vol], np.where(grass[vol], bare, 0), vol).astype(np.uint16)
     H = max(meta["H"], vol.shape[0])
@@ -209,10 +210,24 @@ def build(name, box, snap):
                         pl = np.frombuffer(sec["plns"], np.uint16).reshape(S, S).copy()
                         pl[inside] = 0
                         cols["planes"] = pl.tobytes()
+                    rc = [np.zeros(0, np.int64), np.zeros(0, np.int64), np.zeros((0, 4), np.int64)]
                     if sec.get("roof"):
                         col, zt, q = caps.decode_roof(sec["roof"])
                         k = ~inside.reshape(-1)[col]
-                        cols["roofCaps"] = caps.encode_roof(col[k], zt[k], q[k])
+                        rc = [col[k], zt[k], q[k]]
+                    if own is not None:  # (the piece's own roof planes, as the region build caps them)
+                        oq, ot, ok = own
+                        yy, xx = np.nonzero(ok[a - r0:b_ - r0, c - c0:e - c0])
+                        if len(yy):
+                            ry, rx = yy + a - r0, xx + c - c0
+                            rc = [np.r_[rc[0], (yy + a - nr0) * S + xx + c - nc0], np.r_[rc[1], ot[ry, rx]],
+                                  np.r_[rc[2], oq[:, ry, rx].T]]
+                            if "planes" in cols:
+                                pl = np.frombuffer(cols["planes"], np.uint16).reshape(S, S).copy()
+                                pl[yy + a - nr0, xx + c - nc0] = own_codes(passau.hand_planes())[ry, rx]
+                                cols["planes"] = pl.tobytes()
+                    if len(rc[0]):
+                        cols["roofCaps"] = caps.encode_roof(*rc)
                     ground[(tx, ty)] = [np.frombuffer(sec["grnd"], np.uint8).reshape(S, S), dn > 0, nr0, nc0]
                 else:  # (the trunks and crowns stand in the eye's way too)
                     ground[(tx, ty)][1] |= dn > 0
@@ -234,6 +249,32 @@ def build(name, box, snap):
 
 
 PED = [[225.0]]
+
+
+def _own_roof(vol, ent, planes):
+    """the caps of the piece's own roof planes (passau.hand_planes over the box) as caps.region_roofs gives them:
+    (corners [4, R, C] in 1/64 cell, the runs' tops [R, C], the cells capped [R, C]), or None"""
+    import caps
+    if planes is None or not np.isfinite(planes[0]).any():
+        return None
+    rz, gx, gy = (np.asarray(p, np.float64) for p in planes)
+    H = vol.shape[0]
+    filled = vol > 0
+    top = np.where(filled.any(0), H - np.argmax(filled[::-1], 0), 0)
+    tv = np.take_along_axis(vol, np.maximum(top - 1, 0)[None], 0)[0]
+    roof = caps.roof_ids([list(e) for e in ent])[tv] & (top > 0)
+    F = caps.roof_fields(rz, gx, gy, np.isfinite(rz).astype(np.int64), np.where(top > 0, top, -1), roof)
+    q = np.clip(F["q"], top[None] * 64 - caps.ROOF_LIM, top[None] * 64 + caps.ROOF_LIM)
+    flat = (q == top[None] * 64).all(0)
+    return q, top, F["part"] & (~flat | F["keep"])
+
+
+def own_codes(planes):
+    """voxelize.py plane_codes over the piece's own planes"""
+    gx_, gy_ = np.nan_to_num(planes[1]), np.nan_to_num(planes[2])
+    k = np.minimum(30, np.floor(np.arctan(np.hypot(gx_, gy_)) / (np.pi / 72) + 0.5)).astype(np.int32)
+    az = (np.floor(np.arctan2(-gy_, -gx_) / (np.pi / 32) + 0.5).astype(np.int32) + 64) % 64
+    return np.where(np.isfinite(planes[1]) & (k >= 4), 1 + k * 64 + az, 0).astype(np.uint16)
 
 
 def _eye(box, ground, az, gz, top):
