@@ -10,6 +10,7 @@ import { decodeTile } from '../core/tile-data';
 import { decodeLog, encodeLog, type Entry } from './log-wire';
 import { editNodeOps, opRegion, type LiveNode, type NodeView, type Region } from './node-edit';
 import { TileCache, type NodeColumns } from './tile-cache';
+import { nodePatch, nodesUnder, patchColumns, type NodePatch } from './coarse';
 
 export type { NodeColumns, NodeView, LiveNode, Region, Entry };
 /** one write: the nodes it changed and their columns now (null: their files again), the box it changed in them;
@@ -66,6 +67,8 @@ export class WorldModel {
   // a mirror's: each node's ops since its last reset (made or not), the log it took them from
   private readonly logOps = new Map<string, WorldOp[]>();
   private host: number | null = null;
+  // each edited level-1 node's coarse patch (coarse.ts), kept after the node is let go, for the log and position made at
+  private readonly patches = new Map<string, { host: number | null; seq: number; by: NodePatch }>();
 
   constructor(opts: WorldModelOptions) {
     this.N = opts.N;
@@ -217,9 +220,59 @@ export class WorldModel {
   /** node (tx, ty)'s files as they are, without its edits, if they are in (held or kept); else null */
   files(tx: number, ty: number): NodeColumns | null { return this.cache.files(tx, ty); }
 
-  /** node (tx, ty) of level s (2, 4, 8) from its file, decoded, not kept. (Its edits do not show in it yet) */
-  coarse(s: number, tx: number, ty: number): Promise<NodeFile> {
-    return this.load(`${HOST_FILES.tiles}${s}/${tx}_${ty}.bin`).then((b) => decodeTile(b, this.N));
+  /** node (tx, ty) of level s (2, 4, 8): its file, decoded, with the edits of the level-1 nodes under it patched in
+   * (coarse.ts), and the log position it shows (coarseSeq). Those level-1 nodes whose patch is not kept for their
+   * position now are held while it is made (their files fetched, as for a 1 m tile), the patch kept after (a few
+   * numbers a cell). scratch: every patch made anew, none kept (the oracle's build from scratch) */
+  async coarse(s: number, tx: number, ty: number, scratch = false): Promise<{ file: NodeFile; seq: number }> {
+    const file = decodeTile(await this.load(`${HOST_FILES.tiles}${s}/${tx}_${ty}.bin`), this.N);
+    const [x0, y0, x1, y1] = nodesUnder(this.N, s, tx, ty), held: [number, number][] = [];
+    try {
+      // (a log taken while the nodes come in can make another stale: until all of them are in at once)
+      for (;;) {
+        const want: [number, number][] = [];
+        for (let y = Math.max(0, y0); y <= y1; y++) for (let x = Math.max(0, x0); x <= x1; x++) {
+          if (this.logged(x, y) && (scratch || !this.patchFresh(x, y)) && !held.some(([a, b]) => a === x && b === y) && !(this.cache.files(x, y) && this.live(x, y))) want.push([x, y]);
+        }
+        if (!want.length) break;
+        const got = await Promise.all(want.map(([x, y]) => this.acquire(x, y).then(() => true, () => false)));
+        want.forEach((t, i) => { if (got[i]) held.push(t); });
+        if (got.some((g) => !g)) throw new Error(`world model: coarse ${s}/${tx}_${ty} without the files of an edited node under it`);
+      }
+      const patches: Int32Array[] = [];
+      let seq = 0;
+      for (let y = Math.max(0, y0); y <= y1; y++) for (let x = Math.max(0, x0); x <= x1; x++) {
+        seq = Math.max(seq, this.nodeSeq(x, y));
+        const p = this.patchOf(x, y, scratch);
+        if (p?.[s].length) patches.push(p[s]);
+      }
+      return { file: patchColumns(file, this.N, s, tx, ty, patches), seq };
+    } finally { for (const [x, y] of held) this.release(x, y); }
+  }
+
+  /** the log position coarse node (s, tx, ty) shows: the last entry that changed a level-1 node under it */
+  coarseSeq(s: number, tx: number, ty: number) {
+    const [x0, y0, x1, y1] = nodesUnder(this.N, s, tx, ty);
+    let seq = 0;
+    for (let y = Math.max(0, y0); y <= y1; y++) for (let x = Math.max(0, x0); x <= x1; x++) seq = Math.max(seq, this.nodeSeq(x, y));
+    return seq;
+  }
+
+  private patchFresh(tx: number, ty: number) {
+    const p = this.patches.get(keyOf(tx, ty));
+    return !!p && p.host === this.logHost && p.seq === this.nodeSeq(tx, ty);
+  }
+
+  // node (tx, ty)'s patch at its position now: kept, or made from its columns (in: its files and edit), else none
+  private patchOf(tx: number, ty: number, scratch: boolean): NodePatch | null {
+    const k = keyOf(tx, ty);
+    if (!this.logged(tx, ty)) { this.patches.delete(k); return null; }
+    if (!scratch && this.patchFresh(tx, ty)) return this.patches.get(k)!.by;
+    const files = this.cache.files(tx, ty), live = files && this.live(tx, ty);
+    if (!files || !live) return null;
+    const by = nodePatch(this.N, tx, ty, files, { base: live.base, foliage: live.foliage ?? files.foliage });
+    if (!scratch) this.patches.set(k, { host: this.logHost, seq: this.nodeSeq(tx, ty), by });
+    return by;
   }
 
   /** node (tx, ty)'s edit (undefined: its files) */

@@ -69,7 +69,7 @@ export type ToMesher =
   | { type: 'log'; bytes: Uint8Array }
   | { type: 'job'; req: MeshRequest; tx: number; ty: number; foliage: boolean; sections: boolean; from: number | null; coverFrom: number | null; fields: boolean; cover: boolean };
 
-// seq: the log position of node (tx, ty) the meshes and data are of (a level-1 node's; else 0)
+// seq: the log position of node (tx, ty) the meshes and data are of (a coarse node's: world/model.ts coarseSeq)
 export type MeshReply =
   | ({ type: 'node'; key: string; dataOnly: boolean; seq: number; data: Columns | null; base?: MeshOut; fields?: Fields | null; sec?: SectionMeshes; baseSec?: SectionMeshes } & MeshOut)
   | { type: 'error'; key: string; dataOnly: boolean; error: string };
@@ -149,8 +149,9 @@ const noFile = () => Promise.reject(new Error('mesher: a file by name (the model
 export async function runJob(M: WorldModel, inner: Uint16Array, j: Extract<ToMesher, { type: 'job' }>) {
   const { req, tx, ty, foliage } = j;
   if (req.s !== 1) {
-    const f = await M.coarse(req.s, tx, ty);
-    return { seq: 0, ...(await meshJob({ ...req, cols: f, fields: f.fields }, noFile)) };
+    // (its file with the edits under it patched in, of one log position)
+    const { file, seq } = await M.coarse(req.s, tx, ty);
+    return { seq, ...(await meshJob({ ...req, cols: file, fields: file.fields }, noFile)) };
   }
   await M.acquire(tx, ty);
   try {

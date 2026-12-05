@@ -10,10 +10,24 @@
 // it, along the stretch where the ground is level across the seam. (Where the two tiles' tops leave a pixel between
 // them -- their edges along the seam are cut at different places -- the face under it shows, as it is there to.)
 // (Real data: after a rebuild that moves the meadow, the scene check fails and another seam is to be picked.)
-// usage (in web/): node tools/seam-view.mjs
+// The levels guard (in this gate as it draws the same tiles): a 2, 4 or 8 m level only reduces the 1 m result (its
+// coarse.ts patch of the edits, the shader's season rule: a bare crown drawn coarse is its 1 m skeleton averaged, not a
+// brown mass). A wood on a hill (Freudenhain, ~150-450 m off) drawn once at 1 m and once forced coarse (city.ts 'far':
+// 2 m), from one camera, each against its own shot with the city hidden; both blurred to the 2 m cell's size at the
+// nearest trees (k px blocks): the blocks' cover (not the sky) and their mean colour compared. In July, in January,
+// and in July after a blast cut a notch into the crowns on the skyline (a page's own host with ?edits=1): there the
+// blocks the blast changed at 1 m are to change coarse too (the patch). Measured 2026-12-05: colour off by ~22 of 255
+// (cover 1.01, 4 darker) in July, ~31 (1.03, 1-4 darker) in January, ~22 after the blast with 0.82 of its 39 blocks
+// changed coarse; the January wood's old rule (four fifths of a bare crown's blocks kept) was off by ~36 (1.05, 16
+// darker), a coarse level that ignored the edits changed none of the blast's blocks.
+// usage (in web/): node tools/seam-view.mjs [--shots DIR] (the levels guard's shots, to look at)
+import fs from 'node:fs';
+import path from 'node:path';
 import { dataDir } from './data-dir.mjs';
+import { imp } from './lib.mjs';
 import { pageServer } from './page-gate.mjs';
-console.log('PLAN 9');
+console.log('PLAN 12');
+const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
 
 // the seam between the tiles 40_12 and 40_13 (?cam= in the project grid; world metres: the plane z = SEAM, the meadow's
 // top at TOP, level on both sides from x = LEVEL[0] to LEVEL[1]), where the line was seen
@@ -78,6 +92,112 @@ try {
   // (the scene is what the check is about: the ground in view, and tiles drawn with a depth offset, the foliage's)
   check('scene', seen.offset >= 2 && seen.views.every((v) => v.ground > 0.2), { meshes: seen.meshes, 'drawn with a depth offset': seen.offset, want: 'at least 2, and the ground over a fifth of each view' });
   for (const v of seen.views) check(`seam hidden ${v.name}`, v.over === 0, { 'pixels of a border face drawn over the top covering it': v.over, 'in a gap between the tops': v.between, ground: v.ground });
+  await page.close();
+
+  // The levels guard: July (then the blast), January
+  const LQ = 'play&edits=1&cam=133,100,106,300,86,-61&crop=260&ui=0&autores=0&weather=clear&hour=12&taa=0'
+    + '&res=1&detail=1&shadow=2048&ao=0&bloom=0&tilt=0&refl=0';
+  // the blast: spheres (r 10 m) over a 60 x 30 m notch of the crowns on the skyline (map metres, height in cells)
+  const NOTCH = { x: 6395, z: 1982, y: [98, 110] };
+  // the coarse cell (m) and the nearest trees' distance (m) the blur is sized for; the bounds a shot keeps to
+  const CELL = 2, NEAR = 150, MAX_COLOUR = 33, MAX_LUM = 10, COVER = [0.96, 1.04], BLAST_BLOCKS = 20, BLAST_SEEN = 0.6;
+  if (shots) fs.mkdirSync(shots, { recursive: true });
+  const levels = async (date, blast) => {
+    const p = await browser.newPage({ viewport: { width: 960, height: 600 } });
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(`${url}?${LQ}&date=${date}`);
+    await p.waitForFunction(() => window.__ready === true, null, { timeout: 300000 });
+    await p.evaluate(() => { if (window.__life) window.__life.group.visible = false; });
+    // (the shadow map is redrawn a while after the city settles: city.ts, main.ts stillDue)
+    const settle = async () => {
+      await p.waitForTimeout(300);
+      await p.waitForFunction(() => { const c = window.__three.city(); return c?.complete && c?.settled && window.__streamer?.idle; }, null, { timeout: 300000, polling: 200 });
+      await p.waitForTimeout(1000);
+    };
+    const grab = async (name) => { const b = await p.screenshot(shots ? { path: path.join(shots, `${name}.png`) } : {}); return b.toString('base64'); };
+    const hidden = async (name) => {
+      await p.evaluate(() => { window.__streamer.group.visible = false; });
+      await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const b = await grab(name);
+      await p.evaluate(() => { window.__streamer.group.visible = true; });
+      return b;
+    };
+    const pair = async (tag) => {
+      const out = [];
+      for (const mode of ['off', 'far']) {
+        await p.evaluate((m) => window.__three.city().setLod({ mode: m, px: 0.05 }), mode);
+        await settle();
+        out.push(await grab(`${tag}-${mode}`), await hidden(`${tag}-${mode}-bg`));
+      }
+      return out;
+    };
+    // per k px block: the share of pixels not the city-hidden shot's (cover) and the mean colour, of each image pair
+    const blocks = (pairs) => p.evaluate(async ([pairs, cell, near]) => {
+      const px = async (b64) => {
+        const bm = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+        const c = new OffscreenCanvas(bm.width, bm.height).getContext('2d');
+        c.drawImage(bm, 0, 0);
+        return c.getImageData(0, 0, bm.width, bm.height);
+      };
+      const cam = window.__three.camera;
+      return Promise.all(pairs.map(async ([a, b]) => {
+        const [I, B] = await Promise.all([px(a), px(b)]), W = I.width, H = I.height;
+        const k = Math.max(2, Math.round(cell * H / (2 * near * Math.tan(cam.fov * Math.PI / 360)))), cover = [], colour = [];
+        for (let by = 0; by + k <= H; by += k) for (let bx = 0; bx + k <= W; bx += k) {
+          let n = 0; const m = [0, 0, 0];
+          for (let y = by; y < by + k; y++) for (let x = bx; x < bx + k; x++) {
+            const i = 4 * (x + W * y);
+            if (Math.max(Math.abs(I.data[i] - B.data[i]), Math.abs(I.data[i + 1] - B.data[i + 1]), Math.abs(I.data[i + 2] - B.data[i + 2])) > 24) n++;
+            for (let j = 0; j < 3; j++) m[j] += I.data[i + j];
+          }
+          cover.push(n / (k * k)); colour.push(m.map((v) => v / (k * k)));
+        }
+        return { k, cover, colour };
+      }));
+    }, [pairs, CELL, NEAR]);
+    const dCol = (a, b) => (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])) / 3;
+    const compare = ([f, c]) => {
+      let sf = 0, sc = 0, n = 0, d = 0, l = 0;
+      for (let i = 0; i < f.cover.length; i++) {
+        sf += f.cover[i]; sc += c.cover[i];
+        if (f.cover[i] > 0 || c.cover[i] > 0) { n++; d += dCol(f.colour[i], c.colour[i]); l += (c.colour[i][0] + c.colour[i][1] + c.colour[i][2] - f.colour[i][0] - f.colour[i][1] - f.colour[i][2]) / 3; }
+      }
+      return { k: f.k, cover: +(sc / sf).toFixed(3), colour: +(d / n).toFixed(1), lighter: +(l / n).toFixed(1), seen: +(sf / f.cover.length).toFixed(2) };
+    };
+    const [f0, f0b, c0, c0b] = await pair(date);
+    const before = await blocks([[f0, f0b], [c0, c0b]]);
+    const res = { [date]: compare(before) };
+    if (blast) {
+      const L = await imp('src/core/layers.ts'), fr = await p.evaluate(() => window.__sim.model.frame), ops = [];
+      for (let a = -42; a <= 42; a += 14) for (let b = 0; b <= 42; b += 14) for (const y of NOTCH.y) {
+        const [col, row] = L.mapToGrid(fr, Math.round(NOTCH.x + (a + b) / Math.SQRT2), Math.round(NOTCH.z + (a - b) / Math.SQRT2));
+        ops.push({ kind: 'sphere', col, row, z: L.cellToAbsZ(fr, y), r: 14, colour: 0 });
+      }
+      const hit = await p.evaluate(async (ops) => {
+        const nodes = new Set();
+        for (const op of ops) for (const n of await window.__sim.edit(op)) nodes.add(n.join('_'));
+        return nodes.size;
+      }, ops);
+      const [f1, f1b, c1, c1b] = await pair(`${date}-blast`);
+      const after = await blocks([[f1, f1b], [c1, c1b]]);
+      // the blocks the blast changed at 1 m (their colour by over 20), and of them those it changed coarse (over 10)
+      let changed = 0, too = 0;
+      for (let i = 0; i < after[0].colour.length; i++) {
+        if (dCol(before[0].colour[i], after[0].colour[i]) <= 20) continue;
+        changed++;
+        if (dCol(before[1].colour[i], after[1].colour[i]) > 10) too++;
+      }
+      res[`${date} after a blast`] = { ...compare(after), nodes: hit, 'blocks changed at 1 m': changed, 'changed coarse too': +(too / Math.max(1, changed)).toFixed(2) };
+    }
+    await p.close();
+    return res;
+  };
+  const L = { ...(await levels('7-15', true)), ...(await levels('1-15', false)) };
+  for (const [name, r] of Object.entries(L)) {
+    check(`levels ${name}`, r.seen > 0.3 && r.colour <= MAX_COLOUR && Math.abs(r.lighter) <= MAX_LUM && r.cover >= COVER[0] && r.cover <= COVER[1]
+      && (r.nodes === undefined || (r.nodes > 0 && r['blocks changed at 1 m'] >= BLAST_BLOCKS && r['changed coarse too'] >= BLAST_SEEN)),
+      { ...r, want: `the city over 0.3 of the 1 m shot; blurred to ${CELL} m, the coarse shot's colour off by at most ${MAX_COLOUR}, no more than ${MAX_LUM} lighter or darker, its cover ${COVER.join('-')} of the 1 m one's${r.nodes === undefined ? '' : `; the blast in the shot (${BLAST_BLOCKS} blocks or more), ${BLAST_SEEN} of them changed coarse too`}` });
+  }
   if (errors.length) check('page_errors', false, errors.slice(0, 5));
 } finally {
   await browser.close();

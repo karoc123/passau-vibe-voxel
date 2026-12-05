@@ -1,8 +1,8 @@
 // The world model's oracle (docs/plans/one-world.md): a host in Node over a synthetic world (checks/world.ts: varied
-// ground, a wall, a deck, water; 2 x 2 nodes), with the views a player's world is built into attached to its model:
-// the host's own (its ground and water: world/query.ts; its NPCs' walk grids), the road physics' terrain (Rapier
-// chunks round three points) and a craft's collision tiles. Seeded batches of edits (craters, blocks, pieces cut free
-// and let fall, a node and all nodes given their files again) go through world/edits.ts as the host's do; after each,
+// ground, a wall, a deck, water, trees; 2 x 2 nodes), with the views a player's world is built into attached to its
+// model: the host's own (its ground and water: world/query.ts; its NPCs' walk grids), the road physics' terrain (Rapier
+// chunks round three points), a craft's collision tiles and the page's 1, 2, 4 and 8 m meshes. Seeded batches of
+// edits (craters, blocks, pieces cut free and let fall, a node and all nodes given their files again) go through world/edits.ts as the host's do; after each,
 // and again once the NPCs have searched anew, every view attached must digest as it would if built from scratch from
 // the model's columns now (an update that missed an edit, or touched too little, differs). Across the views: the
 // query's support and ground against the terrain's and the craft collision's, and each edited node's columns against
@@ -21,6 +21,8 @@ const check = (ok, what) => { if (!ok) { bad.push(what); console.log(`  FAIL ${w
 
 // a varied ground (1 to 9 m, slopes and 1 m steps), a wall, a deck on posts, a pond
 const W = 256, D = 256;
+// trees (a trunk, a crown in the foliage tiles), one across the nodes' edge
+const trees = [[60, 60], [210, 70], [127, 230], [200, 210]];
 const { dir, data } = await synthData({
   size: [W, D],
   ground: (x, z) => 5 + Math.round(2.5 * Math.sin(x / 19) + 1.5 * Math.cos(z / 13)),
@@ -31,7 +33,9 @@ const { dir, data } = await synthData({
     { x0: 150, z0: 120, x1: 152, z1: 122, y0: 0, y1: 11, mat: 'deck' },
     { x0: 188, z0: 148, x1: 190, z1: 150, y0: 0, y1: 11, mat: 'deck' },
     { x0: 30, z0: 170, x1: 80, z1: 230, y0: 0, y1: 9, mat: 'water' },
+    ...trees.map(([x, z]) => ({ x0: x, z0: z, x1: x + 1, z1: z + 1, y0: 4, y1: 15, mat: 'deck' })),
   ],
+  foliage: trees.map(([x, z]) => ({ x0: x - 3, z0: z - 3, x1: x + 4, z1: z + 4, y0: 11, y1: 17, mat: 'leaf' })),
 });
 const { meta } = data, N = meta.tiles.N;
 const { nodeHost, nodeModel, worldEdits: WE } = await imp('src/host/node.ts');
@@ -130,6 +134,8 @@ async function wireIn() {
 const wireOut = () => { for (const c of clients) for (const [tx, ty] of NODES) c.model.release(tx, ty); };
 // a client that takes another host's log first: its nodes their files, then this host's log whole
 function startOver(c) {
+  // (what the old session sent and it has not taken yet is gone with that session)
+  c.queue.length = 0;
   c.model.take(encodeLog((model.id ^ 1) >>> 0, []));
   c.session = server.connect(`w${2 + anew++}`);
 }
@@ -184,6 +190,125 @@ model.attach({
   scratch: () => meshScratch,
 });
 
+// The 2, 4 and 8 m meshes (coarse.ts): each level's one node over the map, its file a downsample of the files written
+// here (as scripts/tiles.py: a cell solid at a quarter of its voxels, in the colour of its topmost). Kept up as the
+// page's are (stream.ts): meshed again by the mirror (its patches kept) where an edit under it moved its position on.
+// Against the node meshed from its file patched cell by cell here, voxel by voxel from the host's columns and files
+// (another reading of the rule: what a cell's voxels say, patchCell).
+const C = await imp('src/world/coarse.ts'), { decodeTile } = await imp('src/core/tile-data.ts');
+const zlib = await import('node:zlib'), fsx = await import('node:fs'), pathx = await import('node:path');
+const S2 = N + 2, LEVELS = [2, 4, 8];
+// every map column's voxels (64 m), base over foliage, of a model's node columns (get: columns or files); index x + W z
+function mapVoxels(get) {
+  const out = [];
+  for (let ty = 0; ty < D / N; ty++) for (let tx = 0; tx < W / N; tx++) {
+    const v = get(tx, ty);
+    for (const cols of [v.foliage, v.base]) {
+      for (let c = 0, r = 0; c < S2 * S2; c++) {
+        const x = tx * N + (c % S2) - 1, z = ty * N + Math.floor(c / S2) - 1, inside = c % S2 >= 1 && c % S2 <= N && c >= S2 && c < S2 * (N + 1);
+        for (let k = 0; k < cols.counts[c]; k++, r++) {
+          if (!inside) continue;
+          const col = out[x + W * z] ??= new Uint16Array(64);
+          col.fill(cols.runs[r * 3 + 2], cols.runs[r * 3], cols.runs[r * 3] + cols.runs[r * 3 + 1]);
+        }
+      }
+    }
+  }
+  for (let i = 0; i < W * D; i++) out[i] ??= new Uint16Array(64);
+  return out;
+}
+const vox = (V, x, z) => (x < 0 || z < 0 || x >= W || z >= D ? null : V[x + W * z]);
+const fileVox = mapVoxels((tx, ty) => model.files(tx, ty));
+// each level's cells from the files (node 0_0 with its apron): per column its Z cells
+const fileCells = {};
+for (const s of LEVELS) {
+  const cells = fileCells[s] = [], ground = new Uint8Array(S2 * S2);
+  for (let Y = -1; Y <= N; Y++) for (let X = -1; X <= N; X++) {
+    const col = new Uint16Array(64 / s);
+    for (let Z = 0; Z < 64 / s; Z++) {
+      let n = 0, top = -1, colour = 0;
+      for (let dz = 0; dz < s; dz++) for (let dx = 0; dx < s; dx++) {
+        const v = vox(fileVox, X * s + dx, Y * s + dz);
+        for (let z = Z * s; v && z < Z * s + s; z++) if (v[z]) { n++; if (z > top) { top = z; colour = v[z]; } }
+      }
+      if (4 * n >= s ** 3) col[Z] = colour;
+    }
+    cells.push(col);
+    for (let Z = col.length - 1; Z >= 0; Z--) if (col[Z]) { ground[X + 1 + S2 * (Y + 1)] = Z + 1; break; }
+  }
+  const runsOf = (cols) => { const counts = new Uint16Array(S2 * S2), runs = []; cols.forEach((col, c) => { for (let z = 0; z < col.length;) { if (!col[z]) { z++; continue; } let e = z + 1; while (e < col.length && col[e] === col[z]) e++; runs.push(z, e - z, col[z]); counts[c]++; z = e; } }); return { counts, runs: Uint16Array.from(runs) }; };
+  const { counts, runs } = runsOf(cells);
+  const f = pathx.join(dir, 'tiles', String(s), '0_0.bin');
+  fsx.mkdirSync(pathx.dirname(f), { recursive: true });
+  fsx.writeFileSync(f, zlib.gzipSync(tileFile([['cnts', counts], ['grnd', ground], ['runs', runs]])));
+  fileCells[s].runsOf = runsOf; fileCells[s].ground = ground;
+}
+function tileFile(sections) {
+  const pad = (n) => n + (-n & 3);
+  let size = 8 + 8 * sections.length;
+  for (const [, v] of sections) size += pad(v.byteLength);
+  const out = new Uint8Array(size), dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x32545856, true); dv.setUint32(4, sections.length, true);
+  let at = 8 + 8 * sections.length;
+  sections.forEach(([tag, v], k) => {
+    for (let i = 0; i < 4; i++) out[8 + 8 * k + i] = tag.charCodeAt(i);
+    dv.setUint32(8 + 8 * k + 4, v.byteLength, true);
+    out.set(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), at);
+    at += pad(v.byteLength);
+  });
+  return out;
+}
+// level s's node patched voxel by voxel: its columns (the file's where no cell changed)
+function bruteCoarse(s, nowVox) {
+  const cells = fileCells[s].map((col, i) => {
+    const X = (i % S2) - 1, Y = Math.floor(i / S2) - 1, out = col.slice();
+    for (let Z = 0; Z < col.length; Z++) {
+      let b = 0, rem = 0, add = 0, topZ = -1, topAdd = 0, topNow = -1;
+      for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) {
+        const was = vox(fileVox, X * s + dx, Y * s + dy), is = vox(nowVox, X * s + dx, Y * s + dy);
+        if (!was) continue;
+        for (let z = Z * s; z < Z * s + s; z++) {
+          if (was[z]) { b++; if (!is[z]) rem++; }
+          if (is[z]) { if (!was[z]) { add++; if (z > topZ) { topZ = z; topAdd = is[z]; } } topNow = Math.max(topNow, z); }
+        }
+      }
+      if (rem || add) out[Z] = C.patchCell(col[Z], s, b, rem, add, topAdd, topZ >= 0 && topZ === topNow ? 1 : 0);
+    }
+    return out;
+  });
+  const { counts, runs } = fileCells[s].runsOf(cells);
+  return { counts, runs, ground: fileCells[s].ground, planes: null, bld: null, rooms: null, caps: null, roofCaps: null, fields: null, extra: new Map() };
+}
+const coarseReq = (s) => ({ type: 'job', req: { ...TR.tileRequest(mctx, s, 0, 0, false, (k) => k), url: undefined, under: undefined },
+  tx: 0, ty: 0, foliage: false, sections: false, from: null, coverFrom: null, fields: false, cover: false });
+const coarse = LEVELS.map((s) => ({ s, seq: -1, mesh: null, due: true, digest: '', scratch: '' }));
+let coarseMeshed = 0;
+async function coarseUp() {
+  const nowVox = mapVoxels((tx, ty) => model.columns(tx, ty));
+  for (const c of coarse) {
+    if (c.due && c.seq !== mirror.coarseSeq(c.s, 0, 0)) {
+      const r = await mesher.runJob(mirror, mctx.innerPal, coarseReq(c.s));
+      c.seq = r.seq; c.mesh = r.out; coarseMeshed++;
+    }
+    c.due = false;
+    const file = bruteCoarse(c.s, nowVox), r = await mesher.runJob({ coarse: async () => ({ file, seq: model.coarseSeq(c.s, 0, 0) }) }, mctx.innerPal, coarseReq(c.s));
+    c.digest = `${c.seq} ${hash([c.mesh])}`; c.scratch = `${r.seq} ${hash([r.out])}`;
+  }
+}
+for (const c of coarse) {
+  model.attach({
+    name: `coarse-${c.s}`,
+    update: (ch) => {
+      for (const [tx, ty] of [...ch.nodes, ...(ch.logged ?? [])]) {
+        const [x0, y0, x1, y1] = C.coarseOver(N, c.s, tx, ty);
+        if (x0 <= 0 && 0 <= x1 && y0 <= 0 && 0 <= y1) c.due = true;
+      }
+    },
+    digest: () => c.digest,
+    scratch: () => c.scratch,
+  });
+}
+
 let checks = 0, crossed = 0, replayed = 0;
 const views = new Set();
 function oracle(when) {
@@ -224,6 +349,7 @@ async function replay(when) {
 async function after(when) {
   await wireIn();
   await meshUp();
+  await coarseUp();
   oracle(when);
   await buildTerrain();
   await buildCraft();
@@ -240,6 +366,9 @@ for (let batch = 0; batch < 6; batch++) {
   for (let k = 0; k < 6; k++) { const p = at(); ops.push(WE.crater(p.x, p.y, p.z, 1 + Math.floor(rnd() * 12) / 4)); }
   // (craters on the wall and the deck's posts too, so pieces come free)
   ops.push(WE.crater(101, 6, 60 + rnd() * 100, 3), WE.crater(151, 6, 121, 2.5));
+  // (and in a crown)
+  const [tx0, tz0] = trees[batch % trees.length];
+  ops.push(WE.crater(tx0 + rnd() * 4 - 2, 14, tz0 + rnd() * 4 - 2, 2));
   for (let k = 0; k < 3; k++) ops.push(block(at(), 2 + Math.floor(rnd() * 4), 2 + Math.floor(rnd() * 4), 1 + Math.floor(rnd() * 3), 4));
   // a block across a node's edge
   ops.push(block({ x: N - 2, z: 60 + Math.floor(rnd() * 100), y: 6 }, 4, 3, 2, 3));
@@ -262,14 +391,14 @@ check(clients[1].session !== null, `the second client joined (at write ${joinAt}
 const sent = clients.reduce((n, c) => n + c.bytes, 0), firsts = clients[1].first;
 
 const pending = [...new Set([...model.pending, ...PENDING])];
-const deaf = ['the 2, 4 and 8 m meshes (stream.ts: the files only)', 'the trains', 'far cars (core/world.ts heights off the files)', 'the ways (traffic.json)'];
+const deaf = ['the trains', 'far cars (core/world.ts heights off the files)', 'the ways (traffic.json)'];
 terrain.dispose(); craft.release(); server.dispose();
 const ms = performance.now() - t0;
 if (verbose || bad.length) console.log(`  log ${model.log.length} entries; views ${[...views].join(', ')}`);
 console.log(`  not yet attached: ${pending.join(', ')} (hear of the edits, no digest); ${deaf.join('; ')} (do not hear of them)`);
-if (!check(views.size >= 6, `the views attached: ${[...views].join(', ')}`) || bad.length) {
+if (!check(views.size >= 9, `the views attached: ${[...views].join(', ')}`) || bad.length) {
   console.log(`FAIL world-oracle: ${bad.length} failures`);
   process.exit(1);
 }
-console.log(`PASS world-oracle: ${views.size} views (${[...views].join(', ')}) equal to themselves built anew, ${checks} digests over 7 states; ${crossed} points across query, terrain and craft; ${replayed} nodes replayed; ${meshed} 1 m nodes meshed again in sections; the wire: ${writes} writes, ${sent} B to 2 clients, one joining at write ${joinAt} sent ${firsts} B (${(ms / 1000).toFixed(1)} s)`);
+console.log(`PASS world-oracle: ${views.size} views (${[...views].join(', ')}) equal to themselves built anew, ${checks} digests over 7 states; ${crossed} points across query, terrain and craft; ${replayed} nodes replayed; ${meshed} 1 m nodes meshed again in sections, ${coarseMeshed} coarse; the wire: ${writes} writes, ${sent} B to 2 clients, one joining at write ${joinAt} sent ${firsts} B (${(ms / 1000).toFixed(1)} s)`);
 process.exit(0);
