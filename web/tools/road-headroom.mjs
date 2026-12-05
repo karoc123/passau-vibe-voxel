@@ -39,15 +39,16 @@ async function room(x, z, y) {
 
 // every road's lanes as the traffic drives them (o0 + lane * 3 m right of the road's line, which itself may lie in a
 // wall: scripts/traffic.py place_lanes), a point a metre, in a grid of NEAR m cells
-const pts = [], grid = new Map(), P = { x: 0, y: 0, z: 0 }, cell = (x, z) => Math.floor(x / NEAR) * 65536 + Math.floor(z / NEAR);
+const pts = [], paths = [], grid = new Map(), P = { x: 0, y: 0, z: 0 }, cell = (x, z) => Math.floor(x / NEAR) * 65536 + Math.floor(z / NEAR);
 for (const [i, r] of roads.entries()) {
   const e = prepPath({ p: r.p.map((q) => [q[0], q[1], q[2]]) });
+  paths.push(e);
   for (let lane = 0; lane < r.lanes; lane++) for (let d = 0; d <= e.L; d += 1) {
     at(e, d, r.o0 + lane * 3, P);
     const k = cell(P.x, P.y);
     if (!grid.has(k)) grid.set(k, []);
     grid.get(k).push(pts.length);
-    pts.push({ i, d, x: P.x, z: P.y, y: P.z });
+    pts.push({ i, d, o: r.o0 + lane * 3, x: P.x, z: P.y, y: P.z });
   }
 }
 // the roads over a point: OVER m or more higher within NEAR m
@@ -78,22 +79,28 @@ check(under > 0 && low.size === 0, `roads under other roads: ${under} m on ${cro
 // the voxels as drawn (scripts/traffic.py fit). The cars had driven 2-3 m in the air over the B 12's ramp at Eggendobl
 // (7292-7309, 2530), 40 m of road bridges in all, the profile kept at a deck height the volume does not hold. Under the
 // car, not under its centre: a car CAR m from a step's edge rests on the step (a voxel stair under a ramp, a kerb), and
-// fit takes the level off the lane's width too
-const FLOAT = 1, CAR = 1;
-const air = new Map();
+// fit takes the level off the lane's width too (HALF m either side). The footprint in the lane's frame, along and
+// across it, as fit reads it: a cross along x and z reached 0.7 m along a diagonal road, so a grade's step 1 m ahead
+// that fit rises before was in the footprint on a road heading east and out of it on one heading north-east (way
+// 135200396 at 7899, 3695: 1.01 m over the step 0.7 m off, its level the step's 1.3 m ahead and aside)
+const FLOAT = 1, CAR = 1, HALF = 0.8;
+const air = new Map(), F = { x: 0, y: 0, z: 0 };
 for (const p of pts) {
   let gap = Infinity;
-  for (const [dx, dz] of [[0, 0], [CAR, 0], [-CAR, 0], [0, CAR], [0, -CAR]]) {
-    const r = await room(p.x + dx, p.z + dz, p.y);
+  for (const a of [0, CAR, -CAR]) for (const o of [0, HALF, -HALF]) {
+    at(paths[p.i], p.d + a, p.o + o, F);
+    const r = await room(F.x, F.y, p.y);
+    // (a footprint point solid from the ground to over the car's level: the car is in the ground there, not over it --
+    // a lane buried beside a passage, 1 m on from its floor 5 m under it, counted 5 m in the air)
+    if (r && r.s === null) gap = -Infinity;
     if (r && r.s !== null) gap = Math.min(gap, p.y - r.s);
   }
   if (gap > FLOAT && gap < Infinity) (air.get(p.i) ?? air.set(p.i, []).get(p.i)).push(`${p.x.toFixed(0)},${p.z.toFixed(0)} (${gap.toFixed(1)} m)`);
 }
 // spots of other causes, each a metre or two: Lueg's bridge (way 305848746) over a stream with no deck drawn; the
-// Steffelmühlweg ramp (1169724321) and the short ramps beside it, where fit's rise ahead of a step (the highest level
-// over 1 m along and across the lane) stands over the ramp's caps; a street through a building's ground floor
-// (96131676) on the floor under it; 40308996 at 921, 970. Together at most AIR_KNOWN m; any other road, none
-const KNOWN_AIR = new Set([305848746, 1169724321, 96131676, 40308996, 8010553, 11773610, 67396544, 73919754]), AIR_KNOWN = 20;
+// Steffelmühlweg ramp (1169724321), where fit's rise ahead of a step (the highest level over 1 m along and across the
+// lane) stands over the ramp's caps. Together at most AIR_KNOWN m; any other road, none
+const KNOWN_AIR = new Set([305848746, 1169724321]), AIR_KNOWN = 20;
 if (verbose) for (const [i, a] of air) console.log(`  road ${i} (way ${roads[i].w}): ${a.length} m in the air, ${a.slice(0, 4).join('; ')}`);
 const airKnown = [...air].filter(([i]) => KNOWN_AIR.has(roads[i].w)).reduce((t, [, a]) => t + a.length, 0);
 const airNew = [...air].filter(([i]) => !KNOWN_AIR.has(roads[i].w));
