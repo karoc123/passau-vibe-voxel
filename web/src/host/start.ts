@@ -12,6 +12,8 @@
 //   ?interest=    the radius (m) round each player in which they are sent the agents, crafts, bodies on foot and
 //                 events, one for all (else by kind: sim/server/interest.ts radii)
 //   ?every=       a network host sends every Nth tick's snapshot (else every one: host/ws.ts)
+//   ?edits=1      the players may edit the world's voxels (a page's own host: a browser gate's blasts; a network host
+//                 takes its own setting, never its query's)
 import type { PhysicsOptions } from '../sim/contract/worker';
 import type { TimeOfDay } from '../sim/contract/snapshot';
 import type { SpawnerPlace } from '../sim/spawners';
@@ -31,6 +33,7 @@ export interface HostStart {
   spawners?: readonly SpawnerPlace[];
   /** the density of what lies about (without: host/sim-host.ts's) */
   loot?: number;
+  edits?: boolean;
 }
 
 const positive = (v: number | undefined) => (v !== undefined && v > 0 ? v : undefined);
@@ -48,6 +51,7 @@ export function hostStart(query: string | URLSearchParams, now = new Date(), ran
     time: { day, hour: qs.get('hour') ? +qs.get('hour')! : goldenHour(day, year) },
     activeR: positive(n('active')), interest: positive(n('interest')), every: positive(n('every')),
     ...(qs.get('spawners') === '0' ? { spawners: [] } : {}),
+    ...(qs.get('edits') === '1' ? { edits: true } : {}),
     ...(n('loot') !== undefined && n('loot')! >= 0 ? { loot: n('loot') } : {}),
   };
 }

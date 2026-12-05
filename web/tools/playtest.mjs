@@ -2,11 +2,14 @@
 // one browser page per player, all in this process, driven by one-line commands over a local HTTP port. An agent plays
 // through Bash (a command per move) and looks through `look`: a screenshot it reads plus the state the screen does not
 // say plainly (seat, mode, health, speed, the other players' distance) and the page errors since its last look.
-//   node tools/playtest.mjs start [--players A,B] [--headed] [--full] [--out DIR] [query]   runs until `stop` (prints ready)
+//   node tools/playtest.mjs start [--players A,B] [--headed] [--full] [--edits] [--out DIR] [query]   runs until `stop`
+//     (prints ready; --edits: the host takes the players' edits, as `blast`)
 //   node tools/playtest.mjs <player> <action> [args]                                 one move, its answer on stdout
 //   node tools/playtest.mjs stop
 // Actions: look | key <Code[+Code]> [ms] | press <Code> | type <text> | click [x y] [right] | fire [ms] | mouse <dx> [dy]
 //   | wheel <dy> | button <text> | goto <label | x,z> | wait <ms> | eval <js> | log
+//   | blast <x,z> <y> <r> (a sphere of air, centre at that height, with --edits) | join <cam> (the page joins again,
+//   at ?cam=: a player who comes later, or one who looks on from afar)
 // Key codes are KeyboardEvent.code (KeyW, Space, ShiftLeft, Escape, KeyX ...). Positions are the viewer's map cells.
 import fs from 'node:fs';
 import http from 'node:http';
@@ -34,7 +37,7 @@ if (argv[0] !== 'start') {
 
 const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv.splice(i, 2)[1] : d; };
 const flag = (k) => argv.includes(k) && !!argv.splice(argv.indexOf(k), 1);
-const headed = flag('--headed'), full = flag('--full');
+const headed = flag('--headed'), full = flag('--full'), edits = flag('--edits');
 const names = opt('--players', 'A,B').split(',');
 const out = path.resolve(opt('--out', path.join(runDir, 'playtest')));
 const query = argv[1] ?? 'seed=3';
@@ -47,7 +50,7 @@ const freePort = () => new Promise((ok) => { const s = net.createServer().listen
 
 const hostLog = [];
 const note = (list, line) => { list.push(`${new Date().toISOString().slice(11, 19)} ${line}`); if (list.length > 400) list.shift(); };
-const host = serve({ dir: dataDir, host: '127.0.0.1', port: 0, query, log: (l) => note(hostLog, l) });
+const host = serve({ dir: dataDir, host: '127.0.0.1', port: 0, query, edits, log: (l) => note(hostLog, l) });
 const hostPort = await host.port;
 
 const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'playtest-vite-'));
@@ -91,12 +94,16 @@ await Promise.all(names.map(async (name, i) => {
   page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GL Driver Message')) note(errors, `console ${m.type()}: ${m.text().slice(0, 300)}`); });
   const at = { x: dom.x + 6 + i * 3, z: dom.y + 12 };
   const cam = `${at.x + ox},${dom.z + 40},${at.z + oz + 40},${at.x + ox},${dom.z},${at.z + oz}`;
-  await page.goto(`http://127.0.0.1:${vitePort}/?server=ws://127.0.0.1:${hostPort}&cam=${cam}&weather=clear&hour=13${full ? '' : LOW}`);
-  await page.waitForFunction(() => window.__ready && window.__sim?.player && window.__three, null, { timeout: 300000 });
-  await page.evaluate((n) => window.__sim.setName(n), name);
+  await open(page, cam, name);
   players.set(name, { page, errors, seen: 0, shots: 0 });
   await goto(players.get(name), `${at.x},${at.z}`);
 }));
+
+async function open(page, cam, name) {
+  await page.goto(`http://127.0.0.1:${vitePort}/?server=ws://127.0.0.1:${hostPort}&cam=${cam}&weather=clear&hour=13${full ? '' : LOW}`, { timeout: 300000 });
+  await page.waitForFunction(() => window.__ready && window.__sim?.player && window.__three, null, { timeout: 300000 });
+  await page.evaluate((n) => window.__sim.setName(n), name);
+}
 
 async function goto(p, arg) {
   const to = place(arg);
@@ -166,6 +173,16 @@ const actions = {
     await b.click(); await wait(200); return `clicked button "${await b.innerText().catch(() => t.join(' '))}"`;
   },
   goto: (_, p, [...a]) => goto(p, a.join(' ')),
+  async blast(_, p, [at, y, r]) {
+    const to = place(at ?? '');
+    if (!to || !(+r > 0)) return 'usage: blast <x,z | label> <y> <r>';
+    const L = await imp('src/core/layers.ts'), fr = await p.page.evaluate(() => window.__sim.model.frame);
+    const [col, row] = L.mapToGrid(fr, Math.round(to.x), Math.round(to.z));
+    const op = { kind: 'sphere', col, row, z: L.cellToAbsZ(fr, +y), r: +r, colour: 0 };
+    const nodes = await p.page.evaluate(async (op) => (await window.__sim.edit(op)).length, op);
+    return `blasted ${r} m around ${to.name} at ${y}: ${nodes} nodes edited`;
+  },
+  async join(who, p, [cam]) { await open(p.page, cam, who); return `joined at ${cam}`; },
   async wait(_, __, [ms = '1000']) { await wait(Math.min(+ms, 30000)); return `waited ${ms} ms`; },
   async eval(_, p, [...js]) { return JSON.stringify(await p.page.evaluate(js.join(' ')), null, 1) ?? 'undefined'; },
   async log(_, p) { return [...hostLog.slice(-30).map((l) => `host ${l}`), ...p.errors.slice(-30)].join('\n') || 'nothing logged'; },

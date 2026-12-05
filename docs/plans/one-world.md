@@ -207,6 +207,13 @@ What the architecture changes:
    and for one that joins afterwards (a shot each); held nodes on the page not above today's. Also the levels guard
    and the season rule of `one-world-moving.md`: a coarse level reduces the 1 m result, never decides; trees jump
    between levels in summer too (owner), so the guard's summer shot must hold as well as the winter one.
+   *Built (2026-12-05):* a coarse node is its file patched where the 1 m columns differ from the 1 m files (no second
+   downsample beside the pipeline's): a cell loses its solid when over half its file voxels are air now, an air cell
+   gets the topmost added colour when a quarter of it is solid now. The patch of a node is kept per level-1 node and
+   computed whole again when its log position moves. The page's own host takes `?edits=1` (a browser gate's blasts),
+   playtest `--edits`, `blast` and `join`. The season rule: a bare crown drawn coarse keeps 0.3 of its blocks as
+   bark-brown twigs (was 0.8 kept), measured by the levels guard in `seam-view` (one camera, 1 m and 2 m, blurred to
+   2 m: colour, lightness and cover; July, January, July after a blast).
 5. **Ways, on the host only.** Agents read it; `traffic.ts` stops asking the ground inside `EditBoxes`;
    `road-headroom` calls the view. No ways view on the page, no node files fetched for far roads. Done when: the ways
    view is green; `fall` is green; no agent is over a gap for a second without falling.

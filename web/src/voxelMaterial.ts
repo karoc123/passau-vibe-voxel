@@ -185,12 +185,16 @@ const FOLIAGE = `${FIELDS_GLSL}
   }
   // A leaf's turn to fall (0 first .. 1 last), against fo.x (in leaf, 1 .. 0): partly by 2 m clumps, mostly voxel by
   // voxel. Fine (1 m, branches under the leaves): every leaf goes, so a bare crown is its trunk and branches.
-  // Coarse (2-8 m blocks, no branches): a bare crown keeps most of its blocks as a muted grey-brown mass of twigs
-  // (leafTwig), a fifth or so gone, the ground showing through, in the 1 m crowns' bark brown, so that from afar a wood in winter is a soft grey-brown, not crumbs.
+  // Coarse (2-8 m blocks, no branches): a level reduces the 1 m result, so a bare crown is that skeleton averaged --
+  // LEAF_TWIGS of its blocks' metres kept as twigs in the bark's brown (leafTwig), the rest gone, the ground and sky
+  // through them: thinner crowns, not a brown mass. (0.3 measured: seam-view's levels guard, a wood in January drawn
+  // at 1 m and at 2 m, blurred to 2 m: colour off by ~31 of 255 (July ~22), as light, cover 1.03; the old 4/5 kept: ~36,
+  // 16 darker, 1.05)
+  const float LEAF_TWIGS = 0.3;
   float leafRank(vec3 cell) { return 0.35 * hash13(floor(cell * 0.5) * 1.3 + 5.1) + 0.65 * hash13(cell * 1.7 + 3.1); }
   bool leafOff(vec3 cell, vec3 fo) { return leafRank(cell) >= fo.x; }
   bool leafGone(vec3 cell, vec3 fo, bool fine) {
-    return leafOff(cell, fo) && (fine || 0.6 * hash13(floor(cell * 0.5) * 2.1 + 9.3) + 0.4 * hash13(cell * 2.3 + 7.7) > 0.72);
+    return leafOff(cell, fo) && (fine || hash13(cell * 2.3 + 7.7) > LEAF_TWIGS);
   }
   // a coarse bare crown's twigs: brown as the 1 m trees' bark beside it, a little paler on top where the sky lights them
   vec3 leafTwig(vec3 cell, float h, float up) {
