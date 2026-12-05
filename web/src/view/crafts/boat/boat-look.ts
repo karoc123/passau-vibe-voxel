@@ -9,11 +9,10 @@ import { Spin, type CraftFrame, type CraftLook, type CraftShow, type GunLook } f
 // The speedboat: a 6.4 m dual-console runabout with an outboard, white over a navy bottom with a red boot stripe and a
 // blue cove stripe, its hull lofted through vee frames (a deep vee aft, the chines rising into a raked bow); a teak
 // cockpit sole between bulwarks, a foredeck with its bow rail, the two consoles under a wraparound windscreen, the pilot
-// at the starboard wheel and the gunner's MG on its pedestal to port. Near the camera (within NEAR m) with its strakes,
+// at the starboard wheel and the gunner's MG on its pedestal to port. Near the camera with its strakes,
 // rails, cleats, gauges and see-through screen, further out the same shape coarser. A trail of foam behind it at
 // speed. Local frame as the river boats': x across (+x the port side, left), y up from the waterline, z along, +z the bow.
 
-const NEAR = 70;
 const WHITE = 0xf4f3ef, BOTTOM = 0x1b2a3c, BOOT = 0xc0392b, COVE = 0x1f4a7a, TEAK = 0xa0703f, SEAM = 0x3a2c22, LINER = 0xe4e0d6,
   CAP = 0xd2cec4, FOREDECK = 0xe9e7e0, SEAT = 0xeee8d8, DARK = 0x23262b, RUBBER = 0x2b2f34, STEEL = 0xc5ccd2, ENGINE = 0x2a2e33,
   ENGINE2 = 0x8e959c, GLASS = 0x2a4250;
@@ -175,7 +174,7 @@ class BoatLook implements CraftLook<'boat'> {
     blades.rotation.y = Math.PI;
     this.prop.add(blades);
     near.add(this.prop);
-    this.body.add(levels(near, meshes(g.far), NEAR));
+    this.body.add(levels(near, meshes(g.far), 'boat'));
     // red to port (+x), green to starboard, on the bow's sides; white on the stern pole
     const [bx, by] = sheerAt(2.2);
     this.lamps.add(0xff2a1a, bx - 0.04, by + 0.06, 2.2).add(0x22ff55, -bx + 0.04, by + 0.06, 2.2).add(0xfff4d8, 0.82, 1.57, -3.0);

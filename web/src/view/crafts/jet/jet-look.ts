@@ -8,11 +8,10 @@ import { orient, type CraftFrame, type CraftLook, type CraftShow } from '../craf
 // A small two-seat jet trainer in red and white (as an L-39 or a Hawk), ~9 m long, 7.2 m span with its tip tanks,
 // nose +z; its wheels' bottoms at -GEAR.height (the flight's point is the fuselage's middle). A fuselage lofted
 // through rounded sections, a bubble canopy over two seats in tandem, intakes beside the cockpit, a low swept wing.
-// Near the camera (within NEAR m) with its seams, frames, seats and see-through canopy, further out the same shape
+// Near the camera with its seams, frames, seats and see-through canopy, further out the same shape
 // coarser and its glass painted on. The exhaust a glow (basic materials, additive: no new shader) that grows into an
 // afterburner's flame over the last 15 % of the throttle.
 
-const NEAR = 70;
 const WHITE = 0xf0efe8, RED = 0xc4202a, GLASS = 0x2a4250, DARK = 0x24282c, METAL = 0x6a6f76, INSIDE = 0x34393f, TYRE = 0x1c1c1c;
 const WHEELS = craftOf('jet').tuning.law.GEAR!.height;
 const AB_FROM = 0.85; // the throttle where the afterburner's flame starts (drawn only: the thrust is the lever's)
@@ -122,7 +121,7 @@ class JetLook implements CraftLook<'jet'> {
 
   constructor() {
     const g = geometry();
-    this.group.add(levels(meshes(g.near), meshes(g.far), NEAR));
+    this.group.add(levels(meshes(g.near), meshes(g.far), 'jet'));
     // the exhaust: a faint glow in the nozzle, and the flame (an outer and a core cone, their tips back along -z, scaled
     // by length)
     const add = (color: number, opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending });

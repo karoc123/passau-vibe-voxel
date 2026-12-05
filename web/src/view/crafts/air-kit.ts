@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { Kit } from '../kit';
+import type { CraftType } from '../../sim/contract/ids';
+import { NearFar, gapOf } from '../near-far';
 
 export { Kit, superellipsoid } from '../kit';
 
@@ -36,13 +38,8 @@ export function meshes(g: Record<Role, THREE.BufferGeometry>, pane: THREE.Materi
   return out;
 }
 
-/** near within dist m, far beyond (a little hysteresis, so it does not flip at the line) */
-export function levels(near: THREE.Object3D, far: THREE.Object3D, dist: number) {
-  const lod = new THREE.LOD();
-  lod.addLevel(near, 0);
-  lod.addLevel(far, dist, 0.1);
-  return lod;
-}
+/** a craft of type kind's two levels, turning where view/near-far.ts says for its gap */
+export const levels = (near: THREE.Object3D, far: THREE.Object3D, kind: CraftType) => new NearFar(near, far, gapOf(kind));
 
 /** a section across the fuselage: at z, its middle at height y (and x, if off the middle), half w wide and half h
  * high, p its roundness (2: an ellipse, higher: boxier) */

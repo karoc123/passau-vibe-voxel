@@ -10,10 +10,9 @@ import { orient, type CraftFrame, type CraftLook, type CraftShow } from '../craf
 // A single-seat fighter on one main float and two under its wing tips (as an A6M2-N), ~9 m long, 9.2 m span, nose +z,
 // the main float's bottom FLOAT_H under the flight's point. Olive over grey, a round dark cowling with a yellow lip
 // and the two MG barrels over it, a low wing, a bubble canopy and the turtle deck behind it: told apart from the white
-// high-wing floatplane at a glance. Near the camera (within NEAR m) with its seams, frame and see-through canopy,
+// high-wing floatplane at a glance. Near the camera with its seams, frame and see-through canopy,
 // further out the same shape coarser and its glass painted on; the propeller turning with a faint disc.
 
-const NEAR = 70;
 const OLIVE = 0x56603f, GREY = 0xa3a8a6, GLASS = 0x2a4250, DARK = 0x26282b, YELLOW = 0xd8a92a, WHITE = 0xe8e8e2, METAL = 0x4a4d52,
   INSIDE = 0x34393f;
 const FLOAT_H = craftOf('fighter').tuning.law.FLOAT_H;
@@ -142,7 +141,7 @@ class FighterLook implements CraftLook<'fighter'> {
 
   constructor() {
     const g = geometry();
-    this.group.add(levels(meshes(g.near), meshes(g.far), NEAR));
+    this.group.add(levels(meshes(g.near), meshes(g.far), 'fighter'));
     // The pilot views the barrels end-on. Broad vertical fins leave a visible silhouette above the cowling.
     const addBurst = (radius: number, length: number, color: number, order: number) => {
       // Keep the flame’s base clear of the solid barrel cap. The mesh remains rooted at the muzzle.

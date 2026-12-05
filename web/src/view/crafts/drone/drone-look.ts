@@ -7,9 +7,8 @@ import type { CraftFrame, CraftLook, CraftShow } from '../craft-look';
 // A 5-inch FPV quad, 0.25 m motor to motor; the origin its middle, nose -z (as its camera looks). Its own pilot sees
 // through its camera, so only others see this: a carbon X frame, the battery strapped on top, the camera in its cage
 // ahead, four motors with their props (orange ahead, grey behind, so that others can tell where it looks), the
-// antenna aft. Near the camera (within NEAR m) in its parts, further out a few boxes.
+// antenna aft. Near the camera in its parts, further out a few boxes.
 
-const NEAR = 12;
 const CARBON = 0x26292b, ORANGE = 0xd4562c, GREY = 0x9aa3a8, METAL = 0x8a9095, BATTERY = 0xd8c040, LENS = 0x101418;
 const MOTORS = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const, ARM = 0.088;
 
@@ -46,7 +45,7 @@ class DroneLook implements CraftLook<'drone'> {
   constructor() {
     this.group.visible = false;
     const g = geometry();
-    this.group.add(levels(mesh(g.near, SOLID), mesh(g.far, SOLID), NEAR));
+    this.group.add(levels(mesh(g.near, SOLID), mesh(g.far, SOLID), 'drone'));
   }
 
   draw(c: CraftView<CoreOf<'drone'>>, { alpha }: CraftFrame) {

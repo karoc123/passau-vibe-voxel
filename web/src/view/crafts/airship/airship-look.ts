@@ -10,12 +10,11 @@ import { placeYXZ, Spin, type CraftFrame, type CraftLook, type CraftShow, type G
 // A small airship (a blimp), nose +z: a cream and canvas striped envelope with teal ends (AIRSHIP_SIZE: its collision
 // shape), four teal fins in a cross at its tail, the gondola hung under it on struts and cables, glazed round the
 // pilot ahead and along the sides, open on its right side (-x) for the launcher's gunner, two pusher engines on
-// outriggers, the landing rails under it. Near the camera (within NEAR m) with its frames, seats, seams and
+// outriggers, the landing rails under it. Near the camera with its frames, seats, seams and
 // see-through glass, further out the same shape coarser, its glass painted on.
 
 const S = AIRSHIP_SIZE;
 const AT = mountOf(SEATS.craft.airship, { role: 'passenger', index: 0 })!.at;
-const NEAR = 110;
 const TEAL = 0x2a766d, CREAM = 0xf0dec0, CANVAS = 0xe2cca2, DARK = 0x282f33, METAL = 0x87938c, GLASS = 0x5d8f99,
   INSIDE = 0x3a4042, RED = 0xb0352a;
 const TINT = new THREE.MeshStandardMaterial({ color: 0x8dbdc7, roughness: 0.15, transparent: true, opacity: 0.32, depthWrite: false });
@@ -131,7 +130,7 @@ class AirshipLook implements CraftLook<'airship'> {
     const g = geometry(), near = meshes(g.near, TINT), far = meshes(g.far);
     near.add(mesh(g.envelope, CLOTH));
     far.add(mesh(g.farEnvelope, CLOTH));
-    this.group.add(levels(near, far, NEAR));
+    this.group.add(levels(near, far, 'airship'));
     for (const sx of [-1, 1]) {
       // (pushers: their spinners aft)
       const fan = new THREE.Group(), b = mesh(blades(), SOLID);

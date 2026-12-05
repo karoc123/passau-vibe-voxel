@@ -10,14 +10,12 @@ import {
 } from './near-parts';
 import { NEAR_TRUCKS } from './near-trucks';
 
-// The traffic's finer looks, drawn instead of a type's boxes (sim/vehicles.ts model) near the camera: within NEAR_R m,
-// at most NEAR_CARS of a type at once (the rest keep the boxes). The same size as the boxes (its roof as high: a
+// The traffic's finer looks, drawn instead of a type's boxes (sim/vehicles.ts model) near the camera: within the
+// distance view/near-far.ts gives its gap to them, the nearest NEAR_CARS of a type at once (the rest keep the boxes). The same size as the boxes (its roof as high: a
 // walker stands on the boxes' top), its wheels where the physics has them. Opened (a player in it): the panes see-through
 // and the cabin's inside drawn.
 
-/** m from the camera within which a type with a finer look is drawn with it (on every device: a car's triangles grow
- * with the cars near, not with the traffic) */
-export const NEAR_R = 45;
+/** (on every device: a type's triangles grow with the cars near, not with the traffic) */
 export const NEAR_CARS = 40;
 
 const lamp = (k: Parts, role: Role, w: number, h: number, x: number, y: number, z: number, c = 0xffffff) => {

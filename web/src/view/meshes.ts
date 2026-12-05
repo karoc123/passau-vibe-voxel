@@ -7,6 +7,7 @@ import type { VehicleId } from '../sim/contract/ids';
 import { FIGURE_SCALE } from '../sim/figure';
 import { uploadAttributePrefix } from '../util';
 import { NEAR_CARS, NEAR_LOOKS } from './near-cars';
+import { gapOf } from './near-far';
 export { MAX_BIKES, MAX_PEOPLE };
 
 function box(w: number, h: number, l: number, x: number, y: number, z: number, hex?: number) {
@@ -186,8 +187,9 @@ export class LifeMeshes {
   readonly vehicles = {} as Record<VehicleId, VehicleMeshes>;
   // the same with the cabin seen into (OPEN_CARS each)
   readonly open = {} as Record<VehicleId, OpenMeshes>;
-  /** the types with a finer look near the camera (view/near-cars.ts), closed and opened */
-  readonly near: Partial<Record<VehicleId, { closed: VehicleMeshes; open: OpenMeshes }>> = {};
+  /** the types with a finer look near the camera (view/near-cars.ts), closed and opened, and the gap between it and
+   * the boxes (view/near-far.ts) */
+  readonly near: Partial<Record<VehicleId, { closed: VehicleMeshes; open: OpenMeshes; gap: number }>> = {};
   readonly body: THREE.InstancedMesh;
   readonly dark: THREE.InstancedMesh;
   readonly head: THREE.InstancedMesh;
@@ -204,7 +206,7 @@ export class LifeMeshes {
     for (const id of VEHICLE_IDS) {
       this.vehicles[id] = typeMeshes(id, 'far', false, MAX_CARS, mats);
       this.open[id] = typeMeshes(id, 'far', true, OPEN_CARS, mats);
-      if (NEAR_LOOKS[id]) this.near[id] = { closed: typeMeshes(id, 'near', false, NEAR_CARS, mats), open: typeMeshes(id, 'near', true, OPEN_CARS, mats) };
+      if (NEAR_LOOKS[id]) this.near[id] = { closed: typeMeshes(id, 'near', false, NEAR_CARS, mats), open: typeMeshes(id, 'near', true, OPEN_CARS, mats), gap: gapOf(id) };
     }
     ({ body: this.body, dark: this.dark, head: this.head, tail: this.tail } = this.vehicles.car);
     const P = MAX_PEOPLE + MAX_BIKES;

@@ -9,10 +9,9 @@ import { placeYXZ, type CraftFrame, type CraftLook, type CraftShow, type GunLook
 // it: a long rounded cabin (a superellipsoid cut into its belly, its walls, its glass and its roof), two engines side
 // by side on the roof, a long boom, a swept fin with the tail rotor on its left, the skids. Its doors stand slid back;
 // each door's MG sits a little ahead of and under the gunner's eyes (sim/seats.ts), so that it does not stand in the
-// gunner's view, and turns with their aim. Near the camera (within NEAR m) with its seams, seats, frames and
+// gunner's view, and turns with their aim. Near the camera with its seams, seats, frames and
 // see-through glass, further out the same shape coarser, its glass and its doorways painted on.
 
-const NEAR = 80;
 const OLIVE = 0x4f5a37, DARK_OLIVE = 0x39422a, DARK = 0x23282a, METAL = 0x4a5257, GLASS = 0x2a3a30, INSIDE = 0x30352c,
   YELLOW = 0xd8c040, SAND = 0x8a8460;
 const TINT = new THREE.MeshStandardMaterial({ color: GLASS, roughness: 0.15, transparent: true, opacity: 0.35, depthWrite: false });
@@ -172,7 +171,7 @@ class GunshipLook implements CraftLook<'gunship'> {
     this.rotor.add(mesh(rotor(), SOLID));
     this.tailRotor.position.set(0.18, 1.9, -8.6);
     this.tailRotor.add(mesh(tailRotor(), SOLID));
-    this.group.add(levels(meshes(g.near, TINT), meshes(g.far), NEAR), this.rotor, this.tailRotor);
+    this.group.add(levels(meshes(g.near, TINT), meshes(g.far), 'gunship'), this.rotor, this.tailRotor);
     // red on the left (+x: the nose is +z), green on the right, the beacons on the roof and under the belly, white aft
     this.lamps.add(0xff2a1a, 1.42, 0.95, -7.6).add(0x22ff55, -1.42, 0.95, -7.6).add(0xffffff, 0, 1.0, -8.75)
       .add(0xff2a1a, 0, 1.62, -1.4, 'strobe').add(0xff2a1a, 0, -0.84, -0.5, 'strobe');

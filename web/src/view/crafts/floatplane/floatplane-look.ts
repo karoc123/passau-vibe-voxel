@@ -8,11 +8,10 @@ import { orient, type CraftFrame, type CraftLook, type CraftShow } from '../craf
 
 // A high-wing four-seater on floats (as a Cessna 172 on floats), 7 m long, 9 m span, nose +z, the floats' bottoms
 // FLOAT_H under the flight's point. White with a blue cheat line, its cabin a box with rounded corners glazed all
-// round between the sill and the roof, the wing on the roof on two struts a side. Near the camera (within NEAR m) with
+// round between the sill and the roof, the wing on the roof on two struts a side. Near the camera with
 // its door seams, frames, seats and see-through windows, further out the same shape coarser, its glass painted on;
 // the propeller turning with a faint disc.
 
-const NEAR = 70;
 const WHITE = 0xf2f2ee, BLUE = 0x1f4f9a, GLASS = 0x2a4250, DARK = 0x2a2c30, FLOAT = 0xd8d8d2, RED = 0xb02a22, METAL = 0x6a6f76,
   INSIDE = 0x3a3f45;
 const FLOAT_H = PLANE.FLOAT_H;
@@ -144,7 +143,7 @@ class FloatplaneLook implements CraftLook<'floatplane'> {
 
   constructor() {
     const g = geometry();
-    this.group.add(levels(meshes(g.near), meshes(g.far), NEAR));
+    this.group.add(levels(meshes(g.near), meshes(g.far), 'floatplane'));
     this.prop.add(mesh(blades(), SOLID), disc(0.95));
     this.prop.position.set(PROP.x, PROP.y, PROP.z);
     this.group.add(this.prop);
