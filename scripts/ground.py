@@ -694,11 +694,11 @@ def grade(ctx):
     off_bridge = ~ndimage.binary_dilation(bm, np.ones((3, 3), bool))
     # (the terrain model drops with a bridge often metres before the way's end node, under the abutment or the last
     # metres of the embankment the surface model still sees: as samples they pulled a track's level 3 m down under
-    # the deck's end before the Steinbachbruecke, -1988, 758, and the trains ran in under the deck)
-    near_end = np.zeros((D, W), np.uint8)
-    ctx.burn(near_end, [(Point(p_).buffer(T["bh_seed"]), 1) for p_ in sorted(way_ends(
-        osm, lambda t_: on_bridge(t_) and (t_.get("highway") or t_.get("railway"))))])
-    off_bridge &= ~((near_end > 0) & (ctx.dsm_low(5, "median") - h0 >= T["gr_end_dip"]))
+    # the deck's end before the Steinbachbruecke, -1988, 758, and the trains ran in under the deck). Only on the way
+    # that ends there: one passing under the deck by its end has the deck in the surface model over it, and its samples
+    # under it dropped, the street Voglau (7445, 3584) was graded 2 m under the ground its cells beside the deck keep
+    bridge_ends = way_ends(osm, lambda t_: on_bridge(t_) and (t_.get("highway") or t_.get("railway")))
+    dip = ctx.dsm_low(5, "median") - h0 >= T["gr_end_dip"]
     to, lo, hi = np.full((D, W), np.nan), np.full((D, W), np.inf), np.full((D, W), -np.inf)
 
     def smooth(h, size, fn):
@@ -738,6 +738,9 @@ def grade(ctx):
         for i0, i1 in zip(cut[::2], cut[1::2]):
             r_, c_ = q[i0:i1, 1].astype(int), q[i0:i1, 0].astype(int)
             hs, use = h0[r_, c_], off_bridge[r_, c_]
+            for e_ in (l_.coords[0], l_.coords[-1]):
+                if _node(e_) in bridge_ends:
+                    use = use & ~(dip[r_, c_] & (np.hypot(*(q[i0:i1] - e_).T) <= T["bh_seed"]))
             if use.any() and not use.all():
                 k_ = np.arange(len(hs))
                 hs = np.where(use, hs, np.interp(k_, k_[use], hs[use]))
@@ -1140,6 +1143,16 @@ def _test():
           "to the end, not pulled down under the deck (the cells it leaves are the bridgehead's to lift)",
           fin[:80].all() and (np.round(lv[fin]) == 12).all() and np.nanmax(np.abs(lv - 12)) < 0.3
           and (dtm[100, 12:100][~fin] < 9).all(), np.round(lv[60:], 2).tolist())
+
+    # a street at 12 m passing 3 m off a railway bridge's end (the deck at 18 m reaching over it), its ground rising to
+    # 13.6 m under the deck for 16 m (synthetic): the street keeps its own ground there, as the cells beside it do
+    dtm = np.where((cols >= 92) & (cols < 108) & (rows >= 96) & (rows < 106), 13.6, 12.0)
+    c = ctx_of(dtm, np.where((cols >= 90) & (cols < 110) & (rows < 102), 18.0, dtm), np.full((200, 200), 5), lines=[
+        (1, {"highway": "residential"}, LineString([(10, 100.5), (190, 100.5)])),
+        (2, {"railway": "rail", "bridge": "yes", "layer": "1"}, LineString([(100, 0), (100, 97.5)]))])
+    g = grade(c)
+    check("a street passing by a bridge's end keeps its own ground's level there, not one from beyond the deck",
+          (g[100, 96:104] == 14).all(), g[100, 88:112].tolist())
 
     # a road on the ground at 8 m under a bridge 12 m wide whose deck (17 m) the terrain model kept as ground
     dtm = np.full((200, 200), 8.0)

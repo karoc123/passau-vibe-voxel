@@ -135,7 +135,7 @@ for (const [name, ways] of Object.entries(UNDER)) {
 // line flat on its ground in a plain entry (the ground's snow, not a road's slush), and the station's node, its tracks
 // and streets, in one draw call of at most STATION_TRIS triangles.
 {
-  const RAIL_NEAR = 3, COACH_UP = 4, ON_TRACK = 1.5, STEP = 0.5, STATION_TRIS = 10000;
+  const RAIL_NEAR = 3, COACH_UP = 4, LEVEL_OFF = 0.15, LEVEL_SHARE = 0.9, ON_TRACK = 1.5, STEP = 0.5, STATION_TRIS = 10000;
   const { unpackTraffic } = await load('sim/traffic-pack.ts'), { Timetable } = await load('sim/coaches.ts');
   const { W, src } = await nodeWorld(), meta = readMeta();
   const { Streets, RAIL_H, PITCH_LIFT, BARRIER, WALL_DROP } = await load('streets.ts'), { makeUniforms } = await load('voxelMaterial.ts');
@@ -323,7 +323,7 @@ for (const [name, ways] of Object.entries(UNDER)) {
   const unbuilt = (x, r, y) => bridgeCells.has(rc(x, r)) && W.deckTop(x, r) === null && railAt(x, r, RAIL_NEAR, (g) => g < y);
   let gaps = 0;
   const off = [], grid = new Map(), cell = (x, z) => Math.floor(x / 2) * 65536 + Math.floor(z / 2), P = { x: 0, y: 0, z: 0 };
-  let metres = 0;
+  let metres = 0, level = 0;
   for (const [i, t] of tracks.entries()) {
     const e = prepPath({ p: t.p.map((q) => [q[0], q[1], q[2]]) });
     for (let d = 0; d <= e.L; d += 1) {
@@ -337,11 +337,15 @@ for (const [name, ways] of Object.entries(UNDER)) {
       const why = !W.inside(P.x, P.y) ? 'off the built map' : gap ? 'over a bridge with no deck seen, its rail on the ground under it' : !rail_ ? 'no rail'
         : W.blocked(P.x, P.y, Math.ceil(P.z), P.z + COACH_UP) ? 'no room' : null;
       if (why) off.push(`track ${i} at ${d} m, ${P.x.toFixed(0)},${P.y.toFixed(0)},${P.z.toFixed(0)}: ${why}`);
+      // (the coaches stand at the track's level: a rail half a metre off it put them into the rails or over them, the
+      // graded bed's cap drawn at its made level while the tracks took the voxel level under it)
+      if (W.inside(P.x, P.y) && railAt(P.x, P.y, ON_TRACK, (g) => Math.abs(g - P.z) <= LEVEL_OFF)) level++;
     }
   }
   if (verbose) for (const o of off) console.log(`  ${o}`);
   check(tracks.length > 0 && !off.length, `trains: ${tracks.length} tracks, ${metres} m, every metre on a drawn rail (within ${RAIL_NEAR} m) on the built map with ${COACH_UP} m free over it${gaps ? ` (${gaps} m over a bridge with no deck seen)` : ''}`
     + (off.length ? ` -- ${off.length} m not: ${off.slice(0, 6).join('; ')}` : ''));
+  check(level >= LEVEL_SHARE * metres, `trains: ${level} m of ${metres} m at the level of a drawn rail beside them (within ${LEVEL_OFF} m; at least ${LEVEL_SHARE * 100} %)`);
   const table = new Timetable(tracks), away = [];
   let coaches = 0;
   for (let t = 0; t < 3 * 1800; t += STEP) for (const c of table.coaches(t, 12)) {

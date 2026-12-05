@@ -1,6 +1,7 @@
 """Road + pedestrian graphs with real signal positions for the live simulation (web/src/sim/life.ts).
 
-Output traffic.json (its polylines packed: trafficpack.py), coordinates in grid metres (x = col, y = row) with z = walking/driving surface voxel level.
+Output traffic.json (its polylines packed: trafficpack.py), coordinates in grid metres (x = col, y = row) with z = walking/driving surface voxel level (a track's: the made
+level of its graded bed to the decimetre, where it has one).
 - roads: directed edges between junctions (OSM ways split at shared nodes), lanes per direction, speed,
   optional stop line {s, ctrl, axis} for traffic signals (OSM highway=traffic_signals + traffic_signals:direction)
 - ctrls: signal controllers = signal nodes clustered per junction (<= 45 m); each runs a two-axis cycle
@@ -33,11 +34,14 @@ _T = Transformer.from_crs(4326, CRS, always_xy=True)
 REACH = 6
 
 
-def fit(p, offs, vol, solid, W, D, step=0.5, decks=False, rise_ahead=True):
+def fit(p, offs, vol, solid, W, D, step=0.5, decks=False, rise_ahead=True, made=None):
     """a path's heights onto the voxels as drawn: every 0.5 m, across the offsets the bodies use, the free level over
     the drawn surface nearest the path's own height (a deck, not the street under it); the highest across, then over
-    1 m along, so a body rises before a step instead of cutting into it. Returns the points (the path's corners and
-    where the height changes), metres lifted, and the longest run in metres where some offset has no free level (in a wall)."""
+    1 m along, so a body rises before a step instead of cutting into it. made: the made levels the caps draw where
+    ground.grade made a bed (data/surface.npz rsrc, NaN elsewhere), taken to the decimetre where the path's level is
+    their voxels' (the rails lie on the cap, up to half a metre off the voxel level under it). Returns the points (the
+    path's corners and where the height changes), metres lifted, and the longest run in metres where some offset has
+    no free level (in a wall)."""
     P = np.array(p, float)
     seg = np.hypot(*np.diff(P[:, :2], axis=0).T)
     cum = np.concatenate([[0], np.cumsum(seg)])
@@ -100,13 +104,18 @@ def fit(p, offs, vol, solid, W, D, step=0.5, decks=False, rise_ahead=True):
     deck = (hi > best) & (hi - best <= 9) & solid[vol[zh - 1, r0, c0]] & ~solid[vol[zh, r0, c0]] & ~solid[vol[zh + 1, r0, c0]]
     best = np.where(deck, hi, best)
     zf = maximum_filter1d(best, 5) if rise_ahead else best
+    if made is not None:
+        m = np.asarray(made[r0, c0], float)
+        with np.errstate(invalid="ignore"):
+            zf = np.where(np.isfinite(m) & (np.round(m) == zf), np.round(m, 1), zf)
     run = longest = 0
     for b in blocked:
         run = run + 1 if b else 0
         longest = max(longest, run)
     corner = np.isin(s, cum)
     change = np.r_[True, zf[1:] != zf[:-1]] | np.r_[zf[:-1] != zf[1:], True]
-    out = [[round(float(a), 1), round(float(b), 1), int(h)] for a, b, h, m in zip(x, y, zf, corner | change) if m]
+    out = [[round(float(a), 1), round(float(b), 1), round(float(h), 1) if made is not None else int(h)]
+           for a, b, h, m in zip(x, y, zf, corner | change) if m]
     return out, int((zf > z0 + 0.5).sum() * step), longest * step
 
 
@@ -989,9 +998,10 @@ def train_tracks(osm, note, carved=frozenset(), floor=None):
     return trains
 
 
-def fit_to_volume(roads, trains, peds, shifted_edges, vol, solid, csolid, surf, g, note):
+def fit_to_volume(roads, trains, peds, shifted_edges, vol, solid, csolid, surf, g, note, made=None):
     """every path onto the finished volume: the lanes moved sideways onto the carriageway as drawn (place_lanes, with
-    csolid), then roads, trains and footpaths fitted to the surface (fit); a road's dead end at a tunnel portal
+    csolid), then roads, trains and footpaths fitted to the surface (fit), the trains to the made level of a graded
+    bed too (made: the coaches stand on the rails, which lie on its cap); a road's dead end at a tunnel portal
     trimmed. Returns the footpath edges kept (one mapped through a wall is dropped)."""
     n_lift = 0
     deg = Counter([e["a"] for e in roads] + [e["b"] for e in roads])
@@ -1013,7 +1023,7 @@ def fit_to_volume(roads, trains, peds, shifted_edges, vol, solid, csolid, surf, 
             if len(p_) >= 2 and length(p_) > 3:
                 e["p"], e["L"] = p_, round(length(p_), 1)
     for tr in trains:
-        p_, lift, _ = fit(tr["p"], (-1.2, 0.0, 1.2), vol, solid, W, D, decks=True)
+        p_, lift, _ = fit(tr["p"], (-1.2, 0.0, 1.2), vol, solid, W, D, decks=True, made=made)
         if len(p_) != len(tr["p"]):  # the stops are arc lengths: they hold as long as the path's corners do
             L_ = length(p_)
             for v in tr["svc"]:
@@ -1049,11 +1059,12 @@ def fit_to_volume(roads, trains, peds, shifted_edges, vol, solid, csolid, surf, 
 
 
 def build(g, nd_mean, note, surf=None, water=None, vol=None, solid=None, csolid=None, open_cut=frozenset(), bored=None,
-          walked=None):
+          walked=None, made=None):
     """surf: (D, W) uint8, 1 = carriageway, 2 = track bed (rails); used to validate OSM lane counts against the paving.
     nd_mean: height of the walking/driving surface above the ground where it is a bridge deck (voxelize.py passes the
     deck height: the lowest surface around, not the cars or cable stays the survey flight caught on it).
     vol, solid: the finished volume and which palette ids bear weight; every path is then fitted to it (fit).
+    made: ground.grade's made levels (data/surface.npz rsrc), for the trains' heights on a graded bed (fit).
     open_cut: the ids of the layer -1 ways open to the sky, not tunnels (voxelize.py: ground.open_cut).
     bored: (floor, ids) over the whole map: the bored floor (tunnels.Bored.floor, -1 elsewhere) and the ids of the ways
     bored (tunnels.plan); walked: underpass.Walked over the whole map (the carved walking levels, the ways walked, the
@@ -1079,7 +1090,7 @@ def build(g, nd_mean, note, surf=None, water=None, vol=None, solid=None, csolid=
     trains = train_tracks(osm, note, bore_ids, floor)
 
     if vol is not None:
-        peds = fit_to_volume(roads, trains, peds, shifted_edges, vol, solid, csolid, surf, g, note)
+        peds = fit_to_volume(roads, trains, peds, shifted_edges, vol, solid, csolid, surf, g, note, made)
     pxy = {i: osm.nodes[n] for n, i in pidx.items()}
     join_bike_ways(peds, pn, note, pxy, (lambda p: fit(p, (0.0,), vol, solid, W, D)[2] <= 2) if vol is not None else None)
 
