@@ -31,11 +31,13 @@ install_hook() {
   printf '#!/bin/sh\nh="$(git rev-parse --show-toplevel)/web/tools/pre-commit.sh"\n[ -x "$h" ] && exec "$h"\nexit 0\n' > "$hook"
   chmod +x "$hook"
 }
-# Every process whose cwd lies inside $1, by pid: a worktree's vite, Chrome, gates and builds, and nothing else.
+# Every process whose cwd lies inside $1, by pid, but the caller and its parents: a worktree's vite, Chrome, gates
+# and builds, and nothing else.
 reap() {
-  local d="$1" pid cwd n=0
+  local d="$1" pid cwd n=0 mine=" " q=$$
+  while [ "$q" -gt 1 ]; do mine="$mine$q "; q="$(awk '{print $4}' "/proc/$q/stat")"; done
   for p in /proc/[0-9]*; do
-    pid="${p#/proc/}"; [ "$pid" = $$ ] && continue
+    pid="${p#/proc/}"; case "$mine" in *" $pid "*) continue ;; esac
     cwd="$(readlink "$p/cwd" 2>/dev/null)" || continue
     case "$cwd/" in "$d"/*) kill "$pid" 2>/dev/null && n=$((n + 1)) ;; esac
   done
