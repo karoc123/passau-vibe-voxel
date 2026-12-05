@@ -176,6 +176,8 @@ export class WorldSim {
   private phys: LifePhysics | null = null;
   // what a shot flies through (setWorld)
   private voxels: VoxelRay | null = null;
+  // whether the world's column at (x, z) is loaded (without: no way to tell, taken as in)
+  private columnIn: ((x: number, z: number) => boolean) | null = null;
   // what a walker carried on a roof is kept out of (setWorld; none: carried anywhere)
   private walls: (Walls & Ground) | null = null;
   private loading: Promise<LifePhysics> | null = null;
@@ -456,7 +458,8 @@ export class WorldSim {
       },
     });
     if (opts.stands && opts.crafts) this.stands = this.makeStands(opts.crafts, opts.standSpots ?? null);
-    this.loot = new Loot({ peds: this.traffic.net.peds, floor: (x, z, top) => this.ground?.support(x, z, top) });
+    // (a ground not yet loaded answers 0: the floor waits for its column)
+    this.loot = new Loot({ peds: this.traffic.net.peds, known: (x, z) => this.columnIn?.(x, z) ?? true, floor: (x, z, top) => this.ground?.support(x, z, top) });
     this.loot.density = opts.loot ?? 0;
   }
 
@@ -469,6 +472,7 @@ export class WorldSim {
   /** the world the agents stand on and the boats float on (world.ts World) */
   setWorld(ground: (Ground & Partial<Walls>) | null, water: (WaterColumns & Partial<Pick<World, 'waterLevel' | 'hasColumn'>>) | null = null, voxels: VoxelRay | null = null) {
     this.voxels = voxels;
+    this.columnIn = water?.hasColumn ? water.hasColumn.bind(water) : null;
     this.walls = ground?.blocked ? ground as Walls & Ground : null;
     this.traffic.ground = ground;
     this.traffic.water = water;

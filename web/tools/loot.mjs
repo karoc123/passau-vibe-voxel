@@ -6,6 +6,8 @@
 // it, the old one put down there; a spot emptied fills again only once no player is near. A supply drop called by a
 // player's request (sim/supply-drop.ts, view/supply-drop-view.ts): its plane passes over the spot, its crate comes down
 // slowly under its canopy onto the floor there, smoke rises off it, its load lies beside it and a player takes it.
+// A walk along a hilly footway whose ground comes in late: what the page draws lies on the floor, all the host holds
+// near, at the rate set in one place (sim/loot.ts PER_100M).
 // usage (in web/): node tools/loot.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink } from './lib.mjs';
@@ -176,5 +178,51 @@ tick(2);
 const bk = B.kit();
 check(!!strong && bk?.held[0] === strong.item && bk.bandages === 2 && bk.rounds.find(([id]) => id === strong.item)?.[2] > 0 &&
   !lying().some((s) => load.includes(s)), `walked over, the player takes the ${strong?.item}, its rounds and the bandages: none left lying`);
+
+// A walk through a hilly town whose ground comes in late, as a page's host loads it (core/tile-world.ts: a column not
+// yet in reads as height 0): a car passes along the footway first (its focus only, nothing held), then a player walks
+// it. What the page draws: every item on the floor under it, as many as the host holds within the page's reach, and
+// along the footway at the rate set in one place (sim/loot.ts PER_100M).
+{
+  const { PER_100M } = await imp('src/sim/loot.ts');
+  const HZ = 40, X0 = 10, X1 = 1400, CELL = 32, LATE = 30;
+  const ground = (x) => 20 + 10 * Math.sin(x / 80);
+  const hills = () => ({ roads: [], ctrls: [], peds: [{ p: Array.from({ length: (X1 - X0) / 10 + 1 }, (_, i) => [X0 + 10 * i, HZ, ground(X0 + 10 * i)]), a: 0, b: 1, w: 2 }] });
+  // (a column asked for is in LATE ticks later)
+  let now = 0;
+  const asked = new Map(), cell = (x, z) => `${Math.floor(x / CELL)}_${Math.floor(z / CELL)}`;
+  const isIn = (x, z) => { const k = cell(x, z); if (!asked.has(k)) asked.set(k, now); return now - asked.get(k) >= LATE; };
+  const late = { surface: (x, z) => (isIn(x, z) ? ground(x) : 0), support: (x, z) => (isIn(x, z) ? ground(x) : 0), hasColumn: isIn,
+    raycast: () => Infinity, waterColumn: () => ({ water: -1 }) };
+  const hsim = new WorldSim(hills(), { loot: 1 });
+  hsim.setWorld(late, late, late);
+  const hs = new SimServer(hsim, null, { nodes: () => [], ready: async () => () => {} });
+  const link = sessionLink(hs.connect('w')), W = new MirrorSimClient(new CloneLink(link), hills(), null, hello(null));
+  const step = () => { now++; W.update(STEP); hs.update(STEP); link.deliver(); };
+  for (let x = X0; x <= X1; x += 1) { W.send({ kind: 'view', view: { focus: { x, z: HZ } } }); step(); }
+  const wv = new LootView(new THREE.Scene(), W), drawn = new Map(), buried = [], short = [];
+  const sizes = new THREE.Vector3(), b3 = new THREE.Box3();
+  for (let x = X0; x <= X1; x += 0.25) {
+    W.send({ kind: 'view', view: { focus: { x, z: HZ } } });
+    W.send({ kind: 'request', request: { kind: 'walk', pose: { x, y: ground(x), z: HZ, h: 0, moving: true } } });
+    step();
+    if (Math.round(x * 4) % 40) continue;
+    wv.update();
+    const held = [...hsim.loot.near(x, HZ, 60)].length;
+    if (wv.group.children.length !== held) short.push(`${held} held, ${wv.group.children.length} drawn at x ${x}`);
+    for (const o of wv.group.children) {
+      const p = o.position, k = `${p.x.toFixed(2)},${p.z.toFixed(2)}`;
+      if (drawn.has(k)) continue;
+      o.updateMatrixWorld(true);
+      b3.setFromObject(o).getSize(sizes);
+      drawn.set(k, p.y);
+      if (Math.abs(p.y - ground(p.x)) > 0.02 || b3.isEmpty() || Math.max(sizes.x, sizes.z) < 0.1) buried.push(`${k} at ${p.y.toFixed(2)} (floor ${ground(p.x).toFixed(2)})`);
+    }
+  }
+  check(!buried.length && drawn.size > 0, `a page walking a hilly footway whose ground came in late draws each of ${drawn.size} items on the floor under it${buried.length ? `: ${buried.length} not, ${buried.slice(0, 3).join('; ')}` : ''}`);
+  check(!short.length, `it draws all the host holds within its reach at every step${short.length ? `: ${short.slice(0, 3).join('; ')}` : ''}`);
+  const rate = (100 * drawn.size) / (X1 - X0);
+  check(rate > 0.7 * PER_100M && rate < 1.4 * PER_100M, `walking it, the page meets ${rate.toFixed(2)} items per 100 m (the rate set: ${PER_100M})`);
+}
 
 if (fail.length) process.exit(1);
