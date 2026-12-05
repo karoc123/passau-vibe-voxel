@@ -36,7 +36,7 @@ from scipy.spatial import cKDTree
 from aoi import BASE, C0, CX, CY, D, MAP_D, MAP_W, MC0, MR0, R0, RIVER_LEVEL, RIVER_STRETCHES, W, river_level
 from aoi import BOXES as _BOXES, CORE as _RCORE
 import constants as K  # (the ground colours, the ground classes)
-from constants import (M_BRONZE, M_CAR, M_CLASSIC, M_CLOCK, M_CONCRETE, M_FLOODLIT, M_GLASS, M_GRASS, M_JET, M_LAMP,
+from constants import (M_BRONZE, M_CLASSIC, M_CLOCK, M_CONCRETE, M_FLOODLIT, M_GLASS, M_GRASS, M_JET, M_LAMP,
                        M_LEAF, M_MARK, M_METAL, M_ROOF, M_SIGN, M_SOIL, M_SOLID, M_TENEMENT, M_WALL, M_WATER, M_WOOD)
 import aoi
 import airfields
@@ -585,8 +585,6 @@ def ground_classes(ctx):
         gcol[_fm] = _fk[_fm]
         note("farmland cells by the ortho (crop / ploughed / straw):",
              [int((_fm & (_fk == C[k])).sum()) for k in ("grass", "dirt")], int((_fm & np.isin(_fk, [C["stubble"], C["stubble2"]])).sum()))
-    parking_mask = np.zeros((D, W), np.uint16)
-    burn(parking_mask, [(geom, 1) for geom, _ in hard])
 
     # ortho says grass where OSM is silent (cross-check, only on default paving cells, low & green)
     ortho_grass = (gcol == C["paving"]) & (exg > 0.09) & (nd_mean < 0.8)
@@ -1041,7 +1039,7 @@ def ground_classes(ctx):
                      bridge_lines=bridge_lines, bridge_road_polys=bridge_road_polys,
                      bridge_roads=bridge_roads, bridge_shapes=bridge_shapes, bridge_ways=bridge_ways,
                      cycle_shapes=cycle_shapes, explicit=explicit, foot_shapes=foot_shapes, gcol=gcol,
-                     is_road=is_road, lit_ground_ways=lit_ground_ways, parking_mask=parking_mask,
+                     is_road=is_road, lit_ground_ways=lit_ground_ways,
                      rail_beds=rail_beds, rail_m=rail_m, road_lines=road_lines, splash_pads=splash_pads, tn=tn,
                      tn_cover=tn_cover)
 
@@ -3199,7 +3197,7 @@ def _knn(pts, q, k):
 
 def furniture(ctx):
     """Fountains, planted beds and street furniture (lamps, benches, shelters, flagpoles); the lamps by the bridge
-    ways wait for the decks (bridges, piers_vehicles)."""
+    ways wait for the decks (bridges, piers)."""
     (bmask, bridge_shapes, cycle_shapes, foot_shapes, g, gcol, grave_stones, is_road, lit_ground_ways, osm, rail_m,
      splash_pads, vol) = (
         ctx.bmask, ctx.bridge_shapes, ctx.cycle_shapes, ctx.foot_shapes, ctx.g, ctx.gcol, ctx.grave_stones, ctx.is_road,
@@ -3740,15 +3738,13 @@ def bridges(ctx):
                      deck_lay=deck_lay, deck_own=deck_own, g=g, is_road=is_road, water_=water_)
 
 
-def piers_vehicles(ctx):
-    """The bridges' piers and the lamps by their ways; the cars frozen from the surface model and the ortho."""
-    (LAMP_KEYS, SACRED, bmask, bridge_area, bridge_lamps, bridge_roads, bridge_ways, cellcol, deck, deck_col,
-     deck_h, deck_lay, g, is_road, kerb_near, lamp_xy, lamps, nd_max, nd_mean, osm, parking_mask, render, topi,
-     veg, vol, water_) = (
-        ctx.LAMP_KEYS, ctx.SACRED, ctx.bmask, ctx.bridge_area, ctx.bridge_lamps, ctx.bridge_roads,
-        ctx.bridge_ways, ctx.cellcol, ctx.deck, ctx.deck_col, ctx.deck_h, ctx.deck_lay, ctx.g, ctx.is_road,
-        ctx.kerb_near, ctx.lamp_xy, ctx.lamps, ctx.nd_max, ctx.nd_mean, ctx.osm, ctx.parking_mask, ctx.render,
-        ctx.topi, ctx.veg, ctx.vol, ctx.water_)
+def piers(ctx):
+    """The bridges' piers and the lamps by their ways."""
+    (LAMP_KEYS, SACRED, bmask, bridge_area, bridge_lamps, bridge_roads, bridge_ways, deck, deck_col, deck_h, deck_lay, g,
+     is_road, kerb_near, lamp_xy, lamps, nd_max, nd_mean, osm, render, topi, vol, water_) = (
+        ctx.LAMP_KEYS, ctx.SACRED, ctx.bmask, ctx.bridge_area, ctx.bridge_lamps, ctx.bridge_roads, ctx.bridge_ways,
+        ctx.deck, ctx.deck_col, ctx.deck_h, ctx.deck_lay, ctx.g, ctx.is_road, ctx.kerb_near, ctx.lamp_xy, ctx.lamps,
+        ctx.nd_max, ctx.nd_mean, ctx.osm, ctx.render, ctx.topi, ctx.vol, ctx.water_)
     # ---------------------------------------------------------------- bridges: piers, trusses, girders, railings, cables
     bridgeworks.build(vol, g, deck, deck_h, deck_lay, bmask, water_, osm, bridge_ways, pal, C, burn, on_bridge,
                   ctx.GCTX.corridor_clear, note)
@@ -3819,42 +3815,6 @@ def piers_vehicles(ctx):
                 lamp_xy = np.vstack([lamp_xy, [c, r]])
                 n_bl += 1
     note("inferred lamps on bridge decks (OSM has almost none):", n_bl)
-
-    # ---------------------------------------------------------------- vehicles frozen from the surface model + ortho
-    # only parked cars stay frozen; cars caught mid-carriageway by the survey flight are replaced by the live simulation
-    veh = (~bmask) & (~veg) & (parking_mask > 0) & (nd_mean > 1.1) & (nd_mean < 4.2)
-    lab, n = ndimage.label(veh)
-    objs = ndimage.find_objects(lab)
-    n_cars = n_bus = 0
-    for i, sl in enumerate(objs, 1):
-        m = lab[sl] == i
-        area = int(m.sum())
-        if area < 4 or area > 70:
-            continue
-        rr, cc = np.nonzero(m)
-        rr, cc = rr + sl[0].start, cc + sl[1].start
-        hmean = float(nd_mean[rr, cc].mean())
-        col = np.median(cellcol[rr, cc], axis=0)
-        hsv = list(colorsys.rgb_to_hsv(*(col / 255)))
-        hsv[1] = min(1, hsv[1] * 1.4)
-        hsv[2] = min(1, hsv[2] * 1.1)
-        col = tuple(int(v * 255) for v in colorsys.hsv_to_rgb(*hsv))
-        idx = pal(col, M_CAR, q=16)
-        big = area > 22 and hmean > 2.4
-        z0 = g[rr, cc]
-        vol[z0, rr, cc] = idx
-        if big:
-            vol[z0 + 1, rr, cc] = idx
-            vol[z0 + 2, rr, cc] = pal((235, 235, 235), M_CAR)
-            n_bus += 1
-        else:
-            # cabin: inner cells only
-            er = ndimage.binary_erosion(m)
-            r2, c2 = np.nonzero(er)
-            if len(r2):
-                vol[g[r2 + sl[0].start, c2 + sl[1].start] + 1, r2 + sl[0].start, c2 + sl[1].start] = pal((60, 72, 86), M_GLASS)
-            n_cars += 1
-    note("vehicles from LiDAR:", n_cars, "cars,", n_bus, "buses/trams/trucks")
 
     # churches' walls are the plain classic material (no grid of office storeys): without windows of their own they read
     # as blank blocks. Tall windows on every straight outer edge, a second
@@ -4142,7 +4102,7 @@ def qa_lists(ctx):
     # off the deck mask, on a bridge way (a viaduct whose arches are OSM buildings, a deck end): the top of what the
     # voxels hold there -- lamps, poles and leaves aside -- within the LiDAR's reach
     _skip = np.zeros(len(pal.entries) + 64, bool)
-    _skip[[i for i, e in enumerate(pal.entries) if e[3] in (M_LEAF, M_LAMP, M_CAR)] + WOOD_IDS + [C["pole"], C["fence"]]] = True
+    _skip[[i for i, e in enumerate(pal.entries) if e[3] in (M_LEAF, M_LAMP)] + WOOD_IDS + [C["pole"], C["fence"]]] = True
     _rb, _cb = np.nonzero((deck_col > 0) & (_dd > 2))
     _lim = g[_rb, _cb] + np.clip(np.round(nd_mean[_rb, _cb]), 0, 40).astype(int) + 3
     _top = g[_rb, _cb].copy()
@@ -4339,7 +4299,7 @@ STAGES = [  # (its name in the build's timing, the stage)
     ("vegetation", vegetation),
     ("fountains, beds, furniture", furniture),
     ("bridge decks, bridgeheads", bridges),
-    ("bridge piers, vehicles", piers_vehicles),
+    ("bridge piers", piers),
     ("landmark details, underpasses, tunnels", landmarks_tunnels),
     ("drop_debris", drop_debris),
     ("height crop", height_crop),

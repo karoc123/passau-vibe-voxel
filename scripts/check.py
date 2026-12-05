@@ -55,7 +55,7 @@ from pathlib import Path
 
 import numpy as np
 
-from constants import M_CAR, M_LAMP, M_LEAF
+from constants import M_LAMP, M_LEAF
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
@@ -310,7 +310,7 @@ def surface(ws, fx):
     import trafficpack
     tr = trafficpack.unpack(json.load(open(ws / PUB / "traffic.json")))
     pal = meta["palette"]
-    solid = np.array([i != 0 and e[3] not in (M_LEAF, M_LAMP, M_CAR) for i, e in enumerate(pal)] + [True] * 64)
+    solid = np.array([i != 0 and e[3] not in (M_LEAF, M_LAMP) for i, e in enumerate(pal)] + [True] * 64)
     rdir = lambda w: ws / "data/cache/regions" / f"{w.r0}_{w.c0}"  # noqa: E731
     vol = mapstore.MapVolume(fx.cover(), rdir, meta["H"])
     H, D, W = vol.shape

@@ -7,7 +7,7 @@ was scanned on (traffic.json, meta.json) and data/ground.npz, surface.npz, raw/o
 Classes: step across / along (the surface 0.6 m or more off across the car's footprint, or a metre on; capped or not:
 the column's ground run has a cap; steep: the path climbs more than 8 % over 16 m), body (solid less than 1.8 m over the
 surface; "in a wall": no surface under the path at all) by what the solid is (the foliage tile's leaves, a trunk, a
-building's wall over a building's cell, a lamp or a pole, a parked car, a deck, stone or concrete), hole (the surface
+building's wall over a building's cell, a lamp or a pole, a deck, stone or concrete), hole (the surface
 1.5 m or more under the path: near a bridge's deck, within 12 m of the road's end, elsewhere), and any of them on a way
 mapped underground (ways.underground: tunnel, building passage, culvert, covered, indoor, layer or level < 0)."""
 import collections
@@ -17,7 +17,7 @@ import sys
 import numpy as np
 
 import trafficpack
-from constants import M_CAR, M_CLASSIC, M_LAMP, M_LEAF, M_METAL, M_TENEMENT, M_WALL, M_WINDOW, M_WOOD, WALL_MATS
+from constants import M_CLASSIC, M_LAMP, M_LEAF, M_METAL, M_TENEMENT, M_WALL, M_WINDOW, M_WOOD, WALL_MATS
 from ways import underground
 
 WALLS = set(WALL_MATS)
@@ -60,8 +60,6 @@ def classify(h, road, tags, pal, bld, deck):
         return pre + "building"
     if m in (M_LAMP, M_METAL):
         return pre + "lamp / pole / fence"
-    if m == M_CAR:
-        return pre + "parked car"
     if np.isfinite(deck[r, c]):
         return pre + "deck"
     return pre + ("stone / concrete (retaining wall, kerb)" if m in (0, 13) else f"material {m}")

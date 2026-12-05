@@ -53,16 +53,15 @@ const PARS = `
   }`;
 
 // (ground: the land's top faces, a vertical face under its column's ground (a slope's step, a cliff) and the map's
-// cut; keep, what keeps its colour: water, grass, leaves, bark, the lamps, signs, jets, clocks, the parked cars,
-// indoors; lkT, the face's detail (windows, joints, plinths, the cell's tone) as a share of its plain colour; lkB, a
-// building's own number)
+// cut; keep, what keeps its colour: water, grass, leaves, bark, the lamps, signs, jets, clocks, indoors; lkT, the
+// face's detail (windows, joints, plinths, the cell's tone) as a share of its plain colour; lkB, a building's own number)
 const SURFACE = `
   {
     bool lkNature = m == ${MAT.LEAF} || m == ${MAT.GRASS} || m == ${MAT.WATER} || m == ${MAT.WOOD};
-    bool lkKeep = lkNature || m == ${MAT.LAMP} || m == ${MAT.SIGN} || m == ${MAT.JET} || m == ${MAT.CLOCK} || m == ${MAT.CAR} || indoor;
+    bool lkKeep = lkNature || m == ${MAT.LAMP} || m == ${MAT.SIGN} || m == ${MAT.JET} || m == ${MAT.CLOCK} || indoor;
     bool lkGround = cut || (vRoof < 0.5 && (vert ? lvl < -0.5 && vBid < 0.5 : lvl < 0.5 || vBid < 0.5));
     bool lkMark = !lkGround && lookMark(vVox.xz) > 0.5;
-    // (what stands on it, a car, a trunk, a lamp, keeps its outline)
+    // (what stands on it, a trunk, a lamp, keeps its outline)
     lkGroundOut = lkGround && (!lkKeep || m == ${MAT.GRASS} || m == ${MAT.WATER}) ? 1.0 : 0.0;
     float lkLum = dot(col, ${Y});
     float lkT = clamp(lkLum / max(dot(base, ${Y}), 1e-3), 0.0, 1.6);
