@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import type { CraftView } from '../../../client/sim-client';
 import type { CoreOf } from '../../../sim/crafts';
 import { mountOf, SEATS } from '../../../sim/seats';
-import { parts, placeYXZ, type CraftFrame, type CraftLook, type Part, type CraftShow } from '../craft-look';
-import type { GunLook } from '../../mount-guns';
+import { parts, placeYXZ, type CraftFrame, type CraftLook, type Part, type CraftShow, type GunLook } from '../craft-look';
 
 // A medium twin in olive (UH-60/NH90 class), written in metres, so that it reads as bigger than the light one beside
 // it. Its doors stand open; each door's MG sits a little ahead of and under the gunner's eyes (sim/seats.ts), so that

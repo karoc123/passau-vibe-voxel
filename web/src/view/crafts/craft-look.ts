@@ -3,7 +3,7 @@ import type { CraftView } from '../../client/sim-client';
 import type { CraftFamilies, CraftType } from '../../sim/contract/ids';
 import type { CoreOf } from '../../sim/crafts';
 import type { Mount } from '../../sim/seat-spec';
-import type { GunLook } from '../mount-guns';
+import type { Vec3 } from '../../core/vec';
 
 // A craft type's look is a package of its own (view/crafts/<type>/, listed once in index.ts): its model and what
 // moves on it. The same draw runs for the craft the local player flies (its shell), another player's and one left in
@@ -83,6 +83,21 @@ export function parts() {
   };
 }
 export type Part = ReturnType<typeof parts>;
+
+/** the gun at a passenger's seat as drawn: its parts in two frames, both with the barrel level and straight ahead (+z)
+ * before it is turned. turn turns about the vehicle's up through pivot (the look's frame, m as drawn) by the mount's
+ * middle plus its aim's yaw; lift, at trunnion from the pivot, lifts by the aim's pitch; the muzzle is the barrel's
+ * end in lift's frame */
+export interface GunLook {
+  readonly seat: number;
+  readonly pivot: Vec3;
+  readonly trunnion: Vec3;
+  readonly muzzle: Vec3;
+  build(part: Part, turn: THREE.Object3D, lift: THREE.Object3D, rod: Rod): void;
+}
+
+/** a round bar of colour hex, radius r, from z0 to z1 along z at (x, y) of parent */
+export type Rod = (parent: THREE.Object3D, hex: number, r: number, x: number, y: number, z0: number, z1: number) => THREE.Mesh;
 
 /** a spinning part's angle: its rate follows target (rad/s) at response /s, so it spins up and runs down */
 export class Spin {

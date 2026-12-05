@@ -1,10 +1,9 @@
 import * as THREE from 'three';
-import type { Vec3 } from '../core/vec';
 import type { MountAim, Passenger } from '../sim/contract/snapshot';
 import type { CraftType, PlayerId, VehicleId } from '../sim/contract/ids';
 import type { Mount } from '../sim/seat-spec';
 import { mountOf, vehicleSeats } from '../sim/seats';
-import { parts, type Part } from './crafts/craft-look';
+import { parts, type GunLook, type Part, type Rod } from './crafts/craft-look';
 import { craftShow } from './crafts';
 import { TRUCK_GUNS } from './near-trucks';
 
@@ -13,21 +12,6 @@ import { TRUCK_GUNS } from './near-trucks';
 // stays put, the gun's look (GunLook, beside the vehicle's: near-trucks.ts TRUCK_GUNS, a craft package's show.guns)
 // what turns and lifts; MountGun turns it by the seat's mount aim (the snapshot's passengers; the page's own at once,
 // SimClient.aimMount) and says where its muzzle is drawn, where the muzzle flash shows (weapons-view.ts).
-
-/** the gun at a passenger's seat as drawn: its parts in two frames, both with the barrel level and straight ahead (+z)
- * before it is turned. turn turns about the vehicle's up through pivot (the look's frame, m as drawn) by the mount's
- * middle plus its aim's yaw; lift, at trunnion from the pivot, lifts by the aim's pitch; the muzzle is the barrel's
- * end in lift's frame */
-export interface GunLook {
-  readonly seat: number;
-  readonly pivot: Vec3;
-  readonly trunnion: Vec3;
-  readonly muzzle: Vec3;
-  build(part: Part, turn: THREE.Object3D, lift: THREE.Object3D, rod: Rod): void;
-}
-
-/** a round bar of colour hex, radius r, from z0 to z1 along z at (x, y) of parent */
-export type Rod = (parent: THREE.Object3D, hex: number, r: number, x: number, y: number, z0: number, z1: number) => THREE.Mesh;
 
 function rods(): Rod {
   const unit = new THREE.CylinderGeometry(1, 1, 1, 10).rotateX(Math.PI / 2), materials = new Map<number, THREE.MeshStandardMaterial>();

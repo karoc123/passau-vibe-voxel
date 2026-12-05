@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import type { CraftView } from '../../../client/sim-client';
 import type { CoreOf } from '../../../sim/crafts';
-import { parts, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
-import type { GunLook } from '../../mount-guns';
+import { parts, type CraftFrame, type CraftLook, type CraftShow, type GunLook } from '../craft-look';
 
 // A twin MG on a pedestal, in field grey, turned and lifted with its gunner's aim (TWIN). Its shield stops under the mount's point (sim/crafts/aaGun), so the
 // gunner's view over it stays clear.

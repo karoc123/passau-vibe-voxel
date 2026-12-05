@@ -3,8 +3,7 @@ import type { CraftView } from '../../../client/sim-client';
 import { AIRSHIP_SIZE } from '../../../sim/craft/craft-motion';
 import type { CoreOf } from '../../../sim/crafts';
 import { mountOf, SEATS } from '../../../sim/seats';
-import { parts, placeYXZ, Spin, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
-import type { GunLook } from '../../mount-guns';
+import { parts, placeYXZ, Spin, type CraftFrame, type CraftLook, type CraftShow, type GunLook } from '../craft-look';
 
 const S = AIRSHIP_SIZE;
 const AT = mountOf(SEATS.craft.airship, { role: 'passenger', index: 0 })!.at;

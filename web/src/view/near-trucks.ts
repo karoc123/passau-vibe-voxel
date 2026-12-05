@@ -4,7 +4,7 @@ import type { VehicleId } from '../sim/contract/ids';
 import { SEATS } from '../sim/seats';
 import { PALETTE, VEHICLES, type Part } from '../sim/vehicles';
 import { Kit, superellipsoid } from './kit';
-import type { GunLook } from './mount-guns';
+import type { GunLook } from './crafts/craft-look';
 import {
   AMBER, beacons, cabin, CHROME, ends, flare, GLASS, inside, mirror, MIRROR, PAINT, PLATE, RIM, ROLES, RUBBER, seams, shell, SILVER, STEEL,
   TRIM, TYRE, wheel, type Look, type Parts, type Post, type Role,
