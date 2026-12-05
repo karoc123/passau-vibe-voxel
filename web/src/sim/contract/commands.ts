@@ -51,6 +51,9 @@ export type SimCommand = PlayerCommand;
  *                 pitch; kept within the mount's swing). At most at the weapon's rate (sim/weapons/weapon.ts Trigger):
  *                 else ignored, with no outcome (a held trigger sends one ~10 times a second). What it hit is a shot
  *                 event. (`to`, not a direction: the gunner sees the vehicle a ping late, metres behind the host's)
+ *   aim           where the gunner at a mount turns its gun: yaw (rad, to the left of the mount's middle) and pitch (up,
+ *                 on the vehicle); kept within the mount's swing; the others see the gun turned by it (the snapshot's
+ *                 passengers). A fire from the mount aims it as well
  *   reload        the weapon in slot (on foot) reloaded from what its player carries, if its magazine is not full
  *   bandage       a bandage put on while the player stands on foot (sim/kit.ts): their health back by some points
  *                after a few seconds; walking off or being hurt in between undoes it, the bandage kept
@@ -76,6 +79,7 @@ export type PlayerCommand =
   | { kind: 'request'; request: ControlRequest }
   | { kind: 'edit'; op: WorldOp; ref?: number }
   | { kind: 'fire'; slot: number; h: number; pitch: number; to?: { x: number; y: number; z: number } }
+  | { kind: 'aim'; yaw: number; pitch: number }
   | { kind: 'reload'; slot: number }
   | { kind: 'bandage' }
   | { kind: 'revive'; held: boolean }

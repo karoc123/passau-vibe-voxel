@@ -92,5 +92,11 @@ export function mountPoint(m: Mount, p: Pose & { pitch?: number; roll?: number }
 export function inArc(m: Mount, hv: number, h: number, pitch: number, pv = 0) {
   const mid = hv + m.yaw, off = Math.atan2(Math.sin(h - mid), Math.cos(h - mid)), lo = m.pitch[0] + pv, hi = m.pitch[1] + pv;
   const o = Math.max(-m.arc, Math.min(m.arc, off)), p = Math.max(lo, Math.min(hi, pitch));
-  return { h: mid + o, pitch: p, stop: Math.abs(o) >= m.arc - 1e-6 || p <= lo + 1e-6 || p >= hi - 1e-6 };
+  return { h: mid + o, yaw: o, pitch: p, stop: Math.abs(o) >= m.arc - 1e-6 || p <= lo + 1e-6 || p >= hi - 1e-6 };
+}
+
+/** a mount aim (yaw off m's middle, pitch on the vehicle) kept within m's swing: what the host holds a gunner's at */
+export function laid(m: Mount, yaw: number, pitch: number): [yaw: number, pitch: number] {
+  const a = inArc(m, 0, m.yaw + yaw, pitch);
+  return [a.yaw, a.pitch];
 }

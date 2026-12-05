@@ -28,18 +28,6 @@ const LINES: Record<VehicleId | CraftType, string> = {
   aaGun: 'stands where put, fires at the sky',
 };
 
-/** a vehicle's button among the menu's Debug entries in box (one offered there alone); close: the menu's */
-export function debugTiles(box: HTMLElement, close: () => void): Offer {
-  return (tile, run) => {
-    const b = el('button', 'menu-entry', '', box);
-    b.type = 'button';
-    const name = el('span', 'tile-name', '', b);
-    name.textContent = tile.name;
-    b.addEventListener('click', () => { close(); run(); });
-    return { el: b, name };
-  };
-}
-
 /** the garage in box; close: the menu's */
 export function makeGarage(box: HTMLElement, close: () => void): Offer {
   box.classList.add('garage');

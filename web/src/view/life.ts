@@ -8,6 +8,8 @@ import type { SimClient } from '../client/sim-client';
 import { Trains } from './trains';
 import { Boats } from './boats';
 import { Avatars, HIPS, type Seated } from './avatars';
+import { gunLooks, MountGuns, type DrawnVehicle } from './mount-guns';
+import { TRUCK_GUNS } from './near-trucks';
 import { placeOf, vehicleSeats } from '../sim/seats';
 import type { SeatPlace } from '../sim/seat-spec';
 import type { Car, Kind, Rideable } from '../sim/types';
@@ -114,7 +116,7 @@ export class StreetLife {
     this.heads = client.traffic.heads;
     this.seen = client.tick;
     this.M = new LifeMeshes(scene, this.heads);
-    this.M.group.add(this.trains.group, this.avatars.group, this.signals.group);
+    this.M.group.add(this.trains.group, this.avatars.group, this.signals.group, this.guns.group);
   }
 
   get group() { return this.M.group; }
@@ -217,6 +219,7 @@ export class StreetLife {
     for (const c of C.crafts()) if (c.pilot !== null) seated.add(c.pilot);
     for (const [, , p] of C.passengers()) seated.add(p);
     this.avatars.update(this.traffic.avatars, C.player, seated, lead / STEP, dt, (av, a, out) => this.traffic.avatarPose(av, a, out), this.sitting());
+    this.turnGuns();
     this.drawHooks(seated);
     setCount(n + this.drawFallen(dt, n), this.M.legs, this.M.torso);
     this.drawSignals();
@@ -294,6 +297,13 @@ export class StreetLife {
       if (open) return no[id] < OPEN_CARS ? [M.open[id], no[id]++] : slot(id, false, x, y, z);
       return n[id] < MAX_CARS ? [M.vehicles[id], n[id]++] : null;
     };
+    // (a car with guns drawn with its finer look: its guns put where it is, turned as the look is; one not in the
+    // traffic's ids, a far or a stand's car, under an id of the frame's own, below 0)
+    let unnamed = 0;
+    const armed = (type: VehicleId, V: VehicleMeshes, id: number, x: number, y: number, z: number, along: number) => {
+      if (!TRUCK_GUNS[type] || (V !== M.near[type]?.open && V !== M.near[type]?.closed)) return;
+      this.gunCars.push({ kind: 'car', id: id < 0 ? -++unnamed : id, type, pos: { x, y, z }, q: q.clone(), along });
+    };
     const draw = (c: Car, d: Drawn, lean = 0) => {
       const p = B?.pose(c, a, d);
       if (p && p !== d) { d.x = p.x; d.y = p.y; d.z = p.z; d.h = p.h; d.pitch = p.pitch; d.roll = p.roll; }
@@ -302,6 +312,7 @@ export class StreetLife {
       if (!at) return;
       const [V, i] = at;
       m.compose(pos.set(d.x, d.y, d.z), q.setFromEuler(eu.set(-(d.pitch ?? 0), d.h ?? 0, (d.roll ?? 0) + lean)), sc.set(1, 1, c.len / t.len));
+      armed(t.id, V, c.id, d.x, d.y, d.z, c.len / t.len);
       V.body.setMatrixAt(i, m);
       V.body.setColorAt(i, this.col(c.col));
       V.tail.setColorAt(i, tail.copy(c.brake ? tailOn : tailOff).multiplyScalar(c.brake ? 1 : 0.4 + 1.2 * night));
@@ -334,6 +345,7 @@ export class StreetLife {
       if (!at) return;
       const [V, i] = at;
       m.compose(pos.set(p.x, p.y, p.z), q.setFromEuler(eu.set(-p.pitch, p.h, 0)), sc.set(1, 1, len / t.len));
+      armed(t.id, V, -1, p.x, p.y, p.z, len / t.len);
       V.body.setMatrixAt(i, m);
       V.body.setColorAt(i, this.col(f.col));
       V.tail.setColorAt(i, tail.copy(tailOff).multiplyScalar(0.4 + 1.2 * night));
@@ -344,6 +356,7 @@ export class StreetLife {
       if (!at) return;
       const [V, i] = at;
       m.compose(pos.set(p.x, p.y, p.z), q.setFromEuler(eu.set(0, p.h, 0)), sc.set(1, 1, 1));
+      armed(vt, V, -1, p.x, p.y, p.z, 1);
       V.body.setMatrixAt(i, m);
       V.body.setColorAt(i, this.col(col));
       V.tail.setColorAt(i, tail.copy(tailOff).multiplyScalar(0.4 + 1.2 * night));
@@ -419,44 +432,60 @@ export class StreetLife {
   // the players riding along, at the wheel of a car or flying a craft, each in their seat in the car or craft as drawn
   // this frame (a car after drawCars; the craft the player pilots as its shell draws it, run ahead of the snapshots)
   private sitting(): readonly Seated[] {
-    const C = this.client, out = this.seatedNow, own = C.craftOf();
+    const C = this.client, out = this.seatedNow;
     out.length = 0;
     const sit = (kind: 'car' | 'craft', id: number, player: string, place: (type: string) => SeatPlace | null) => {
       if (!this.drawnSeated(player)) return;
-      const e = SEAT_EULER, pos = new THREE.Vector3(), q = new THREE.Quaternion();
-      let p, along = 1;
-      if (kind === 'car') {
-        const c = this.agent({ kind: 'car', id }) as Car | null, d = this.drawnCars.get(id);
-        if (!c || !d || d.frame !== this.frame) return;
-        const t = vehicleOf(c);
-        p = place(t.id);
-        along = c.len / t.len;
-        pos.set(d.x, d.y, d.z);
-        e.set(-(d.pitch ?? 0), d.h ?? 0, (d.roll ?? 0) + (d.lean ?? 0));
-      } else {
-        const mine = own?.id === id, c = mine ? own : C.crafts().find((o) => o.id === id);
-        if (!c) return;
-        p = place(c.type);
-        // (a plane's is its nose and its up; the others' a heading, a pitch and a bank, a boat's roll)
-        type Drawn = { x: number; y: number; z: number; h: number; pitch?: number; bank?: number; roll?: number; p?: THREE.Vector3; fwd?: THREE.Vector3; up?: THREE.Vector3 };
-        const d = c.core.drawn(mine ? C.ownAlpha : C.time.alpha) as Drawn;
-        if (d.p && d.fwd && d.up) {
-          pos.copy(d.p);
-          q.setFromRotationMatrix(SEAT_BASIS.makeBasis(SEAT_LEFT.crossVectors(d.up, d.fwd), d.up, d.fwd));
-        } else {
-          pos.set(d.x, d.y, d.z);
-          q.setFromEuler(e.set(-(d.pitch ?? 0), d.h, d.bank ?? d.roll ?? 0));
-        }
-      }
-      if (!p) return;
-      if (kind === 'car') q.setFromEuler(e);
-      out.push({ player, q, legs: p.legs, at: new THREE.Vector3(p.x, p.y - HIPS, p.z * along).applyQuaternion(q).add(pos) });
+      const v = this.vehicleDrawn(kind, id), p = v && place(v.type);
+      if (!v || !p) return;
+      out.push({ player, q: v.q, legs: p.legs, at: new THREE.Vector3(p.x, p.y - HIPS, p.z * v.along).applyQuaternion(v.q).add(v.pos) });
     };
     for (const [kind, id, player, index] of C.passengers()) sit(kind, id, player, (type) => placeOf(vehicleSeats(kind, type), { role: 'passenger', index }));
     for (const [car, player] of C.drivers()) sit('car', car, player, (type) => placeOf(vehicleSeats('car', type), { role: 'driver', index: 0 }));
     for (const c of C.crafts()) if (c.pilot !== null) sit('craft', c.id, c.pilot, (type) => placeOf(vehicleSeats('craft', type), { role: 'pilot', index: 0 }));
     return out;
   }
+
+  // a car or craft as drawn this frame: its look's origin and turn (a car after drawCars; the craft the player pilots
+  // as its shell draws it, run ahead of the snapshots), its type, a car's stretch along (null: not drawn)
+  private vehicleDrawn(kind: 'car' | 'craft', id: number): DrawnVehicle | null {
+    const C = this.client, pos = new THREE.Vector3(), q = new THREE.Quaternion();
+    if (kind === 'car') {
+      const c = this.agent({ kind: 'car', id }) as Car | null, d = this.drawnCars.get(id);
+      if (!c || !d || d.frame !== this.frame) return null;
+      const t = vehicleOf(c);
+      pos.set(d.x, d.y, d.z);
+      q.setFromEuler(SEAT_EULER.set(-(d.pitch ?? 0), d.h ?? 0, (d.roll ?? 0) + (d.lean ?? 0)));
+      return { kind, id, type: t.id, pos, q, along: c.len / t.len };
+    }
+    const own = C.craftOf(), mine = own?.id === id, c = mine ? own : C.crafts().find((o) => o.id === id);
+    if (!c) return null;
+    // (a plane's is its nose and its up; the others' a heading, a pitch and a bank, a boat's roll)
+    type Drawn = { x: number; y: number; z: number; h: number; pitch?: number; bank?: number; roll?: number; p?: THREE.Vector3; fwd?: THREE.Vector3; up?: THREE.Vector3 };
+    const d = c.core.drawn(mine ? C.ownAlpha : C.time.alpha) as Drawn;
+    if (d.p && d.fwd && d.up) {
+      pos.copy(d.p);
+      q.setFromRotationMatrix(SEAT_BASIS.makeBasis(SEAT_LEFT.crossVectors(d.up, d.fwd), d.up, d.fwd));
+    } else {
+      pos.set(d.x, d.y, d.z);
+      q.setFromEuler(SEAT_EULER.set(-(d.pitch ?? 0), d.h, d.bank ?? d.roll ?? 0));
+    }
+    return { kind, id, type: c.type, pos, q, along: 1 };
+  }
+
+  // the guns at gunners' seats turned with their aims: on the cars drawn with their finer looks (their far boxes keep
+  // theirs, too small to see turn), on every craft
+  private turnGuns() {
+    const C = this.client, list: DrawnVehicle[] = [];
+    list.push(...this.gunCars);
+    for (const c of C.crafts()) if (gunLooks('craft', c.type).length) { const v = this.vehicleDrawn('craft', c.id); if (v) list.push(v); }
+    this.guns.update(list, C.passengers());
+    this.gunCars.length = 0;
+  }
+  /** the gunners' guns as drawn (where their muzzle flashes show: weapons-view.ts) */
+  readonly guns = new MountGuns();
+  // the cars drawn this frame with a near look that has guns
+  private readonly gunCars: DrawnVehicle[] = [];
   private readonly seatedNow: Seated[] = [];
 
   /** the other players riding along or driving as drawn in their seats this frame (their feet's point as if standing), for the

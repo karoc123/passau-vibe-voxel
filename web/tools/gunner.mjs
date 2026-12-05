@@ -6,7 +6,8 @@
 // aimed astern or straight up leaves within the mount's swing; the pilot's seat fires nothing; a player alone goes
 // from the wheel to the gun (C: nav/board.ts changeSeat), fires from the mount, the boat drifting on without its pilot,
 // and back to the wheel, which steers it again. The armoured car's turret (a car's mount): its gunner's MG hits a
-// player off its side from the mount on its roof, its driver fires nothing.
+// player off its side from the mount on its roof, its driver fires nothing; where its gunner aims (fired, or looked
+// round, held within the gun's swing) is the turret's aim on another page, on their own at once.
 // usage (in web/): node tools/gunner.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
 
@@ -234,6 +235,21 @@ check(Math.abs(p1.h - p0.h) > 0.2, `the wheel steers it again (turned ${(p1.h - 
   check(Gn.c.seat()?.role === 'passenger' && Gn.c.seat()?.index === 0 && g.length >= 8 && g.every((e) => e.weapon === 'mg') && hits >= 8 && off !== null && off < 0.05,
     `the armoured car's turret gunner fires its MG from the roof mount (${g.length} shots, ${hits} hit a player 40 m off its side, the first ${off?.toFixed(2)} m from the mount)`);
   check(shotsOf('AD', t3).length === 0, 'the armoured car\'s driver fires nothing');
+
+  // where the gunner aims is where the others' pages draw the turret turned (view/mount-guns.ts reads passengers()):
+  // their shots to its side turn it there, their look round (aimMount) too, at once on their own page, a lift past the
+  // gun's stop held at it
+  const aimOn = (P) => P.c.passengers().find((q) => q[2] === 'AG')?.[4];
+  const fired = aimOn(U), deg = (a) => a && `${(a[0] * DEG).toFixed(0)}°/${(a[1] * DEG).toFixed(0)}°`;
+  const m = mountPoint(TURRET, pose()), down = Math.atan2(G + 1.0 - m.y, AX + 40 - m.x);
+  check(!!fired && Math.abs(fired[0] - Math.PI / 2) < 0.05 && Math.abs(fired[1] - down) < 0.02,
+    `another page has the turret turned where its gunner fired, to the car's left (${deg(fired)})`);
+  Gn.c.aimMount(-1, 1.2);
+  const own = aimOn(Gn);
+  await tick(6);
+  const looked = aimOn(U);
+  check(!!own && own[0] === -1 && own[1] === 1.2 && !!looked && Math.abs(looked[0] + 1) < 0.01 && Math.abs(looked[1] - TURRET.pitch[1]) < 0.01,
+    `the gunner looks round: on their page at once (${deg(own)}), on another's as the host holds it, the lift at the gun's stop (${deg(looked)})`);
 }
 
 host.dispose?.();

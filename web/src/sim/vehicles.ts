@@ -361,15 +361,15 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       ...lamps('head', 0.69, 0.81, 2.23, 0.28, 0.24), ...lamps('tail', 0.83, 0.79, -2.09, 0.15, 0.27),
     ],
   },
-  // an armoured car on four big wheels (the menu's Debug alone, never in the traffic): a slab-sided hull over a narrow
-  // belly, the wheels out under its fenders, vision blocks for windows, an MG behind a shield on a turret ring on its
-  // roof (sim/seats.ts: its gunner's mount); heavy, slow to pick up, soft over rough ground
+  // an armoured car on four big wheels (never in the traffic): a slab-sided hull over a narrow belly, the wheels out
+  // under its fenders, vision blocks for windows, a turret ring on its roof (its turret and MG turn with the gunner's
+  // aim: view/mount-guns.ts); heavy, slow to pick up, soft over rough ground, 50 km/h at most (owner)
   armouredCar: {
     id: 'armouredCar', name: 'Armoured car', len: 5.8, paint: '#59613f',
     chase: { back: 12.5, up: 5.2 },
     build: {
       half: { x: 1.15, y: 0.8, z: 2.7 }, mass: 7200, wheels: wheels4(1.0, 1.75, -1.75),
-      engine: 15500, brake: 230, top: 25, ride: 1.12,
+      engine: 15500, brake: 230, top: 13.75, ride: 1.12,
       suspension: { radius: 0.56, rest: 0.56, travel: 0.42 },
       tune: { stiffness: 24, compression: 3.6, relaxation: 5, com: 0.3, rollLever: 0.5, downforce: 0.1, gripFront: 1.7, gripRear: 1.68, steer: 0.5, latG: 0.75 },
     },
