@@ -50,7 +50,7 @@ from pathlib import Path
 import numpy as np
 
 import aoi
-from constants import M_CAR, M_GRASS, M_LAMP, M_LEAF, M_WATER, M_WOOD
+from constants import M_GRASS, M_LAMP, M_LEAF, M_WATER, M_WOOD
 import mapstore
 import region
 import window
@@ -574,7 +574,7 @@ def main(argv):
     bored = (R("floor", np.int16), {o for r in res.values() for o in r["bore_ids"]})
     skip = np.zeros(len(palette) + 64, bool)
     ids = res[ws[0]]["ids"]
-    skip[[i for i, e in enumerate(palette) if e[3] in (M_LEAF, M_LAMP, M_CAR, M_WOOD)] + [ids["trunk"], ids["pole"], ids["fence"]]] = True
+    skip[[i for i, e in enumerate(palette) if e[3] in (M_LEAF, M_LAMP, M_WOOD)] + [ids["trunk"], ids["pole"], ids["fence"]]] = True
     solid = ~skip
     solid[0] = False
     # what a car hits (web/src/core/semantics.ts solidForCar: all but grass and water; leaves, poles, lamps too):

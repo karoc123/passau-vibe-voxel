@@ -123,4 +123,4 @@ Gotcha: building ids are 16-bit end to end; the map's stay below 60000, 60000–
 - Only the set pieces (docs/pipeline.md) have hand-made detail; the Rathaus tower and most churches are as the data
   gives them, the bridges as their tags and a few overrides describe them.
 - Boats' numbers, timetables and the high-water stop are rules of thumb, not real schedules.
-- Parked cars are frozen from the survey flight; moving traffic is simulated.
+- The survey's parked cars are not drawn (their car parks and kerbs are bare ground); the traffic is simulated.
