@@ -623,8 +623,11 @@ def suspension(S, bridge_ways, specs, pier, tower_colours, cable_colours, rail_s
                 else:
                     z_a = int(g[rc])
                 s_a, z_a = landing(s_t, z_t, s_a, z_a, a)
-                # every back stay rests on the ground, the deck or something built: none ends in the air
-                assert rests(s_a, z_a, a) is not None, (oid, s_a, a, z_a)
+                # every back stay rests on the ground, the deck or something built: none ends in the air. Not
+                # asked where its end lies off this region's window (a bridge at its halo's far edge, whose core is
+                # hundreds of metres away: the region whose core holds the bridge sees it whole and answers)
+                (xe, ye), _, (nx, ny) = S.frame(ln, s_a)
+                assert S.at(xe + nx * a, ye + ny * a) is None or rests(s_a, z_a, a) is not None, (oid, s_a, a, z_a)
                 n_vox += S.member(ln, [(s_t, a, z_t), (s_a, a, z_a)], cc_, over=(tc,))
                 anchors.append((round(s_a, 1), z_a - ref_at(end)))
                 for hanger in np.arange(s_t + sgn * HANGER_EVERY, s_a, sgn * HANGER_EVERY) if on_deck else []:
