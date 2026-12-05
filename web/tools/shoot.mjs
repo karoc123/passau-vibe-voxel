@@ -24,6 +24,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { holdStill } from './keeper.mjs';
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(path.join(WEB, 'package.json'));
@@ -216,14 +217,7 @@ try {
       .catch(() => { settled = false; });
     const loaded = Date.now() - t0;
     // what moves held still: comparable between runs
-    await page.evaluate(() => {
-      const T = window.__three, u = T.daylight.uniforms.uTime;
-      Object.defineProperty(u, 'value', { get: () => 100, set() {} });
-      T.daylight.clouds.tick(100); T.daylight.clouds.tick = () => {};
-      if (window.__life) { window.__life.group.visible = false; window.__life.update = () => {}; }
-      if (window.__sim) window.__sim.update = () => {};
-      T.daylight.redrawShadow(true);
-    });
+    await holdStill(page);
     const frozen = Date.now() - t0;
     await page.waitForTimeout(opt.wait);
     // a frame's time now (median of 3 animation frames: in SwiftShader this, not the loading, often dominates)
