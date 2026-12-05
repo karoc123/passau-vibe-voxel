@@ -11,7 +11,7 @@ import type { CraftType, VehicleId } from '../sim/contract/ids';
 // The pixels are those of a 1080 px high view at the camera's field of view (on foot 74 degrees): a narrower one (the
 // map's) magnifies the gap, and the finer look reaches as much further.
 
-const GAP_PX = 1, REF_H = 1080, WALK_FOV = 74;
+const GAP_PX = 2, REF_H = 1080, WALK_FOV = 74;
 export const PANE = 0.1;
 // (box-built far looks: the traffic's and the ships' gaps are what a far look of the finer one's shape would close)
 type Kind = VehicleId | CraftType | 'cruiseShip' | 'excursionBoat';
