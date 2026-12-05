@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { CraftView } from '../../../client/sim-client';
 import { clamp } from '../../../core/num';
 import { craftOf, type CoreOf } from '../../../sim/crafts';
-import { Lamps, Kit, superellipsoid, ROLES, hinge, leg, levels, loft, meshes, once, panel, wheel, type Parts, type Sec, type Station } from '../air-kit';
+import { Lamps, Kit, arch, superellipsoid, ROLES, hinge, leg, levels, loft, meshes, once, panel, wheel, type Parts, type Sec, type Station } from '../air-kit';
 import { orient, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
 
 // A small two-seat jet trainer in red and white (as an L-39 or a Hawk), ~9 m long, 7.2 m span with its tip tanks,
@@ -45,7 +45,7 @@ function near() {
   canopy(k, 10, 18, true);
   // the canopy's frame: its sills, the bow between the two seats, the windscreen's arch
   for (const sx of [-1, 1]) k.rod('solid', { x: sx * 0.35, y: 0.4, z: 0.35 }, { x: sx * 0.33, y: 0.4, z: 2.75 }, 0.025, 0.025, 4, DARK);
-  arch(k, 1.25); arch(k, 2.55);
+  bow(k, 1.25); bow(k, 2.55);
   // inside: the two seats' backs and headrests, the panels' coamings
   for (const z of [1.65, 0.65]) {
     k.box('solid', 0.46, 0.5, 0.1, 0, 0.52, z, INSIDE, { rx: -0.18, bevel: 0.02 });
@@ -72,14 +72,7 @@ function canopy(k: Parts, rings: number, around: number, glass: boolean) {
 }
 
 /** a frame across the canopy at z, just outside it */
-function arch(k: Parts, z: number) {
-  const { c, r, p } = CANOPY, s = Math.max(0, 1 - Math.abs((z - c.z) / r.z) ** p) ** (1 / p), pts: THREE.Vector3[] = [];
-  for (let i = 0; i <= 8; i++) {
-    const a = (i / 8) * Math.PI, e = 2 / p, pw = (v: number) => Math.sign(v) * Math.abs(v) ** e;
-    pts.push(new THREE.Vector3(r.x * s * pw(Math.cos(a)) * 1.04, c.y + r.y * s * pw(Math.sin(a)) * 1.03, z));
-  }
-  for (let i = 0; i < 8; i++) k.rod('solid', pts[i], pts[i + 1], 0.022, 0.022, 4, DARK);
-}
+const bow = (k: Parts, z: number) => arch(k, CANOPY.c, CANOPY.r, CANOPY.p, z, 0, Math.PI, 8, 0.022, DARK);
 
 /** the intakes, the wing with its tip tanks, the tail, the nozzle, the gear (near: the seams and the finer parts) */
 function rest(k: Parts, sides: number, fine: boolean) {

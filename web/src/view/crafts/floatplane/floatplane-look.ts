@@ -52,8 +52,6 @@ const at = (a: Sec, b: Sec, f: number): Sec => ({ x: a.x + (b.x - a.x) * f, y: a
 
 // white, the blue cheat line along the sides, the cowling's underside grey
 const paint = (c: THREE.Vector3, n: THREE.Vector3) => ['solid', Math.abs(n.x) > 0.4 && c.y > 0.18 && c.y < 0.34 ? BLUE : WHITE] as const;
-/** the cabin's windows (far: painted on) */
-const glazed = (c: THREE.Vector3) => c.y > SILL && c.y < ROOF && c.z < FRONT && c.z > BACK;
 
 function near() {
   const k: Parts = new Kit();
@@ -86,8 +84,14 @@ function near() {
 
 function far() {
   const k: Parts = new Kit();
-  const sort = (c: THREE.Vector3, n: THREE.Vector3) => (glazed(c) ? ['solid', GLASS] as const : paint(c, n));
-  loft(k, [...NOSE, ROOM[1], ...REAR.filter((_, i) => i !== 1)], 10, sort);
+  // the cabin in three slices, so that the windows' edges run along the sill and the roof (a face across one would
+  // be split along its diagonal, half glass and half white)
+  const cut = (n: THREE.Vector3) => Math.abs(n.y) > 0.999;
+  loft(k, NOSE, 10, paint);
+  loft(k, [ROOM[0], ROOM[2]], 10, (c, n) => (cut(n) ? null : paint(c, n)), [-1, SILL]);
+  loft(k, [ROOM[0], ROOM[2]], 10, (_c, n) => (cut(n) ? null : ['solid', GLASS]), [SILL, ROOF]);
+  loft(k, [ROOM[0], ROOM[2]], 10, (c, n) => (cut(n) ? null : paint(c, n)), [ROOF, 3]);
+  loft(k, REAR.filter((_, i) => i !== 1), 10, paint);
   rest(k, 6, false);
   return k.build(ROLES);
 }
@@ -102,7 +106,7 @@ function rest(k: Parts, sides: number, fine: boolean) {
     // the struts from the cabin's floor out to the wing, the pontoon's struts
     for (const [z0, z1] of [[1.35, 1.35], [0.45, 0.6]]) k.rod('solid', { x: sx * 0.57, y: 0.12, z: z0 }, { x: sx * 2.6, y: 1.25, z: z1 }, 0.035, 0.035, 4, METAL);
     for (const z of [1.5, -0.6]) k.rod('solid', { x: sx * 1.15, y: -1.2, z }, { x: sx * 0.45, y: 0.0, z: z + 0.1 }, 0.035, 0.035, 4, DARK);
-    loft(k, PONTOON.filter((_, i) => fine || i !== 4).map((s) => ({ ...s, x: sx * 1.15 })), fine ? 14 : 8, (c, n) => ['solid', n.y < -0.3 && c.z < 3.1 ? DARK : FLOAT] as const);
+    loft(k, PONTOON.filter((_, i) => fine || i !== 4).map((s) => ({ ...s, x: sx * 1.15 })), sides + 2, (c, n) => ['solid', n.y < -0.3 && c.z < 3.1 ? DARK : FLOAT] as const);
     if (fine) {
       hinge(k, w[0], w[1], 0.74, 0.55, 0.92, DARK);
       hinge(k, w[0], w[1], 0.74, 0.1, 0.5, DARK);

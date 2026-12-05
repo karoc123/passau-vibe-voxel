@@ -76,6 +76,30 @@ export function loft(k: Parts, stations: readonly Station[], around: number, sor
   }
 }
 
+/** a point on the superellipsoid round c of half extents r and roundness p (kit.ts superellipsoid) at height z along
+ * it and angle a round it (0: its left side, pi/2: its top), out times as far from its axis */
+export function onShell(c: V3, r: V3, p: number, z: number, a: number, out = 1.03): THREE.Vector3 {
+  const e = 2 / p, pw = (v: number) => Math.sign(v) * Math.abs(v) ** e, s = Math.max(0, 1 - Math.abs((z - c.z) / r.z) ** p) ** (1 / p);
+  return new THREE.Vector3(c.x + r.x * s * pw(Math.cos(a)) * out, c.y + r.y * s * pw(Math.sin(a)) * out, z);
+}
+
+/** a patch on a superellipsoid's side sx over y0..y1 and z0..z1, depth m thick inwards and out m off its skin: a
+ * window, a door, a seam that follows the shell's curve */
+export function skin(c: V3, r: V3, p: number, sx: number, y0: number, y1: number, z0: number, z1: number, depth: number, out = 0) {
+  const half = (y: number, z: number) => r.x * Math.max(0, 1 - Math.abs((y - c.y) / r.y) ** p - Math.abs((z - c.z) / r.z) ** p) ** (1 / p);
+  const pts: THREE.Vector3Like[] = [];
+  for (let i = 0; i <= 3; i++) for (let j = 0; j <= 2; j++) {
+    const y = y0 + ((y1 - y0) * i) / 3, z = z0 + ((z1 - z0) * j) / 2, x = half(y, z) + out;
+    pts.push({ x: c.x + sx * x, y, z }, { x: c.x + sx * (x - depth), y, z });
+  }
+  return pts;
+}
+
+/** a frame round a superellipsoid's glass at z from angle a0 to a1, in n rods of radius w */
+export function arch(k: Parts, c: V3, r: V3, p: number, z: number, a0: number, a1: number, n: number, w: number, hex: number) {
+  for (let i = 0; i < n; i++) k.rod('solid', onShell(c, r, p, z, a0 + ((a1 - a0) * i) / n), onShell(c, r, p, z, a0 + ((a1 - a0) * (i + 1)) / n), w, w, 4, hex);
+}
+
 /** a section of a wing or a fin: its leading edge's point, its chord back along -z, its thickness */
 export interface Sec { x: number; y: number; z: number; chord: number; t: number }
 

@@ -4,7 +4,7 @@ import { clamp } from '../../../core/num';
 import type { CoreOf } from '../../../sim/crafts';
 import { craftOf } from '../../../sim/crafts';
 import { mountOf, SEATS } from '../../../sim/seats';
-import { Kit, Lamps, ROLES, SOLID, disc, mesh, hinge, levels, loft, meshes, once, panel, propeller, superellipsoid, type Parts, type Sec, type Station } from '../air-kit';
+import { Kit, Lamps, arch, ROLES, SOLID, disc, mesh, hinge, levels, loft, meshes, once, panel, propeller, superellipsoid, type Parts, type Sec, type Station } from '../air-kit';
 import { orient, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
 
 // A single-seat fighter on one main float and two under its wing tips (as an A6M2-N), ~9 m long, 9.2 m span, nose +z,
@@ -62,7 +62,7 @@ function near() {
   canopy(k, 10, 18, true);
   // the canopy's frame: its sills and two bows; inside, the seat's back, the gunsight on the panel's coaming
   for (const sx of [-1, 1]) k.rod('solid', { x: sx * 0.33, y: 0.9, z: -0.6 }, { x: sx * 0.32, y: 0.9, z: 1.1 }, 0.022, 0.022, 4, DARK);
-  arch(k, 0.85); arch(k, -0.25);
+  bow(k, 0.85); bow(k, -0.25);
   k.box('solid', 0.42, 0.5, 0.08, 0, 0.82, -0.08, INSIDE, { rx: -0.15, bevel: 0.02 });
   k.box('solid', 0.5, 0.08, 0.18, 0, 0.9, 1.0, DARK, { bevel: 0.02 });
   k.box('solid', 0.05, 0.1, 0.05, 0, 0.99, 0.95, METAL);
@@ -91,15 +91,7 @@ function canopy(k: Parts, rings: number, around: number, glass: boolean) {
 }
 
 /** a frame across the canopy at z, just outside it */
-function arch(k: Parts, z: number) {
-  const { c, r, p } = CANOPY, s = Math.max(0, 1 - Math.abs((z - c.z) / r.z) ** p) ** (1 / p), e = 2 / p, pts: THREE.Vector3[] = [];
-  const pw = (v: number) => Math.sign(v) * Math.abs(v) ** e;
-  for (let i = 0; i <= 8; i++) {
-    const a = (i / 8) * Math.PI;
-    pts.push(new THREE.Vector3(r.x * s * pw(Math.cos(a)) * 1.04, c.y + r.y * s * pw(Math.sin(a)) * 1.03, z));
-  }
-  for (let i = 0; i < 8; i++) k.rod('solid', pts[i], pts[i + 1], 0.02, 0.02, 4, DARK);
-}
+const bow = (k: Parts, z: number) => arch(k, CANOPY.c, CANOPY.r, CANOPY.p, z, 0, Math.PI, 8, 0.02, DARK);
 
 /** the barrels, the wing and its floats, the tail, the main float on its struts (near: the seams and finer parts) */
 function rest(k: Parts, sides: number, fine: boolean) {
