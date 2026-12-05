@@ -6,6 +6,7 @@
 // node:zlib through process.getBuiltinModule, so the app's types (no @types/node) cover it.
 import { HOST_FILES } from '../core/data-contract';
 import type { Meta } from '../core/meta';
+import type { Frame } from '../core/layers';
 import * as lifePhysics from '../physics/rapier/life-phys';
 import { WorldModel } from '../world/model';
 import { query } from '../world/query';
@@ -38,8 +39,9 @@ const bytes = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.b
 
 /** a world model over <dir>'s node files (one that is not there: rejected), keep nodes nobody holds kept. offThread:
  * the files read and gunzipped on Node's pool, only their decoding the caller's (a network host's tick); else at once,
- * as the tools' ticks expect a node asked for to be in by the next turn of the event loop */
-export const nodeModel = (dir: string, N: number, keep = 9, offThread = false) => new WorldModel({ N, keep,
+ * as the tools' ticks expect a node asked for to be in by the next turn of the event loop. frame: a mirror's (a
+ * client's: the host's log taken in that frame) */
+export const nodeModel = (dir: string, N: number, keep = 9, offThread = false, frame?: Frame) => new WorldModel({ N, keep, frame,
   load: offThread
     ? (p) => new Promise((ok, no) => fs().readFile(at(dir, p), (e, z) => {
       if (e) no(e); else zlib().gunzip(z, (e2, b) => (e2 ? no(e2) : ok(bytes(b))));

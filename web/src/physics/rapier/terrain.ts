@@ -203,7 +203,8 @@ export class RapierTerrain {
     // (an edited node: its tile and the chunks it changed built again)
     this.detach = this.model.attach({
       name: 'terrain',
-      update: (c) => { for (const [tx, tz] of c.nodes) this.invalidate(tx, tz, c.box); },
+      // (a node not made: made from the log when its tile is read again)
+      update: (c) => { for (const [tx, tz] of [...c.nodes, ...(c.logged ?? [])]) this.invalidate(tx, tz, c.box); },
       digest: () => this.digest(false),
       scratch: () => this.digest(true),
     });

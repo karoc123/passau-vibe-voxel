@@ -7,6 +7,7 @@ import type { SimCommand } from '../sim/contract/commands';
 import type { Snapshot } from '../sim/contract/snapshot';
 import type { FromWorker, HostStats, ToWorker } from '../sim/contract/worker';
 import type { Hello } from '../sim/contract/hello';
+import { joinLogs } from '../world/log-wire';
 
 export class WorkerLink implements SimLink {
   onHello: (h: Hello) => void = () => {};
@@ -94,6 +95,8 @@ export class SocketLink implements SimLink {
   private rxBytes = 0;
   private rxT0 = 0;
   private rtts: number[] = [];
+  // world log frames waiting for the snapshots they go with
+  private log: Uint8Array[] = [];
   private pinger: ReturnType<typeof setInterval> | null = null;
 
   // the token of the host's last hello (never logged: it is the player's seat)
@@ -137,22 +140,28 @@ export class SocketLink implements SimLink {
       this.pinger ??= setInterval(() => this.ping(), PING_MS);
       if (this.early.length) this.send(this.early.splice(0));
     };
-    ws.onmessage = (e: MessageEvent<string>) => {
+    ws.binaryType = 'arraybuffer';
+    ws.onmessage = (e: MessageEvent<string | ArrayBuffer>) => {
       if (this.closed) return;
       const now = performance.now();
       if (!this.rxT0) this.rxT0 = now;
-      if (typeof e.data === 'string') this.rxBytes += e.data.length;
+      this.rxBytes += typeof e.data === 'string' ? e.data.length : e.data.byteLength;
       const elapsed = now - this.rxT0;
       if (elapsed >= 1000) {
         this.rxKbps = Math.round((this.rxBytes * 8) / elapsed);
         this.rxBytes = 0;
         this.rxT0 = now;
       }
-      for (const m of JSON.parse(e.data) as FromWorker[]) receive(this, m);
+      // (the world log of the snapshots in the frame after: host/ws.ts)
+      if (typeof e.data !== 'string') { this.log.push(new Uint8Array(e.data)); return; }
+      const ms = JSON.parse(e.data) as FromWorker[], first = ms.find((m) => m.kind === 'snapshot');
+      if (first && this.log.length) { first.snapshot.log = joinLogs(this.log); this.log = []; }
+      for (const m of ms) receive(this, m);
     };
     ws.onclose = () => {
       if (this.closed || ws !== this.ws) return;
       this.early = [];
+      this.log = [];
       this.rtt = null;
       this.hostStats = null;
       this.rxKbps = 0;

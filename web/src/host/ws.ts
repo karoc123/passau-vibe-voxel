@@ -1,6 +1,7 @@
 // The host in Node for players over the network: one world on the worker's clock, each WebSocket connection a session
 // with a player of its own. A frame either way is JSON: to the page an array of the worker's messages, from it the
-// worker's commands message.
+// worker's commands message. The snapshots' world log goes as bytes, in a binary frame just before theirs (JSON would
+// make each byte a number and a comma).
 import { WebSocketServer, type WebSocket } from 'ws';
 import { nodeHost } from './node';
 import { hostStart } from './start';
@@ -8,6 +9,7 @@ import { clock, handle } from './sim.worker';
 import { STEP } from '../sim/road-net';
 import { Overload } from './overload';
 import { Recorder } from './recorder';
+import { joinLogs } from '../world/log-wire';
 import type { FromWorker, ToWorker } from '../sim/contract/worker';
 import type { Session } from '../sim/server/sim-server';
 import type { PlayerId } from '../sim/contract/ids';
@@ -150,6 +152,14 @@ export function serve(o: ServeOptions) {
     if (n % flush === 0) {
       for (const c of conns) {
         if (!c.out.length) continue;
+        const logs: Uint8Array[] = [];
+        for (const m of c.out) if (m.kind === 'snapshot' && m.snapshot.log) { logs.push(m.snapshot.log); delete m.snapshot.log; }
+        if (logs.length) {
+          const log = joinLogs(logs);
+          c.ws.send(log);
+          c.bytes += log.length;
+          bytes += log.length;
+        }
         const text = JSON.stringify(c.out);
         c.out = [];
         c.ws.send(text);

@@ -7,7 +7,7 @@
 //   a fall later, on the ground below, voxel for voxel the ones that fell; what stood on it (a parked car, an NPC, a
 //   player on foot) ends on top of it, an NPC under it is dead;
 //   a crumb left between two craters is gone without a fall; a piece over deep water sinks and is not put down;
-//   a player joining afterwards, sent the nodes' ops, ends with the host's columns; what the piece cost on the wire.
+//   a player joining afterwards, sent the world's log, ends with the host's columns; what the piece cost on the wire.
 // usage (in web/): node tools/collapse.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink, synthData } from './lib.mjs';
@@ -16,7 +16,7 @@ console.log('PLAN 14');
 const { nodeHost, nodeModel } = await imp('src/host/node.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { frameOf, mapToGrid, cellToAbsZ } = await imp('src/core/layers.ts');
-const { editNodeOps } = await imp('src/world/edits.ts');
+const { encodeLog } = await imp('src/world/log-wire.ts');
 const { PIECE_G, CRUMB } = await imp('src/core/support.ts');
 const { Foot } = await imp('src/nav/foot.ts');
 const { MoveKeys } = await imp('src/nav/move-keys.ts');
@@ -46,8 +46,8 @@ const sim = server.sim, N = data.meta.tiles.N, frame = frameOf(data.meta);
 
 const players = [];
 const player = (name) => {
-  const s = server.connect(name), link = sessionLink(s), got = { events: [], notes: [] };
-  link.onSnapshot = (snap) => { got.events.push(...snap.events); got.notes.push(...snap.edits); };
+  const s = server.connect(name), link = sessionLink(s), got = { events: [], logs: [] };
+  link.onSnapshot = (snap) => { got.events.push(...snap.events); if (snap.log) got.logs.push(snap.log); };
   s.send({ kind: 'view', view: { focus: { x: 128, z: 128 } } });
   players.push({ s, link });
   return Object.assign(s, { got });
@@ -73,11 +73,15 @@ const column = (x, z, over = 0) => {
 const columns = (x0, x1, z0, z1, over) => { const out = []; for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) out.push(column(x, z, over)); return out; };
 
 const watcher = player('watcher');
-// the watcher's page: its edits' ops by node as the snapshots brought them, and the pieces drawn from them
-const ops = new Map(), page = { tick: 0, model: { edited: (tx, ty) => ops.get(`${tx}_${ty}`) }, eventsSince: (tick) => watcher.got.events.filter((e) => e.tick > tick) };
+// a page's world model fed a player's log, every node of the world held (made from its files and the log)
+const ALL = []; for (let ty = 0; ty * N < 256; ty++) for (let tx = 0; tx * N < 256; tx++) ALL.push([tx, ty]);
+const mirror = async () => { const m = nodeModel(dir, N, 9, false, frame); await m.hold(ALL); return m; };
+const feed = (m, p) => { for (const l of p.got.logs.splice(0)) m.take(l); };
+// the watcher's page: its world model, and the pieces drawn from it
+const seen = await mirror(), page = { tick: 0, model: seen, eventsSince: (tick) => watcher.got.events.filter((e) => e.tick > tick) };
 const drawn = new FallingPieces(page, frame, data.meta.palette), boxesDrawn = () => drawn.group.children.reduce((n, m) => n + m.count, 0);
 draw = () => {
-  for (const n of watcher.got.notes.splice(0)) ops.set(`${n.tx}_${n.ty}`, { base: null, foliage: null, ops: [...(ops.get(`${n.tx}_${n.ty}`)?.ops ?? []), ...n.ops] });
+  feed(seen, watcher);
   page.tick = sim.tick;
   drawn.update(STEP);
 };
@@ -127,7 +131,7 @@ check(columns(CUT_A + 4, CUT_B - 3, 118, 138, G).every((c) => c === ''), 'its vo
 const t0 = sim.tick, mesh = drawn.group.children[0], rows = (ops) => ops.find((op) => op.kind === 'spans')?.rows.length / 6;
 const y0 = mesh?.position.y;
 await run(0.5, walk);
-check(drawn.count === 1 && y0 > -0.5 && Math.abs(mesh.position.y + 0.5 * PIECE_G * 0.7 ** 2) < 1 && mesh.count === rows(ops.get('0_0').ops),
+check(drawn.count === 1 && y0 > -0.5 && Math.abs(mesh.position.y + 0.5 * PIECE_G * 0.7 ** 2) < 1 && mesh.count === rows(seen.edited(0, 0)?.ops ?? []),
   `the page draws it falling from the op that took it out: ${mesh?.count} boxes, ${(-y0).toFixed(2)} m down at first, ${(-mesh?.position.y).toFixed(2)} m after 0.7 s`);
 const lands = () => column(X, MID, G) !== '';
 while (!lands() && (sim.tick - t0) * STEP < 5) { await tick(); walk(); }
@@ -161,21 +165,24 @@ await run(3, walk);
 check(falls().length === 2 && sunk.sinks && sunk.drop === 10 && columns(100, 160, 205, 211, 0).every((c, i) => c === bed[i].split(' ').slice(0, 2).join(' ')),
   `a piece cut over 4 m of water sinks (falls ${sunk?.drop} m to the bed, told as sinking) and is not put down: the columns there are bed and water ("${column(130, 207)}")`);
 
-// a late joiner is sent the nodes' ops and ends with the host's columns
-const late = player('late');
+// a late joiner is sent the world's log and ends with the host's columns
+const late = player('late'), lateModel = await mirror();
 await run(0.5, walk);
-const files = nodeModel(dir, N);
+feed(lateModel, late);
+const bytes8 = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
 let same = 0, nodes = 0;
-for (const n of late.got.notes) {
-  if (n.from !== 0 || !n.ops) continue;
+for (const [tx, ty] of ALL) {
+  if (!server.model.logged(tx, ty)) continue;
   nodes++;
-  const v = await files.acquire(n.tx, n.ty), mine = editNodeOps(frame, n.tx, n.ty, v, n.ops, []), host = server.model.columns(n.tx, n.ty);
-  if (Buffer.from(mine.base.runs.buffer).equals(Buffer.from(host.base.runs.buffer, host.base.runs.byteOffset, host.base.runs.byteLength)) && mine.base.ground.join() === host.base.ground.join()) same++;
+  const mine = lateModel.edited(tx, ty), host = server.model.columns(tx, ty);
+  if (mine && bytes8(mine.base.runs).equals(bytes8(host.base.runs)) && mine.base.ground.join() === host.base.ground.join()) same++;
 }
-check(nodes > 0 && same === nodes, `a player joining afterwards makes the host's columns from the ops it is sent (${same} of ${nodes} nodes the same)`);
-const spans = [...ops.values()].flatMap((n) => n.ops).filter((op) => op.kind === 'spans' && op.col === f.col && op.row === f.row);
-const bytes = JSON.stringify(f).length + spans.reduce((s, op) => s + JSON.stringify(op).length, 0);
-check(spans.length >= 2 && bytes < 6000, `the piece (${spans[0]?.rows.reduce((n, v, i, R) => (i % 6 === 3 ? n + v * R[i + 1] : n), 0)} voxels in ${spans[0]?.rows.length / 6} rows) on the wire: its event and its ${spans.length} ops (out, and down; one per node touched) ${bytes} bytes of JSON`);
+check(nodes > 0 && same === nodes, `a player joining afterwards makes the host's columns from the log it is sent (${same} of ${nodes} nodes the same)`);
+// (the piece's entries: its spans ops out and down, each entry as it crosses in the log)
+const pieceOf = (op) => op.kind === 'spans' && op.col === f.col && op.row === f.row;
+const piece = server.model.log.filter((e) => e.ops?.some(pieceOf)), spans = piece.flatMap((e) => e.ops.filter(pieceOf));
+const bytes = JSON.stringify(f).length + encodeLog(server.model.id, piece).length;
+check(spans.length >= 2 && bytes < 6000, `the piece (${spans[0]?.rows.reduce((n, v, i, R) => (i % 6 === 3 ? n + v * R[i + 1] : n), 0)} voxels in ${spans[0]?.rows.length / 6} rows) on the wire: its event (JSON) and its ${spans.length} ops (out, and down; one per node touched) in the log, ${bytes} bytes`);
 
 server.dispose();
 if (fail.length) { console.log(`FAIL ${fail.length}`); process.exit(1); }

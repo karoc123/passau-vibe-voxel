@@ -12,6 +12,9 @@ console.log('PLAN 17');
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
+const { decodeLog } = await imp('src/world/log-wire.ts');
+// (the world log's entries a snapshot carries)
+const entries = (log) => (log ? decodeLog(log).reduce((n, m) => n + m.entries.length, 0) : 0);
 const { hello } = await imp('src/sim/hello.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { weaponById } = await imp('src/sim/weapons/index.ts');
@@ -38,7 +41,7 @@ let edits = 0;
 const player = (name, x, z, h) => {
   const s = server.connect(name), link = sessionLink(s), c = new MirrorSimClient(new CloneLink(link), traffic(), null, hello(null));
   const take = link.onSnapshot;
-  link.onSnapshot = (snap) => { edits += snap.edits.length; take(snap); };
+  link.onSnapshot = (snap) => { edits += entries(snap.log); take(snap); };
   c.send({ kind: 'view', view: { focus: { x, z } } });
   c.send({ kind: 'request', request: { kind: 'walk', pose: { x, y: 0, z, h, moving: false } } });
   return { c, link, x, z, h };

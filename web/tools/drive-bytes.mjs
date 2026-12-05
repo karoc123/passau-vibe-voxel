@@ -25,7 +25,9 @@ const host = serve({ dir: DATA, host: '127.0.0.1', port: 0, query: 'seed=3&spawn
 const port = await host.port, sim = host.server.sim, T = sim.traffic, fail = [];
 const ws = new WebSocket(`ws://127.0.0.1:${port}`, { perMessageDeflate: true });
 let got = 0, cars = new Set();
-ws.on('message', (d) => {
+// (the world's log crosses as binary frames beside the JSON ones: not counted as messages)
+ws.on('message', (d, binary) => {
+  if (binary) return;
   got++;
   for (const m of JSON.parse(d.toString())) if (m.kind === 'snapshot') for (const c of m.snapshot.cars) cars.add(c[0]);
 });

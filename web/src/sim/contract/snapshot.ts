@@ -3,7 +3,6 @@
 // takeSnapshot, read by its TrafficMirror). Plain data, structured-cloneable: it crosses to the page from a Web Worker
 // as it is (later, quantised, to a network client); the gates check that (CloneLink). Types and constants only
 // (tools/core-deps.mjs R5).
-import type { WorldOp } from '../../core/layers';
 import type { BodyWire, BoatsWire, CarState, CarWire, PersonWire } from './agents';
 import type { Cloud, CommandResult, Transmitter, Zone } from './commands';
 import type { CraftStates, PowerState } from './crafts';
@@ -33,11 +32,6 @@ export const NPC_MOVING = 1, NPC_SWIM = 2, NPC_DOWN = 4, NPC_ARMED = 8, NPC_WARN
 /** a car out of the traffic as a snapshot carries it: whole when new to the session, then its id and the keys that
  * changed (null: one it has no more) */
 export type DetachedWire = { id: number } & { [K in keyof CarState]?: CarState[K] | null };
-
-/** a level-1 node's edits since the last snapshot: the ops from its from-th on, which the client applies in order over
- * its own copy of the node (world/edits.ts editNode: the same columns as the host's); ops null: the node is its
- * files again */
-export interface EditNote { tx: number; ty: number; from: number; ops: WorldOp[] | null }
 
 /** the last seat input a session sent that its player's seat took: its seq (the client's number), the host's tick it
  * was first applied in (less the input's page tick: how far the host's timeline runs behind the page's) */
@@ -198,5 +192,7 @@ export interface Snapshot extends Partial<SentWhenChanged> {
   health?: HealthWire[];
   /** the session's player and its reads, left out when they are those sent before and there are no results */
   player?: PlayerReads;
-  edits: EditNote[];
+  /** the world's log since the session's last snapshot (world/log-wire.ts; its first: the log whole); left out when
+   * nothing was written. Bytes, not JSON: the network host sends them as a frame of their own (host/ws.ts) */
+  log?: Uint8Array;
 }

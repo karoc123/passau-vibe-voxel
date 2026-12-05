@@ -18,9 +18,8 @@
 // (Hello resume): then the player's reads (id, seat, car, crafts) are kept until the new session's first snapshot, so
 // the page's vehicle never sees its seat gone in between.
 // No three.js, no DOM. The client never imports the server.
-import { editNodeOps, opRegion, type WorldOp } from '../world/edits';
-import type { Region, WorldModel } from '../world/model';
-import type { Frame } from '../core/layers';
+import type { WorldModel } from '../world/model';
+import type { WorldOp } from '../core/layers';
 import type { Car, TrafficData } from '../sim/types';
 import type { CraftCore, CraftWorld } from '../sim/craft/craft-core';
 import { Prediction } from './predict';
@@ -31,7 +30,7 @@ import type { CraftEventOf } from '../sim/contract/crafts';
 import type { CraftId, CraftType, PlayerId, Role, Seat } from '../sim/contract/ids';
 import type { FrameTime } from '../sim/contract/inputs';
 import { EVENT_TICKS, type DriveNote, type SimEvent } from '../sim/contract/events';
-import { SENT_KEYS, SENT_WHEN_CHANGED, type Ack, type AvatarState, type DriverSnapshot, type EditNote, type KitWire, type PickupWire, type PlayerReads, type SeenHook, type SentKey,
+import { SENT_KEYS, SENT_WHEN_CHANGED, type Ack, type AvatarState, type DriverSnapshot, type KitWire, type PickupWire, type PlayerReads, type SeenHook, type SentKey,
   type MountAim, type Passenger, type SentWhenChanged, type Snapshot, type TimeOfDay } from '../sim/contract/snapshot';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import type { BodyDraw, BoatView, CarState, Person, PersonState } from '../sim/contract/agents';
@@ -290,18 +289,16 @@ export class MirrorSimClient implements SimClient {
   private readonly lives = new Map<string, { hp: number; max: number }>();
   private myName = '';
   private readonly pending = new Map<number, { done: (n: [number, number][]) => void; fail: (e: unknown) => void }>();
-  // the nodes whose edits wait for their files, by "tx_ty": each note after the one before
-  private readonly editing = new Map<string, Promise<unknown>>();
 
-  get model() { return this.world?.model ?? null; }
+  get model() { return this.own; }
 
   /** data: a TrafficData of the client's own (never the sim's: paths are prepared in place); ground: the page's world;
-   * mine: the client's own hello (this code, the build the app loaded); world: the client's model, the snapshots'
-   * edits applied into it, and the world's frame (none: the edits are not applied); predict: the world the craft the player pilots is run ahead in (none: drawn as the
+   * mine: the client's own hello (this code, the build the app loaded); own: the client's model, a mirror
+   * the snapshots' log is taken into (none: the edits are not applied); predict: the world the craft the player pilots is run ahead in (none: drawn as the
    * snapshots have it); car: the world the car the player drives is run ahead in, loaded when first driven (none:
    * drawn as the snapshots have it) */
   constructor(private readonly link: SimLink, data: TrafficData, ground: Ground | null, private readonly mine: Pick<Hello, 'protocol' | 'build'>,
-    private readonly world: { model: WorldModel; frame: Frame } | null = null,
+    private readonly own: WorldModel | null = null,
     predict?: CraftWorld, car?: () => Promise<OwnCar>) {
     this.prediction = predict ? new Prediction(predict, () => this.tuning, (c, s, off, out) => this.traffic.carPose(c, s, off, out), (t, hour) => this.traffic.trains.at(t, hour)) : null;
     this.carPrediction = car ? new CarPrediction(car, () => this.tuning) : null;
@@ -482,7 +479,7 @@ export class MirrorSimClient implements SimClient {
     // (the wire carries a craft only when it changed: those held stand for the rest)
     s.crafts = t.crafts;
     if (B.length > KEEP) B.splice(0, B.length - KEEP);
-    for (const e of s.edits) this.takeEdit(e);
+    if (w.log && this.own) this.own.take(w.log);
     if (w.names) this.names = new Map(w.names);
     for (const [k, hp, max] of w.health ?? []) { if (hp < 0) this.lives.delete(k); else this.lives.set(k, { hp, max }); }
     // (a session taken up again sends the log's events from its start: those held already left out)
@@ -502,8 +499,8 @@ export class MirrorSimClient implements SimClient {
       if (p) {
         this.pending.delete(r.ref!);
         const nodes = r.nodes;
-        // (answered once the page's own nodes show it)
-        if (nodes) void Promise.all(nodes.map(([tx, ty]) => this.editing.get(`${tx}_${ty}`))).then(() => p.done(nodes));
+        // (the log that carries it came with it: a node held shows it now)
+        if (nodes) p.done(nodes);
         else p.fail(new Error('edit failed'));
       }
       this.outcomes.push(r);
@@ -519,47 +516,6 @@ export class MirrorSimClient implements SimClient {
       seen.add(c.id);
     }
     for (const id of L.keys()) if (!seen.has(id)) L.delete(id);
-  }
-
-  // an edit note applied now, or once its node's files are in (after the notes on the node before it)
-  private takeEdit(n: EditNote) {
-    const T = this.world;
-    if (!T) return;
-    const k = `${n.tx}_${n.ty}`, before = this.editing.get(k);
-    if (!before && this.applyEdit(n)) return;
-    const { model } = T;
-    const run = (before ?? Promise.resolve()).then(() => model.acquire(n.tx, n.ty).then(() => {
-      try { if (!this.applyEdit(n)) console.warn(`sim-client: node ${k} not in for its edit`); } finally { model.release(n.tx, n.ty); }
-    }, () => console.warn(`sim-client: node ${k}'s files for its edit failed`)));
-    this.editing.set(k, run);
-    void run.then(() => { if (this.editing.get(k) === run) this.editing.delete(k); });
-  }
-
-  // note n applied over the client's copy of its node; false: its columns are not at hand (its files to load first)
-  private applyEdit(n: EditNote): boolean {
-    const { model, frame } = this.world!, live = model.edited(n.tx, n.ty);
-    if (!n.ops) { model.write(null, [[n.tx, n.ty, null]], null); return true; }
-    const have = live?.ops ?? [];
-    let ops = n.ops;
-    if (n.from !== have.length) {
-      // (a new session sends a node's ops from its first again: those applied already skipped, unless the history
-      // differs: then from the files)
-      const k = have.length - n.from, same = (a: WorldOp, b: WorldOp) => JSON.stringify(a) === JSON.stringify(b);
-      if (n.from === 0 && k > 0 && ops.length >= k && ops.slice(0, k).every((op, i) => same(op, have[i]))) ops = ops.slice(k);
-      else if (n.from === 0) model.write(null, [[n.tx, n.ty, null]], null);
-      else console.warn(`sim-client: node ${n.tx}_${n.ty} sent ops from ${n.from}, ${have.length} applied`);
-    }
-    if (!ops.length) return true;
-    const v = model.columns(n.tx, n.ty);
-    if (!v) return false;
-    const node = editNodeOps(frame, n.tx, n.ty, v, ops, model.edited(n.tx, n.ty)?.ops ?? []);
-    let region: Region = null;
-    for (const op of ops) {
-      const r = opRegion(frame, op);
-      region = region ? [Math.min(region[0], r[0]), Math.min(region[1], r[1]), Math.max(region[2], r[2]), Math.max(region[3], r[3])] : r;
-    }
-    model.write(ops, [[n.tx, n.ty, node]], region);
-    return true;
   }
 
   eventsSince(tick: number) {

@@ -15,7 +15,7 @@ import type { BodyWire, CarState, CarWire, PersonWire } from '../contract/agents
 import { AgentWire, npcSample, round, wireBody, wireCarBody, wireCore, wirePose } from '../agent-wire';
 import type { CommandResult } from '../contract/commands';
 import type { PlayerId } from '../contract/ids';
-import type { Ack, AvatarWire, CraftState, DetachedWire, EditNote, MountAim, NpcWire, Passenger, SeenHook, Snapshot } from '../contract/snapshot';
+import type { Ack, AvatarWire, CraftState, DetachedWire, MountAim, NpcWire, Passenger, SeenHook, Snapshot } from '../contract/snapshot';
 import type { WorldSim } from '../world-sim';
 import type { Sight } from './interest';
 import { lifeKey } from '../health';
@@ -61,7 +61,7 @@ const carState = (c: Car) => ({ id: c.id, e: c.e, lane: c.lane, s: round(c.s, 10
   detachedPose: c.detachedPose && wirePose(c.detachedPose), shift: c.shift, turn: c.turn }) satisfies Every<CarState>;
 
 /** the sim's state after its update for a session of player; since: the tick of the session's last snapshot (its events
- * after it); results: the player's command outcomes since; edits: the nodes changed since; ack: the session's last seat
+ * after it); results: the player's command outcomes since; ack: the session's last seat
  * input taken; sight: which agents, bodies, crafts, avatars and events the session is sent (null: all); wire: what the
  * session was sent of the cars and people (none: they are sent whole) */
 // what lies about is sent within this many metres of a player (it is found walking over it)
@@ -69,7 +69,7 @@ const PICKUPS_NEAR = 60;
 // fires and air strikes are sent within this many metres of a player (seen from afar, its smoke further)
 const FIRES_NEAR = 400;
 
-export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, results: CommandResult[], edits: EditNote[] = [], ack: Ack | null = null,
+export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, results: CommandResult[], ack: Ack | null = null,
   sight: Sight | null = null, wire = new AgentWire()): Snapshot {
   const T = sim.traffic, B = T.bodies, S = sight?.look(sim, player) ? sight : null;
   const cars: CarWire[] = [], detached: DetachedWire[] = [], people: PersonWire[] = [], riders: PersonWire[] = [];
@@ -173,6 +173,5 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     ...changed,
     ...(health.length ? { health } : {}),
     player: wire.player({ id: player, seat: sim.seat(player), driver, results, ack: ack && { ...ack }, ...(kit && { kit }) }),
-    edits,
   };
 }

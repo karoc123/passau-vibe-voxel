@@ -181,6 +181,16 @@ What the architecture changes:
 2. **The log on the wire.** (Voxel ops and resets only; no third entry kind, see `one-world-moving.md`.) One sequence for the world, a tick per entry, sent to every session, binary on connect;
    the keeper's drop is a reset entry; the client makes nodes by need. Done when: the replication part of
    `world-oracle` is green; `load` and `drive-bytes` hold their bytes; `EditFeed`'s nearness rule is gone.
+   *Built (2026-12-05):* the log messages are binary (varints, differences run on across a message), a binary
+   WebSocket frame beside the JSON one; one crater ~13 B in a long log, 26 B alone; 1500 craters 19 kB on connect (7
+   deflated). The log has no cap: a reset takes its nodes out of the entries before it and drops those left empty, so
+   it grows with the edited nodes, not the writes. A log id per host: a client handed another host's log starts
+   over. The page's model keeps per node only the ops since its last reset and makes a node when someone holds its
+   files (the 1 m tiles of an edited node hold it); it lets the node go with its files. A change to a node not made
+   tells its readers `logged`, not columns. An edit's promise resolves on the host's answer. The wire is a view in
+   `world-oracle` (no pending reader left for it). Gates whose check was the nearness rule now check the new truth:
+   in `launcher` a far player is sent the entry and makes none of its nodes; the clients there, in `collapse`,
+   `tile-memory` and `ws-smoke` hold the nodes they compare.
 3. **Meshes through the model.** A mesh job names node, level and log position; the worker builds columns with
    `src/world/`; every mesh carries its position; the page's walk reads level 1 only. The tile's edit flags go. Done
    when: the mesh view is green in `world-oracle` (sections equal the whole node); `mesh-golden` is unchanged for

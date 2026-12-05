@@ -53,8 +53,8 @@ if (!(perNode <= BOUND)) fail.push(`${(perNode / 1e3).toFixed(0)} kB held per no
 const server = nodeHost(DATA, { seed: 3, world: 'tiles', physics: { bodies: false }, edits: true }, data);
 server.trackEdits();
 const link = sessionLink(server.connect()), frame = frameOf(data.meta);
-const mine = nodeModel(DATA, N);
-const client = new MirrorSimClient(link, structuredClone(data.traffic), null, hello(checkBuild(data.meta, () => {})), { model: mine, frame });
+const mine = nodeModel(DATA, N, 9, false, frame);
+const client = new MirrorSimClient(link, structuredClone(data.traffic), null, hello(checkBuild(data.meta, () => {})), mine);
 const files = nodeModel(DATA, N);
 const frame0 = async () => { client.update(STEP); server.update(STEP); link.deliver(); await new Promise((r) => setImmediate(r)); };
 client.send({ kind: 'view', view: { focus: { x: spot.x, z: spot.y }, viewer: { x: spot.x, z: spot.y, y: 30 } } });
@@ -65,7 +65,9 @@ const groundZ = file.base.ground[col]; // (the column's ground, in the node's ce
 const [gc0, gr0] = mapToGrid(frame, x, z);
 let hit = null;
 client.edit({ kind: 'sphere', col: gc0, row: gr0, z: cellToAbsZ(frame, groundZ), r: 4, colour: 0 }).then((n) => { hit = n; }, (e) => fail.push(`the edit: ${e.message}`));
-for (let f = 0; f < 300 && !(hit && hit.every(([a, b]) => mine.edited(a, b))); f++) await frame0();
+// (the client holds the crater's nodes, as the page's tiles there would: which makes them from its files and the log)
+let holding = false;
+for (let f = 0; f < 300 && !(hit && hit.every(([a, b]) => mine.edited(a, b))); f++) { if (hit && !holding) { holding = true; mine.hold(hit); } await frame0(); }
 let same = 0;
 if (!hit?.length) fail.push('the crater not made');
 else for (const [a, b] of hit) {

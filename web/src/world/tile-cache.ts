@@ -15,6 +15,8 @@ export interface TileCacheOptions {
   load: (path: string) => Promise<ArrayBuffer>;
   // unheld nodes kept (default 0)
   keep?: number;
+  // a node's files let go ("tx_ty"): held by none and not kept
+  dropped?: (key: string) => void;
 }
 
 // The columns alone, counts and ground copied out of the file: their views would keep the whole file, and the shader's
@@ -28,6 +30,7 @@ export class TileCache {
   readonly N: number;
   private readonly load: (path: string) => Promise<ArrayBuffer>;
   private readonly keep: number;
+  private readonly dropped: (key: string) => void;
   private readonly entries = new Map<string, Entry>();
   // unheld entries kept, oldest first
   private readonly idle: string[] = [];
@@ -38,6 +41,7 @@ export class TileCache {
     this.N = opts.N;
     this.load = opts.load;
     this.keep = opts.keep ?? 0;
+    this.dropped = opts.dropped ?? (() => {});
   }
 
   // Holds node (tx, ty): resolves to its files when they are in (rejects, and holds nothing, if one fails)
@@ -58,7 +62,7 @@ export class TileCache {
       const entry: Entry = e = { refs: 1, files: null, ready };
       this.entries.set(k, entry);
       // (a failed load is forgotten: the next acquire tries again)
-      ready.catch(() => { if (this.entries.get(k) === entry) { this.entries.delete(k); const i = this.idle.indexOf(k); if (i >= 0) this.idle.splice(i, 1); } });
+      ready.catch(() => { if (this.entries.get(k) === entry) { this.drop(k); const i = this.idle.indexOf(k); if (i >= 0) this.idle.splice(i, 1); } });
     }
     const held = e;
     return held.ready.catch((err) => { held.refs = Math.max(0, held.refs - 1); throw err; });
@@ -70,9 +74,11 @@ export class TileCache {
     if (!e || e.refs <= 0 || --e.refs > 0) return;
     if (this.keep > 0 && e.files) {
       this.idle.push(k);
-      while (this.idle.length > this.keep) this.entries.delete(this.idle.shift()!);
-    } else this.entries.delete(k);
+      while (this.idle.length > this.keep) this.drop(this.idle.shift()!);
+    } else this.drop(k);
   }
+
+  private drop(k: string) { this.entries.delete(k); this.dropped(k); }
 
   // node (tx, ty)'s files if they are in (held or kept), else null
   files(tx: number, ty: number): NodeColumns | null {

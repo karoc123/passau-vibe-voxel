@@ -89,7 +89,7 @@ export function effectiveColumns(f: Frame, base: BaseNode, persistent: readonly 
 const KINDS = ['set', 'box', 'sphere', 'spans'] as const;
 const OPS_MAGIC = [0x56, 0x58, 0x4f, 0x31], DELTA_MAGIC = [0x56, 0x58, 0x44, 0x31];
 
-class Out {
+export class Out {
   b: number[] = [];
   uint(v: number) {
     if (!(Number.isSafeInteger(v) && v >= 0)) throw new Error(`ops: ${v} is not a whole number`);
@@ -99,7 +99,7 @@ class Out {
   int(v: number) { if (!Number.isSafeInteger(v)) throw new Error(`ops: ${v} is not a whole number`); this.uint(v < 0 ? -2 * v - 1 : 2 * v); }
 }
 
-class In {
+export class In {
   at = 0;
   constructor(readonly b: Uint8Array) {}
   byte() { if (this.at >= this.b.length) throw new Error('ops: truncated'); return this.b[this.at++]; }
@@ -112,42 +112,51 @@ class In {
   magic(m: number[], what: string) { for (const x of m) if (this.byte() !== x) throw new Error(`${what}: bad magic`); }
 }
 
+/** a place in the grid the next op's col, row and z are written against */
+export interface OpAt { col: number; row: number; z: number }
+
+/** op written against at (moved on to op's place) */
+export function writeOp(o: Out, op: WorldOp, at: OpAt) {
+  const rep = op.kind === 'set' || op.kind === 'spans' ? 0 : op.replace ?? REPLACE_ALL;
+  o.b.push(KINDS.indexOf(op.kind) | (rep << 2));
+  o.uint(op.colour);
+  o.int(op.col - at.col); o.int(op.row - at.row); o.int(op.z - at.z);
+  at.col = op.col; at.row = op.row; at.z = op.z;
+  if (op.kind === 'box') { o.uint(op.w); o.uint(op.d); o.uint(op.h); } else if (op.kind === 'sphere') o.uint(op.r * 4);
+  else if (op.kind === 'spans') {
+    const R = op.rows;
+    o.uint(R.length / 6);
+    for (let k = 0; k < R.length; k += 6) { o.int(R[k]); o.int(R[k + 1]); o.int(R[k + 2]); o.uint(R[k + 3]); o.uint(R[k + 4]); o.uint(R[k + 5]); }
+  }
+}
+
 function writeOps(o: Out, ops: readonly WorldOp[]) {
   o.b.push(...OPS_MAGIC);
   o.uint(ops.length);
-  let pc = 0, pr = 0, pz = 0;
-  for (const op of ops) {
-    const rep = op.kind === 'set' || op.kind === 'spans' ? 0 : op.replace ?? REPLACE_ALL;
-    o.b.push(KINDS.indexOf(op.kind) | (rep << 2));
-    o.uint(op.colour);
-    o.int(op.col - pc); o.int(op.row - pr); o.int(op.z - pz);
-    pc = op.col; pr = op.row; pz = op.z;
-    if (op.kind === 'box') { o.uint(op.w); o.uint(op.d); o.uint(op.h); } else if (op.kind === 'sphere') o.uint(op.r * 4);
-    else if (op.kind === 'spans') {
-      const R = op.rows;
-      o.uint(R.length / 6);
-      for (let k = 0; k < R.length; k += 6) { o.int(R[k]); o.int(R[k + 1]); o.int(R[k + 2]); o.uint(R[k + 3]); o.uint(R[k + 4]); o.uint(R[k + 5]); }
-    }
+  const at = { col: 0, row: 0, z: 0 };
+  for (const op of ops) writeOp(o, op, at);
+}
+
+/** the op writeOp wrote against at (moved on to its place) */
+export function readOp(i: In, at: OpAt): WorldOp {
+  const h = i.byte(), kind = KINDS[h & 3], replace = (h >> 2) as Replace;
+  if (!kind || replace > 2) throw new Error(`ops: bad op head ${h}`);
+  const colour = i.uint();
+  const col = at.col += i.int(), row = at.row += i.int(), z = at.z += i.int();
+  if (kind === 'set') return { kind, col, row, z, colour };
+  if (kind === 'box') { const w = i.uint(), d = i.uint(), hh = i.uint(); return { kind, col, row, z, w, d, h: hh, colour, replace }; }
+  if (kind === 'spans') {
+    const rows: number[] = [];
+    for (let n = i.uint(); n > 0; n--) rows.push(i.int(), i.int(), i.int(), i.uint(), i.uint(), i.uint());
+    return { kind, col, row, z, colour, rows };
   }
+  return { kind, col, row, z, r: i.uint() / 4, colour, replace };
 }
 
 function readOps(i: In): WorldOp[] {
   i.magic(OPS_MAGIC, 'ops');
-  const n = i.uint(), ops: WorldOp[] = [];
-  let col = 0, row = 0, z = 0;
-  for (let k = 0; k < n; k++) {
-    const h = i.byte(), kind = KINDS[h & 3], replace = (h >> 2) as Replace;
-    if (!kind || replace > 2) throw new Error(`ops: bad op head ${h}`);
-    const colour = i.uint();
-    col += i.int(); row += i.int(); z += i.int();
-    if (kind === 'set') ops.push({ kind, col, row, z, colour });
-    else if (kind === 'box') { const w = i.uint(), d = i.uint(), hh = i.uint(); ops.push({ kind, col, row, z, w, d, h: hh, colour, replace }); }
-    else if (kind === 'spans') {
-      const rows: number[] = [];
-      for (let n = i.uint(); n > 0; n--) rows.push(i.int(), i.int(), i.int(), i.uint(), i.uint(), i.uint());
-      ops.push({ kind, col, row, z, colour, rows });
-    } else ops.push({ kind, col, row, z, r: i.uint() / 4, colour, replace });
-  }
+  const n = i.uint(), ops: WorldOp[] = [], at = { col: 0, row: 0, z: 0 };
+  for (let k = 0; k < n; k++) ops.push(readOp(i, at));
   return ops;
 }
 

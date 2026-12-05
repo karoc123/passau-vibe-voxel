@@ -4,7 +4,7 @@ declare module 'ws' {
     static readonly OPEN: number;
     readonly readyState: number;
     readonly bufferedAmount: number;
-    send(data: string): void;
+    send(data: string | Uint8Array): void;
     close(): void;
     terminate(): void;
     on(event: 'message', f: (data: { toString(): string }) => void): this;
