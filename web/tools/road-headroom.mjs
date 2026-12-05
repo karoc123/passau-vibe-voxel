@@ -104,7 +104,8 @@ for (const [name, ways] of Object.entries(UNDER)) {
   const RAIL_NEAR = 3, COACH_UP = 4, ON_TRACK = 1.5, STEP = 0.5, STATION_TRIS = 10000;
   const { unpackTraffic } = await load('sim/traffic-pack.ts'), { Timetable } = await load('sim/coaches.ts');
   const { W, src } = await nodeWorld(), meta = readMeta();
-  const { Streets, RAIL_H, PITCH_LIFT } = await load('streets.ts'), { makeUniforms } = await load('voxelMaterial.ts');
+  const { Streets, RAIL_H, PITCH_LIFT, BARRIER, WALL_DROP } = await load('streets.ts'), { makeUniforms } = await load('voxelMaterial.ts');
+  const { LINE_KIND } = await load('core/lines-data.ts');
   const { MAT, roadFace } = await load('core/materials.ts');
   const read = (f) => JSON.parse(fs.readFileSync(`${DATA}${f}`, 'utf8'));
   const S = new Streets(new THREE.Scene(), read('streets.json'), { meta, N, world: W, nodes: new Map(), columns: (k) => src.columns(k) },
@@ -215,6 +216,55 @@ for (const [name, ways] of Object.entries(UNDER)) {
   const notFlat = lineMids.filter(([x, r, z]) => Math.abs(z - PITCH_LIFT - W.groundAt(x, r)) > 0.04).length;
   const plain = meta.palette[plineId][3] === MAT.SOLID && !roadFace(meta.palette[plineId]) && railId > 0 && meta.palette[railId][3] === MAT.METAL;
   check(lineMids.length > 500 && !notFlat && plain, `the pitches' lines: ${lineMids.length} pieces, each flat ${PITCH_LIFT} m over its ground (4 cm)${notFlat ? ` -- ${notFlat} not` : ''}, in a plain entry, no road's (the rails' metal)${plain ? '' : ' -- not'}`);
+  // the barriers (lines.json fence, guard_rail, handrail, wall), each kind as drawn: every face of it stands on its
+  // ground (its middle's, 6 cm: a piece is straight within 2) and reaches no higher than the kind's h -- a wall's side
+  // down into the ground beside it, or WALL_DROP m under its top's (a quay's edge) --, none on a deck
+  // (the bridge's railing is the volume's); its top along at least BAR_SHARE of its mapped metres on the map, a post
+  // every b.post m of that; all of them within BAR_TRIS triangles
+  {
+    const BAR_SHARE = 0.6, BAR_TRIS = 200000, km = {}, faces = {}, drawn = {}, posts = {}, bad = {}, onDeck_ = {};
+    let barTris = 0;
+    const kindOf = new Map(Object.entries(BARRIER).map(([k, b]) => [S.pal[b.hex], k]));
+    for (const q of read('lines.json').lines) {
+      const k = Object.keys(BARRIER).find((n) => LINE_KIND[n] === q[0]);
+      if (!k) continue;
+      let x = q[1] / 100, r = q[2] / 100;
+      for (let j = 3; j + 1 < q.length; j += 2) {
+        const dx = q[j] / 100, dr = q[j + 1] / 100;
+        if (src.columns(`1/${Math.floor((x + dx / 2) / N)}_${Math.floor((r + dr / 2) / N)}`)) km[k] = (km[k] ?? 0) + Math.hypot(dx, dr);
+        x += dx; r += dr;
+      }
+    }
+    for (const c of S.chunks.values()) {
+      if (!c.mesh) continue;
+      const g = c.mesh.geometry, p = g.attributes.position.array, a = g.attributes.vattr.array, pl = g.attributes.vpal.array;
+      for (let v = 0; v < pl.length; v += 6) {
+        const k = kindOf.get(pl[v]), top_ = a[v * 4] === 5;
+        // (a wall's top faces up, as the ground's bands: one of the wall's palette entry there is the ground's own)
+        if (!k || (top_ && k !== 'wall')) continue;
+        const b = BARRIER[k], P = (j) => [p[(v + j) * 3], p[(v + j) * 3 + 2], p[(v + j) * 3 + 1]], q = [P(0), P(1), P(2), P(5)];
+        // its bottom and top at its middle over the ground there (of the cells a middle on a cell's border may take, the
+        // nearest: a post on a stair's step)
+        const mx = q.reduce((t, e) => t + e[0], 0) / 4, mr = q.reduce((t, e) => t + e[1], 0) / 4;
+        const bot = (q[0][2] + q[1][2]) / 2, gr = [[0, 0], [0.01, 0], [-0.01, 0], [0, 0.01], [0, -0.01]].map(([ex, er]) => W.groundAt(mx + ex, mr + er))
+          .reduce((s, h) => (Math.abs(h - bot) < Math.abs(s - bot) ? h : s));
+        const lo = bot - gr, hi = (q[2][2] + q[3][2]) / 2 - gr, along = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]);
+        if (top_ && Math.abs(lo - b.h) > 0.06) continue;
+        barTris += 2; faces[k] = (faces[k] ?? 0) + 1;
+        // (a wall's side and end stand off its line: its top's middle on it)
+        if ((!b.thick || top_) && W.deckTop(mx, mr) !== null) onDeck_[k] = (onDeck_[k] ?? 0) + 1;
+        if (b.thick && !top_ ? lo > 0.06 && hi - lo < b.h + WALL_DROP - 0.06 : lo < -0.06 || hi > b.h + 0.06) bad[k] = (bad[k] ?? 0) + 1;
+        if (along <= b.postW + 0.01 && Math.abs(lo) <= 0.06 && Math.abs(hi - b.h) <= 0.06) posts[k] = (posts[k] ?? 0) + 0.5;
+        else if (Math.abs(hi - b.h) <= 0.06 && (top_ || (lo > 0.1 && !b.thick))) drawn[k] = (drawn[k] ?? 0) + along;
+      }
+    }
+    for (const [k, b] of Object.entries(BARRIER)) {
+      const m = km[k] ?? 0, d = drawn[k] ?? 0, n = posts[k] ?? 0, ok = m > 100 && d >= BAR_SHARE * m && (bad[k] ?? 0) <= faces[k] / 1000 && !onDeck_[k] && (!b.post || n >= 0.8 * d / b.post);
+      check(ok, `the barriers drawn, ${k}: ${(m / 1000).toFixed(1)} km mapped on the map, its top ${b.h} m over its ground along ${(d / 1000).toFixed(1)} km of it`
+        + `${b.post ? `, ${n} posts` : ''}, ${faces[k]} faces, each on its ground and no higher (all but one in 1000${bad[k] ? `: ${bad[k]} not` : ''})${onDeck_[k] ? ` -- ${onDeck_[k]} on a deck` : ''}`);
+    }
+    check(barTris > 0 && barTris <= BAR_TRIS, `the barriers: ${barTris} triangles over the whole map (at most ${BAR_TRIS})`);
+  }
   check(stationDraws === 1 && stationTris > 0 && stationTris <= STATION_TRIS, `the station's node (${Math.floor(stx / N)}_${Math.floor(sty / N)}): its tracks and streets ${stationTris} triangles in ${stationDraws} draw call`);
   const tracks = unpackTraffic(JSON.parse(fs.readFileSync(`${DATA}traffic.json`, 'utf8'))).trains ?? [];
   // the rail's palette ids (scripts/voxelize.py C["rail"]: #55575d, metal, on the palette's 4-step colours)
