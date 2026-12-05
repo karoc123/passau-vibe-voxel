@@ -97,6 +97,10 @@ region rebuilt there needs no copy; `tools/wt.sh vite-own PORT` serves the workt
 - **`node tools/where.mjs X,Z`** or a name: what lies there. **`node tools/playtest.mjs start`**: a host and two
   headless players (the `/playtest` skill). **`node tools/street-drive.mjs X,Z,R`**: drives every road within R m
   and reports jolts, jitter and wall hits.
+- **`node tools/preview.mjs NAME`** (a set piece: stpaul, dom, oberhaus, ...): only that piece rebuilt over a cached
+  snapshot of its region, rendered from N/E/S/W, from above and at eye height beside its Commons photographs
+  (`scripts/preview_photos.json`) in `data/cache/preview/NAME/sheet.png`, in 30-70 s; `--fresh` after a change to
+  what runs before the set pieces.
 - **`uv run python scripts/look.py building|street ID`**: the orthophoto, surface model and LoD2 round one object,
   and what its parameters come from (before writing an override).
 
