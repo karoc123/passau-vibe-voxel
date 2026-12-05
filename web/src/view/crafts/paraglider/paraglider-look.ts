@@ -7,10 +7,9 @@ import { Kit, SOLID, levels, mesh, once } from '../air-kit';
 import { placeYXZ, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
 
 // A pilot seated in the harness under a 10 m arc of wing, its lines 6-7 m long. The model's origin is at the feet, the
-// motion's point GLIDER_HEIGHT over them (the pilot's middle): drawn that much lower. Near the camera (within NEAR m)
+// motion's point GLIDER_HEIGHT over them (the pilot's middle): drawn that much lower. Near the camera
 // the wing in narrow cells with an airfoil's section, open mouths and many lines; further out in wider cells, few lines.
 
-const NEAR = 70;
 const SUIT = 0x2c4a63, HARNESS = 0x2b2f33, SKIN = 0xd9a27c, HELMET = 0xf0f0ea, VISOR = 0x1d2a33, BOOT = 0x3b3027;
 const LINE = 0x4d5e63, RISER = 0x22262a, MOUTH = 0x5a3a1c;
 const ORANGE = 0xe0a030, YELLOW = 0xf3cf6a, WHITE = 0xf4efe4;
@@ -104,7 +103,7 @@ class ParagliderLook implements CraftLook<'paraglider'> {
   constructor() {
     this.group.visible = false;
     const g = geometry(), HIPS = new THREE.Vector3(0, 0.88, -0.05);
-    this.group.add(levels(mesh(g.near, SOLID), mesh(g.far, SOLID), NEAR));
+    this.group.add(levels(mesh(g.near, SOLID), mesh(g.far, SOLID), 'paraglider'));
     this.pilot.name = 'figure'; // (tools/looks.mjs measures it)
     this.pilot.scale.setScalar(FIGURE_SCALE);
     this.pilot.position.copy(HIPS).multiplyScalar(1 - FIGURE_SCALE);

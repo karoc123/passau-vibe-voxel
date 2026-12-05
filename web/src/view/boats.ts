@@ -5,6 +5,7 @@ import { MAX_CRUISE } from '../sim/boat-traffic';
 import { CRUISE_L, CRUISE_B, TOUR_L, TOUR_B } from '../sim/solids';
 import type { BoatView } from '../sim/contract/agents';
 import { Kit, hullLoft, strake, type Frame, type Parts } from './crafts/air-kit';
+import { gapOf, nearMetres } from './near-far';
 
 const MAX_TOUR = 6;
 // cruise lines' accent colours (hull band, funnel, awnings)
@@ -106,7 +107,6 @@ function tourBoat() {
 
 // ---- near the camera: the same ships with lofted hulls, framed windows, rails on stanchions and their deck gear; the
 // boxes above beyond (a ship's windows lit or dark as the far one's: the same cabins dark at night)
-const NEAR_SHIP = 320, NEAR_BOAT = 170; // m to a ship's middle within which it is drawn near
 const RUB = 0x2b3036, STEEL = 0xb8bfc4, GREY = 0x8d969b, WOOD = 0x8a6a48, ORANGE = 0xe8742a, SKIN = 0xd9a77f;
 interface Look { body: THREE.BufferGeometry; accent: THREE.BufferGeometry; win: THREE.BufferGeometry }
 
@@ -267,7 +267,8 @@ function tourNear(): Look {
 // n: boats placed this frame; lit, dark: of those, how many with their windows lit or dark (each in its own mesh)
 interface Kind { body: THREE.InstancedMesh; accent: THREE.InstancedMesh; win: THREE.InstancedMesh; dark: THREE.InstancedMesh; n: number; lit: number; dark_: number }
 // a ship type's kinds near the camera and further out, and where near ends (m to its middle)
-interface Pair { near: Kind; far: Kind; r: number }
+// gap: the levels' gap (view/near-far.ts), what the distance to a ship's middle within which it is drawn near comes of
+interface Pair { near: Kind; far: Kind; gap: number }
 /** where a ship is seen from (its height left out where unknown) */
 export interface Eye { x: number; y?: number; z: number }
 
@@ -315,14 +316,14 @@ export class Boats {
       };
       return { body: inst(g.body, PAINT, false, true), accent: inst(g.accent, PAINT, true, true), win: inst(g.win, this.winMat, false, false), dark: inst(g.win, DARK_PANES, false, false), n: 0, lit: 0, dark_: 0 };
     };
-    this.cruise = { far: kind(cruiseShip(), MAX_CRUISE), near: kind(cruiseNear(), MAX_CRUISE), r: NEAR_SHIP };
-    this.boat = { far: kind(tourBoat(), MAX_TOUR), near: kind(tourNear(), MAX_TOUR), r: NEAR_BOAT };
+    this.cruise = { far: kind(cruiseShip(), MAX_CRUISE), near: kind(cruiseNear(), MAX_CRUISE), gap: gapOf('cruiseShip') };
+    this.boat = { far: kind(tourBoat(), MAX_TOUR), near: kind(tourNear(), MAX_TOUR), gap: gapOf('excursionBoat') };
   }
 
   private kinds() { return [this.cruise.far, this.cruise.near, this.boat.far, this.boat.near]; }
 
-  private put(p: Pair, eye: Eye, x: number, y: number, z: number, heading: number, len: number, lit: boolean, accent: number) {
-    const k = (x - eye.x) ** 2 + (eye.y === undefined ? 0 : (y - eye.y) ** 2) + (z - eye.z) ** 2 < p.r * p.r ? p.near : p.far;
+  private put(p: Pair, eye: Eye, fov: number, x: number, y: number, z: number, heading: number, len: number, lit: boolean, accent: number) {
+    const r = nearMetres(p.gap, fov), k = (x - eye.x) ** 2 + (eye.y === undefined ? 0 : (y - eye.y) ** 2) + (z - eye.z) ** 2 < r * r ? p.near : p.far;
     this.q.setFromAxisAngle(this.up, heading);
     this.scl.set(1, 1, len);
     this.m.compose(this.pos.set(x, y, z), this.q, this.scl);
@@ -348,8 +349,8 @@ export class Boats {
     s.radius += CRUISE_L * 0.55;
   }
 
-  /** eye: where the ships are seen from (near it their finer look) */
-  render(boats: BoatView, back: number, night: number, eye: Eye) {
+  /** eye: where the ships are seen from (near it their finer look), fov: at what field of view (degrees) */
+  render(boats: BoatView, back: number, night: number, eye: Eye, fov: number) {
     for (const k of this.kinds()) k.n = k.lit = k.dark_ = 0;
     for (const pose of boats.poses) {
       const { id, kind, underway, len, lit } = pose;
@@ -358,11 +359,11 @@ export class Boats {
       const heading = pose.heading + wrapAngle(prev.heading - pose.heading) * back;
       if (kind === 'boat') {
         const bob = underway ? 0.06 * Math.sin(boats.elapsed * 1.7 + id) : 0;
-        this.put(this.boat, eye, x, y + bob, z, heading, len / TOUR_L, lit, TOUR_ACCENTS[id % TOUR_ACCENTS.length]);
+        this.put(this.boat, eye, fov, x, y + bob, z, heading, len / TOUR_L, lit, TOUR_ACCENTS[id % TOUR_ACCENTS.length]);
       } else {
         const berth = id >> 1, slot = id % 2;
         const accent = ACCENTS[(hash(boats.day * 11 + berth * 5 + slot * 3) * ACCENTS.length) | 0];
-        this.put(this.cruise, eye, x, y, z, heading, len / CRUISE_L, lit, accent);
+        this.put(this.cruise, eye, fov, x, y, z, heading, len / CRUISE_L, lit, accent);
       }
     }
 

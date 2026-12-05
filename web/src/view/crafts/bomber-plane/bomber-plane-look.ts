@@ -10,10 +10,9 @@ import { orient, type CraftFrame, type CraftLook, type CraftShow } from '../craf
 // point (the fuselage's middle). Sand with brown patches over a pale blue belly, a fully glazed rounded nose for the
 // bomb aimer and the two passengers, the pilot's canopy on top behind it, two engines on a mid wing, twin fins on the
 // tailplane's ends, the gear down: told apart from the olive fighter, the white floatplane and the red and white jet
-// by its size and outline as much as by its colours. Near the camera (within NEAR m) with its frames, seams and
+// by its size and outline as much as by its colours. Near the camera with its frames, seams and
 // see-through glass, further out the same shape coarser, its glass painted on.
 
-const NEAR = 90;
 const SAND = 0xc9a86b, BROWN = 0x6e4c2c, BELLY = 0xa3bccb, GLASS = 0x2a4250, DARK = 0x26282b, METAL = 0x4a4d52, RED = 0xa8281f,
   INSIDE = 0x3a3f45, TYRE = 0x1c1c1c;
 
@@ -172,7 +171,7 @@ class BomberPlaneLook implements CraftLook<'bomberPlane'> {
     this.noses = [meshes(g.nose, PANE), meshes(g.farNose)];
     near.add(this.noses[0]);
     far.add(this.noses[1]);
-    this.group.add(levels(near, far, NEAR));
+    this.group.add(levels(near, far, 'bomberPlane'));
     for (const x of [ENGINE_X, -ENGINE_X]) {
       const prop = new THREE.Group();
       prop.add(mesh(blades(), SOLID), disc(1.3));

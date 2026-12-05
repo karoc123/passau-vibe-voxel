@@ -22,6 +22,7 @@ const { VEHICLE_IDS, VEHICLES, PALETTE, WEAR } = await imp('src/sim/vehicles.ts'
 const { SEATS } = await imp('src/sim/seats.ts');
 const CRAFT_TYPES = Object.keys(SEATS.craft);
 const { FIGURE_TOP, RIDE_SIT, RIDE_UP, RIDER_TOP } = await imp('src/sim/figure.ts');
+const { nearMetres, PANE } = await imp('src/view/near-far.ts');
 
 const verbose = process.argv.includes('-v');
 const fail = [], pass = (s) => console.log(`PASS ${s}`), check = (ok, s) => (ok ? pass(s) : fail.push(`FAIL ${s}`));
@@ -201,6 +202,99 @@ for (const type of CRAFT_TYPES) {
     f.updateMatrixWorld(true);
     const b = new THREE.Box3().setFromObject(f), tall = b.max.y - b.min.y;
     check(tall < FIGURE_TOP * SLACK, `a ${type}'s own pilot ${tall.toFixed(3)} m from the soles up (the figure ${FIGURE_TOP.toFixed(3)})`);
+  }
+}
+
+// Where each look turns fine (view/near-far.ts): every look with two levels takes its distance from its gap, and its
+// gap is the one its levels have. The gap: how far one level's surface lies from the other's, the 90th percentile of
+// points spread over each by area (a fixed seed), both ways; at least PANE where only the finer level has
+// see-through glass. A gap set lower turns the look fine too late (the switch seen walking up: the traffic at 45 m
+// before 2026-12-05, 2 to 6 px); more than a quarter higher draws it fine further out than the eye needs.
+function surface(meshes) {
+  const out = [], I4 = new THREE.Matrix4();
+  for (const m of meshes) {
+    const g = m.geometry, P = g.attributes.position, I = g.index;
+    if (!P || m.material.transparent) continue;
+    const W = m.isInstancedMesh ? I4 : m.matrixWorld, n = I ? I.count : P.count, at = (k) => (I ? I.getX(k) : k);
+    for (let t = 0; t < n; t += 3) {
+      const tr = new THREE.Triangle(...[0, 1, 2].map((j) => new THREE.Vector3().fromBufferAttribute(P, at(t + j)).applyMatrix4(W)));
+      if (tr.getArea() > 1e-9) out.push(tr);
+    }
+  }
+  return out;
+}
+function spread(T, N) {
+  const cum = [];
+  let tot = 0, seed = 1;
+  for (const t of T) cum.push(tot += t.getArea());
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  return Array.from({ length: N }, () => {
+    const x = rnd() * tot;
+    let lo = 0, hi = cum.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < x) lo = mid + 1; else hi = mid; }
+    let u = rnd(), v = rnd();
+    if (u + v > 1) { u = 1 - u; v = 1 - v; }
+    const t = T[lo];
+    return t.a.clone().multiplyScalar(1 - u - v).addScaledVector(t.b, u).addScaledVector(t.c, v);
+  });
+}
+function farthest90(pts, T) {
+  const q = new THREE.Vector3(), boxes = T.map((t) => new THREE.Box3().setFromPoints([t.a, t.b, t.c]));
+  const d = pts.map((p) => {
+    let best = Infinity;
+    for (let i = 0; i < T.length; i++) if (boxes[i].distanceToPoint(p) < best) best = Math.min(best, T[i].closestPointToPoint(p, q).distanceTo(p));
+    return best;
+  }).sort((a, b) => a - b);
+  return d[Math.floor(d.length * 0.9)];
+}
+const SAMPLES = 1500;
+// (glass with faces in it, under o)
+const glassy = (o) => { let y = false; o.traverse((m) => { if (m.isMesh && m.material.transparent && m.geometry.attributes.position?.count) y = true; }); return y; };
+function gapCheck(name, gap, fine, coarse, pane = false) {
+  const F = surface(fine), C = surface(coarse);
+  const measured = Math.max(farthest90(spread(F, SAMPLES), C), farthest90(spread(C, SAMPLES), F));
+  const want = Math.max(measured, pane ? PANE : 0);
+  check(gap !== undefined && gap >= want - 1e-9 && gap <= want * 1.25 + 0.01,
+    `${name}: drawn fine within ${gap === undefined ? '(no gap)' : `${nearMetres(gap).toFixed(0)} m on foot, its gap ${gap} m`}, as its levels' ${want.toFixed(3)} m (surfaces ${measured.toFixed(3)}${pane ? `, glass seen through near: at least ${PANE}` : ''})`);
+}
+for (const id of VEHICLE_IDS) if (M.near[id]) gapCheck(`a ${id} of the traffic`, M.near[id].gap, parts(M.near[id].closed), parts(M.vehicles[id]));
+const B = new Boats(), fleet = B.group.children;
+gapCheck('a cruise ship', B.cruise.gap, [fleet[4], fleet[5], fleet[6]], [fleet[0], fleet[1], fleet[2]]);
+gapCheck('an excursion boat', B.boat.gap, [fleet[12], fleet[13], fleet[14]], [fleet[8], fleet[9], fleet[10]]);
+// a ship drawn just within and just beyond its distance, seen from the side at the walk's field of view and the map's
+for (const [kind, pair] of [['ship', B.cruise], ['boat', B.boat]]) for (const fov of [74, 28]) {
+  const at = (f) => {
+    const pose = { id: 0, kind, x: nearMetres(pair.gap, fov) * f, y: 0, z: 0, heading: 0, len: 1, lit: false, underway: false };
+    B.render({ poses: [pose], previous: [], elapsed: 0, day: 0 }, 0, 0, { x: 0, y: 0, z: 0 }, fov);
+    return pair.near.body.count === 1 ? 'near' : pair.far.body.count === 1 ? 'far' : 'none';
+  };
+  const inside = at(0.97), outside = at(1.03);
+  check(inside === 'near' && outside === 'far', `a ${kind} ${nearMetres(pair.gap, fov).toFixed(0)} m off at ${fov} degrees turns fine there (just within: ${inside}, just beyond: ${outside})`);
+}
+// every craft with levels: a NearFar of its gap, which turns where its gap says at either field of view
+for (const type of CRAFT_TYPES) {
+  const g = craftLook(type).group, lods = [];
+  g.visible = true;
+  g.updateMatrixWorld(true);
+  g.traverse((o) => { if (o.isLOD) lods.push(o); });
+  if (!lods.length) continue;
+  const lod = lods[0];
+  const nearFar = lod.constructor.name === 'NearFar'; // (each imp its own modules: not instanceof)
+  check(lods.length === 1 && nearFar, `a ${type}'s levels are one NearFar (its distance from its gap), ${lods.length} found`);
+  if (!nearFar) continue;
+  const [level0, level1] = lod.levels.map((l) => { const out = []; l.object.traverse((m) => { if (m.isMesh) out.push(m); }); return out; });
+  gapCheck(`a ${type}`, lod.gap, level0, level1, glassy(lod.levels[0].object) && !glassy(lod.levels[1].object));
+  const where = lod.getWorldPosition(new THREE.Vector3());
+  for (const fov of [74, 28]) {
+    const cam = new THREE.PerspectiveCamera(fov), shown = (f) => {
+      cam.position.copy(where).add(new THREE.Vector3(nearMetres(lod.gap, fov) * f, 0, 0));
+      cam.updateMatrixWorld(true);
+      lod.update(cam);
+      lod.update(cam); // (the hysteresis settles)
+      return lod.levels[0].object.visible ? 'near' : 'far';
+    };
+    const inside = shown(0.8), outside = shown(1.2);
+    check(inside === 'near' && outside === 'far', `a ${type} ${nearMetres(lod.gap, fov).toFixed(0)} m off at ${fov} degrees turns fine there (within: ${inside}, beyond: ${outside})`);
   }
 }
 

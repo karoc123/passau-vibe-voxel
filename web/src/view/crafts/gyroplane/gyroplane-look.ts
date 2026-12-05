@@ -9,11 +9,10 @@ import { orient, Spin, type CraftFrame, type CraftLook, type CraftShow } from '.
 // An open tandem gyroplane (as an MTOsport), nose +z, its wheels GEAR.height under the flight's point: a red and white
 // pod open on top with the pilot ahead and the passenger behind and above, a low windscreen, the engine behind them
 // with its pusher propeller, the mast up to the two-bladed rotor (WING_X its half span, WING_Y its height), the keel
-// back to a tail with end plates and a fin. Near the camera (within NEAR m) with its seats, panel, springs and
+// back to a tail with end plates and a fin. Near the camera with its seats, panel, springs and
 // see-through screen, further out the same shape coarser, its screen painted on.
 
 const LAW = craftOf('gyroplane').tuning.law, WHEELS = LAW.GEAR.height;
-const NEAR = 60;
 const RED = 0xcd352a, WHITE = 0xf2ece2, DARK = 0x30363c, METAL = 0xa2acb0, INSIDE = 0x3a3f45, GLASS = 0x2a4250, TYRE = 0x1c1c1c;
 const PROP = { y: 0.3, z: -0.97, r: 0.68 };
 const WHEEL_R = 0.23;
@@ -115,7 +114,7 @@ class GyroplaneLook implements CraftLook<'gyroplane'> {
 
   constructor() {
     const g = geometry(), p = parts();
-    this.group.add(levels(meshes(g.near), meshes(g.far), NEAR));
+    this.group.add(levels(meshes(g.near), meshes(g.far), 'gyroplane'));
     this.rotor.position.set(0, LAW.WING_Y, 0);
     this.rotor.add(mesh(p.rotor, SOLID));
     // (a pusher: its spinner aft)

@@ -8,7 +8,6 @@ import { placeYXZ, type CraftFrame, type CraftLook, type CraftShow } from '../cr
 // saddle on its pedestal with the footwells either side, the steering pod with its bar ahead of the rider (sim seat:
 // hips at 0.88 m, 0.48 m aft). Near the camera with its grips, mirrors, visor and pump, further out coarser.
 
-const NEAR = 40;
 const HULL = 0xf2f1ec, BOTTOM = 0x2a2f36, DECK = 0xf26a1b, DARK = 0x1e2328, SADDLE = 0x2c3036, PIPING = 0x6b7178, RUBBER = 0x15181b,
   STEEL = 0xb9c0c6, GLASS = 0x2a4250, FLOOR = 0xd6d3cb;
 // the hull's flat top (the footwells' floor) and the frames under it
@@ -64,7 +63,7 @@ class JetskiLook implements CraftLook<'jetski'> {
 
   constructor() {
     const g = geometry();
-    this.group.add(levels(meshes(g.near), meshes(g.far), NEAR));
+    this.group.add(levels(meshes(g.near), meshes(g.far), 'jetski'));
     this.hide();
   }
 

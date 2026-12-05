@@ -3,6 +3,7 @@ import type { CraftView } from '../../../client/sim-client';
 import type { CoreOf } from '../../../sim/crafts';
 import { CRAFT_SCALE } from '../../../sim/craft/craft-motion';
 import { Kit, superellipsoid } from '../../kit';
+import { NearFar, gapOf } from '../../near-far';
 import { placeYXZ, type CraftFrame, type CraftLook, type CraftShow } from '../craft-look';
 // (scaled as its model is)
 const S = CRAFT_SCALE.helicopter;
@@ -10,10 +11,9 @@ const S = CRAFT_SCALE.helicopter;
 // A light twin (as an H135/H145): 12 m rotor, 10.1 m fuselage with the tail, 3.7 m to the rotor hub, written at a base
 // size (10 / 8.4 / 3.1) and drawn CRAFT_SCALE times that, as its collision probes are; the origin over the skids,
 // their feet SPAWN_HEIGHT under it. A rounded cabin (a superellipsoid cut into its belly, its body, its glass and its
-// roof), the cowling and the engine on it, a tapered boom, a swept fin. Near the camera (within NEAR m) with its doors'
+// roof), the cowling and the engine on it, a tapered boom, a swept fin. Near the camera with its doors'
 // seams, lamps, seats and see-through glass, further out the same shape coarser, its glass painted on: one mesh.
 
-const NEAR = 70;
 const PAINT = 0xb8262a, WHITE = 0xebe7de, DARK = 0x262c31, METAL = 0x5b666d, GLASS = 0x2a4250, INSIDE = 0x34393f;
 const RED = 0xff2a1a, GREEN = 0x22e05a, LAMP = 0xfff2d0;
 
@@ -28,9 +28,7 @@ class HelicopterLook implements CraftLook<'helicopter'> {
   constructor() {
     this.group.scale.setScalar(CRAFT_SCALE.helicopter);
     this.group.visible = false;
-    const lod = new THREE.LOD();
-    lod.addLevel(near(), 0);
-    lod.addLevel(far(), NEAR, 0.1);
+    const lod = new NearFar(near(), far(), gapOf('helicopter'));
     this.rotor.position.y = 2.0;
     this.rotor.add(mesh(rotor(), SOLID));
     this.tailRotor.position.set(0.16, 1.35, -5.9);

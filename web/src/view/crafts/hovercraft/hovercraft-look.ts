@@ -7,12 +7,11 @@ import { parts, placeYXZ, Spin, type CraftFrame, type CraftLook, type CraftShow 
 
 // A passenger hovercraft (Griffon 2000 class, about 20 seats), small enough for the Danube, the Inn and the wider
 // streets: 12.8 x 5.8 m on its skirt, the cabin 6.6 m long with a window to every row, 4.1 m to the fan ducts' top over
-// the skirt's foot. Two ducted fans at the stern with rudder vanes behind them. Near the camera (within NEAR m) with
+// the skirt's foot. Two ducted fans at the stern with rudder vanes behind them. Near the camera with
 // the skirt's finger seams, the louvres, life rings and searchlight; further out coarser, the cabin the same in both
 // (its window band is what the passengers see out of). Written in metres, nose +z, left +x; the origin HOVER_HEIGHT
 // over the surface it rides on, as its probes and its solid shape are.
 
-const NEAR = 90;
 const SKIRT = 0x272b2e, SEAM = 0x16191b, HULL = 0xebe8e1, LIVERY = 0x1f4e8c, STRIPE = 0xc8372d, GLASS = 0x22384a;
 const ROOF = 0xc6cacc, DECK = 0x6b7175, DUCT = 0x3d464c, METAL = 0x9aa2a6, DARK = 0x15191b, ORANGE = 0xe8742a;
 // the ducts: their middles (x, y, z), the opening's half-width, how deep they are
@@ -122,7 +121,7 @@ class HovercraftLook implements CraftLook<'hovercraft'> {
 
   constructor() {
     const g = geometry();
-    this.group.add(levels(meshes(g.near), meshes(g.far), NEAR));
+    this.group.add(levels(meshes(g.near), meshes(g.far), 'hovercraft'));
     const part = parts();
     // the fans: a hub and five pitched blades each, and a faint disc so that they read as turning at any frame rate
     this.blur = new THREE.MeshBasicMaterial({ color: 0x202426, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
