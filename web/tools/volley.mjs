@@ -15,6 +15,7 @@
 // shooters ~60 ms/s, the worst 26-50 ms. Frames over 50 ms under fire were the machine's (the host and the shooters
 // share it), standing as often.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+if (isMainThread) console.log('PLAN 6');
 
 if (!isMainThread) {
   const { WebSocket } = await import('ws');

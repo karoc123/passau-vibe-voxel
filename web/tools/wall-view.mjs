@@ -1,28 +1,22 @@
 #!/usr/bin/env node
-// Standing close to a wall the view must not go through it. In the page (its own vite dev server, headless Chrome, a
+// Standing close to a wall the view must not go through it. In the page (the kept vite dev server and headless Chrome, a
 // tiny scene by the Innstadt's curved facade): the walker walks on foot into a diagonal wall (its slanted face drawn up
 // to a metre in front of the voxels, chamfer.ts), into a flat one, and diagonally into a building's outer corner, then
 // stands; the scene is drawn once more as the distance from the camera, and every sample of the view's middle must be
 // a wall within WALL m -- not the sky, nor the street beyond. And a car backed up against the wall: its chase camera
 // (nav/ride.ts) on the car's side of the wall, out of it.
-// usage (in web/): node tools/wall-view.mjs [--port 5250] [--keep] (--keep: the browser window's PNGs under /tmp)
-import { createRequire } from 'node:module';
-import path from 'node:path';
-import { createServer } from 'vite';
-import { web } from './data-dir.mjs';
+// usage (in web/): node tools/wall-view.mjs [--keep] (--keep: the browser window's PNGs under /tmp)
+import { dataDir } from './data-dir.mjs';
+import { pageServer } from './page-gate.mjs';
+console.log('PLAN 4');
 
-const require = createRequire(path.join(web, 'package.json'));
-const { chromium } = require('playwright-core');
-const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
+const args = process.argv.slice(2);
 const WALL = 2.5;
 // the scene (?cam= in the project grid) and, in world metres, a spot in the street before the curved facade
 const Q = 'play&cam=2006,22,687,2060,23,696&crop=192&ui=0&autores=0&weather=clear&date=7-15&hour=13&taa=0';
 const SPOT = { x: 8244.5, z: 2760.5 };
 
-const server = await createServer({ root: web, logLevel: 'error', server: { host: '127.0.0.1', port: +opt('--port', 5250) } });
-await server.listen();
-const url = server.resolvedUrls.local[0];
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
+const { url, browser } = await pageServer(dataDir);
 const results = [];
 const check = (name, pass, detail) => { results.push(pass); console.log(`${pass ? 'PASS' : 'FAIL'} ${name}: ${JSON.stringify(detail)}`); };
 try {
@@ -151,6 +145,5 @@ try {
   if (args.includes('--keep')) await page.screenshot({ path: '/tmp/wall-view.png' });
 } finally {
   await browser.close();
-  await server.close();
 }
 process.exit(results.length && results.every(Boolean) ? 0 : 1);

@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { imp, sessionLink, synthData } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
+console.log('PLAN 36');
 
 const { nodeHost, readHostData } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');

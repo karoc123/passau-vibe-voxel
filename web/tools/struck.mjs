@@ -11,6 +11,7 @@
 // usage (in web/): node tools/struck.mjs [-v]; one PASS / FAIL line a speed, exit code 1 if one fails
 import * as THREE from 'three';
 import { imp } from './lib.mjs';
+console.log('PLAN 3');
 
 const verbose = process.argv.includes('-v');
 const ds = await imp('checks/drive-scenarios.ts');

@@ -6,6 +6,7 @@
 // costs per NPC and tick, what a search (the grid and A*) costs, the bytes a walking NPC adds to a snapshot.
 // usage (in web/): node tools/npc-walk.mjs; prints PASS lines, or FAIL and exit 1
 import { cpuMs, imp, sessionLink, synthData } from './lib.mjs';
+console.log('PLAN 11');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { STEP } = await imp('src/sim/road-net.ts');

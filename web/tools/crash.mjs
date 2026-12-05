@@ -7,6 +7,7 @@
 // vehicle, by every type's numbers.
 // usage (in web/): node tools/crash.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
+console.log('PLAN 36');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');

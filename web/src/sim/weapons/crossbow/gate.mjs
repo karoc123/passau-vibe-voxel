@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { imp, sessionLink, synthData } from '../../../../tools/lib.mjs';
+console.log('PLAN 15');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');

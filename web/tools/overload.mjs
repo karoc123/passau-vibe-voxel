@@ -8,6 +8,7 @@
 // usage (in web/): node tools/overload.mjs [-v]; prints PASS with the numbers, or FAIL and what failed
 import { WebSocket } from 'ws';
 import { DATA, hasData, load } from './real-city.mjs';
+console.log('PLAN 1');
 
 if (!hasData()) { console.log(`SKIP overload: no ${DATA}meta.json / traffic.json`); process.exit(0); }
 const verbose = process.argv.includes('-v');

@@ -1,5 +1,5 @@
-// The maps and the waypoint as two players on one host see them, in headless Chrome (the page from a vite dev server
-// of its own, the host, src/host/ws.ts, in this process; both on free ports): A walks near the cathedral, B sails a
+// The maps and the waypoint as two players on one host see them, in headless Chrome (the page from the kept vite dev
+// server, the host, src/host/ws.ts, in this process on a free port): A walks near the cathedral, B sails a
 // boat on the Danube ~150 m off. On A: , opens the full map; a click at its middle sets the waypoint where A stands, a
 // click on the minimap a quarter of its width right of the middle sets it 280 m east (the minimap reaches 560 m to each
 // edge), the distance at the top says so; the full map dragged, then a click where A's marker went lands on A again,
@@ -11,14 +11,13 @@
 // usage (in web/): node tools/maps.mjs [-v] [--headed]; prints PASS/FAIL lines
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { imp } from './lib.mjs';
-import { startVite } from './page-gate.mjs';
+import { pageServer } from './page-gate.mjs';
 import { dataDir, web } from './data-dir.mjs';
+console.log('PLAN 31');
 
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP maps: no ${dataDir}/meta.json`); process.exit(0); }
 const verbose = process.argv.includes('-v'), headed = process.argv.includes('--headed');
-const { chromium } = createRequire(path.join(web, 'package.json'))('playwright-core');
 const log = (...a) => { if (verbose) console.log(' ', ...a); };
 const results = [];
 const check = (ok, what) => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); };
@@ -27,22 +26,23 @@ const { serve } = await imp('src/host/ws.ts');
 const host = serve({ dir: dataDir, host: '127.0.0.1', port: 0, query: 'seed=3', log: (l) => log(`host: ${l}`) });
 const hostPort = await host.port;
 const done = (code) => { host.close(); process.exit(code); };
-const vitePort = await startVite('maps', dataDir, undefined, () => done(1));
+const { url, browser, another } = await pageServer(dataDir, { headed });
+// (B in a Chrome of its own: a Chrome draws all its pages on one thread)
+const browsers = [browser, await another()];
 
-const browser = await chromium.launch({ channel: 'chrome', headless: !headed, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
 // grid (?cam=) = world + origin; the cathedral's square and the Danube below it
 const meta = JSON.parse(fs.readFileSync(path.join(dataDir, 'meta.json'), 'utf8')), [ox, oz] = meta.origin ?? [0, 0];
 const dom = meta.labels.find((l) => l.kind === 'cathedral') ?? { x: 8085, y: 2771 };
 const BOAT = { x: 8160.5, z: 2880.5, h: 1.8 };
 const camAt = (x, z) => `${x + ox},70,${z + oz + 60},${x + ox},14,${z + oz}`;
-const open = async (name, cam) => {
-  const page = await browser.newPage({ viewport: { width: 960, height: 640 } });
+const open = async (name, cam, b) => {
+  const page = await b.newPage({ viewport: { width: 960, height: 640 } });
   page.on('pageerror', (e) => console.log(`  ${name} page error: ${e.message}`));
-  await page.goto(`http://127.0.0.1:${vitePort}/?server=ws://127.0.0.1:${hostPort}&cam=${cam}&crop=256&res=0.5&shadow=0&ao=0&bloom=0&taa=0&refl=0&weather=clear&hour=13`);
+  await page.goto(`${url}?server=ws://127.0.0.1:${hostPort}&cam=${cam}&crop=256&res=0.5&shadow=0&ao=0&bloom=0&taa=0&refl=0&weather=clear&hour=13`);
   await page.waitForFunction(() => window.__map && window.__sim?.player && window.__crafts && window.__life?.group.visible, null, { timeout: 300000 });
   return page;
 };
-const [A, B] = await Promise.all([open('A', camAt(dom.x - 40, dom.y - 10)), open('B', camAt(BOAT.x, BOAT.z))]);
+const [A, B] = await Promise.all([open('A', camAt(dom.x - 40, dom.y - 10), browsers[0]), open('B', camAt(BOAT.x, BOAT.z), browsers[1])]);
 log('both pages loaded');
 await A.evaluate(() => window.__three.nav.toggleWalk(false));
 await A.waitForFunction(() => window.__three.nav.onFoot, null, { timeout: 60000 }).catch(async (e) => {
@@ -70,7 +70,7 @@ const box = (page, sel) => page.locator(sel).boundingBox();
 await A.keyboard.press('Comma');
 const shown = await A.isVisible('#fullmap');
 check(shown, `, opens the full map`);
-if (!shown) { await browser.close(); done(1); }
+if (!shown) { await Promise.all(browsers.map((b) => b.close())); done(1); }
 await A.waitForTimeout(300);
 const fm = await box(A, '#fullmap .marks'), mid = { x: fm.x + fm.width / 2, y: fm.y + fm.height / 2 };
 let me = await pose(A);
@@ -191,11 +191,12 @@ const putB = await putTick(pb);
 const onB = await flagOn(B, pb), offB = onB ? Math.hypot(onB.sx - clickB.sx, onB.sy - clickB.sy) : Infinity;
 check(heldB.every(Boolean) && offB < 1.5 && !(await wp(B)), `a tap held on B's full map puts B's flag where pressed (${offB.toFixed(1)} px off), both pages hold it (${heldB}), no waypoint on B`);
 const [fa, fb] = await Promise.all([flagsOf(A), flagsOf(B)]);
-// (each page's flags as its snapshots leave them, sampled with their tick from now on: when a flag goes is judged by
-// the tick of the snapshot that took it, not by when a loaded machine's poll came)
+// (each page's flags as each snapshot taken leaves them, with its tick: when a flag goes is judged by the tick of the
+// snapshot that took it, and a page whose main thread a loaded machine stalled for the 2.6 s between the two flags'
+// ends takes the snapshots queued meanwhile one by one, where a poll saw none of them)
 await Promise.all([A, B].map((p) => p.evaluate(() => {
-  const log = (window.__flagLog = []);
-  setInterval(() => { const t = window.__sim.tick; if (log.at(-1)?.t !== t) log.push({ t, held: window.__sim.flags().map((f) => f.player) }); }, 50);
+  const log = (window.__flagLog = []), S = window.__sim, take = S.take.bind(S);
+  S.take = (w) => { take(w); log.push({ t: w.tick, held: S.flags().map((f) => f.player) }); };
 })));
 check(fa.length === 2 && fb.length === 2 && fa.every((f) => fb.some((g) => g.player === f.player && off(f, g) < 0.01)), `both pages hold the same two flags: ${JSON.stringify(fa)}`);
 // the flag's cloth (right of and above its foot) in yellow on a map's canvas
@@ -226,7 +227,10 @@ const zoneFrom = async (page, entry) => {
   // opened again, so the zone's tile reads as the zone is now)
   if (await page.isVisible('#menu')) await resume(page);
   if (await page.isVisible('#fullmap')) await page.keyboard.press('Comma');
-  await page.click('#menu-button');
+  // (with the mouse taken there is no pointer to click with: Esc lets it go and opens the menu. Each page in a Chrome
+  // of its own keeps its focus, and with it the lock it took)
+  if (await page.evaluate(() => !!document.pointerLockElement)) await page.keyboard.press('Escape');
+  else await page.click('#menu-button');
   await page.waitForSelector('#menu:not([hidden])');
   await page.click('#menu [role=tab]:has-text("Debug")');
   await page.click(`#menu button:has-text("${entry}")`);
@@ -303,7 +307,7 @@ const cloth = [];
 for (const page of [A, B]) for (const f of fa) cloth.push((await clothOn(page, '#fullmap .marks', await page.evaluate(({ x, z }) => window.__map.full.toScreen(x, z), f))).slice(0, 3));
 check(!wrong(pb, endB).length && !cloth.some(yellow), `30 s after B's, no flag held or drawn: ${JSON.stringify(wrong(pb, endB).slice(0, 4))}, rgb ${cloth.join(' | ')}`);
 
-await browser.close();
+await Promise.all(browsers.map((b) => b.close()));
 const ok = results.every(Boolean);
 console.log(`${ok ? 'PASS' : 'FAIL'} maps: ${results.filter(Boolean).length}/${results.length}`);
 done(ok ? 0 : 1);

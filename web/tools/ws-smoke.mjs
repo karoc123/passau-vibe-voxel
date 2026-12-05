@@ -12,6 +12,7 @@
 // usage (in web/): node tools/ws-smoke.mjs [-v] [--every N] [--interest M] (the host's ?every=, ?interest=); prints
 // PASS with the numbers, or FAIL
 import { DATA, hasData, load } from './real-city.mjs';
+console.log('PLAN 1');
 
 if (!hasData()) { console.log(`SKIP ws-smoke: no ${DATA}meta.json / traffic.json`); process.exit(0); }
 const verbose = process.argv.includes('-v');

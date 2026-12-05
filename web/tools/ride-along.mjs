@@ -1,5 +1,5 @@
-// Riding along in another player's car on a touch screen, in headless Chrome (a page with touch, from a vite dev server
-// of its own; the host, src/host/ws.ts on the real data, and the driver's client, Node's WebSocket, in this process).
+// Riding along in another player's car on a touch screen, in headless Chrome (a page with touch, from the kept vite dev
+// server; the host, src/host/ws.ts on the real data, and the driver's client, Node's WebSocket, in this process).
 // D takes the wheel of a car of the traffic standing by the cathedral; P walks up beside it, is offered a seat
 // (nav/board.ts) and taps the button to ride along; a finger dragged across the screen turns P's view round the car
 // (nav/nav.ts: a passenger has no drive sticks), as dragging does in a craft. The seat switch's button (nav/board.ts
@@ -11,17 +11,22 @@
 // and P on foot beside it (in the river swimming); E high up putting P under a paraglider
 // that flies; first of all, on the map, the wheel zooms (orbit mode's alone); the grappling hook's touch button shown there; E under the
 // paraglider folding it away and X in the fall opening one again; last, on foot, a tap on the hook button firing a hook.
-// usage (in web/): node tools/ride-along.mjs [-v] [--headed]; prints PASS/FAIL lines
+// usage (in web/): node tools/ride-along.mjs [-v] [--headed] [--aircraft=TYPE,...]; prints PASS/FAIL lines. With
+// --aircraft only those aircraft's checks, on a host and page of its own: the whole gate runs every aircraft but the
+// last in such parts beside its own sections (one after the other they took 215 of its 277 s)
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import readline from 'node:readline';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { imp } from './lib.mjs';
-import { startVite } from './page-gate.mjs';
+import { pageServer } from './page-gate.mjs';
 import { dataDir, web } from './data-dir.mjs';
+const part = process.argv.find((a) => a.startsWith('--aircraft='))?.slice(11).split(',') ?? null;
+if (!part) console.log('PLAN 82');
 
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP ride-along: no ${dataDir}/meta.json`); process.exit(0); }
 const verbose = process.argv.includes('-v'), headed = process.argv.includes('--headed');
-const { chromium } = createRequire(path.join(web, 'package.json'))('playwright-core');
 const log = (...a) => { if (verbose) console.log(' ', ...a); };
 const results = [];
 const check = (ok, what) => { results.push(!!ok); console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); };
@@ -38,11 +43,30 @@ const { SEATS } = await imp('src/sim/seats.ts');
 const { AIRCRAFT } = await imp('src/nav/craft.ts');
 const { craftMeets, reach, craftReach } = await imp('src/sim/solids.ts');
 const { GLIDER_HEIGHT } = await imp('src/sim/craft/craft-motion.ts'), GLIDE = (await imp('src/sim/crafts/index.ts')).craftOf('paraglider').tuning.law;
+// (two aircraft a part, each in a process, host and Chrome of its own, their checks this gate's; the last aircraft
+// here, as it leaves P under the paraglider for the sections after it)
+const ours = part ?? AIRCRAFT.slice(-1);
+// (the parts end with this gate, whatever ends it)
+const kids = [];
+process.on('exit', () => { for (const c of kids) c.kill(); });
+const runPart = (types) => new Promise((resolve) => {
+  const flags = process.argv.slice(2).filter((a) => a === '-v' || a === '--headed');
+  const c = spawn(process.execPath, [fileURLToPath(import.meta.url), `--aircraft=${types}`, ...flags], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let failed = false;
+  kids.push(c);
+  readline.createInterface({ input: c.stdout }).on('line', (l) => {
+    const m = /^(PASS|FAIL) /.exec(l);
+    if (m) { results.push(m[1] === 'PASS'); failed ||= m[1] === 'FAIL'; }
+    console.log(l);
+  });
+  c.on('close', (code) => { if (code && !failed) check(false, `the part with the ${types} ended (${code}) before a check failed`); resolve(); });
+});
+const parts = part ? [] : Array.from({ length: Math.ceil((AIRCRAFT.length - 1) / 2) }, (_, k) => runPart(AIRCRAFT.slice(2 * k, Math.min(2 * k + 2, AIRCRAFT.length - 1))));
 const host = serve({ dir: dataDir, host: '127.0.0.1', port: 0, query: 'seed=3', log: (l) => log(`host: ${l}`) });
 const hostPort = await host.port, sim = host.server.sim;
 let frames = null;
 const done = (code) => { clearInterval(frames); host.close(); process.exit(code); };
-const vitePort = await startVite('ride-along', dataDir, hostPort, () => done(1));
+const { url, browser } = await pageServer(dataDir, { headed });
 
 const meta = JSON.parse(fs.readFileSync(path.join(dataDir, 'meta.json'), 'utf8')), [ox, oz] = meta.origin ?? [0, 0];
 const dom = meta.labels.find((l) => l.kind === 'cathedral') ?? { x: 8085, y: 2771 };
@@ -64,84 +88,91 @@ const ref = car && { kind: 'car', id: car.id }, pose = () => sim.entities.pose(r
 const side = (d) => { const p = pose(); return { x: p.x + Math.cos(p.h) * (0.9 + d), y: p.y, z: p.z - Math.sin(p.h) * (0.9 + d), h: p.h }; };
 // (beside it and asked again until in: on a busy machine the seat was asked for before the host had D beside it, or
 // the car had moved on meanwhile, and the one refusal was the end of it)
-const refused = [];
-for (const t0 = Date.now(); car && D.seat()?.role !== 'driver' && Date.now() - t0 < 60000; ) {
-  const s = side(1), beside = () => { const e = D.seat()?.entity, p = e && sim.entities.pose(e); return p && Math.hypot(p.x - s.x, p.z - s.z) < 1; };
-  D.send({ kind: 'request', request: { kind: 'walk', pose: { x: s.x, y: s.y, z: s.z, h: 0, moving: false } } });
-  await until(() => D.seat()?.role === 'walker' && beside(), 10000);
-  D.results('enterSeat');
-  D.send({ kind: 'enterSeat', entity: ref, role: 'driver' });
-  const n = refused.length;
-  await until(() => D.seat()?.role === 'driver' || (refused.push(...D.results('enterSeat').filter((r) => !r.ok)), refused.length > n), 10000);
+if (!part) {
+  const refused = [];
+  for (const t0 = Date.now(); car && D.seat()?.role !== 'driver' && Date.now() - t0 < 60000; ) {
+    const s = side(1), beside = () => { const e = D.seat()?.entity, p = e && sim.entities.pose(e); return p && Math.hypot(p.x - s.x, p.z - s.z) < 1; };
+    D.send({ kind: 'request', request: { kind: 'walk', pose: { x: s.x, y: s.y, z: s.z, h: 0, moving: false } } });
+    await until(() => D.seat()?.role === 'walker' && beside(), 10000);
+    D.results('enterSeat');
+    D.send({ kind: 'enterSeat', entity: ref, role: 'driver' });
+    const n = refused.length;
+    await until(() => D.seat()?.role === 'driver' || (refused.push(...D.results('enterSeat').filter((r) => !r.ok)), refused.length > n), 10000);
+  }
+  if (refused.length) log(`D refused first: ${JSON.stringify(refused)}`);
+  check(D.seat()?.role === 'driver', `D at the wheel of a car standing by the cathedral (${car && `${vehicleOf(car).id} ${car.id}`}, ${JSON.stringify(D.seat())})`);
 }
-if (refused.length) log(`D refused first: ${JSON.stringify(refused)}`);
-check(D.seat()?.role === 'driver', `D at the wheel of a car standing by the cathedral (${car && `${vehicleOf(car).id} ${car.id}`}, ${JSON.stringify(D.seat())})`);
 
 // P: a page on a touch screen near it, on foot 1.5 m off its far side
-const browser = await chromium.launch({ channel: 'chrome', headless: !headed, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
 const at = pose() ?? { x: dom.x, y: 14, z: dom.y };
 const cam = `${at.x + ox},${at.y + 40},${at.z + oz + 40},${at.x + ox},${at.y},${at.z + oz}`;
 const Q = `server=ws://127.0.0.1:${hostPort}&cam=${cam}&crop=256&res=0.5&shadow=0&ao=0&bloom=0&taa=0&refl=0&weather=clear&hour=13`;
 const ctx = await browser.newContext({ viewport: { width: 960, height: 640 }, hasTouch: true });
 const P = await ctx.newPage();
 P.on('pageerror', (e) => console.log(`  P page error: ${e.message}`));
-await P.goto(`http://127.0.0.1:${vitePort}/?${Q}`);
+await P.goto(`${url}?${Q}`);
 await P.waitForFunction(() => window.__sim?.player && window.__crafts && window.__life?.group.visible, null, { timeout: 300000 });
-// in orbit mode the wheel zooms: turned back, the camera is further from what it looks at
-const far = () => P.evaluate(() => { const T = window.__three; return T.camera.position.distanceTo(T.controls.target); });
-const far0 = await far();
-await P.mouse.move(480, 320);
-await P.mouse.wheel(0, 300);
-await until(async () => await far() > far0 * 1.05, 5000);
-const far1 = await far();
-check(far1 > far0 * 1.05, `in orbit mode the wheel zooms out (${far0.toFixed(0)} -> ${far1.toFixed(0)} m from the view's target)`);
 const s = side(-2 * 0.9 - 1.5);
-await P.evaluate((s) => { const T = window.__three; void T.nav.setWalk({ at: T.camera.position.clone().set(s.x, s.y, s.z), exact: true }); }, s);
-const offered = await P.waitForFunction(() => window.__three.nav.onFoot && document.querySelector('#board-button:not([hidden])')?.textContent, null, { timeout: 60000 })
-  .then((h) => h.jsonValue()).catch(() => null);
-check(/^Ride along in /.test(offered ?? ''), `P on foot beside it is offered a seat beside D: ${JSON.stringify(offered)}`);
-await P.tap('#board-button').catch(() => {});
-const aboard = await P.waitForFunction(() => window.__sim.seat()?.role === 'passenger' && window.__three.nav.mode === 'ride' && window.__three.nav.ride, null, { timeout: 15000 })
-  .then(() => true, () => false);
-check(aboard, `a tap on it: P rides along in D's car (${JSON.stringify(await P.evaluate(() => ({ seat: window.__sim.seat(), mode: window.__three.nav.mode })))})`);
-
-// a finger dragged across the screen: the view turns round the car
-const cdp = await ctx.newCDPSession(P);
-const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-const before = await P.evaluate(() => window.__three.nav.ride?.dyaw ?? null);
-await touch('touchStart', 300, 320);
-for (let i = 1; i <= 10; i++) { await touch('touchMove', 300 + i * 30, 320); await wait(30); }
-await touch('touchEnd');
-const after = await P.evaluate(() => window.__three.nav.ride?.dyaw ?? null);
-log(`dyaw ${before} -> ${after}`);
-check(before !== null && after !== null && Math.abs(after - before) > 0.3, `a finger dragged across the screen turns P's view round the car (${before?.toFixed(2)} -> ${after?.toFixed(2)} rad)`);
-
-// the seat switch: in the car to the next free seat, D keeping the wheel; in the speedboat, from the wheel to the gun
-// and back
 const seatButton = () => P.evaluate(() => { const b = document.querySelector('#seat-button'); return b && getComputedStyle(b).display !== 'none' ? b.textContent : null; });
-const inCar = aboard && await until(async () => (await seatButton()) === 'Change seat', 10000), seat0 = await P.evaluate(() => window.__sim.seat()?.index);
-await P.tap('#seat-button').catch(() => {});
-const moved = inCar && await P.waitForFunction((was) => { const s = window.__sim.seat(); return s?.role === 'passenger' && s.index !== was && window.__three.nav.craft?.id === 'passenger'; }, seat0, { timeout: 15000 }).then(() => true, () => false);
-check(inCar && moved && D.seat()?.role === 'driver', `riding along in the car the seat switch says Change seat, a tap on it: P in another seat, D still at the wheel (${JSON.stringify(await P.evaluate(() => window.__sim.seat()))}, ${JSON.stringify(D.seat())})`);
+if (!part) {
+  // in orbit mode the wheel zooms: turned back, the camera is further from what it looks at
+  const far = () => P.evaluate(() => { const T = window.__three; return T.camera.position.distanceTo(T.controls.target); });
+  const far0 = await far();
+  await P.mouse.move(480, 320);
+  await P.mouse.wheel(0, 300);
+  await until(async () => await far() > far0 * 1.05, 5000);
+  const far1 = await far();
+  check(far1 > far0 * 1.05, `in orbit mode the wheel zooms out (${far0.toFixed(0)} -> ${far1.toFixed(0)} m from the view's target)`);
+  await P.evaluate((s) => { const T = window.__three; void T.nav.setWalk({ at: T.camera.position.clone().set(s.x, s.y, s.z), exact: true }); }, s);
+  const offered = await P.waitForFunction(() => window.__three.nav.onFoot && document.querySelector('#board-button:not([hidden])')?.textContent, null, { timeout: 60000 })
+    .then((h) => h.jsonValue()).catch(() => null);
+  check(/^Ride along in /.test(offered ?? ''), `P on foot beside it is offered a seat beside D: ${JSON.stringify(offered)}`);
+  await P.tap('#board-button').catch(() => {});
+  const aboard = await P.waitForFunction(() => window.__sim.seat()?.role === 'passenger' && window.__three.nav.mode === 'ride' && window.__three.nav.ride, null, { timeout: 15000 })
+    .then(() => true, () => false);
+  check(aboard, `a tap on it: P rides along in D's car (${JSON.stringify(await P.evaluate(() => ({ seat: window.__sim.seat(), mode: window.__three.nav.mode })))})`);
+
+  // a finger dragged across the screen: the view turns round the car
+  const cdp = await ctx.newCDPSession(P);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const before = await P.evaluate(() => window.__three.nav.ride?.dyaw ?? null);
+  await touch('touchStart', 300, 320);
+  for (let i = 1; i <= 10; i++) { await touch('touchMove', 300 + i * 30, 320); await wait(30); }
+  await touch('touchEnd');
+  const after = await P.evaluate(() => window.__three.nav.ride?.dyaw ?? null);
+  log(`dyaw ${before} -> ${after}`);
+  check(before !== null && after !== null && Math.abs(after - before) > 0.3, `a finger dragged across the screen turns P's view round the car (${before?.toFixed(2)} -> ${after?.toFixed(2)} rad)`);
+
+  // the seat switch: in the car to the next free seat, D keeping the wheel; in the speedboat, from the wheel to the gun
+  // and back
+  const inCar = aboard && await until(async () => (await seatButton()) === 'Change seat', 10000), seat0 = await P.evaluate(() => window.__sim.seat()?.index);
+  await P.tap('#seat-button').catch(() => {});
+  const moved = inCar && await P.waitForFunction((was) => { const s = window.__sim.seat(); return s?.role === 'passenger' && s.index !== was && window.__three.nav.craft?.id === 'passenger'; }, seat0, { timeout: 15000 }).then(() => true, () => false);
+  check(inCar && moved && D.seat()?.role === 'driver', `riding along in the car the seat switch says Change seat, a tap on it: P in another seat, D still at the wheel (${JSON.stringify(await P.evaluate(() => window.__sim.seat()))}, ${JSON.stringify(D.seat())})`);
+}
 const BOAT = { x: 8160.5, z: 2880.5, h: 1.8 };
-await P.tap('#board-button').catch(() => {});
-await P.waitForFunction(() => window.__three.nav.onFoot, null, { timeout: 30000 }).catch(() => {});
-await P.evaluate((at) => window.__crafts.find((c) => c.id === 'boat').enter(at), BOAT);
+if (!part) {
+  await P.tap('#board-button').catch(() => {});
+  await P.waitForFunction(() => window.__three.nav.onFoot, null, { timeout: 30000 }).catch(() => {});
+  await P.evaluate((at) => window.__crafts.find((c) => c.id === 'boat').enter(at), BOAT);
+}
 // (the page's boat shell on too, not the host's seat alone: under load the page was once left out of it, C and W doing
 // nothing)
 const piloting = () => P.waitForFunction(() => window.__sim.seat()?.role === 'pilot' && window.__sim.craftOf()?.type === 'boat' && window.__sim.craftOf().placed
   && window.__three.nav.craft?.id === 'boat', null, { timeout: 60000 }).then(() => true, () => false);
 const seatNow = () => P.evaluate(() => `${JSON.stringify(window.__sim.seat())}, the page's shell ${window.__three.nav.craft?.id ?? 'none'}`);
-const atWheel = await piloting();
-const toGun = atWheel && await P.waitForFunction(() => { const b = document.querySelector('#seat-button'); return b && getComputedStyle(b).display !== 'none' && b.textContent; }, null, { timeout: 10000 })
-  .then((h) => h.jsonValue(), () => null);
-check(toGun === 'Change seat', `at the speedboat's wheel the seat switch is shown: ${JSON.stringify(toGun)} (${JSON.stringify(await P.evaluate(() => window.__sim.seat()))})`);
-await P.tap('#seat-button').catch(() => {});
-const gunner = await P.waitForFunction(() => window.__sim.seat()?.role === 'passenger' && window.__three.nav.craft?.id === 'passenger', null, { timeout: 15000 }).then(() => true, () => false);
-const toWheel = gunner && await until(async () => (await seatButton()) === 'Change seat', 10000);
-check(gunner && toWheel, `a tap on it: P at the gun, the button still saying Change seat (${JSON.stringify(await P.evaluate(() => window.__sim.seat()))}, ${JSON.stringify(await seatButton())})`);
-await P.tap('#seat-button').catch(() => {});
-check(await piloting(), `another tap: P back at the wheel (${await seatNow()})`);
+if (!part) {
+  const atWheel = await piloting();
+  const toGun = atWheel && await P.waitForFunction(() => { const b = document.querySelector('#seat-button'); return b && getComputedStyle(b).display !== 'none' && b.textContent; }, null, { timeout: 10000 })
+    .then((h) => h.jsonValue(), () => null);
+  check(toGun === 'Change seat', `at the speedboat's wheel the seat switch is shown: ${JSON.stringify(toGun)} (${JSON.stringify(await P.evaluate(() => window.__sim.seat()))})`);
+  await P.tap('#seat-button').catch(() => {});
+  const gunner = await P.waitForFunction(() => window.__sim.seat()?.role === 'passenger' && window.__three.nav.craft?.id === 'passenger', null, { timeout: 15000 }).then(() => true, () => false);
+  const toWheel = gunner && await until(async () => (await seatButton()) === 'Change seat', 10000);
+  check(gunner && toWheel, `a tap on it: P at the gun, the button still saying Change seat (${JSON.stringify(await P.evaluate(() => window.__sim.seat()))}, ${JSON.stringify(await seatButton())})`);
+  await P.tap('#seat-button').catch(() => {});
+  check(await piloting(), `another tap: P back at the wheel (${await seatNow()})`);
+}
 
 // with mouse and keyboard: C to the gun shows the crosshair and takes the mouse (a key press is the gesture Chrome
 // wants), a click fires (the host's shot), C back steers; the lock refused (a browser wanting a click), the crosshair
@@ -187,7 +218,7 @@ const gunCycle = async (refuse) => {
 };
 // how far a mouse move of 250 px (right: with the right button held) turns the chase view round the craft piloted (the
 // view's bearing against the craft's heading, so its own turning does not count), rad; let go, how far off its bearing
-// before after 2 s
+// before after 2 s, or within 4 s more if not yet back (a loaded machine's few frames drew the spring slower: 0.19 rad)
 // (the craft of the seat held, the pilot's or a passenger's)
 const yaw = () => P.evaluate(() => {
   const d = window.__three.camera.getWorldDirection(window.__three.camera.position.clone()), S = window.__sim, id = S.seat()?.entity.id;
@@ -203,52 +234,57 @@ const swung = async (right) => {
   if (right) await P.mouse.up({ button: 'right' });
   await P.mouse.move(480, 320);
   await wait(2000);
+  await until(async () => apart(await yaw(), y0) < 0.1, 4000);
   return { turn: apart(y1, y0), back: apart(await yaw(), y0) };
 };
-await gunCycle(false);
-const free = await locked() ? await swung(false) : null, held = free && await swung(true);
-check(free && held && free.turn < 0.05 && held.turn > 0.3 && held.back < 0.1,
-  `at the speedboat's wheel the mouse alone leaves the chase view behind (${free?.turn.toFixed(2)} rad), with the right button held it swings it (${held?.turn.toFixed(2)} rad), let go it springs back (${held?.back.toFixed(2)} rad off after 2 s)`);
-await gunCycle(true);
-const hull = await P.evaluate(() => { const p = window.__sim.craftOf().core.pose; return { x: p.x, z: p.z }; });
-await P.keyboard.press('KeyE');
-const onFoot = await P.waitForFunction(() => window.__three.nav.onFoot && window.__sim.seat()?.role === 'walker', null, { timeout: 30000 }).then(() => true, () => false);
-// out of the boat on the river beside it, swimming once the step out has sunk into the water: not set down on a bank
-// somewhere (owner 2026-11-28)
-const swimming = await P.waitForFunction(() => window.__three.nav.foot.swimming, null, { timeout: 5000 }).then(() => true, () => false);
-const out = await P.evaluate(() => { const f = window.__three.nav.foot; return { x: f.pos.x, z: f.pos.z }; });
-const off = Math.hypot(out.x - hull.x, out.z - hull.z);
-check(onFoot && off < 6 && swimming, `E on the river: P beside the boat (${off.toFixed(1)} m from its middle), swimming (${swimming})`);
-// (the MG out of the orbit menu: bare hands swing, they do not shoot, and draw nothing in the hand)
-await P.evaluate(() => { window.__sim.send({ kind: 'request', request: { kind: 'arm', weapon: 'mg' } }); window.__three.nav.arms.select(1); });
-await until(() => P.evaluate(() => { window.__three.nav.arms.select(1); return window.__three.nav.arms.weapon?.id === 'mg'; }), 5000);
-// swimming on with W, the gun in hand dips with the strokes (drawn low, swaying), and comes back up still
-const gunY = () => P.evaluate(() => window.__three.nav.arms.view.hand.children[0]?.position.y ?? null);
-await P.keyboard.down('KeyW'); await wait(1500);
-const dipped = await gunY();
-await P.keyboard.up('KeyW');
-check(swimming && dipped !== null && dipped < -0.04, `swimming on, the gun in hand dips with the strokes (${dipped?.toFixed(3)} m)`);
-await until(async () => onFoot && await crosshair() && await locked(), 10000);
-const footMouse = await locked();
-check(onFoot && await crosshair() && footMouse, `X: P out of the boat on foot, the crosshair shown, the mouse taken (${footMouse})`);
-check(onFoot && await firesOnClick(), 'a click on foot fires a shot the host records');
+if (!part) {
+  await gunCycle(false);
+  const free = await locked() ? await swung(false) : null, held = free && await swung(true);
+  check(free && held && free.turn < 0.05 && held.turn > 0.3 && held.back < 0.1,
+    `at the speedboat's wheel the mouse alone leaves the chase view behind (${free?.turn.toFixed(2)} rad), with the right button held it swings it (${held?.turn.toFixed(2)} rad), let go it springs back (${held?.back.toFixed(2)} rad off after 2 s or more)`);
+  await gunCycle(true);
+  const hull = await P.evaluate(() => { const p = window.__sim.craftOf().core.pose; return { x: p.x, z: p.z }; });
+  await P.keyboard.press('KeyE');
+  const onFoot = await P.waitForFunction(() => window.__three.nav.onFoot && window.__sim.seat()?.role === 'walker', null, { timeout: 30000 }).then(() => true, () => false);
+  // out of the boat on the river beside it, swimming once the step out has sunk into the water: not set down on a bank
+  // somewhere (owner 2026-11-28)
+  const swimming = await P.waitForFunction(() => window.__three.nav.foot.swimming, null, { timeout: 5000 }).then(() => true, () => false);
+  const out = await P.evaluate(() => { const f = window.__three.nav.foot; return { x: f.pos.x, z: f.pos.z }; });
+  const off = Math.hypot(out.x - hull.x, out.z - hull.z);
+  check(onFoot && off < 6 && swimming, `E on the river: P beside the boat (${off.toFixed(1)} m from its middle), swimming (${swimming})`);
+  // (the MG out of the orbit menu: bare hands swing, they do not shoot, and draw nothing in the hand)
+  await P.evaluate(() => { window.__sim.send({ kind: 'request', request: { kind: 'arm', weapon: 'mg' } }); window.__three.nav.arms.select(1); });
+  await until(() => P.evaluate(() => { window.__three.nav.arms.select(1); return window.__three.nav.arms.weapon?.id === 'mg'; }), 5000);
+  // swimming on with W, the gun in hand dips with the strokes (drawn low, swaying), and comes back up still
+  const gunY = () => P.evaluate(() => window.__three.nav.arms.view.hand.children[0]?.position.y ?? null);
+  await P.keyboard.down('KeyW'); await wait(1500);
+  const dipped = await gunY();
+  await P.keyboard.up('KeyW');
+  check(swimming && dipped !== null && dipped < -0.04, `swimming on, the gun in hand dips with the strokes (${dipped?.toFixed(3)} m)`);
+  await until(async () => onFoot && await crosshair() && await locked(), 10000);
+  const footMouse = await locked();
+  check(onFoot && await crosshair() && footMouse, `X: P out of the boat on foot, the crosshair shown, the mouse taken (${footMouse})`);
+  check(onFoot && await firesOnClick(), 'a click on foot fires a shot the host records');
+}
 
 // the menu open at its vehicles (a tab of their own)
 const vehiclesMenu = async () => {
   await P.evaluate(() => window.__menu.menu.open());
   await P.locator('#menu [role=tab]', { hasText: /^Vehicles/ }).click({ timeout: 10000 });
 };
-// up to the map and into the combat plane by its button: flying, the mouse taken as at the gun (Nav follows any craft
-// that aims with the mouse; the plane was missed once), else the first click takes it; a click fires its MG
-await P.evaluate(() => window.__three.nav.setOrbit());
-await wait(800);
-await vehiclesMenu();
-await P.locator('#menu button.tile', { has: P.locator('.tile-name', { hasText: /^Combat plane$/ }) }).click({ timeout: 10000 }).catch((e) => log(`combat plane button: ${e.message}`));
-const flying = await P.waitForFunction(() => window.__three.nav.craft?.mouse === true, null, { timeout: 30000 }).then(() => true, () => false);
-let planeMouse = flying && await until(locked, 5000);
-if (flying && !planeMouse) { await P.mouse.click(480, 320); planeMouse = await until(locked, 5000); }
-check(flying && planeMouse, `the combat plane flying: the mouse taken (${planeMouse})`);
-check(flying && await firesOnClick(), 'a click in the combat plane fires a shot the host records');
+if (!part) {
+  // up to the map and into the combat plane by its button: flying, the mouse taken as at the gun (Nav follows any craft
+  // that aims with the mouse; the plane was missed once), else the first click takes it; a click fires its MG
+  await P.evaluate(() => window.__three.nav.setOrbit());
+  await wait(800);
+  await vehiclesMenu();
+  await P.locator('#menu button.tile', { has: P.locator('.tile-name', { hasText: /^Combat plane$/ }) }).click({ timeout: 10000 }).catch((e) => log(`combat plane button: ${e.message}`));
+  const flying = await P.waitForFunction(() => window.__three.nav.craft?.mouse === true, null, { timeout: 30000 }).then(() => true, () => false);
+  let planeMouse = flying && await until(locked, 5000);
+  if (flying && !planeMouse) { await P.mouse.click(480, 320); planeMouse = await until(locked, 5000); }
+  check(flying && planeMouse, `the combat plane flying: the mouse taken (${planeMouse})`);
+  check(flying && await firesOnClick(), 'a click in the combat plane fires a shot the host records');
+}
 
 // Every aircraft (nav/craft.ts AIRCRAFT: each type a player sits in in the air) from the map: E high up puts P under
 // an open paraglider. Each takes the mouse (the combat plane fires with it).
@@ -266,7 +302,7 @@ const AIRCRAFT_ENTRY = {
   bomberPlane: { button: /^Bomber plane$/ },
 };
 const unknown = AIRCRAFT.filter((t) => !AIRCRAFT_ENTRY[t]);
-if (unknown.length) check(false, `every aircraft has its button in this gate (missing: ${unknown.join(', ')})`);
+if (!part && unknown.length) check(false, `every aircraft has its button in this gate (missing: ${unknown.join(', ')})`);
 const underCanopy = () => P.waitForFunction(() => window.__three.nav.craft?.id === 'paraglider' && window.__sim.seat()?.role === 'pilot' && window.__sim.craftOf()?.type === 'paraglider',
   null, { timeout: 10000 }).then(() => true, () => false);
 // The paraglider P hangs under flies: on the host over a second and a half it goes forward at about its trim speed and
@@ -314,18 +350,22 @@ const enter = async (type) => {
 const LOW = 7;
 // Starting beside the test's traffic car can put an aircraft against a roof before it gains enough speed to hurt its pilot.
 const dryCrash = { x: 7950, y: 23, z: 2742, h: Math.PI / 2 };
-for (const type of AIRCRAFT) {
+for (const type of ours) {
   // X low in the air, where no canopy fits: P is beside the aircraft's boxes at its height in that frame (read in the
   // frame X is taken, against the aircraft as the page has it), not on the street under it, and falls onto it
   const lowIn = await enter(type), lc = lowIn && sim.crafts.get(sim.seat(pid)?.entity.id);
-  if (lc) sim.placeCraft(lc.id, { ...lc.core.pose, x: s.x, z: s.z, y: s.y + LOW, ground: false });
-  // (X in the frame the page first has it there: a plane is 40 m on within half a second, over other ground)
-  const out = !!lc && await P.waitForFunction(([x, y, z]) => {
-    const n = window.__three.nav, c = window.__sim.craftOf(), p = c?.core.pose;
-    if (!p || Math.hypot(p.x - x, p.z - z) > 15 || Math.abs(p.y - y) > 3) return false;
-    const pose = { ...p }, ok = n.getOut(), f = n.foot;
-    return { ok, pose, onFoot: n.onFoot, shell: n.craft?.id ?? null, x: f.pos.x, z: f.pos.z, feet: f.feet, ground: n.world.support(f.pos.x, f.pos.z, f.feet) };
-  }, [s.x, s.y + LOW, s.z], { timeout: 10000, polling: 'raf' }).then((h) => h.jsonValue(), () => null);
+  // (X in the frame the page first has it there: a plane is 40 m on within half a second, over other ground; put there
+  // again if the page drew no frame in that while, as on a loaded machine)
+  let out = null;
+  for (let k = 0; lc && !out && k < 3; k++) {
+    sim.placeCraft(lc.id, { ...lc.core.pose, x: s.x, z: s.z, y: s.y + LOW, ground: false });
+    out = await P.waitForFunction(([x, y, z]) => {
+      const n = window.__three.nav, c = window.__sim.craftOf(), p = c?.core.pose;
+      if (!p || Math.hypot(p.x - x, p.z - z) > 15 || Math.abs(p.y - y) > 3) return false;
+      const pose = { ...p }, ok = n.getOut(), f = n.foot;
+      return { ok, pose, onFoot: n.onFoot, shell: n.craft?.id ?? null, x: f.pos.x, z: f.pos.z, feet: f.feet, ground: n.world.support(f.pos.x, f.pos.z, f.feet) };
+    }, [s.x, s.y + LOW, s.z], { timeout: 5000, polling: 'raf' }).then((h) => h.jsonValue(), () => null);
+  }
   const boxes = out ? craftMeets(type, out.pose) : [], clearOf = !!out && boxes.every((b) => reach(b, out.x, out.z, out.feet) <= 0);
   // (down: standing on the street, or on a thing in the way down -- the plane left comes down ahead and the fall, at
   // its speed, ends on its wing as often as beside it)
@@ -376,7 +416,7 @@ for (const type of AIRCRAFT) {
   // controls
   const free = inIt && m ? await swung(false) : null, held = free && await swung(true);
   check(free && held && free.turn < 0.08 && held.turn > 0.3 && held.back < 0.15,
-    `the ${type}'s pilot: the mouse alone leaves the view behind (${free?.turn.toFixed(2)} rad), the right button held swings it (${held?.turn.toFixed(2)} rad), let go it springs back (${held?.back.toFixed(2)} rad off after 2 s)`);
+    `the ${type}'s pilot: the mouse alone leaves the view behind (${free?.turn.toFixed(2)} rad), the right button held swings it (${held?.turn.toFixed(2)} rad), let go it springs back (${held?.back.toFixed(2)} rad off after 2 s or more)`);
   // (C goes round the seats with a job and one plain seat, nav/board.ts, back to the controls)
   const turned = [], others = (SEATS.craft[type] ?? []).length > 1;
   let pilotAgain = inIt && !others;
@@ -411,6 +451,7 @@ for (const type of AIRCRAFT) {
   check(flight.ok, `the paraglider out of the ${type} flies: ${flight.why}`);
   check(glides && !!left && left.pilot === null && apart > need, `E high in the ${type} (${p ? `${p.y.toFixed(0)} m` : 'not in it'}): P under an open paraglider beside it (${apart.toFixed(1)} m apart, their reach ${need.toFixed(1)}), the ${type} flying on empty (${JSON.stringify(await P.evaluate(() => [window.__three.nav.craft?.id, window.__sim.seat()?.role]))})`);
 }
+if (part) { await browser.close(); link.close?.(); done(results.every(Boolean) ? 0 : 1); }
 
 // the grappling hook's touch button: shown under the paraglider (P is under one now); on foot a tap on it fires a
 // hook at what the view's middle meets (here the ground a few metres ahead)
@@ -431,9 +472,12 @@ check(falling && gone && /fold paraglider/i.test(fold ?? '') && /open paraglider
 const reopened = falling && await underCanopy(), second = reopened ? await flies() : { ok: false, why: 'not under one' };
 check(second.ok, `X falling on foot opens a paraglider that flies: ${second.why}`);
 // the paraglider at the controls too: the one look round (nav/chase-rig.ts lookRound)
+// (once its heading holds: the turn D gave it in flies() runs on a while, and the chase view trailing it read as the
+// mouse's, 0.08 rad on a loaded machine)
+if (reopened) await until(async () => { const a = wing(); await wait(500); const b = wing(); return !!a && !!b && Math.abs(b.h - a.h) < 0.01; }, 10000);
 const pgFree = reopened && await locked() ? await swung(false) : null, pgHeld = pgFree && await swung(true);
 check(pgFree && pgHeld && pgFree.turn < 0.08 && pgHeld.turn > 0.3 && pgHeld.back < 0.15,
-  `under the paraglider: the mouse alone leaves the view behind (${pgFree?.turn.toFixed(2)} rad), the right button held swings it (${pgHeld?.turn.toFixed(2)} rad), let go it springs back (${pgHeld?.back.toFixed(2)} rad off after 2 s)`);
+  `under the paraglider: the mouse alone leaves the view behind (${pgFree?.turn.toFixed(2)} rad), the right button held swings it (${pgHeld?.turn.toFixed(2)} rad), let go it springs back (${pgHeld?.back.toFixed(2)} rad off after 2 s or more)`);
 // down on the river under it: P on foot in the water, swimming (owner 2026-11-28: no "choose a dry spot" back to the map);
 // put by the host a metre over the water where the speedboat was
 const top = await P.evaluate((b) => window.__three.nav.world.waterColumn(b.x, b.z)?.water ?? null, BOAT), mine = wing();
@@ -454,6 +498,7 @@ await P.tap('#hook-button').catch((e) => log(`hook button: ${e.message}`));
 const anchor = await P.waitForFunction(() => { const n = window.__three.nav; return n.foot.anchor ?? (n.hookLine.flying ? { cast: true } : null); }, null, { timeout: 5000, polling: 'raf' }).then((h) => h.jsonValue(), () => null);
 check(afoot && shownAfoot && !!anchor, `on foot the button is shown (${shownAfoot}), a tap on it fires the hook (${anchor ? (anchor.cast ? 'cast at nothing' : `holds at ${anchor.x.toFixed(1)}, ${anchor.y.toFixed(1)}, ${anchor.z.toFixed(1)}`) : 'none'})`);
 
+await Promise.all(parts);
 await browser.close();
 link.close?.();
 const ok = results.every(Boolean);

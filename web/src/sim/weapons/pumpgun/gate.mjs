@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { imp, sessionLink } from '../../../../tools/lib.mjs';
+console.log('PLAN 13');
 
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');

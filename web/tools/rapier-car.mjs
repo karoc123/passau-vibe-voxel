@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { root, load, realMap, roadPath, SCHANZL } from './real-city.mjs';
 import { imp } from './lib.mjs';
+console.log('PLAN 45');
 
 const args = process.argv.slice(2);
 const sc = await imp('checks/scenarios.ts');

@@ -7,6 +7,7 @@
 // off, on the host and on the page, its gauge at empty as the host's; the brake held stops it and holds it.
 // usage (in web/): node tools/fuel.mjs [--log]; prints PASS lines, or FAIL and exit 1
 import { imp, synthData } from './lib.mjs';
+console.log('PLAN 10');
 
 const { makeWorld } = await imp('checks/world.ts');
 const { TileCache } = await imp('src/core/tile-cache.ts');

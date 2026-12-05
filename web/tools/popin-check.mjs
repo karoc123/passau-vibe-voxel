@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { DATA, load } from './real-city.mjs';
 import { sessionLink } from './lib.mjs';
+console.log('PLAN 1');
 
 const args = process.argv.slice(2), verbose = args.includes('-v');
 const arg = (k, d) => { const i = args.indexOf(k); return i >= 0 ? Number(args[i + 1]) : d; };

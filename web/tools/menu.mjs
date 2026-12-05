@@ -1,5 +1,5 @@
 // The start menu, the Esc menu and the player's settings as two players on one host see them, in headless Chrome (the
-// page from a vite dev server of its own, built as `./voxel start` builds it: VITE_HOST_PORT, the host's port; the
+// page from the kept vite dev server, built as `./voxel start` builds it: VITE_HOST_PORT, the host's port; the
 // host, src/host/ws.ts, in this process). A opens the page bare: the start menu shows, the server preselected; A gives
 // a name there and plays on the server. B comes with ?server= (no start menu). A walks by the cathedral: Esc opens the
 // menu and A stays on foot; B sees A's name on both maps and over A, not through a building; B, whose link holds each
@@ -15,13 +15,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { imp } from './lib.mjs';
-import { startVite } from './page-gate.mjs';
+import { hostPortFor, pageServer } from './page-gate.mjs';
 import { dataDir, web } from './data-dir.mjs';
 import { seatView } from './seat-view.js';
+console.log('PLAN 23');
 
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP menu: no ${dataDir}/meta.json`); process.exit(0); }
 const verbose = process.argv.includes('-v'), headed = process.argv.includes('--headed');
-const { chromium } = createRequire(path.join(web, 'package.json'))('playwright-core');
 const log = (...a) => { if (verbose) console.log(' ', ...a); };
 const results = [];
 const check = (ok, what) => { results.push(!!ok); console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); };
@@ -37,9 +37,9 @@ const host = serve({ dir: dataDir, host: '127.0.0.1', port: 0, query: 'seed=3', 
 const hostPort = await host.port;
 let lagged = null;
 const done = (code) => { host.close(); lagged?.close(); process.exit(code); };
-const vitePort = await startVite('menu', dataDir, hostPort, () => done(1));
+const { url, browser, another } = await pageServer(dataDir, { headed });
+const browsers = [browser];
 
-const browser = await chromium.launch({ channel: 'chrome', headless: !headed, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
 const meta = JSON.parse(fs.readFileSync(path.join(dataDir, 'meta.json'), 'utf8')), [ox, oz] = meta.origin ?? [0, 0];
 const dom = meta.labels.find((l) => l.kind === 'cathedral') ?? { x: 8085, y: 2771 };
 const cam = `${dom.x - 40 + ox},70,${dom.y - 10 + oz + 60},${dom.x - 40 + ox},14,${dom.y - 10 + oz}`;
@@ -79,19 +79,23 @@ const HIDE = () => {
     if (!on) for (const f of held.splice(0)) raf(f);
   };
 };
-const page = async (name, q, hide = false) => {
-  // (each its own context: its own storage, as two people's browsers)
-  const p = await (await browser.newContext({ viewport: { width: 960, height: 640 } })).newPage();
+const page = async (name, q, hide = false, first = false) => {
+  // (each its own context: its own storage, as two people's browsers; each but the first in a Chrome of its own,
+  // drawing beside the others)
+  const b = first ? browser : browsers[browsers.push(await another()) - 1];
+  const ctx = await b.newContext({ viewport: { width: 960, height: 640 } });
+  await hostPortFor(ctx, hostPort);
+  const p = await ctx.newPage();
   if (hide) await p.addInitScript(HIDE);
   p.on('pageerror', (e) => console.log(`  ${name} page error: ${e.message}`));
   // (the dev server's modules, served to pages of every gate at once, can take longer than playwright's 30 s)
-  await p.goto(`http://127.0.0.1:${vitePort}/?${q}`, { timeout: 300000 });
+  await p.goto(`${url}?${q}`, { timeout: 300000 });
   return p;
 };
 const loaded = (p) => p.waitForFunction(() => window.__map && window.__sim?.player && window.__crafts && window.__life?.group.visible, null, { timeout: 300000 });
 
 // A: the start menu, the server preselected; a name given there
-const A = await page('A', Q);
+const A = await page('A', Q, false, true);
 await A.waitForSelector('#start-menu', { timeout: 60000 });
 const start = await A.evaluate(() => ({
   pre: document.querySelector('#start-menu [data-preselected]')?.textContent,
@@ -226,7 +230,7 @@ await C.waitForTimeout(1500);
 const sun1 = await C.evaluate(() => ({ hour: window.__three.daylight.hour, night: window.__three.daylight.night }));
 log(`C: graphics ${JSON.stringify([g0, g1])}, sun ${JSON.stringify([sun0, sun1])}`);
 check(sun0.night < 0.5 && Math.abs(sun1.hour - 22) < 0.01 && sun1.night > 0.9, `the menu's hour 22:00 (alone) makes it night and holds: ${JSON.stringify([sun0, sun1])}`);
-await C.goto(`http://127.0.0.1:${vitePort}/?play&${Q}`, { timeout: 180000 });
+await C.goto(`${url}?play&${Q}`, { timeout: 180000 });
 const g2 = await C.waitForFunction(() => window.__three?.gfx && window.__three.gfx.now.detail, null, { timeout: 60000 }).then((h) => h.jsonValue()).catch(() => null);
 check(g0.detail !== 0.3 && g1.detail === 0.3 && g1.budget < g0.budget && g2 === 0.3,
   `the menu's detail set to 30 % lowers the budget (${(g0.budget / 1e6).toFixed(1)} M to ${(g1.budget / 1e6).toFixed(1)} M) and is kept over a fresh load (${g2})`);
@@ -245,9 +249,9 @@ const pickLook = async (v) => {
   return lookNow();
 };
 const l0 = await lookNow(), l1 = await pickLook('d');
-await C.goto(`http://127.0.0.1:${vitePort}/?play&${Q}`, { timeout: 180000 });
+await C.goto(`${url}?play&${Q}`, { timeout: 180000 });
 const l2 = await lookNow(), l3 = await pickLook('0');
-await C.goto(`http://127.0.0.1:${vitePort}/?play&${Q}&look=d`, { timeout: 180000 });
+await C.goto(`${url}?play&${Q}&look=d`, { timeout: 180000 });
 const l4 = await lookNow();
 log(`C: looks ${JSON.stringify([l0, l1, l2, l3, l4])}`);
 check(!l0.edges && l0.on === '0' && l1.edges && l1.on === 'd' && l2.edges && !l3.edges && l3.on === '0' && l4.edges,
@@ -330,7 +334,7 @@ for (let k = 0; inBomber && k < SEATS.craft.bomberPlane.length; k++) {
 check(inBomber && views.length >= 2 && views.every((v) => v && v.off !== null && v.off < 0.15 && v.blocked < 0.4),
   `flying the bomber, from each seat C goes to (${views.length}) the camera at the seat's eyes or mount on the plane as drawn (within 0.15 m) and under 40% of its view the plane (${JSON.stringify(views)})`);
 
-await browser.close();
+await Promise.all(browsers.map((b) => b.close()));
 const ok = results.every(Boolean);
 console.log(`${ok ? 'PASS' : 'FAIL'} menu: ${results.filter(Boolean).length}/${results.length}`);
 done(ok ? 0 : 1);

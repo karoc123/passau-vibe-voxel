@@ -7,6 +7,7 @@
 // kind of shooter added to the game gets its run here. The view: another's tracer far off is wide enough to see.
 // usage (in web/): node tools/incoming.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
+console.log('PLAN 7');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');

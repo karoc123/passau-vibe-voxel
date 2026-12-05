@@ -33,6 +33,7 @@ const STEEP = 0.12;
 const TIGHT = 5;
 // spots of each kind on the map as built, a few over (the committed tiles): lower them when a rebuild takes some away
 const BUDGET = { bump: 29, edge: 19, tilt: 45, steep: 81, tight: 289 };
+if (CHECK) console.log(`PLAN ${Object.keys(BUDGET).length}`);
 const KINDS = Object.keys(BUDGET);
 
 const N = readMeta().tiles.N, roads = await trafficRoads(), { prepPath, at } = await load('sim/path.ts');

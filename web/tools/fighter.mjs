@@ -7,6 +7,7 @@
 // afloat on the pond, full throttle and the stick pulled past its takeoff speed, it lifts off and climbs away.
 // usage (in web/): node tools/fighter.mjs [--log]; prints PASS lines, or FAIL and exit 1
 import { imp, synthData } from './lib.mjs';
+console.log('PLAN 13');
 
 const { nodeHost, nodeTileCache } = await imp('src/host/node.ts');
 const { MirrorSimClient } = await imp('src/client/sim-client.ts');

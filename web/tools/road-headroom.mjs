@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { DATA, nodeWorld, readMeta, realTile, trafficRoads, load } from './real-city.mjs';
+console.log('PLAN 16');
 
 const verbose = process.argv.includes('-v');
 const HEAD = 2.5, OVER = 3, NEAR = 2;

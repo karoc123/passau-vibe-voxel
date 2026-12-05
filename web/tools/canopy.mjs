@@ -9,6 +9,7 @@
 // usage (in web/): node tools/canopy.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink } from './lib.mjs';
+console.log('PLAN 20');
 
 const { makeWorld } = await imp('checks/world.ts');
 const { TileCache } = await imp('src/core/tile-cache.ts');

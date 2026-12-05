@@ -1,5 +1,5 @@
 // The page's controls in every situation of play, on a phone and on a desktop, in headless Chrome (a page alone from
-// a vite dev server of its own, on the real data): on the map, the full map, on foot, following a car, at the wheel,
+// the kept vite dev server, on the real data): on the map, the full map, on foot, following a car, at the wheel,
 // in every craft as its pilot, at a gun, on a bench, under the paraglider, the drone before and while it flies. A
 // touch page at each of SIZES.touch, a mouse page at each of SIZES.desktop. In each situation at each size:
 //   - every control shown (CONTROLS) lies on the screen and is what a tap at its middle meets (elementFromPoint), and
@@ -21,15 +21,13 @@
 // usage (in web/): node tools/layout.mjs [-v] [--headed] [--only NAME,NAME] [--kind touch|desktop]; prints PASS/FAIL lines
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { dataDir, web } from './data-dir.mjs';
-import { startVite } from './page-gate.mjs';
+import { pageServer } from './page-gate.mjs';
 
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP layout: no ${dataDir}/meta.json`); process.exit(0); }
 const verbose = process.argv.includes('-v'), headed = process.argv.includes('--headed');
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
 const kinds = process.argv.includes('--kind') ? [process.argv[process.argv.indexOf('--kind') + 1]] : ['touch', 'desktop'];
-const { chromium } = createRequire(path.join(web, 'package.json'))('playwright-core');
 const log = (...a) => { if (verbose) console.log(' ', ...a); };
 const results = [];
 const check = (ok, what) => { results.push(!!ok); console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); };
@@ -47,7 +45,10 @@ const DISPLAYS = '#health, #arms .slots, #arms .crosshair, #help, #bar .mode-act
 const TOUCH_BUTTONS = ['#jump-button', '#hook-button', '#board-button', '#seat-button', '#handbrake-button',
   '#boat-drift-button', '#plane-throttle', '.plane-fire', '#hook-button-left', '#view-button', '#reload-button', '#bandage-button', '#crouch-button'];
 
-const vitePort = await startVite('layout', dataDir, undefined, () => process.exit(1));
+const { url, browser, another } = await pageServer(dataDir, { headed });
+// (each page in a Chrome of its own, the first in the one pageServer gave: a Chrome draws its pages one after another)
+const browsers = [];
+const chrome = async () => { const b = browsers.length ? await another() : browser; browsers.push(b); return b; };
 
 const meta = JSON.parse(fs.readFileSync(path.join(dataDir, 'meta.json'), 'utf8')), [ox, oz] = meta.origin ?? [0, 0];
 const dom = meta.labels.find((l) => l.kind === 'cathedral') ?? { x: 8085, y: 2771 };
@@ -55,7 +56,6 @@ const dom = meta.labels.find((l) => l.kind === 'cathedral') ?? { x: 8085, y: 277
 const SQUARE = { x: dom.x - 40, z: dom.y - 10 }, BOAT = { x: 8160.5, z: 2880.5, h: 1.8 };
 const cam = `${SQUARE.x + ox},70,${SQUARE.z + oz + 60},${SQUARE.x + ox},14,${SQUARE.z + oz}`;
 const Q = `play&cam=${cam}&crop=256&res=0.5&shadow=0&ao=0&bloom=0&taa=0&refl=0&weather=clear&hour=13`;
-const browser = await chromium.launch({ channel: 'chrome', headless: !headed, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
 
 // ------------------------------------------------------------------ in the page
 // every control and read-out shown (within `scope` if given), where it lies and what a tap at its middle meets
@@ -274,11 +274,13 @@ const resetPuts = async (P) => {
   return (await T(P, () => /Back on open water/.test(document.querySelector('.boat-status')?.textContent ?? ''), null, 10000)) ? null : 'the menu\'s Back to a safe spot does not put the boat back on open water';
 };
 // (the view turned down: the hook holds in the ground a few metres ahead; let go and landed before the next, which
-// would else be fired from the reel's end, too near to hold)
+// would else be fired from the reel's end, too near to hold: waited for, as on a loaded machine the fall outlasted
+// a fixed 0.8 s)
 const hooksFire = async (P) => {
   for (const sel of ['#hook-button', '#hook-button-left']) {
     await P.evaluate(() => { const f = window.__three.nav.foot; f.unhook(); f.pitch = -0.5; f.anchor = null; });
-    await wait(800);
+    await wait(300);
+    await T(P, () => window.__three.nav.foot.vy === 0 && !window.__three.nav.foot.anchor, null, 10000);
     const p = await centre(P, sel);
     await P.touchscreen.tap(p.x, p.y);
     if (!(await T(P, () => window.__three.nav.foot.anchor, null, 5000))) return `a tap on ${sel} fires no hook that holds`;
@@ -311,6 +313,9 @@ const labelsToggle = async (P) => {
   return (await shown(true)) ? null : 'the menu\'s Show the labels does not turn them on again';
 };
 const weaponSwaps = async (P) => {
+  // (a weapon to swap to: a page that has not been through the situations with weapons holds the fists alone)
+  await P.evaluate(() => window.__sim.send({ kind: 'request', request: { kind: 'arm', weapon: 'revolver' } }));
+  await T(P, () => window.__sim.kit()?.held.includes('revolver'), null, 3000);
   const slot = () => P.evaluate(() => window.__three.nav.arms.slot), was = await slot(), p = await centre(P, '#arms .slots');
   await P.touchscreen.tap(p.x, p.y);
   await frames(P, 3);
@@ -454,16 +459,34 @@ const SITUATIONS = [
     touch: ['#board-button'], help: ['fpv', /throttle/i, /throttle/i] },
 ];
 
+// a kind's checks: the page loaded, each situation, the desktop's H; and the summary
+const picked = SITUATIONS.filter((S) => !only || only.split(',').includes(S.name)).length;
+console.log(`PLAN ${kinds.reduce((n, k) => n + 1 + picked + (k === 'desktop' && !only ? 1 : 0), 1)}`);
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+// a kind's situations on pages side by side, a page starting at each of these (each starts from the map, needing
+// nothing of the one before it): one after the other on one page the touch kind's took 85 s
+const STARTS = ['the map', 'the hovercraft', 'the floatplane'];
 async function run(kind) {
+  const touch = kind === 'touch', [, w0, h0] = SIZES[kind][0], groups = [];
+  for (const S of SITUATIONS.filter((S) => !only || only.split(',').includes(S.name))) {
+    if (!groups.length || STARTS.includes(S.name)) groups.push([]);
+    groups.at(-1).push(S);
+  }
+  const pages = await Promise.all(groups.map(async () => {
+    const ctx = await (await chrome()).newContext({ viewport: { width: w0, height: h0 }, hasTouch: touch });
+    const P = await ctx.newPage();
+    P.on('pageerror', (e) => console.log(`  ${kind} page error: ${e.message}`));
+    await P.goto(`${url}?${Q}`, { timeout: 300000 });
+    return { ctx, P, up: await T(P, () => window.__map && window.__sim?.player && window.__crafts && window.__life?.group.visible && !document.body.classList.contains('loading'), null, 300000) };
+  }));
+  const up = pages.every((p) => p.up);
+  check(up, `${kind}: the page loaded, alone (${pages.length} pages)`);
+  if (up) await Promise.all(groups.map((group, k) => play(kind, pages[k].P, group, k === groups.length - 1)));
+  await Promise.all(pages.map((p) => p.ctx.close()));
+}
+// a page's situations, and last the desktop's H
+async function play(kind, P, group, last) {
   const touch = kind === 'touch', sizes = SIZES[kind], [, w0, h0] = sizes[0];
-  const ctx = await browser.newContext({ viewport: { width: w0, height: h0 }, hasTouch: touch });
-  const P = await ctx.newPage();
-  P.on('pageerror', (e) => console.log(`  ${kind} page error: ${e.message}`));
-  await P.goto(`http://127.0.0.1:${vitePort}/?${Q}`, { timeout: 300000 });
-  const up = await T(P, () => window.__map && window.__sim?.player && window.__crafts && window.__life?.group.visible && !document.body.classList.contains('loading'), null, 300000);
-  check(up, `${kind}: the page loaded, alone`);
-  if (!up) return;
   // (the mouse taken again by a click on Resume is refused by a headless browser now and then, and a lock lost opens
   // the menu, at any moment: not this gate's matter, tools/menu.mjs has the menu)
   await P.evaluate(() => { window.__three.nav.onLockLost = () => {}; });
@@ -471,8 +494,7 @@ async function run(kind) {
   await P.evaluate((s) => window.__map.waypoint.toggleAt(s.x + 300, s.z, 1), SQUARE);
   const press = (p) => (touch ? P.touchscreen.tap(p.x, p.y) : P.mouse.click(p.x, p.y));
   const measure = (scope) => P.evaluate(MEASURE, { CONTROLS, DISPLAYS, TOUCH_BUTTONS, scope: scope ?? null, thumb: touch });
-  for (const S of SITUATIONS) {
-    if (only && !only.split(',').includes(S.name)) continue;
+  for (const S of group) {
     const reached = await S.into(P, touch).catch((e) => { log(`${S.name}: ${e.message}`); return false; });
     const bad = [];
     if (!reached) bad.push(`not reached (${JSON.stringify(await P.evaluate(() => ({ mode: window.__three.nav.mode, craft: window.__three.nav.craft?.id ?? null, seat: window.__sim.seat() })))})`);
@@ -546,7 +568,7 @@ async function run(kind) {
     await S.out?.(P);
     check(!bad.length, `${kind}, ${S.name}: every control on the screen and free at ${sizes.map((s) => s[0]).join(', ')}, ☰ opens the menu, the buttons and the help are the situation's${bad.length ? `\n    ${[...new Set(bad)].join('\n    ')}` : ''}`);
   }
-  if (!touch && !only) {
+  if (!touch && !only && last) {
     await toMap(P);
     const strip = () => P.evaluate(() => { const h = document.querySelector('#help'); return { all: h.classList.contains('all'), n: h.querySelectorAll('span').length }; });
     const a = await strip();
@@ -556,10 +578,9 @@ async function run(kind) {
     const c = await strip();
     check(!a.all && b.all && b.n > a.n && !c.all && c.n === a.n, `desktop: H lists all the keys (${a.n} to ${b.n}), H again the strip (${c.n})`);
   }
-  await ctx.close();
 }
 await Promise.all(kinds.map(run));
-await browser.close();
+await Promise.all(browsers.map((b) => b.close()));
 const ok = results.every(Boolean);
 console.log(`${ok ? 'PASS' : 'FAIL'} layout: ${results.filter(Boolean).length}/${results.length}`);
 process.exit(ok ? 0 : 1);

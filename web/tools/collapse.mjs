@@ -11,6 +11,7 @@
 // usage (in web/): node tools/collapse.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink, synthData } from './lib.mjs';
+console.log('PLAN 14');
 
 const { nodeHost, nodeTileCache } = await imp('src/host/node.ts');
 const { STEP } = await imp('src/sim/road-net.ts');

@@ -8,6 +8,7 @@
 // its page was away: back, the page holds none of them.
 // usage (in web/): node tools/resume.mjs [-v]; prints PASS lines, or FAIL and exit 1
 import { imp, synthData } from './lib.mjs';
+console.log('PLAN 20');
 
 const verbose = process.argv.includes('-v');
 const { serve } = await imp('src/host/ws.ts');

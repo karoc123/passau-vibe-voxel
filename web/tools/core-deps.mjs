@@ -34,6 +34,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+console.log('PLAN 2');
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = path.join(web, 'src'), checks = path.join(web, 'checks'), verbose = process.argv.includes('-v');

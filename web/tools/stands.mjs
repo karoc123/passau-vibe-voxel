@@ -23,6 +23,7 @@ import * as THREE from 'three';
 import { imp, sessionLink, synthData, wallTick } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
 import { web } from './data-dir.mjs';
+console.log('PLAN 31');
 
 const { nodeHost, readHostData, nodeTileCache } = await imp('src/host/node.ts');
 const { VoxelCollision } = await imp('src/sim/craft/voxel-collision.ts');

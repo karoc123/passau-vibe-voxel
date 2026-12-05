@@ -4,6 +4,7 @@
 // uncovered it draws all again, and a piece covered over all of the map's tiles in it is not drawn.
 // usage (in web/): node tools/farground.mjs; prints PASS lines, or FAIL and exit 1
 import { imp } from './lib.mjs';
+console.log('PLAN 6');
 
 const THREE = await imp('node_modules/three/build/three.module.js');
 const { FarGround } = await imp('src/farground.ts');

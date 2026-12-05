@@ -6,6 +6,7 @@
 // the rounds.
 // usage (in web/): node tools/kit.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink } from './lib.mjs';
+console.log('PLAN 11');
 
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');

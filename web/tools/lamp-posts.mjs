@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { imp } from './lib.mjs';
 import { hasData, nodeWorld, readMeta, DATA } from './real-city.mjs';
+console.log('PLAN 7');
 
 const { siteLamp, LampPosts, POST_RANGE, LAMP_TOP } = await imp('src/lamp-posts.ts');
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
