@@ -1,8 +1,9 @@
 // Loot: what players find lying about. As the vehicle stands are, it is found from the map's own ways, so any map has
 // it without a list: spots along the footways, a block of the map looked at once when a player first comes near it.
-// How many spots hold something is the density, a control (0: none). A spot emptied is filled again after a while,
-// out of every player's sight; what a player drops lies until it is taken or a while has passed. No three.js, no DOM
-// (tools/core-deps.mjs).
+// A spot lies on the floor under it, found once the ground there is in: till then it holds nothing (the ground not
+// yet loaded reads as height 0, under the town). How many spots hold something is the density, a control (0: none).
+// A spot emptied is filled again after a while, out of every player's sight; what a player drops lies until it is
+// taken or a while has passed. No three.js, no DOM (tools/core-deps.mjs).
 import { hash } from '../core/num';
 import type { PickupWire } from './contract/snapshot';
 import { at } from './path';
@@ -15,16 +16,24 @@ export type Item = string;
 /** what the loot acts through (WorldSim's) */
 export interface LootWorld {
   readonly peds: readonly PedEdge[];
-  /** the floor under height top at (x, z), or undefined: none known */
+  /** whether the ground at (x, z) is in, so that floor answers there (without: always) */
+  known?(x: number, z: number): boolean;
+  /** the floor under height top at (x, z), or undefined: no ground (the footway's own height then) */
   floor(x: number, z: number, top: number): number | undefined;
 }
 
-interface Spot { id: number; x: number; y: number; z: number; item: Item; roll: number; due: number }
+// (y NaN: its floor not found yet; top: the height it is looked for under)
+interface Spot { id: number; x: number; y: number; z: number; top: number; item: Item; roll: number; due: number }
 
+/** what a player walking along a footway passes lying on it, per 100 m at density 1: the one place the loot's rate
+ * is set (gate loot walks it) */
+export const PER_100M = 1.6;
 // a block's side (m); a spot every SPACING m along a footway; the share of spots holding something at density 1
-const BLOCK = 96, SPACING = 22, SHARE = 0.35;
+const BLOCK = 96, SPACING = 22, SHARE = PER_100M * SPACING / 100;
 // a spot's player-side radii (m): looked at within WAKE of one, refilled only beyond UNSEEN of all; refill (s)
 const WAKE = 160, UNSEEN = 70, REFILL = 240;
+// m over a footway's line its floor is looked for under (a step up, not the deck over it)
+const TOP = 1.5;
 /** s an item put down lies (a player's, a supply crate's) */
 export const DROPPED = 300;
 
@@ -58,6 +67,8 @@ export class Loot {
   private readonly dropped: Spot[] = [];
   // the spots taken from, till they are filled again
   private emptied: Spot[] = [];
+  // the spots whose floor is not found yet
+  private unfloored: Spot[] = [];
   private nextId = 1;
   private clock = 0;
   // the footways' boxes (x0, z0, x1, z1 each), made when a block first asks
@@ -77,6 +88,7 @@ export class Loot {
           if (!this.blocks.has(k)) this.blocks.set(k, this.look(bx, bz));
         }
     }
+    if (this.unfloored.length) this.unfloored = this.unfloored.filter((s) => !foci.some((f) => (f.x - s.x) ** 2 + (f.z - s.z) ** 2 < WAKE * WAKE) || !this.floor(s));
     const seen = (s: Spot) => foci.some((f) => (f.x - s.x) ** 2 + (f.z - s.z) ** 2 < UNSEEN * UNSEEN);
     this.emptied = this.emptied.filter((s) => {
       if (now < s.due || seen(s)) return true;
@@ -111,11 +123,18 @@ export class Loot {
 
   /** item put down at (x, y, z) by a player */
   drop(item: Item, x: number, y: number, z: number) {
-    this.dropped.push({ id: this.nextId++, x, y, z, item, roll: 0, due: this.clock + DROPPED });
+    this.dropped.push({ id: this.nextId++, x, y, z, top: y, item, roll: 0, due: this.clock + DROPPED });
   }
 
-  // a spot holds its item at the density, unless emptied
-  private holds(s: Spot) { return s.due === 0 && s.roll < this.density * SHARE; }
+  // a spot holds its item at the density, unless emptied or its floor not found yet
+  private holds(s: Spot) { return s.due === 0 && s.roll < this.density * SHARE && !Number.isNaN(s.y); }
+
+  // s's floor found, if the ground there is in (true)
+  private floor(s: Spot) {
+    if (this.w.known && !this.w.known(s.x, s.z)) return false;
+    s.y = this.w.floor(s.x, s.z, s.top) ?? s.top - TOP;
+    return true;
+  }
 
   // block (bx, bz)'s spots: along the footways through it, every SPACING m, each with its item and roll (by place, so
   // the same map gives the same loot)
@@ -133,8 +152,9 @@ export class Loot {
       for (let s = SPACING / 2; s < e.L; s += SPACING) {
         at(e, s, 0, pt);
         if (pt.x < x0 || pt.y < z0 || pt.x >= x1 || pt.y >= z1) continue;
-        const y = this.w.floor(pt.x, pt.y, pt.z + 1.5) ?? pt.z;
-        out.push({ id: this.nextId++, x: pt.x, y, z: pt.y, item: pick(hash(e.i * 7919 + s * 1.37)), roll: hash(e.i * 104729 + s * 3.1), due: 0 });
+        const spot = { id: this.nextId++, x: pt.x, y: NaN, z: pt.y, top: pt.z + TOP, item: pick(hash(e.i * 7919 + s * 1.37)), roll: hash(e.i * 104729 + s * 3.1), due: 0 };
+        if (!this.floor(spot)) this.unfloored.push(spot);
+        out.push(spot);
       }
     }
     return out;
