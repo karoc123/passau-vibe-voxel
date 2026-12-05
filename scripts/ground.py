@@ -21,15 +21,16 @@ None of them lifts in the corridor a railway or a carriageway keeps under a brid
 terrain's own two: ctx.corridor). Which pass changed which cell: data/debug/ground_passes.npz (changed_bits).
 
 Two passes are not lifts: under_deck takes the terrain model's guess out from under a mapped bridge (before the lifts:
-they read the ground beside a deck), and grade, the last on the terrain, makes each carriageway's voxels one surface
-along its line (after the lifts: its profile is the ground they left under the line).
+they read the ground beside a deck), and grade, the last on the terrain, makes each carriageway's and each track's
+voxels one surface along its line (after the lifts: its profile is the ground they left under the line).
 """
 import numpy as np
 from scipy import ndimage
 from shapely.geometry import Point
 from shapely.strtree import STRtree
 
-from ways import MAIN_ROADS, ROADS, layer_of, level_of, num, underground, way_width
+from lines import TRACKS
+from ways import MAIN_ROADS, ROADS, layer_of, level_of, num, on_bridge, underground, way_width
 
 T = dict(
     # walls: the terrain's drop within a cell's neighbours that makes a wall (m); the share of it within 3 x 3 (else a
@@ -67,6 +68,10 @@ T = dict(
     # carriageway at its level (m), the bank back to the terrain past it (m), a retaining wall instead where the
     # terrain stands this far off the street (m)
     gr_join=20, gr_side=2, gr_bank=4, gr_wall=2.5,
+    # a track's line smoothed over these (a median, a mean; samples a metre apart): a railway climbs a few per mille,
+    # and the windows of a street left the terrain model's metre steps in its ballast; the strip beside its bed (m)
+    # at its level (between a yard's tracks)
+    gr_rail_med=15, gr_rail_mean=31, gr_rail_side=1.5,
 )
 # the order the carriageways are graded in: at a junction the higher class keeps its level
 GR_RANK = {"motorway": 8, "trunk": 7, "primary": 6, "secondary": 5, "tertiary": 4, "unclassified": 3, "residential": 3,
@@ -107,6 +112,11 @@ def on_ground(t):
     underground car park had been graded by its own test (the layer's, not the level's) while the volume left it out:
     the ground beside it banked down into its trench, a fountain's basin by it stepped down with it"""
     return t.get("highway") in ROADS and t.get("bridge") in (None, "no") and not underground(t) and way_width(t) > 0
+
+
+def on_track(t):
+    """a track the viewer lays its rails on (lines.TRACKS: voxelize.py's beds), on the ground"""
+    return t.get("railway") in TRACKS and not on_bridge(t) and not underground(t)
 
 
 def carriageway_mask(ctx):
@@ -624,6 +634,11 @@ def grade(ctx):
     more than gr_wall m off the street, a retaining wall a metre past the strip instead (the drop or the rise whole,
     not a steep slope of stairs). Not under a building, a bridge, a railway, a pool or another carriageway.
 
+    A track on the ground (on_track) the same, after the streets (a level crossing is the street's), the longest
+    first, over longer windows (gr_rail_med, gr_rail_mean): left on the terrain model rounded cell by cell, a yard on
+    ground at x.5 m was a patchwork of two levels and its rails stepped a metre up and down (the Passau yard by
+    -469, 1051). The gr_rail_side m beside its bed (the ballast between a yard's tracks) take its level; no bank.
+
     The made levels are the caps' source there (ctx.rsrc, data/surface.npz rsrc; the voxels: them rounded): what is
     drawn and driven is the made street, not the terrain model's cross-slope under it."""
     import shapely
@@ -646,11 +661,18 @@ def grade(ctx):
         hw_ = t_.get("highway", "")
         return GR_RANK.get(hw_.replace("_link", ""), 0) * 2 - hw_.endswith("_link")
 
+    # (the tracks after the streets: a level crossing is the street's; the longest track first, a siding meets it)
     ways_ = sorted(((o_, t_, l_) for o_, t_, l_ in osm.lines if on_ground(t_) and l_.length >= 2),
-                   key=lambda w_: (-rank(w_[1]), w_[0]))
-    n_bent = 0
+                   key=lambda w_: (-rank(w_[1]), w_[0])) \
+        + sorted(((o_, t_, l_) for o_, t_, l_ in osm.lines if on_track(t_) and l_.length >= 2),
+                 key=lambda w_: (-w_[2].length, w_[0]))
+    track = np.zeros((D, W), bool)  # the cells a track's bed gave their level
+    n_bent = n_tracks = 0
     for _, t_, l_ in ways_:
-        rr_, cc_ = ctx.cells_of(l_.buffer(way_width(t_) / 2, cap_style="flat"), fallback=False)
+        rail = on_track(t_)
+        med, mean = (T["gr_rail_med"], T["gr_rail_mean"]) if rail else (T["gr_med"], T["gr_mean"])
+        rr_, cc_ = ctx.cells_of(l_.buffer(bed(t_)[1] if rail else way_width(t_) / 2, cap_style="flat"),
+                                fallback=False)
         if not len(rr_):
             continue
         n = int(np.ceil(l_.length)) + 1
@@ -668,8 +690,7 @@ def grade(ctx):
             if use.any() and not use.all():
                 k_ = np.arange(len(hs))
                 hs = np.where(use, hs, np.interp(k_, k_[use], hs[use]))
-            h[i0:i1] = smooth(smooth(hs, T["gr_med"], np.median),
-                              T["gr_mean"], lambda a_: a_.sum() / len(a_))
+            h[i0:i1] = smooth(smooth(hs, med, np.median), mean, lambda a_: a_.sum() / len(a_))
         # where the line runs over a carriageway graded before (a junction), that one's level: the difference there,
         # faded out along this line over gr_join m (the nearest such sample's)
         ri_, ci_ = np.clip(q[:, 1].astype(int), 0, D - 1), np.clip(q[:, 0].astype(int), 0, W - 1)
@@ -691,6 +712,8 @@ def grade(ctx):
         lo[rr_, cc_], hi[rr_, cc_] = np.minimum(lo[rr_, cc_], v), np.maximum(hi[rr_, cc_], v)
         free = ~np.isfinite(to[rr_, cc_])
         to[rr_[free], cc_[free]] = v[free]
+        track[rr_[free], cc_[free]] = rail
+        n_tracks += rail
     keep = np.zeros((D, W), np.uint8)
     ctx.burn(keep, [(a_, 1) for _, _, t_, a_ in osm.areas if t_.get("building") or t_.get("building:part")]
              + [(Point(p_).buffer(T["sag_portal"]), 1) for p_ in sorted(way_ends(
@@ -703,12 +726,15 @@ def grade(ctx):
     rsrc = np.where(ok, to, np.nan)
     # the strip and the bank beside the carriageways: each cell by the nearest graded cell's level
     side, bank = T["gr_side"], T["gr_bank"]
+    pool = np.zeros((D, W), np.uint8)
+    ctx.burn(pool, [(a_, 1) for _, _, t_, a_ in osm.areas if t_.get("natural") == "water" or "water" in t_])
     apart = np.zeros((D, W), np.uint8)
     ctx.burn(apart, [(l_.buffer(3), 1) for _, t_, l_ in osm.lines if t_.get("railway") in RAILS])
     # (nor a pool's ground: a fountain's basin beside a ramp's trench had stepped down into it, its water in terraces)
-    ctx.burn(apart, [(a_, 1) for _, _, t_, a_ in osm.areas if t_.get("natural") == "water" or "water" in t_])
-    if ok.any():
-        dist, (ir, ic) = ndimage.distance_transform_edt(~ok, return_indices=True)
+    apart |= pool
+    road = ok & ~track
+    if road.any():
+        dist, (ir, ic) = ndimage.distance_transform_edt(~road, return_indices=True)
         e = dist - 0.5  # (m past the carriageway's edge, near enough: from the nearest graded cell's middle)
         with np.errstate(invalid="ignore"):
             band = (dist > 0) & (e <= side + bank) & ~np.isfinite(to) & (keep == 0) & ~bm & ~ctx.corridor \
@@ -724,11 +750,24 @@ def grade(ctx):
         rsrc = np.where(band, tgt, rsrc)
     else:
         band = wall = e = np.zeros((D, W), bool)
+    # beside a track's bed (the ballast between a yard's tracks): its level, so the yard is one surface, not the
+    # terrain model's metre steps between level beds
+    strip = np.zeros((D, W), bool)
+    if (ok & track).any():
+        dist, (ir, ic) = ndimage.distance_transform_edt(~(ok & track), return_indices=True)
+        tv = to[ir, ic]
+        with np.errstate(invalid="ignore"):
+            strip = (dist > 0) & (dist - 0.5 <= T["gr_rail_side"]) & ~np.isfinite(to) & ~band & (keep == 0) & ~bm \
+                & ~ctx.corridor & (pool == 0) & (g > riv + 1) & (np.abs(tv - h0) <= T["gr_max"])
+        out = np.where(strip, np.round(np.where(strip, tv, 0)), out).astype(g.dtype)
+        rsrc = np.where(strip, tv, rsrc)
     ctx.rsrc = rsrc.astype(np.float32)
     ctx.note("carriageways graded to their lines' profiles:", int(ok.sum()), "cells, of them moved",
              int((out[ok] != g[ok]).sum()), "; left as they are:", int((np.isfinite(to) & ~ok).sum()),
              "; ways bent to meet a junction:", n_bent, "; beside them shaped:", int(band.sum()), "cells, moved",
-             int((out[band] != g[band]).sum()), "; of them a wall's foot or top:", int((band & wall).sum()))
+             int((out[band] != g[band]).sum()), "; of them a wall's foot or top:", int((band & wall).sum()),
+             "; tracks graded:", n_tracks, "ways,", int((ok & track).sum()), "cells, of them moved",
+             int((out[ok & track] != g[ok & track]).sum()), "; beside them:", int(strip.sum()), "cells")
     return out
 
 
@@ -1065,6 +1104,20 @@ def _test():
     g0 = c.g.copy()
     check("a minor road a level down that the laser saw no ground on stays underground, and its trench as it was",
           not c.open_cut and (grade(c) == g0).all() and np.isnan(c.rsrc).all())
+
+    # a yard of three tracks 4.5 m apart rising 0.3 % over a terrain model at x.5 m with a few decimetres of noise
+    # (synthetic): rounded cell by cell it was a patchwork of two levels, the rails stepping up and down a metre
+    cols = np.arange(200, dtype=np.float64)[None, :] * np.ones((200, 1))
+    dtm = 14.5 + 0.003 * (cols - 100) + np.random.default_rng(7).uniform(-0.25, 0.25, (200, 200))
+    yard = [(k, {"railway": "rail"}, LineString([(10, y), (190, y)])) for k, y in ((1, 90.5), (2, 95.0), (3, 99.5))]
+    c = ctx_of(dtm, dtm, np.full((200, 200), 5), lines=yard,
+               areas=[(9, "way", {"landuse": "railway"}, box(5, 86, 195, 104))])
+    g = grade(c)
+    steps = [int((np.diff(g[r, 20:180]) != 0).sum()) for r in (90, 95, 99)]
+    rise = np.abs(np.diff(c.rsrc[[90, 95, 99], 20:180], axis=1))
+    check("a yard's tracks are graded along their lines: each steps a metre at most once over 160 m, its made level "
+          "smooth, the ballast between them at their level", max(steps) <= 1 and np.nanmax(rise) <= 0.02
+          and (g[88:102, 20:180].max(0) - g[88:102, 20:180].min(0) <= 1).all(), (steps, float(np.nanmax(rise))))
     return ok
 
 
