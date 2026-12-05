@@ -1,5 +1,6 @@
 // The looks of what moves in the street, from their meshes alone (no page, no GPU): the traffic's vehicles closed and
-// opened (view/meshes.ts), the river's ships (view/boats.ts), the crafts (view/crafts/), the passers-by and the riders.
+// opened (view/meshes.ts), the river's ships (view/boats.ts), the crafts (view/crafts/), the passers-by and the riders,
+// the players' figures.
 // - No two faces of different colours lie in one plane over each other facing the same way (they flicker: the depth
 //   test cannot tell them apart), and no see-through face lies on another face at all (drawn both sides, it is on top
 //   of the solid one at the same depth from one of them).
@@ -16,6 +17,7 @@ import * as THREE from 'three';
 import { imp } from './lib.mjs';
 
 const { LifeMeshes } = await imp('src/view/meshes.ts');
+const { Avatars } = await imp('src/view/avatars.ts');
 const { Boats } = await imp('src/view/boats.ts');
 const { craftLook } = await imp('src/view/crafts/index.ts');
 const { VEHICLE_IDS, VEHICLES, PALETTE, WEAR } = await imp('src/sim/vehicles.ts');
@@ -117,6 +119,14 @@ for (const id of VEHICLE_IDS) for (const [level, closed, open] of levels(id)) {
   looks.push([`${id}${level} (opened)`, named(parts(open, true), ['paint', 'fixed', 'head', 'tail', 'pane'])]);
 }
 looks.push(['passer-by', named([M.legs, M.torso], ['legs', 'torso'])], ['bike', [M.bike]]);
+// a player's figure standing, each outfit (with a cap and without; the crowd's enemies are drawn of the same parts)
+const avatars = new Avatars();
+for (let n = 1; n <= 8; n++) {
+  const f = avatars.figureOf(`p${n}`), meshes = [];
+  f.group.updateMatrixWorld(true);
+  f.group.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  looks.push([`player p${n}'s figure`, meshes]);
+}
 // a ship's meshes in their order: hull, accent, lit windows, dark windows (boats.ts kind()), four a level, each ship's
 // far then near; a window is drawn lit or dark, never both
 const ships = new Boats().group.children;

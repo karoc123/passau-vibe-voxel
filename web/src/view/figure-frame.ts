@@ -15,9 +15,11 @@ export const V_MAX = 12;
 export const HIP = 0.85, SHOULDER = 1.42, LABEL_UP = 0.35, ARM = 0.6;
 
 const box = (w: number, h: number, l: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, l).translate(x, y + h / 2, z);
-// shared by every figure (a limb hangs from its pivot: its geometry below 0)
+// shared by every figure (a limb hangs from its pivot: its geometry below 0). No two parts share a face's plane: two
+// colours in one plane flicker against each other (tools/looks.mjs); the leg ends inside the shoe, its heel behind it.
+const SOLE = 0.05;
 export const GEO = {
-  leg: box(0.17, HIP, 0.2, 0, -HIP, 0), shoe: box(0.18, 0.1, 0.28, 0, -HIP, 0.04), torso: box(0.44, 0.6, 0.26, 0, HIP, 0),
+  leg: box(0.17, HIP - SOLE, 0.2, 0, -HIP + SOLE, 0), shoe: box(0.18, 0.1, 0.3, 0, -HIP, 0.03), torso: box(0.44, 0.6, 0.26, 0, HIP, 0),
   arm: box(0.12, ARM, 0.14, 0, -ARM, 0), head: box(0.28, 0.28, 0.28, 0, SHOULDER + 0.04, 0),
   hair: box(0.3, 0.08, 0.3, 0, SHOULDER + 0.32, 0), cap: box(0.31, 0.1, 0.31, 0, SHOULDER + 0.32, 0), peak: box(0.26, 0.03, 0.16, 0, SHOULDER + 0.32, 0.22),
 };
