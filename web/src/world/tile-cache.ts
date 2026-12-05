@@ -1,24 +1,18 @@
-// The level-1 nodes' files for whatever reads voxels outside the mesher (sim/craft/voxel-collision.ts, physics/rapier/
-// terrain.ts, node tools): each node's tiles/1 and tiles/1f fetched and decoded once while anyone holds it, and seen
-// through the live edits (core/live-edits.ts: an edited node's columns in place of its files'). Pure: the bytes come
-// from an injected `load` (the viewer: fetch + gunzip; a Node tool: a file reader).
+// Each level-1 node's tiles/1 and tiles/1f fetched and decoded once while anyone holds it. Its files alone: the edits
+// lie over them in the model. Pure: the bytes come from an injected `load` (the viewer: fetch + gunzip; a Node tool: a
+// file reader).
 //
 // Reference-counted: acquire() a node (its load starts or is shared), release() it when done; a node nobody holds is
 // dropped, the last `keep` of them kept (most recently released last) for a reader coming back to it.
-import { decodeTile, type Columns, type RawColumns } from './tile-data';
-import type { LiveEdits } from './live-edits';
+import { decodeTile, type Columns, type RawColumns } from '../core/tile-data';
 
 // a node's tiles/1 columns (with the ground, planes, bld, rooms) and its tiles/1f columns
 export interface NodeColumns { base: Columns; foliage: RawColumns }
-// ... as seen now: edited (a live edit's base, or foliage, in place of the file's)
-export interface NodeView extends NodeColumns { edited: boolean }
 
 export interface TileCacheOptions {
   N: number;
   // a node file's bytes (ungzipped) by its path under data/tiles/ ('1/3_4.bin', '1f/3_4.bin'); rejects if missing
   load: (path: string) => Promise<ArrayBuffer>;
-  // the edits to see the files through (none: the files alone)
-  edits?: LiveEdits | null;
   // unheld nodes kept (default 0)
   keep?: number;
 }
@@ -32,7 +26,6 @@ interface Entry { refs: number; files: NodeColumns | null; ready: Promise<NodeCo
 
 export class TileCache {
   readonly N: number;
-  readonly edits: LiveEdits | null;
   private readonly load: (path: string) => Promise<ArrayBuffer>;
   private readonly keep: number;
   private readonly entries = new Map<string, Entry>();
@@ -44,12 +37,11 @@ export class TileCache {
   constructor(opts: TileCacheOptions) {
     this.N = opts.N;
     this.load = opts.load;
-    this.edits = opts.edits ?? null;
     this.keep = opts.keep ?? 0;
   }
 
-  // Holds node (tx, ty): resolves to its view when its files are in (rejects, and holds nothing, if one fails)
-  acquire(tx: number, ty: number): Promise<NodeView> {
+  // Holds node (tx, ty): resolves to its files when they are in (rejects, and holds nothing, if one fails)
+  acquire(tx: number, ty: number): Promise<NodeColumns> {
     const k = `${tx}_${ty}`;
     let e = this.entries.get(k);
     if (e) {
@@ -69,7 +61,7 @@ export class TileCache {
       ready.catch(() => { if (this.entries.get(k) === entry) { this.entries.delete(k); const i = this.idle.indexOf(k); if (i >= 0) this.idle.splice(i, 1); } });
     }
     const held = e;
-    return held.ready.then((files) => this.merge(tx, ty, files), (err) => { held.refs = Math.max(0, held.refs - 1); throw err; });
+    return held.ready.catch((err) => { held.refs = Math.max(0, held.refs - 1); throw err; });
   }
 
   // Lets go of node (tx, ty) (as many times as it was acquired; more is ignored)
@@ -82,21 +74,11 @@ export class TileCache {
     } else this.entries.delete(k);
   }
 
-  // Node (tx, ty) as seen now, if that needs no load: its files are in (held or kept), or a live edit gives both its
-  // base and foliage; else null
-  view(tx: number, ty: number): NodeView | null {
-    const files = this.entries.get(`${tx}_${ty}`)?.files;
-    if (files) return this.merge(tx, ty, files);
-    const live = this.edits?.get(tx, ty);
-    return live?.foliage ? { base: live.base, foliage: live.foliage, edited: true } : null;
+  // node (tx, ty)'s files if they are in (held or kept), else null
+  files(tx: number, ty: number): NodeColumns | null {
+    return this.entries.get(`${tx}_${ty}`)?.files ?? null;
   }
 
   // the nodes held or kept
   get size() { return this.entries.size; }
-
-  private merge(tx: number, ty: number, files: NodeColumns): NodeView {
-    const live = this.edits?.get(tx, ty);
-    if (!live) return { ...files, edited: false };
-    return { base: live.base, foliage: live.foliage ?? files.foliage, edited: true };
-  }
 }

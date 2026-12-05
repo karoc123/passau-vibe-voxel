@@ -166,8 +166,8 @@ export function serve(o: ServeOptions) {
 
   return {
     server,
-    /** the world's node files (TileCache): its loads and size, for the tools */
-    tiles: server.cache,
+    /** the world's model: its loads and size, for the tools */
+    model: server.model,
     /** the port it listens on, once it does (port 0: one the system picked) */
     port,
     /** how it gives way over its tick (its levels; a tool sets its budget to force or end an overload) */

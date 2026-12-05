@@ -9,9 +9,8 @@
 import { imp, synthData } from './lib.mjs';
 console.log('PLAN 13');
 
-const { nodeHost, nodeTileCache } = await imp('src/host/node.ts');
+const { nodeHost, nodeModel } = await imp('src/host/node.ts');
 const { MirrorSimClient } = await imp('src/client/sim-client.ts');
-const { LiveEdits } = await imp('src/core/live-edits.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { CraftLink } = await imp('src/nav/craft.ts');
 const { DEFAULT_TUNING } = await imp('src/sim/tuning.ts');
@@ -50,8 +49,8 @@ async function world(ping) {
       send(commands) { up.push([t + delay, JSON.parse(JSON.stringify(commands))]); },
       close() {},
     };
-    const cache = nodeTileCache(dir, data.meta.tiles.N, new LiveEdits());
-    const client = new MirrorSimClient(link, traffic(), null, host.hello, undefined, null, { meta: data.meta, cache, now });
+    const cache = nodeModel(dir, data.meta.tiles.N);
+    const client = new MirrorSimClient(link, traffic(), null, host.hello, null, { meta: data.meta, model: cache, now });
     link.onHello(host.hello);
     const end = { session, link, client, up, down, delay };
     ends.push(end);
@@ -72,7 +71,7 @@ async function world(ping) {
     }
     for (const e of ends) e.client.update(FRAME);
   };
-  const link = new CraftLink({ sim: Promise.resolve(A.client), tiles: { meta: data.meta, cache: A.cache, now }, nav: { stepOut: null } }, 'fighter');
+  const link = new CraftLink({ sim: Promise.resolve(A.client), tiles: { meta: data.meta, model: A.cache, now }, nav: { stepOut: null } }, 'fighter');
   await null;
   return { host, T: T.client, A: A.client, link, frame };
 }

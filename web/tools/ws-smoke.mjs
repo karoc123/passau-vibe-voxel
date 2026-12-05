@@ -5,7 +5,7 @@
 // (the clients fell seconds behind, the host held back their snapshots, a walk drawn in 21 % of frames). The first
 // flies a helicopter, the second drives a car of the traffic and makes an edit, then the first walks on foot; each
 // must see the other's player (their own id each), the other's craft, car or body moving smoothly (drawn somewhere new
-// in nearly every frame), the body gone when its walk ends, and the other's edit in its own live edits. A third player
+// in nearly every frame), the body gone when its walk ends, and the other's edit in its own world model. A third player
 // stands by the Ingling dam, 3 km off: the first and the third must each have cars of the street life around them and
 // be sent nothing of the other's place (no cars, people, crafts: the host's interest filter). What each socket writes
 // (deflated) from A's walk on must stay within BUDGET kB/s: the phone over the internet.
@@ -18,8 +18,7 @@ if (!hasData()) { console.log(`SKIP ws-smoke: no ${DATA}meta.json / traffic.json
 const verbose = process.argv.includes('-v');
 const arg = (k) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? `&${k}=${process.argv[i + 1]}` : ''; };
 const { serve } = await load('host/ws.ts');
-const { readHostData, nodeTileCache } = await load('host/node.ts');
-const { LiveEdits } = await load('core/live-edits.ts');
+const { readHostData, nodeModel } = await load('host/node.ts');
 const { MirrorSimClient } = await load('client/sim-client.ts');
 const { SocketLink } = await load('client/sim-worker-link.ts');
 const { hello } = await load('sim/hello.ts'), { checkBuild } = await load('core/data-contract.ts');
@@ -38,9 +37,9 @@ const connect = host.server.connect.bind(host.server);
 host.server.connect = (...a) => { const s = connect(...a), send = s.send.bind(s); s.send = (c) => { taken++; send(c); }; return s; };
 const port = await host.port, mine = hello(checkBuild(data.meta, () => {})), fail = [];
 const client = () => {
-  // (the edits' ops applied over the client's own node files, as the page's over its TileCache)
-  const link = new SocketLink(`ws://127.0.0.1:${port}`), edits = new LiveEdits();
-  const c = new MirrorSimClient(link, structuredClone(data.traffic), null, mine, edits, { cache: nodeTileCache(DATA, data.meta.tiles.N, edits), frame: frameOf(data.meta) });
+  // (the edits' ops applied over the client's own node files, as the page's over its world model)
+  const link = new SocketLink(`ws://127.0.0.1:${port}`);
+  const c = new MirrorSimClient(link, structuredClone(data.traffic), null, mine, { model: nodeModel(DATA, data.meta.tiles.N), frame: frameOf(data.meta) });
   const send = link.send.bind(link), take = link.onSnapshot;
   link.send = (cmds) => { sent += cmds.length; send(cmds); };
   link.onSnapshot = (s) => { c.snapshots++; take(s); };
@@ -123,12 +122,12 @@ if (car) {
   }
 }
 
-// B: an edit (a sphere into the ground by the cathedral); A's live edits get its nodes
+// B: an edit (a sphere into the ground by the cathedral); A's world model gets its nodes
 const frameM = frameOf(data.meta), [col, row] = mapToGrid(frameM, Math.floor(focus.x), Math.floor(focus.z));
 const op = { kind: 'sphere', col, row, z: cellToAbsZ(frameM, Math.floor(ground())), r: 4, colour: 0 };
 let nodes = null;
 B.edit(op).then((n) => { nodes = n; }, (e) => fail.push(`B's edit: ${e.message}`));
-if (await until('B\'s edit made', () => nodes, 10)) await until('A has B\'s edit', () => nodes.every(([tx, ty]) => A.edits.get(tx, ty)), 3);
+if (await until('B\'s edit made', () => nodes, 10)) await until('A has B\'s edit', () => nodes.every(([tx, ty]) => A.model.edited(tx, ty)), 3);
 
 // A on foot (the commands the Walk button sends: nav.ts walkBody): put down by the cathedral, then walking east at
 // 5 m/s; B draws A's body (as view/life.ts: between its ticks, eased) moving smoothly on its render clock, and no

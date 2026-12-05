@@ -26,7 +26,7 @@ import type { CraftsView } from './view/crafts/crafts-view';
 import type { StandsView } from './view/stands-view';
 import { readStands, type StandsFile } from './sim/stands-file';
 import type { PassengerMode } from './nav/passenger';
-import { viewerTileCache } from './viewer-tiles';
+import { viewerModel } from './viewer-tiles';
 import type { Kind, TrafficData } from './sim/types';
 import { unpackTraffic } from './sim/traffic-pack';
 import { TileStreamer } from './stream';
@@ -80,7 +80,6 @@ import { hook } from './app/debug-hooks';
 import { frameLoop } from './app/frame';
 import { HOST_PORT, openSession, pageView, PageTime, sessionOptions } from './app/session';
 import { RETRY_MS, SocketLink } from './client/sim-worker-link';
-import { LiveEdits } from './core/live-edits';
 import { frameOf } from './core/layers';
 import './style.css';
 
@@ -470,9 +469,9 @@ async function boot() {
   // the street lamps placed along the streets (streetlamps.ts, web/tools/lamps.mjs)
   const streetLamps = fetchJson<{ lamps: [number, number, number][] }>(dataUrl(CLIENT_FILES.streetlamps)).then((j) => j.lamps).catch((e) => { console.warn('street lamps', e); return []; });
   const tileMat = makeVoxelMaterial(uniforms);
-  // (the session's options, its edits: the page's, its client's, read by the streamer and the page's TileCache)
-  const session = sessionOptions(qs), edits = new LiveEdits();
-  streamer = new TileStreamer(meta, tileMat, scene, edits);
+  // (the session's options, the page's world model: its client's edits, read by the streamer and the crafts)
+  const session = sessionOptions(qs), model = viewerModel(meta.tiles.N);
+  streamer = new TileStreamer(meta, tileMat, scene, model);
   prepass = new DepthPrepass(streamer.group, scene);
   prepass.add(tileMat, makeVoxelPrepassMaterial(uniforms));
   prepass.enabled = gfx.now.prepass;
@@ -481,7 +480,7 @@ async function boot() {
     const st = streamer, un = uniforms;
     // (lines.json, the tracks and the pitches' lines: none in data from before them)
     const lines = fetchJson<{ lines: number[][] }>(dataUrl(CLIENT_FILES.lines)).catch(() => ({ lines: [] }));
-    fetchJson<{ ways: number[][] }>(dataUrl(CLIENT_FILES.streets)).then(async (d) => { streets = new Streets(scene, d, st, edits, un, await lines); })
+    fetchJson<{ ways: number[][] }>(dataUrl(CLIENT_FILES.streets)).then(async (d) => { streets = new Streets(scene, d, st, model, un, await lines); })
       .catch(() => { /* (data from before the drawn street network: none) */ });
   }
   // the moving casters: street life (the cars and the motorbike driven are its own), and nav.actors' boat,
@@ -547,7 +546,7 @@ async function boot() {
       lampHeads = new LampHeads(scene, streetHeads(placed, meta.origin), 'lampheads', 0.6, [0.75 * POST_RANGE, POST_RANGE]);
     });
     // the world sim's client, the sim in a Web Worker on its own clock
-    const { client, link } = openSession({ ...session, server: await serverChoice }, { meta, edits, traffic: td, world });
+    const { client, link } = openSession({ ...session, server: await serverChoice }, { meta, model, traffic: td, world });
     client.setName(prefs.name);
     const sock = link instanceof SocketLink ? link : null;
     perf.ping = sock ? () => sock.rtt : null;
@@ -608,7 +607,7 @@ async function boot() {
   const ctx: CraftContext = { nav, camera, target: controls.target, meta, host: modeTools, offer, canvas: renderer.domElement,
     env: { night: () => daylight.night, river: () => riverPoints },
     sim: simReady,
-    tiles: { meta, cache: viewerTileCache(meta.tiles.N, edits), now: () => performance.now() },
+    tiles: { meta, model, now: () => performance.now() },
   };
   const wing = new ParagliderMode(ctx);
   nav.wing = wing;

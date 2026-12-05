@@ -5,8 +5,7 @@ import { roomOffsets, type Columns, type Fields } from './core/tile-data';
 import { Built } from './core/built';
 import { World, type ColumnSource } from './core/world';
 import { paletteFlags, tileRequest, type TileContext } from './tile-request';
-import type { LiveEdits, LiveNode, Region } from './core/live-edits';
-import { viewerTileCache } from './viewer-tiles';
+import type { LiveNode, Region, WorldModel } from './world/model';
 import { dataUrl, HOST_FILES } from './core/data-contract';
 import { hotBox, perSide, union, type Box } from './sections';
 
@@ -29,7 +28,7 @@ export interface TileNode {
   remesh?: boolean;
   // its columns (data) are no longer its file's (replaceColumns): every mesh job of it sends them in its place
   edited?: boolean;
-  // a level-1 tile's: the world's edit of the node (core/live-edits.ts) its columns are (null: its files again,
+  // a level-1 tile's: the world's edit of the node (world/model.ts) its columns are (null: its files again,
   // undefined: never edited here)
   shows?: LiveNode | null;
   // meshed again in place after an edit (replaceColumns): the mesh shown stays until the new one is in; editKey: the
@@ -201,7 +200,7 @@ export class TileStreamer implements ColumnSource {
   // what the tiles are meshed with (tile-request.ts)
   private readonly ctx: TileContext;
 
-  constructor(readonly meta: Meta, private readonly material: THREE.Material, scene: THREE.Scene, private readonly edits: LiveEdits) {
+  constructor(readonly meta: Meta, private readonly material: THREE.Material, scene: THREE.Scene, private readonly model: WorldModel) {
     this.N = meta.tiles.N;
     this.levels = meta.tiles.levels.map((l) => l.s).sort((a, b) => b - a);
     this.dims = Object.fromEntries(meta.tiles.levels.map((l) => [l.s, l]));
@@ -210,8 +209,8 @@ export class TileStreamer implements ColumnSource {
     scene.add(this.group);
     this.spawn();
     this.world = new World(this, meta);
-    // (the world's edits as the page's client sees them: SimClient.edits, handed by the app)
-    edits.listen((tx, ty, live, region) => this.onLive(tx, ty, live, region));
+    // (the world's edits as the page's client sees them: SimClient.model, handed by the app)
+    model.attach({ name: 'mesh-1m', update: (c) => { for (const [tx, ty, live] of c.nodes) this.onLive(tx, ty, live, c.box); } });
   }
 
   columns(key: string) { return this.nodes.get(key)?.data; }
@@ -456,7 +455,7 @@ export class TileStreamer implements ColumnSource {
       n.state = 'ready';
       if (re) this.recover(n);
       // (the world's edit of it changed while it was on its way: shown now)
-      if (n.s === 1 && (n.shows ?? null) !== (this.edits.get(n.tx, n.ty) ?? null)) this.onLive(n.tx, n.ty, this.edits.get(n.tx, n.ty) ?? null, null);
+      if (n.s === 1 && (n.shows ?? null) !== (this.model.edited(n.tx, n.ty) ?? null)) this.onLive(n.tx, n.ty, this.model.edited(n.tx, n.ty) ?? null, null);
       // (edited while it was being meshed from the columns before: again, in place)
       if (n.again) { n.again = false; this.remeshEdited(n); }
       n.job.resolve();
@@ -464,23 +463,23 @@ export class TileStreamer implements ColumnSource {
     this.pump();
   }
 
-  // The world's edits changed node (tx, ty) (core/live-edits.ts; live: its columns now, null: its files again): its
-  // 1 m tile and its foliage tile, where they are here, show it (replaceColumns; the files read through the world's
-  // TileCache, viewer-tiles.ts). A tile on its way in takes it when it is sent (syncLive) or comes (onReply).
+  // The world's edits changed node (tx, ty) (live: its columns now, null: its files again): its 1 m tile and its
+  // foliage tile, where they are here, show it (replaceColumns; the files read through the page's model,
+  // viewer-tiles.ts). A tile on its way in takes it when it is sent (syncLive) or comes (onReply).
   private onLive(tx: number, ty: number, live: LiveNode | null, region: Region) {
     const key = this.key(1, tx, ty);
     if (live) { this.replaceColumns(key, live.base, live.foliage as Columns | null, region, live); return; }
     const n = this.nodes.get(key), f = this.nodes.get(`f/${tx}_${ty}`);
     if (!n?.shows && !f?.shows) return;
-    const cache = viewerTileCache(this.N, this.edits);
-    cache.acquire(tx, ty).then((v) => {
-      try { if (!this.edits.get(tx, ty)) this.replaceColumns(key, v.base, v.foliage as Columns, null, null); } finally { cache.release(tx, ty); }
+    const { model } = this;
+    model.acquire(tx, ty).then((v) => {
+      try { if (!model.edited(tx, ty)) this.replaceColumns(key, v.base, v.foliage as Columns, null, null); } finally { model.release(tx, ty); }
     }, (e) => console.warn(`${key}: its files again`, e));
   }
 
   // a level-1 tile about to be meshed takes the world's edit of it, if it is not what it has (true: it does now)
   private syncLive(n: TileNode) {
-    const live = this.edits.get(n.tx, n.ty);
+    const live = this.model.edited(n.tx, n.ty);
     if (!live || n.shows === live) return !!live && !!n.edited;
     const cols = n.foliage ? live.foliage : live.base;
     if (!cols) return false;

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { imp, sessionLink, synthData } from '../../../../tools/lib.mjs';
 console.log('PLAN 8');
 
-const { nodeHost, worldEdits } = await imp('src/host/node.ts');
+const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { GRENADE_FUSE } = await imp('src/sim/weapons/grenade/grenade.ts');
@@ -23,7 +23,7 @@ const { dir, data } = await synthData({ size: [128, 128], ground: () => G, surfa
 const solid = (x, y, z) => y < G || (x >= WALL && x < WALL + 1 && y < G + 12);
 const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, interest: 150 }, data);
 host.trackEdits();
-const N = data.meta.tiles.N, live = worldEdits.liveEdits, sim = host.sim;
+const N = data.meta.tiles.N, live = host.model, sim = host.sim;
 const traffic = () => ({ roads: [], peds: [], ctrls: [] }), players = [];
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
 const add = (name, x, z) => {
@@ -47,7 +47,7 @@ const tick = async (n = 1) => {
 const shown = (name) => { let n = 0; scene.traverse((o) => { if (o.name === name && o.visible) n++; }); return n; };
 // (a cell of the host's world: its live edit, else the synthetic world)
 const cell = (x, y, z) => {
-  const tx = Math.floor(x / N), ty = Math.floor(z / N), n = live.get(tx, ty);
+  const tx = Math.floor(x / N), ty = Math.floor(z / N), n = live.edited(tx, ty);
   if (!n) return solid(x, y, z);
   const S = N + 2, c = x - tx * N + 1 + S * (z - ty * N + 1), { counts, runs } = n.base;
   let k = 0;
@@ -105,7 +105,7 @@ try {
   check((sim.lives.hp('player:b') ?? 100) < hb, `B, a few metres off, is hurt (${hb} -> ${sim.lives.hp('player:b')})`);
 
   // its crater: every cell within 1.5 m of its cell air, the street beyond ${GRENADE_CRATER + 1} m as it was
-  for (let i = 0; i < 100 && !live.size; i++) await tick();
+  for (let i = 0; i < 100 && !live.editedCount; i++) await tick();
   const cx = Math.floor(blast.at.x), cy = Math.floor(blast.at.y), cz = Math.floor(blast.at.z);
   let carved = 0, wrong = 0;
   for (let y = cy - 4; y <= cy + 4; y++) for (let z = cz - 4; z <= cz + 4; z++) for (let x = cx - 4; x <= cx + 4; x++) {

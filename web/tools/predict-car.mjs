@@ -11,10 +11,9 @@
 import { imp, synthData } from './lib.mjs';
 console.log('PLAN 7');
 
-const { nodeHost, nodeTileCache } = await imp('src/host/node.ts');
+const { nodeHost, nodeModel } = await imp('src/host/node.ts');
 const { MirrorSimClient } = await imp('src/client/sim-client.ts');
 const { OwnCar } = await imp('src/physics/rapier/own-car.ts');
-const { LiveEdits } = await imp('src/core/live-edits.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 
 const log = process.argv.includes('--log');
@@ -45,10 +44,10 @@ async function drive(script, more = []) {
     send(commands) { lastUp = Math.max(lastUp, t + UP + jitter(n)); up.push([lastUp, JSON.parse(JSON.stringify(commands))]); },
     close() {},
   };
-  const edits = new LiveEdits(), cache = nodeTileCache(dir, data.meta.tiles.N, edits);
+  const model = nodeModel(dir, data.meta.tiles.N);
   // (the chunks round the car built at once: the same ones whatever the machine's speed)
-  const client = new MirrorSimClient(link, structuredClone(data.traffic), null, server.hello, undefined, null, undefined,
-    () => OwnCar.load(data.meta, cache, edits, { budgetChunks: 1000 }));
+  const client = new MirrorSimClient(link, structuredClone(data.traffic), null, server.hello, null, undefined,
+    () => OwnCar.load(data.meta, model, { budgetChunks: 1000 }));
   link.onHello(server.hello);
   const P = client.carPrediction;
   const hostTo = () => {

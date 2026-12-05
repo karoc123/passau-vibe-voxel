@@ -9,7 +9,7 @@
 //             water); the players' commands (sim/contract/commands.ts PlayerCommand, sent for a player id: send; the
 //             host stamps the id, sim/server/sim-server.ts Session), queued and applied in order at the start of the next tick
 //             (apply: the one place a seat is taken or left, and the world's voxels are edited: an edit, if the
-//             host was started with edits, core/world-edits.ts applyNow, its nodes held in by the host before);
+//             host was started with edits, world/edits.ts applyNow, its nodes held in by the host before);
 //             the crafts made, put down and taken away (addCraft, placeCraft, removeCraft); the controls the
 //             players' requests turn (sim/controls.ts), applied with the commands; the spawners (spawnerPlaces)
 //   owns:     the world's time of day (hour, day); each player's view (an active circle round every
@@ -31,7 +31,7 @@
 import type { LifePhysics } from '../physics/rapier/life-phys';
 import type { BoatData } from './boat-traffic';
 import type { WaterColumns } from './river';
-import { applyNow as applyEdit, crater, freed, inSpans, type SpansOp, type WorldOp } from '../core/world-edits';
+import { applyNow as applyEdit, crater, freed, inSpans, type SpansOp, type WorldOp } from '../world/edits';
 import { PIECE_G } from '../core/support';
 import { EditKeeper, Presence } from './edit-keeper';
 import { DEFAULT_SEED, fallen, STEP, Traffic, type Focus, type Ground, type WallBox } from './traffic';
@@ -382,7 +382,7 @@ export class WorldSim {
   /** the world's tuning (read-only, sim/tuning.ts); the physics loader is given it */
   readonly tuning: Tuning;
 
-  /** loadPhysics: makes the road physics with the world's tuning (Rapier initialised, its tiles from a cache or a
+  /** loadPhysics: makes the road physics with the world's tuning (Rapier initialised, its tiles from a model or a
    * load); crafts: what the crafts' collisions read (without it, addCraft throws); activeR: the radius (m) of the
    * street life's circle round each player; stands: vehicles placed for the taking round the players (needs crafts;
    * standSpots: where, from the data build, sim/stands-file.ts; without: found as players come near);
@@ -487,10 +487,10 @@ export class WorldSim {
     if (this.stands) this.stands.berths = data.berths;
   }
 
-  /** box (map metres [x0, z0, x1, z1)) was edited, or, cleared, is its files' again */
+  /** box (map metres [x0, z0, x1, z1)) was edited, or, cleared, is its files' again (the NPCs hear of it apart: their
+   * grids are a view of the world's model, host/sim-host.ts) */
   edited(box: [number, number, number, number], cleared = false) {
     this.traffic.edited(box, cleared);
-    this.npcs.edited(box);
     if (cleared) return;
     // What rests on the voxels falls when they go. What is stepped every tick finds out itself (a body, a walker, an
     // NPC, a craft under way); a craft not stepped (asleep, or come down for good) is asked to here, the one moment
@@ -704,7 +704,7 @@ export class WorldSim {
   /** player's command (player: the host's stamp, never a client's word), applied at the start of the next tick
    * (after those sent before it); taken: told the tick a seat input with a seq is applied in, if the seat held takes
    * it (its sender's ack), and the tick an edit is applied in with its outcome (the sender's alone; without taken, the
-   * player's outcomes). An edit's nodes are to be in the world's TileCache by then (core/world-edits.ts ready: the
+   * player's outcomes). An edit's nodes are to be in the world's model by then (world/edits.ts ready: the
    * host's, sim/server/sim-server.ts): a node not in is left out */
   send(player: PlayerId, cmd: PlayerCommand, taken?: Taken) {
     if (cmd.kind === 'view') this.views.set(player, cmd.view && { focus: { x: cmd.view.focus.x, z: cmd.view.focus.z },
@@ -1307,7 +1307,7 @@ export class WorldSim {
   /** the blasts' craters since the last call, for the host to hold their nodes in and hand back (damage) */
   takeDamage() { return this.damaged.splice(0); }
 
-  /** a blast's crater (takeDamage), its nodes in the world's TileCache: applied at the start of the next tick, kept
+  /** a blast's crater (takeDamage), its nodes in the world's model: applied at the start of the next tick, kept
    * whoever is near (sim/edit-keeper.ts last); done: told once it is */
   damage(player: PlayerId, op: WorldOp, done?: () => void) { this.queue.push({ player, cmd: { kind: 'damage', op }, taken: done }); }
 
@@ -2296,7 +2296,7 @@ export class WorldSim {
     const env = this.opts.crafts;
     if (!env) throw new Error('WorldSim: no craft world');
     const core = makeCore(type, this.tuning.crafts);
-    const c: CraftState = { id: this.nextCraft++, type, core, collision: new VoxelCollision(env.meta, env.cache, env.now, core.reach),
+    const c: CraftState = { id: this.nextCraft++, type, core, collision: new VoxelCollision(env.meta, env.model, env.now, core.reach),
       pilot: null, placed: false, input: core.neutral };
     (this.crafts as Map<CraftId, CraftState>).set(c.id, c);
     return c as unknown as Craft<CoreOf<K>>;
@@ -2354,7 +2354,7 @@ export class WorldSim {
   private makeStands(env: CraftWorld, spots: readonly StandSpot[] | null) {
     const T = this.traffic, key = (v: EntityRef) => lifeKey(v as Life);
     return new Stands({
-      meta: env.meta, cache: env.cache, now: env.now, tuning: this.tuning, roads: T.net.roads,
+      meta: env.meta, model: env.model, now: env.now, tuning: this.tuning, roads: T.net.roads,
       stockCraft: (type, spot) => {
         const c = this.addCraft(type) as unknown as CraftState;
         this.placeCraft(c.id, spot);

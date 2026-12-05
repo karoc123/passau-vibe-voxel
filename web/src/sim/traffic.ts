@@ -45,7 +45,7 @@ const PARKED = 8, PARKED_MAX = 128, STANDING_MAX = 64;
 // people scared (a zombie near, a blow): they run (m/s; on a bike) away from it for PANIC s, over a red light too; one
 // put down off a motorbike stands on the nearest footway within OFF_BIKE m
 const RUN = 5.2, RUN_BIKE = 7.5, PANIC = 8, OFF_BIKE = 30;
-// Player edits (core/live-edits.ts, told by edited()): the paths' heights are baked (scripts/traffic.py), so only
+// Player edits (world/model.ts, told by edited()): the paths' heights are baked (scripts/traffic.py), so only
 // where the city was edited is the ground under a person looked at (Ground.support): more than HOLE m under their
 // path's height and they fall (dropped: drawn falling, view/life.ts). The cars there are bodies (life-phys.ts): theirs fall.
 // Nothing edited: nothing looked at.
@@ -629,7 +629,7 @@ export class Traffic {
   }
 
   // ------------------------------------------------------------------ player edits
-  // Box (map metres [x0, z0, x1, z1)) was edited (core/world-edits.ts, through core/live-edits.ts), or, cleared,
+  // Box (map metres [x0, z0, x1, z1)) was edited (world/edits.ts, through the world model), or, cleared,
   // is its files' again (the edit dropped): the edits meeting it are forgotten.
   edited(box: [number, number, number, number], cleared = false) {
     if (cleared) { this.editBoxes.clear(box); return; }

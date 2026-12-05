@@ -25,7 +25,7 @@ import { DATA, hasData } from './real-city.mjs';
 import { web } from './data-dir.mjs';
 console.log('PLAN 31');
 
-const { nodeHost, readHostData, nodeTileCache } = await imp('src/host/node.ts');
+const { nodeHost, readHostData, nodeModel } = await imp('src/host/node.ts');
 const { VoxelCollision } = await imp('src/sim/craft/voxel-collision.ts');
 const { seaplane } = await imp('src/sim/stand-finder.ts');
 const { craftOf } = await imp('src/sim/crafts/index.ts');
@@ -339,7 +339,7 @@ else {
   // airfield's strip, on dry ground (the column under it read from the tiles, not the stand's own flags)
   if (list) {
     const planes = list.filter((s) => s.kind === 'craft' && craftOf(s.type).family === 'plane');
-    const col = new VoxelCollision(data.meta, nodeTileCache(DATA, data.meta.tiles.N), () => performance.now());
+    const col = new VoxelCollision(data.meta, nodeModel(DATA, data.meta.tiles.N), () => performance.now());
     const onStrip = (x, z) => (data.meta.airfields ?? []).some((f) => {
       const dx = f.end[0] - f.start[0], dz = f.end[1] - f.start[1], len = Math.hypot(dx, dz), ax = x - f.start[0], az = z - f.start[1];
       const along = (ax * dx + az * dz) / len, side = Math.abs(ax * dz - az * dx) / len;

@@ -18,10 +18,9 @@
 // (Hello resume): then the player's reads (id, seat, car, crafts) are kept until the new session's first snapshot, so
 // the page's vehicle never sees its seat gone in between.
 // No three.js, no DOM. The client never imports the server.
-import { editNodeOps, opRegion, type WorldOp } from '../core/world-edits';
-import { LiveEdits, type Region } from '../core/live-edits';
+import { editNodeOps, opRegion, type WorldOp } from '../world/edits';
+import type { Region, WorldModel } from '../world/model';
 import type { Frame } from '../core/layers';
-import type { TileCache } from '../core/tile-cache';
 import type { Car, TrafficData } from '../sim/types';
 import type { CraftCore, CraftWorld } from '../sim/craft/craft-core';
 import { Prediction } from './predict';
@@ -132,9 +131,9 @@ export interface SimClient {
   /** an edit command of the player's whose answer is the level-1 nodes it changed, once applied (in the first tick
    * after the host has its nodes in) */
   edit(op: WorldOp): Promise<[number, number][]>;
-  /** the world's edited nodes as this client sees them, filled from the snapshots: what the page's streamer and
-   * TileCache read */
-  readonly edits: LiveEdits;
+  /** the world as this client sees it, its edits filled from the snapshots: what the page's streamer and collisions
+   * read (null: the edits are not applied) */
+  readonly model: WorldModel | null;
   /** the name player chose, as the host passed it on ('' none) */
   nameOf(player: PlayerId): string;
   /** a life's health as last told (sim/health.ts lifeKey: "player:p1", "car:12", "craft:3"), or null: full (or never
@@ -294,18 +293,18 @@ export class MirrorSimClient implements SimClient {
   // the nodes whose edits wait for their files, by "tx_ty": each note after the one before
   private readonly editing = new Map<string, Promise<unknown>>();
 
+  get model() { return this.world?.model ?? null; }
+
   /** data: a TrafficData of the client's own (never the sim's: paths are prepared in place); ground: the page's world;
-   * mine: the client's own hello (this code, the build the app loaded); edits: the client's live edits, the snapshots'
-   * edits applied into them over the node files of tiles (its TileCache over these edits, the world's frame; none:
-   * the edits are not applied); predict: the world the craft the player pilots is run ahead in (none: drawn as the
+   * mine: the client's own hello (this code, the build the app loaded); world: the client's model, the snapshots'
+   * edits applied into it, and the world's frame (none: the edits are not applied); predict: the world the craft the player pilots is run ahead in (none: drawn as the
    * snapshots have it); car: the world the car the player drives is run ahead in, loaded when first driven (none:
    * drawn as the snapshots have it) */
   constructor(private readonly link: SimLink, data: TrafficData, ground: Ground | null, private readonly mine: Pick<Hello, 'protocol' | 'build'>,
-    readonly edits: LiveEdits = new LiveEdits(), private readonly tiles: { cache: TileCache; frame: Frame } | null = null,
+    private readonly world: { model: WorldModel; frame: Frame } | null = null,
     predict?: CraftWorld, car?: () => Promise<OwnCar>) {
     this.prediction = predict ? new Prediction(predict, () => this.tuning, (c, s, off, out) => this.traffic.carPose(c, s, off, out), (t, hour) => this.traffic.trains.at(t, hour)) : null;
     this.carPrediction = car ? new CarPrediction(car, () => this.tuning) : null;
-    if (tiles && tiles.cache.edits !== edits) throw new Error('sim-client: the TileCache must see the client\'s edits');
     this.traffic = new TrafficMirror(data, ground);
     const C = this.carPrediction;
     if (C) this.traffic.own = (c, draw) => C.pose(c.id, draw);
@@ -524,13 +523,13 @@ export class MirrorSimClient implements SimClient {
 
   // an edit note applied now, or once its node's files are in (after the notes on the node before it)
   private takeEdit(n: EditNote) {
-    const T = this.tiles;
+    const T = this.world;
     if (!T) return;
     const k = `${n.tx}_${n.ty}`, before = this.editing.get(k);
     if (!before && this.applyEdit(n)) return;
-    const { cache } = T;
-    const run = (before ?? Promise.resolve()).then(() => cache.acquire(n.tx, n.ty).then(() => {
-      try { if (!this.applyEdit(n)) console.warn(`sim-client: node ${k} not in for its edit`); } finally { cache.release(n.tx, n.ty); }
+    const { model } = T;
+    const run = (before ?? Promise.resolve()).then(() => model.acquire(n.tx, n.ty).then(() => {
+      try { if (!this.applyEdit(n)) console.warn(`sim-client: node ${k} not in for its edit`); } finally { model.release(n.tx, n.ty); }
     }, () => console.warn(`sim-client: node ${k}'s files for its edit failed`)));
     this.editing.set(k, run);
     void run.then(() => { if (this.editing.get(k) === run) this.editing.delete(k); });
@@ -538,8 +537,8 @@ export class MirrorSimClient implements SimClient {
 
   // note n applied over the client's copy of its node; false: its columns are not at hand (its files to load first)
   private applyEdit(n: EditNote): boolean {
-    const { cache, frame } = this.tiles!, E = this.edits, live = E.get(n.tx, n.ty);
-    if (!n.ops) { E.set(n.tx, n.ty, null); return true; }
+    const { model, frame } = this.world!, live = model.edited(n.tx, n.ty);
+    if (!n.ops) { model.write(null, [[n.tx, n.ty, null]], null); return true; }
     const have = live?.ops ?? [];
     let ops = n.ops;
     if (n.from !== have.length) {
@@ -547,19 +546,19 @@ export class MirrorSimClient implements SimClient {
       // differs: then from the files)
       const k = have.length - n.from, same = (a: WorldOp, b: WorldOp) => JSON.stringify(a) === JSON.stringify(b);
       if (n.from === 0 && k > 0 && ops.length >= k && ops.slice(0, k).every((op, i) => same(op, have[i]))) ops = ops.slice(k);
-      else if (n.from === 0) E.set(n.tx, n.ty, null);
+      else if (n.from === 0) model.write(null, [[n.tx, n.ty, null]], null);
       else console.warn(`sim-client: node ${n.tx}_${n.ty} sent ops from ${n.from}, ${have.length} applied`);
     }
     if (!ops.length) return true;
-    const v = cache.view(n.tx, n.ty);
+    const v = model.columns(n.tx, n.ty);
     if (!v) return false;
-    const node = editNodeOps(frame, n.tx, n.ty, v, ops, E.get(n.tx, n.ty)?.ops ?? []);
+    const node = editNodeOps(frame, n.tx, n.ty, v, ops, model.edited(n.tx, n.ty)?.ops ?? []);
     let region: Region = null;
     for (const op of ops) {
       const r = opRegion(frame, op);
       region = region ? [Math.min(region[0], r[0]), Math.min(region[1], r[1]), Math.max(region[2], r[2]), Math.max(region[3], r[3])] : r;
     }
-    E.set(n.tx, n.ty, node, region);
+    model.write(ops, [[n.tx, n.ty, node]], region);
     return true;
   }
 

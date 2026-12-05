@@ -173,6 +173,11 @@ What the architecture changes:
    grid attach as views. `world-oracle` with those views. The import rule in `core-deps`, with a baseline of today's
    offenders that may only shrink (`stream.ts`, `mesher.worker.ts`, `viewer-tiles.ts`). Done when: `world-oracle` is
    green for these views and prints the readers not yet attached; the old gates still pass.
+   *Built (2026-12-05):* the log holds a write's ops and nodes (no tick, the box without heights, the last 4096);
+   the page's model writes one entry per node it is sent (the wire stays per node until step 2). The road
+   physics' car terrain and a craft's collision attach too; the agents, the wire and the 1 m mesh hear the writes as
+   pending readers. The ways' URL rule waits for step 5 (the ways come in `traffic.json`); `viewer-tiles.ts` no
+   longer offends. No gate retired: those listed above check meshes, the wire or the real data, steps 2 and 3.
 2. **The log on the wire.** (Voxel ops and resets only; no third entry kind, see `one-world-moving.md`.) One sequence for the world, a tick per entry, sent to every session, binary on connect;
    the keeper's drop is a reset entry; the client makes nodes by need. Done when: the replication part of
    `world-oracle` is green; `load` and `drive-bytes` hold their bytes; `EditFeed`'s nearness rule is gone.

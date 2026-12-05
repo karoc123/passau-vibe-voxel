@@ -187,7 +187,7 @@ export class PassengerMode implements PlayerCraft {
     this.gun = null;
     if (ref.kind === 'craft') {
       const t = this.ctx.tiles;
-      this.col = new VoxelCollision(t.meta, t.cache, t.now, makeCore(type as CraftType, this.sim!.tuning.crafts).reach);
+      this.col = new VoxelCollision(t.meta, t.model, t.now, makeCore(type as CraftType, this.sim!.tuning.crafts).reach);
       this.rig.begin(450);
     }
     this.panel.silence();

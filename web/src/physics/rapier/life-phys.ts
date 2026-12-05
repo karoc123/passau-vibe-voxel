@@ -20,12 +20,11 @@
 //     for COOL_S.
 //   - Leaving NEAR * HYST: the body goes, the drawn pose blends back to the ghost's.
 // Without edits or drivers the tick can return without stepping Rapier.
-// The world's colliders: terrain.ts (the player car's streaming), REACH m round every body; live edits
-// (core/live-edits.ts) rebuild the chunks they touch.
+// The world's colliders: terrain.ts (the player car's streaming), REACH m round every body; the world model's edits
+// rebuild the chunks they touch.
 import RAPIER from '@dimforge/rapier3d-compat';
 import { wrapAngle } from '../../core/num';
 import { axisAngle, quat, quatMul, rotate, vec3, type Vec3 } from '../../core/vec';
-import { liveEdits } from '../../core/live-edits';
 import { pt } from '../../sim/path';
 import { FIGURE_TOP, RIDER_TOP } from '../../sim/figure';
 import { fallen, STEP as TICK, type CarPose, type Traffic, type TrafficBodies, type WallBox } from '../../sim/traffic';
@@ -44,9 +43,8 @@ import { RapierCar, type CarEvent } from './car';
 import { type CarInput, NO_INPUT, PARK } from '../../sim/contract/inputs';
 import { PlayerCar, type Hit } from './player-car';
 import { SINK_MS, type DriverSnapshot } from '../../sim/contract/snapshot';
-// (for the node tools, which load each module graph apart: the world's edits of this one, whose colliders hear them)
-export { liveEdits };
-export * as worldEdits from '../../core/world-edits';
+// (for the node tools, which load each module graph apart: the world's edits of this one)
+export * as worldEdits from '../../world/edits';
 
 export const SUB = 2; // physics steps a traffic tick
 export const STEP = TICK / SUB;
@@ -138,7 +136,7 @@ export class LifePhysics implements TrafficBodies {
   private readonly pose0: CarPose = { x: 0, y: 0, z: 0, h: 0, pitch: 0 };
 
   // Rapier initialised (load()). The physics' origin (f32 precision) is the map's middle (mapOrigin), whoever looks
-  // where; terrain: where the tiles come from (a cache or a load); rideTuning: the cars' ride (read-only, Tuning.ride:
+  // where; terrain: where the tiles come from (a model or a load); rideTuning: the cars' ride (read-only, Tuning.ride:
   // sim/tuning.ts)
   constructor(meta: { W: number; D: number; tiles: { N: number }; palette: Meta['palette'] }, opts: Partial<LifePhysOptions> = {}, terrain: TerrainOptions = {},
     readonly rideTuning: RideTuning = RIDE) {

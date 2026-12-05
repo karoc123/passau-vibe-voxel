@@ -1,8 +1,8 @@
 // The local server (ADR 0008): the world sim in a Web Worker, on its own clock. It loads the map and the traffic
-// itself, owns the world's TileCache, its live edits (this thread's module is the world's), its ground and water and
+// itself, owns the world's model (world/model.ts: its files and edits; this thread's module is the world's), its ground and water and
 // the road physics, and runs a SimServer with the start config it reads from the page's URL, with one session: the
 // page's player. It ticks every STEP whether or not the page draws, and posts the session's snapshot after each tick
-// (with the edits since the last, for the page's own live edits); the page's commands are taken as they come and
+// (with the edits since the last, for the page's own world model); the page's commands are taken as they come and
 // applied at the start of the next tick. While the page is hidden (away) the world waits: a game left in a background
 // tab neither runs on without its player nor spends a phone's battery; shown again, it goes on from where it was.
 // The messages:
@@ -10,7 +10,7 @@
 //   out: hello (before anything else; the page refuses a host that differs); ready; snapshot { snapshot, ms }
 // greet, handle and step are exported: the Node tools drive them without a clock; the WebSocket host (host/ws.ts)
 // shares the clock and the handler.
-import { browserPorts, fetchJson, tileCacheAt } from './browser';
+import { browserPorts, fetchJson, modelAt } from './browser';
 import { hostSim } from './sim-host';
 import { hostStart } from './start';
 import type { FromWorker, ToWorker } from '../sim/contract/worker';
@@ -21,7 +21,7 @@ import { STEP } from '../sim/road-net';
 import { Overload } from './overload';
 import { unpackTraffic } from '../sim/traffic-pack';
 import type { TrafficData } from '../sim/types';
-import { tileWorld } from '../core/tile-world';
+import { query } from '../world/query';
 import { dataUrl, HOST_FILES } from '../core/data-contract';
 import type { Meta } from '../core/meta';
 
@@ -61,9 +61,9 @@ async function init(m: Extract<ToWorker, { kind: 'init' }>, post: Post) {
   // (a build without stands.json: the host finds them itself)
   const [meta, raw, stands] = await Promise.all([fetchJson<Meta>(dataUrl(HOST_FILES.meta, m.base)), fetchJson<TrafficData>(dataUrl(HOST_FILES.traffic, m.base)),
     fetchJson<StandsFile>(dataUrl(HOST_FILES.stands, m.base)).catch(() => null)]);
-  const cache = tileCacheAt(meta.tiles.N, m.base), world = tileWorld(meta, cache);
+  const model = modelAt(meta.tiles.N, m.base), world = query(meta, model);
   const boats = fetchJson<BoatData>(dataUrl(HOST_FILES.boats, m.base));
-  const server = hostSim({ meta, traffic: unpackTraffic(raw), boats, stands }, browserPorts(cache), { ...hostStart(m.query), world });
+  const server = hostSim({ meta, traffic: unpackTraffic(raw), boats, stands }, browserPorts(model), { ...hostStart(m.query), world });
   server.trackEdits();
   server.onDispose(world.dispose);
   const s = session = server.connect();

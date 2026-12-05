@@ -10,7 +10,7 @@ import { imp, synthData } from './lib.mjs';
 console.log('PLAN 10');
 
 const { makeWorld } = await imp('checks/world.ts');
-const { TileCache } = await imp('src/core/tile-cache.ts');
+const { WorldModel } = await imp('src/world/model.ts');
 const { fetchGzip } = await imp('src/fetch.ts');
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');
@@ -18,9 +18,8 @@ const { MirrorSimClient } = await imp('src/client/sim-client.ts');
 const { hello } = await imp('src/sim/hello.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { CraftLink } = await imp('src/nav/craft.ts');
-const { nodeHost, nodeTileCache } = await imp('src/host/node.ts');
+const { nodeHost, nodeModel } = await imp('src/host/node.ts');
 const { OwnCar } = await imp('src/physics/rapier/own-car.ts');
-const { LiveEdits } = await imp('src/core/live-edits.ts');
 const { LEVELS } = await imp('src/sim/tank.ts');
 const { DEFAULT_TUNING: { crafts: CRAFTS } } = await imp('src/sim/tuning.ts');
 
@@ -36,7 +35,7 @@ const fill = (tank) => (tank.level - tank.burnt) / LEVELS;
 
 const { meta } = await makeWorld({ size: [256, 256], ground: () => G });
 let reading = 0;
-const tiles = () => new TileCache({ N: meta.tiles.N, load: (p) => (reading++, fetchGzip(`data/tiles/${p}`).finally(() => reading--)) });
+const tiles = () => new WorldModel({ N: meta.tiles.N, load: (p) => (reading++, fetchGzip(`data/${p}`).finally(() => reading--)) });
 const settleTiles = async () => { do await settle(); while (reading); };
 const empty = () => ({ roads: [], peds: [], ctrls: [], trains: [] });
 
@@ -45,7 +44,7 @@ const empty = () => ({ roads: [], peds: [], ctrls: [], trains: [] });
 async function fly(type, spot, input) {
   let t = 0, n = 0, ticks = 0, hostT = 0, nextTick = 0, lastUp = 0, lastDown = 0;
   const now = () => t * 1000;
-  const sim = new WorldSim(empty(), { crafts: { meta, cache: tiles(), now } });
+  const sim = new WorldSim(empty(), { crafts: { meta, model: tiles(), now } });
   const server = new SimServer(sim, null, { nodes: () => [], ready: async () => () => {} });
   server.interest = 400;
   const session = server.connect('a'), up = [], down = [];
@@ -54,9 +53,9 @@ async function fly(type, spot, input) {
     send(commands) { lastUp = Math.max(lastUp, t + UP + jitter(n)); up.push([lastUp, JSON.parse(JSON.stringify(commands))]); },
     close() {},
   };
-  const client = new MirrorSimClient(link, empty(), null, hello(null), undefined, null, { meta, cache: tiles(), now });
+  const client = new MirrorSimClient(link, empty(), null, hello(null), null, { meta, model: tiles(), now });
   link.onHello(session.hello);
-  const craft = new CraftLink({ sim: Promise.resolve(client), tiles: { meta, cache: tiles(), now }, nav: { stepOut: null } }, type);
+  const craft = new CraftLink({ sim: Promise.resolve(client), tiles: { meta, model: tiles(), now }, nav: { stepOut: null } }, type);
   await null;
   client.send({ kind: 'view', view: { focus: { x: spot.x, z: spot.z } } });
   craft.open();
@@ -174,9 +173,9 @@ const PARKED = { kind: 'car', e: 0, lane: 0, s: 0, ds: 0, off: 0, dOff: 0, prev:
     send(commands) { lastUp = Math.max(lastUp, t + UP + jitter(n)); up.push([lastUp, JSON.parse(JSON.stringify(commands))]); },
     close() {},
   };
-  const edits = new LiveEdits(), cache = nodeTileCache(dir, data.meta.tiles.N, edits);
-  const client = new MirrorSimClient(link, structuredClone(data.traffic), null, server.hello, undefined, null, undefined,
-    () => OwnCar.load(data.meta, cache, edits, { budgetChunks: 1000 }));
+  const model = nodeModel(dir, data.meta.tiles.N);
+  const client = new MirrorSimClient(link, structuredClone(data.traffic), null, server.hello, null, undefined,
+    () => OwnCar.load(data.meta, model, { budgetChunks: 1000 }));
   link.onHello(server.hello);
   const P = client.carPrediction;
   const frame = (input) => {

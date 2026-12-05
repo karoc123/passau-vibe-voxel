@@ -14,8 +14,7 @@
 // are removed. Physics coordinates are the world's minus `origin` (f32 precision near the action).
 import RAPIER from '@dimforge/rapier3d-compat';
 import { capField, capSlot, cornerQ, diagonal02, surfaceAt, type CapField } from '../../core/surface';
-import { liveEdits, type LiveEdits, type Region } from '../../core/live-edits';
-import { TileCache } from '../../core/tile-cache';
+import { digestOf, WorldModel, type Region } from '../../world/model';
 import type { Meta } from '../../core/meta';
 import { paletteMask, RULES, semanticTable } from '../../core/semantics';
 import { Built, type BuiltMeta } from '../../core/built';
@@ -143,7 +142,8 @@ export function chunkShapes(tile: TerrainTile, N: number, cx: number, cz: number
   return { vox: new Int32Array(vox), verts: new Float32Array(verts), idx: new Uint32Array(idx) };
 }
 
-interface Chunk { colliders: RAPIER.Collider[]; vox: RAPIER.Collider | null; usedAt: number; voxels: number; tris: number }
+// hash: its shapes' digest (a wall's: none), what the world oracle checks it against built anew
+interface Chunk { colliders: RAPIER.Collider[]; vox: RAPIER.Collider | null; usedAt: number; voxels: number; tris: number; hash?: string }
 
 export interface TerrainStats {
   chunks: number; voxels: number; tris: number; tilesLoading: number;
@@ -154,9 +154,10 @@ export interface TerrainStats {
 }
 
 export interface TerrainOptions {
-  // the nodes' files (core/tile-cache.ts; e.g. the viewer's shared one); default: its own, with `load`
-  cache?: TileCache;
-  // a tile's bytes (ungzipped) by its path under data/tiles/ ('1/3_4.bin'); one of cache or load is given (the loader
+  // the world's model (the host's; the page's: its client's), whose changes rebuild the chunks; default: its own, with
+  // `load`
+  model?: WorldModel;
+  // a file's bytes (ungzipped) by its path under data/ ('tiles/1/3_4.bin'); one of model or load is given (the loader
   // injected: no fetch here, the world sim runs headless)
   load?: (path: string) => Promise<ArrayBuffer>;
   budgetMs?: number;
@@ -166,7 +167,6 @@ export interface TerrainOptions {
   couple?: boolean; // couple neighbouring chunks' voxels (default true)
   reach?: number; // m: chunks within this of a body are built (default REACH)
   needNow?: number; // m: a body with an unbuilt chunk within this is not ready (default NEED_NOW)
-  edits?: LiveEdits; // whose edits rebuild the chunks (default the world's, liveEdits; a page's: its client's)
 }
 
 export class RapierTerrain {
@@ -177,13 +177,13 @@ export class RapierTerrain {
   private readonly built: Built;
   private readonly tiles = new Map<number, TerrainTile | 'loading' | 'failed' | 'stale'>();
   private readonly chunks = new Map<number, Chunk>();
-  private readonly cache: TileCache;
+  private readonly model: WorldModel;
   budgetMs: number;
   budgetChunks: number;
   couple: boolean;
   reach: number;
   needNow: number;
-  private readonly unlisten: () => void;
+  private readonly detach: () => void;
   readonly stats: TerrainStats = { chunks: 0, voxels: 0, tris: 0, tilesLoading: 0, builds: 0, buildMsTotal: 0, buildJsMsTotal: 0, buildMsMax: 0, lastFrameBuildMs: 0, frameBuildMsMax: 0, slowest: { ms: 0, js: 0, voxels: 0, rest: 0, n: 0 }, decodeMsMax: 0 };
 
   constructor(private readonly R: typeof RAPIER, private readonly world: RAPIER.World, meta: BuiltMeta & { tiles: { N: number }; palette: Meta['palette'] },
@@ -193,25 +193,30 @@ export class RapierTerrain {
     this.nz = Math.ceil(meta.D / this.N);
     this.pal = terrainPalette(meta.palette);
     this.built = new Built(meta);
-    if (!opts.cache && !opts.load) throw new Error('RapierTerrain: a cache or a load is needed');
-    this.cache = opts.cache ?? new TileCache({ N: this.N, load: opts.load!, edits: opts.edits ?? liveEdits });
+    if (!opts.model && !opts.load) throw new Error('RapierTerrain: a model or a load is needed');
+    this.model = opts.model ?? new WorldModel({ N: this.N, load: opts.load! });
     this.budgetMs = opts.budgetMs ?? BUILD_BUDGET_MS;
     this.budgetChunks = opts.budgetChunks ?? Infinity;
     this.couple = opts.couple ?? true;
     this.reach = opts.reach ?? REACH;
     this.needNow = opts.needNow ?? NEED_NOW;
-    // (an edited node, core/live-edits.ts: its tile and the chunks it changed built again)
-    this.unlisten = (opts.edits ?? liveEdits).listen((tx, tz, _n, region) => this.invalidate(tx, tz, region));
+    // (an edited node: its tile and the chunks it changed built again)
+    this.detach = this.model.attach({
+      name: 'terrain',
+      update: (c) => { for (const [tx, tz] of c.nodes) this.invalidate(tx, tz, c.box); },
+      digest: () => this.digest(false),
+      scratch: () => this.digest(true),
+    });
   }
 
-  // Node (tx, tz)'s columns changed (core/live-edits.ts, or its file again): the tile is decoded again from them when
-  // next read (where the cache has the node: its files in, or both its base and foliage given; else loaded again: a
+  // Node (tx, tz)'s columns changed (an edit, or its file again): the tile is decoded again from them when
+  // next read (where the model has the node: its files in, or both its base and foliage given; else loaded again: a
   // tick's craters on one node decoded once, not once each), and the chunks
   // over region (map metres; null: the whole tile) and a column round it (a column's shell reads its neighbours; a cap
   // only its own column) are removed to be built again by the next update.
   invalidate(tx: number, tz: number, region: Region = null) {
     if (tx < 0 || tz < 0 || tx >= this.nx || tz >= this.nz) return;
-    const key = tx + tz * this.nx, t = this.tiles.get(key), v = this.cache.view(tx, tz);
+    const key = tx + tz * this.nx, t = this.tiles.get(key), v = this.model.columns(tx, tz);
     if (t !== 'loading') {
       if (v) this.tiles.set(key, 'stale');
       else this.tiles.delete(key);
@@ -227,6 +232,25 @@ export class RapierTerrain {
         this.stats.tris -= ch.tris;
       }
     }
+  }
+
+  // the built chunks' shapes, hashed: as built (fresh: as chunkShapes gives them now from the model's columns; a chunk
+  // over a node not in: 'none')
+  private digest(fresh: boolean) {
+    const parts: (number | ArrayBufferView)[] = [], N = this.N;
+    for (const ck of [...this.chunks.keys()].sort((a, b) => a - b)) {
+      const ch = this.chunks.get(ck)!;
+      if (ch.hash === undefined) continue;
+      const cx = ck % 4096, cz = Math.floor(ck / 4096);
+      let h = ch.hash;
+      if (fresh) {
+        const v = this.model.columns(Math.floor(cx * CHUNK / N), Math.floor(cz * CHUNK / N));
+        if (!v) h = 'none';
+        else { const { vox, verts, idx } = chunkShapes(terrainTile(N, v.base, v.foliage, this.pal), N, cx, cz); h = digestOf([vox, verts, idx]); }
+      }
+      parts.push(ck, parseInt(h, 16) || 0);
+    }
+    return digestOf(parts);
   }
 
   // a tile given directly (tests: synthetic terrain)
@@ -343,7 +367,7 @@ export class RapierTerrain {
   }
 
   dispose() {
-    this.unlisten();
+    this.detach();
     for (const ch of this.chunks.values()) for (const c of ch.colliders) this.world.removeCollider(c, false);
     this.chunks.clear();
   }
@@ -380,16 +404,16 @@ export class RapierTerrain {
     const key = tx + tz * this.nx, t = this.tiles.get(key);
     if (t === 'loading' || t === 'failed') return null;
     if (t && t !== 'stale') return t;
-    const now = this.cache.view(tx, tz);
+    const now = this.model.columns(tx, tz);
     if (now) { const lt = terrainTile(this.N, now.base, now.foliage, this.pal); this.tiles.set(key, lt); return lt; }
     this.tiles.set(key, 'loading');
     const path = `${tx}_${tz}.bin`;
-    // (held only while decoded into the collision form: the cache keeps it for others, or drops it)
-    const load = this.cache.acquire(tx, tz)
+    // (held only while decoded into the collision form: the model keeps it for others, or drops it)
+    const load = this.model.acquire(tx, tz)
       .then((v) => {
         // (on the main thread: ~3 ms a tile, the first ~30 with the JIT's warm-up)
         const t0 = performance.now();
-        try { this.tiles.set(key, terrainTile(this.N, v.base, v.foliage, this.pal)); } finally { this.cache.release(tx, tz); }
+        try { this.tiles.set(key, terrainTile(this.N, v.base, v.foliage, this.pal)); } finally { this.model.release(tx, tz); }
         this.stats.decodeMsMax = Math.max(this.stats.decodeMsMax, performance.now() - t0);
       })
       .catch((e) => { if (e) console.warn('rapier terrain tile', path, e); this.tiles.set(key, 'failed'); })
@@ -433,7 +457,7 @@ export class RapierTerrain {
     if (t3 - t0 > this.stats.slowest.ms) this.stats.slowest = { ms: t3 - t0, js: t1 - t0, voxels: t2 - t1, rest: t3 - t2, n: vox.length / 3 };
     this.stats.voxels += vox.length / 3;
     this.stats.tris += idx.length / 3;
-    return { colliders, vox: vc, usedAt: now, voxels: vox.length / 3, tris: idx.length / 3 };
+    return { colliders, vox: vc, usedAt: now, voxels: vox.length / 3, tris: idx.length / 3, hash: digestOf([vox, verts, idx]) };
   }
 }
 

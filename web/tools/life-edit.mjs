@@ -3,8 +3,8 @@
 // fixed tick, its random numbers seeded (Math.random throws while it runs). The traffic runs round the bridge nearest
 // BRIDGE (the World over the level-1 node files, read as needed) with the bodies attached from the start; then, each
 // from a fresh start:
-//   dig    a sphere of r 4 dug out of the deck 6 m ahead of a moving car (core/world-edits.ts apply, as a crater does:
-//          core/live-edits.ts, the colliders; heard by the World; told to the world sim, as main.ts does). That car
+//   dig    a sphere of r 4 dug out of the deck 6 m ahead of a moving car (world/edits.ts apply, as a crater does:
+//          the world model, the colliders; given to the World; told to the world sim, as main.ts does). That car
 //          gets a body, falls through the deck to the ground under it and is a wreck at rest there; the cars behind
 //          fall in too or stop at the rim; people over the hole fall (option A: dropped).
 //   block  a 7x7x3 m block placed 25 m ahead of a moving car: its body brakes and stops before it (its ghost waits:
@@ -74,7 +74,9 @@ const { SimServer } = await load('sim/server/sim-server.ts');
 const { hello } = await load('sim/hello.ts'), ownHello = hello(null);
 const sessionsOf = (sim, ...players) => { const server = new SimServer(sim, null); return Object.fromEntries(players.map((p) => [p, server.connect(p)])); };
 const LP = await load('physics/rapier/life-phys.ts'), VH = await load('sim/vehicles.ts'), V = await load('core/vec.ts');
-const WE = LP.worldEdits, LY = await load('core/layers.ts'), TC = await load('core/tile-cache.ts');
+const WE = LP.worldEdits, LY = await load('core/layers.ts'), WM = await load('world/model.ts');
+// (a node file by its path under data/)
+const file = async (p) => raw(p.slice('tiles/'.length));
 const td = unpackTraffic(JSON.parse(fs.readFileSync(`${DATA}traffic.json`, 'utf8')));
 const RAPIER = (await import('@dimforge/rapier3d-compat')).default;
 await RAPIER.init();
@@ -88,21 +90,18 @@ const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 const realRandom = Math.random;
 const noRandom = () => { throw new Error('Math.random in the world sim (it draws from its seeded rng)'); };
 
-// an edit (as a crater is): applied to the world (core/world-edits.ts, over a TileCache of the files: the live edits,
-// which the colliders read); the World's source hears of it as the viewer's streamer does (its nodes' columns); the
-// world sim is told the box, as main.ts does
-const frame = LY.frameOf(meta);
-WE.initWorldEdits({ cache: new TC.TileCache({ N, load: async (p) => raw(p), edits: LP.liveEdits }), frame, ...meta.tiles.levels[0] });
-let heard = null;
-LP.liveEdits.listen((tx, ty, node) => { if (heard && node) heard.src.nodes.set(`1/${tx}_${ty}`, heard.colData(tx, ty, node.base)); });
+// an edit (as a crater is): applied to the world (world/edits.ts, over the world model the colliders read); the World's
+// source is given the edited nodes' columns as the viewer's streamer is; the world sim is told the box, as main.ts does
+const frame = LY.frameOf(meta), model = new WM.WorldModel({ N, load: file });
+WE.initWorldEdits({ model, frame, ...meta.tiles.levels[0] });
 // op in map cells (as the tools write them) -> in the project grid (core/layers.ts WorldOp)
 const worldOp = ({ x, y, z, id, ...rest }) => {
   const [col, row] = LY.mapToGrid(frame, x, y);
   return { ...rest, col, row, z: LY.cellToAbsZ(frame, z), colour: id };
 };
 async function edit(ctx, op, box) {
-  heard = ctx;
-  try { await WE.apply(worldOp(op), box); } finally { heard = null; }
+  await WE.apply(worldOp(op), box);
+  for (const [tx, ty, node] of model.editedNodes()) ctx.src.nodes.set(`1/${tx}_${ty}`, ctx.colData(tx, ty, node.base));
   ctx.src.version++;
   ctx.sim.edited(box);
 }
@@ -117,7 +116,7 @@ const update = (sim, dt, input) => { look(sim, input); sim.update(dt); };
 // a fresh world sim round the bridge, WARM s on, bodies attached (nothing edited: they must cost nothing)
 async function setup(at) {
   const { W, src, colData } = await nodeWorld();
-  const sim = new WorldSim(td, { seed: SEED, loadPhysics: (tuning) => LP.LifePhysics.load(meta, {}, { load: async (p) => raw(p) }, tuning.ride) });
+  const sim = new WorldSim(td, { seed: SEED, loadPhysics: (tuning) => LP.LifePhysics.load(meta, {}, { model }, tuning.ride) });
   sim.setWorld(W);
   const phys = await sim.loadPhysics(), T = sim.traffic;
   // (the tiles round the bridge decoded up front, as the page's streaming has them: no load lands mid-run)
@@ -584,7 +583,7 @@ async function players() {
 // player a car, another's enterSeat refused; the driver out on foot beside it (the car parked where it is), taking
 // the wheel again from there leaves the avatar; leaveSeat leaves whatever is held
 async function driverSeat() {
-  const sim = new WorldSim(td, { seed: SEED, loadPhysics: (tuning) => LP.LifePhysics.load(meta, {}, { load: async (p) => raw(p) }, tuning.ride) });
+  const sim = new WorldSim(td, { seed: SEED, loadPhysics: (tuning) => LP.LifePhysics.load(meta, {}, { model }, tuning.ride) });
   const T = sim.traffic, focus = { x: BRIDGE.x, z: BRIDGE.y };
   const tick = (seconds) => { for (let i = 0, n = Math.round(seconds / STEP); i < n; i++) update(sim, STEP, { hour: HOUR, focus }); };
   const S = sessionsOf(sim, 'A', 'B');
@@ -660,7 +659,7 @@ async function failedLoad() {
     `seats: a road physics that cannot load: refused as loading, then as failed, tried again (${first?.reason}, ${then?.reason}, ${tries} load(s))`);
 }
 
-// Crafts in the world sim: a world sim with the crafts' collisions over the node files (their own TileCache, the clock
+// Crafts in the world sim: a world sim with the crafts' collisions over the node files (their own world model, the clock
 // the ticks' time); each craft's tiles loaded before it is put down (findSpawn, as the boat's shell does), so no step
 // waits. plan: [type, x, z, h, input(t), spot(collision)] per pilot; returns the sim, the crafts, its tick
 const BOAT = await load('sim/craft/boat-motion.ts');
@@ -669,7 +668,7 @@ const afloat = (x, z, h) => (col) => BOAT.findSpawn(col, x, z, h, 48);
 const aloft = (x, z, h, dy) => (col) => { const s = col.surface(x, z); return s && { x, y: s.top + dy, z, h }; };
 async function craftWorld(plan, tuning) {
   let ms = 0;
-  const sim = new WorldSim(td, { seed: SEED, tuning, crafts: { meta, cache: new TC.TileCache({ N, load: async (p) => raw(p) }), now: () => ms } });
+  const sim = new WorldSim(td, { seed: SEED, tuning, crafts: { meta, model: new WM.WorldModel({ N, load: file }), now: () => ms } });
   const crafts = [];
   for (const [type, x, z, , , spot] of plan) {
     const c = sim.addCraft(type), zero = { x: 0, y: 0, z: 0 };
@@ -1024,23 +1023,23 @@ async function sessions() {
 
 // (the keeper's module graph, with its own world edits: tools load each graph apart)
 async function keep() {
-  const EK = await load('sim/edit-keeper.ts'), WE2 = EK.worldEdits, live = WE2.liveEdits;
-  WE2.initWorldEdits({ cache: new TC.TileCache({ N, load: async (p) => raw(p), edits: live }), frame, ...meta.tiles.levels[0] });
+  const EK = await load('sim/edit-keeper.ts'), WE2 = EK.worldEdits, live = new WM.WorldModel({ N, load: file });
+  WE2.initWorldEdits({ model: live, frame, ...meta.tiles.levels[0] });
   const tx = Math.floor(BRIDGE.x / N) + 1, [col, row] = LY.mapToGrid(frame, tx * N, BRIDGE.y);
   await WE2.apply({ kind: 'sphere', col, row, z: LY.cellToAbsZ(frame, 20), r: 3, colour: 0 });
   const K = new EK.EditKeeper({ radius: 10, after: 10 }, N), far = { x: BRIDGE.x - 1000, z: BRIDGE.y }, inA = { x: (tx - 1) * N + 28, z: BRIDGE.y };
   const steps = [[0, [far], 0], [30, [far, inA], 0], [39, [far], 0], [40, [far], 2]].map(([t, foci, want]) => {
     const n = K.update(t, foci);
     check(n === want, `keep: at ${t} s with foci ${foci.map((f) => `(${f.x}, ${f.z})`).join(' ')}, ${n} node(s) dropped, not ${want}`);
-    return `${n}/${live.size}`;
+    return `${n}/${live.editedCount}`;
   });
-  check(live.size === 0, `keep: every edit dropped in the end (${live.size} left)`);
+  check(live.editedCount === 0, `keep: every edit dropped in the end (${live.editedCount} left)`);
   // a blast's crater (last) stays with no one near, as long as the host runs
   const blast = { kind: 'sphere', col, row, z: LY.cellToAbsZ(frame, 20), r: 3, colour: 0 };
   await WE2.apply(blast);
   K.last(blast);
-  const held = live.size, gone = K.update(50, [far]) + K.update(200, [far]);
-  check(held > 0 && gone === 0 && live.size === held, `keep: a blast's crater stays with no focus near (${live.size} of ${held} node(s), ${gone} dropped)`);
+  const held = live.editedCount, gone = K.update(50, [far]) + K.update(200, [far]);
+  check(held > 0 && gone === 0 && live.editedCount === held, `keep: a blast's crater stays with no focus near (${live.editedCount} of ${held} node(s), ${gone} dropped)`);
   log(`keep: a crater over nodes ${tx - 1}/${tx}_${Math.floor(BRIDGE.y / N)}: dropped/left ${steps.join(' ')}`);
   results.keep = { steps: steps.join(' ') };
 }

@@ -139,7 +139,7 @@ if (!isMainThread) {
     };
     requestAnimationFrame(loop);
   });
-  const edits0 = host.server.sim.worldEdits?.liveEdits?.size;
+  const edits0 = host.server.model.editedCount;
   await wait(QUIET * 1000);
   await cdp.send('Profiler.enable');
   await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
@@ -150,7 +150,7 @@ if (!isMainThread) {
   const { profile } = await cdp.send('Profiler.stop');
   const res = await page.evaluate(() => { window.__volStop = true; return window.__vol; });
   shooters.postMessage('stop');
-  log(`edited nodes on the host: ${edits0} -> ${host.server.sim.worldEdits?.liveEdits?.size}`);
+  log(`edited nodes on the host: ${edits0} -> ${host.server.model.editedCount}`);
 
   // where the main thread's time went under fire: self time by file (and the top functions)
   const byId = new Map(profile.nodes.map((n) => [n.id, n])), self = new Map();

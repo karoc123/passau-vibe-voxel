@@ -8,9 +8,8 @@
 import { MirrorSimClient, type SimClient } from '../client/sim-client';
 import { SocketLink, WorkerLink } from '../client/sim-worker-link';
 import { checkBuild } from '../core/data-contract';
-import type { LiveEdits } from '../core/live-edits';
+import type { WorldModel } from '../world/model';
 import { frameOf } from '../core/layers';
-import { viewerTileCache } from '../viewer-tiles';
 import type { Meta } from '../core/meta';
 import type { World } from '../core/world';
 import { hostStart, type HostStart } from '../host/start';
@@ -36,8 +35,8 @@ export function sessionOptions(qs: URLSearchParams): SessionOptions {
 
 export interface SessionData {
   meta: Meta;
-  /** the page's live edits, filled from the snapshots */
-  edits: LiveEdits;
+  /** the page's world model, its edits filled from the snapshots */
+  model: WorldModel;
   traffic: TrafficData;
   world: World | null;
 }
@@ -46,7 +45,7 @@ export interface SessionData {
 export const HOST_PORT = 5300;
 
 // the client, and its link (for the tools)
-export function openSession(o: SessionOptions, { meta, edits, traffic, world }: SessionData): { client: SimClient; link: WorkerLink | SocketLink } {
+export function openSession(o: SessionOptions, { meta, model, traffic, world }: SessionData): { client: SimClient; link: WorkerLink | SocketLink } {
   // the page's own hello: this code, the build it loaded (checked and warned of at boot)
   const mine = hello(checkBuild(meta, () => {}));
   const link = o.server ? new SocketLink(o.server) : new WorkerLink(o.query);
@@ -56,11 +55,11 @@ export function openSession(o: SessionOptions, { meta, edits, traffic, world }: 
   // (a page opened in a background tab)
   if (document.hidden) told();
   // (the edits are sent as ops, applied over the page's own node files)
-  const tiles = { cache: viewerTileCache(meta.tiles.N, edits), frame: frameOf(meta) };
+  const own = { model, frame: frameOf(meta) };
   // (the own car run ahead only over a network: the page's own worker answers within a frame or two, and a second
   // Rapier world would step on a phone's main thread for that)
-  const car = o.server ? () => import('../physics/rapier/own-car').then((m) => m.OwnCar.load(meta, tiles.cache, edits)) : undefined;
-  return { client: new MirrorSimClient(link, traffic, world, mine, edits, tiles, { meta, cache: tiles.cache, now: () => performance.now() }, car), link };
+  const car = o.server ? () => import('../physics/rapier/own-car').then((m) => m.OwnCar.load(meta, model)) : undefined;
+  return { client: new MirrorSimClient(link, traffic, world, mine, own, { meta, model, now: () => performance.now() }, car), link };
 }
 
 /** the page's view command for this frame: where it looks (focus: the orbit's target or the camera) and sees from (the

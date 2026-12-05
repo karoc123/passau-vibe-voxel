@@ -349,7 +349,7 @@ export class Prediction {
     const core = this.core = makeCore(type, this.tuning().crafts) as CraftCore;
     this.id = id;
     this.type = type;
-    this.col = new VoxelCollision(this.world.meta, this.world.cache, this.world.now, core.reach);
+    this.col = new VoxelCollision(this.world.meta, this.world.model, this.world.now, core.reach);
     core.load(state.core as never);
     this.seen = tick;
     this.input = null;

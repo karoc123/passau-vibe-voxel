@@ -3,7 +3,7 @@ import type { ImpactKind, Sweep } from './sweep';
 import type { Meta } from '../../core/meta';
 import type { RawColumns } from '../../core/tile-data';
 import { paletteMask, RULES, semanticTable } from '../../core/semantics';
-import type { TileCache } from '../../core/tile-cache';
+import { digestOf, type WorldModel } from '../../world/model';
 import { capField, surfaceAt, type CapField } from '../../core/surface';
 import { Built } from '../../core/built';
 
@@ -69,9 +69,9 @@ function contact(p: Vec3, d: Vec3, x: number, lo: number, hi: number, z: number,
 
 // A craft's collision (one each: the FPV drone, the boat, the special crafts, the floatplane and the jet, with their
 // own radius and horizon): a small cache of the 1 m tiles near it, independent of visibility, render budget and the
-// mesh-worker queue. Sim side (no three.js, no DOM, no fetch: tools/core-deps.mjs): the nodes' files come through the
-// TileCache given (core/tile-cache.ts: the viewer's shared one, viewer-tiles.ts, or a tool's reading the disk), held
-// while near; `now` is the clock (ms) its fetch pacing and retries read (the viewer's: performance.now).
+// mesh-worker queue. Sim side (no three.js, no DOM, no fetch: tools/core-deps.mjs): the nodes come from the world's
+// model given (the page's, viewer-tiles.ts; the host's; a tool's reading the disk), held while near, and it is a view
+// of that model while it has a craft; `now` is the clock (ms) its fetch pacing and retries read (the viewer's: performance.now).
 export class VoxelCollision {
   readonly width: number;
   readonly depth: number;
@@ -89,19 +89,19 @@ export class VoxelCollision {
   private readonly passable: Uint8Array;
   // per palette id: 1 for water (the boat's column, waterColumn)
   private readonly wet: Uint8Array;
-  private readonly cache: TileCache;
+  private readonly model: WorldModel;
   // what of the map is built (core/built.ts): a block not built is a wall, as the map's edge
   readonly built: Built;
-  // the nodes this holds one reference to in the cache
+  // the nodes this holds one reference to in the model
   private readonly held = new Set<number>();
   private readonly tiles = new Map<number, CollisionTile>();
   private readonly inFlight = new Set<number>();
   private readonly retryAt = new Map<number, number>();
   private wanted: number[] = [];
   private nextPrefetch = 0;
-  private unlisten: (() => void) | undefined;
+  private detach: (() => void) | undefined;
 
-  constructor(meta: Meta, cache: TileCache, private readonly now: () => number, { radius = RADIUS, horizon = HORIZON }: CollisionOptions = {}) {
+  constructor(meta: Meta, model: WorldModel, private readonly now: () => number, { radius = RADIUS, horizon = HORIZON }: CollisionOptions = {}) {
     this.radius = radius;
     this.horizon = horizon;
     this.width = meta.W;
@@ -114,34 +114,50 @@ export class VoxelCollision {
     this.nz = Math.ceil(meta.D / this.tileSide);
     this.built = new Built(meta);
     ({ passable: this.passable, wet: this.wet } = masksOf(meta.palette));
-    this.cache = cache;
+    this.model = model;
   }
 
   // A craft has left. Drop its local tiles and holds, and resume on its next prefetch.
   release() {
-    this.unlisten?.();
-    this.unlisten = undefined;
+    this.detach?.();
+    this.detach = undefined;
     this.nextPrefetch = 0;
     this.wanted = [];
     this.tiles.clear();
     this.retryAt.clear();
-    for (const key of this.held) this.cache.release(key % this.nx, Math.floor(key / this.nx));
+    for (const key of this.held) this.model.release(key % this.nx, Math.floor(key / this.nx));
     this.held.clear();
     // In-flight loads check the current wanted list on arrival, which may have changed on re-entry.
   }
 
-  // Node (tx, tz)'s columns changed (core/live-edits.ts, or its file again): its tile is read again, now where the
-  // cache has it (its files in, or live columns with its foliage too), else loaded again
+  // Node (tx, tz)'s columns changed (an edit, or its file again): its tile is read again, now where the model has it
+  // (its files in, or an edit with its foliage too), else loaded again
   private invalidate(tx: number, tz: number) {
     const key = tx + tz * this.nx;
     if (!this.tiles.delete(key) && !this.wanted.includes(key)) return;
-    const v = this.cache.view(tx, tz);
+    const v = this.model.columns(tx, tz);
     if (v) this.tiles.set(key, collisionTile(this.tileSide, v));
+  }
+
+  // the tiles it has, each as tile() gives it, hashed
+  private digest(tile: (key: number) => CollisionTile | undefined) {
+    const parts: (ArrayBufferView | number)[] = [];
+    for (const key of [...this.tiles.keys()].sort((a, b) => a - b)) {
+      const t = tile(key);
+      parts.push(key);
+      if (t) parts.push(t.ground, t.base.offsets, t.base.data, t.foliage.offsets, t.foliage.data);
+    }
+    return digestOf(parts);
   }
 
   // A check stepping faster than wall time can ask for a fresh neighbourhood on demand.
   prefetch(p: Vec3, v: Vec3, refresh = false) {
-    this.unlisten ??= this.cache.edits?.listen((tx, tz) => this.invalidate(tx, tz));
+    this.detach ??= this.model.attach({
+      name: 'craft-collision',
+      update: (c) => { for (const [tx, tz] of c.nodes) this.invalidate(tx, tz); },
+      digest: () => this.digest((key) => this.tiles.get(key)),
+      scratch: () => this.digest((key) => { const v = this.model.columns(key % this.nx, Math.floor(key / this.nx)); return v ? collisionTile(this.tileSide, v) : undefined; }),
+    });
     const now = this.now();
     if (refresh || now >= this.nextPrefetch) {
       this.nextPrefetch = now + 160;
@@ -153,7 +169,7 @@ export class VoxelCollision {
       this.wanted = [...new Set(keys)];
       // Keep only the current and predictive neighbourhoods, including during quick resets.
       for (const key of this.tiles.keys()) if (!this.wanted.includes(key)) this.tiles.delete(key);
-      for (const key of this.held) if (!this.wanted.includes(key)) { this.held.delete(key); this.cache.release(key % this.nx, Math.floor(key / this.nx)); }
+      for (const key of this.held) if (!this.wanted.includes(key)) { this.held.delete(key); this.model.release(key % this.nx, Math.floor(key / this.nx)); }
       for (const key of this.retryAt.keys()) if (!this.wanted.includes(key)) this.retryAt.delete(key);
     }
     for (const key of this.wanted) {
@@ -344,11 +360,11 @@ export class VoxelCollision {
   private load(key: number) {
     const tx = key % this.nx, tz = Math.floor(key / this.nx);
     this.inFlight.add(key);
-    this.cache.acquire(tx, tz)
+    this.model.acquire(tx, tz)
       .then((v) => {
         // (one reference held per wanted node)
         const wanted = this.wanted.includes(key);
-        if (!wanted || this.held.has(key)) this.cache.release(tx, tz); else this.held.add(key);
+        if (!wanted || this.held.has(key)) this.model.release(tx, tz); else this.held.add(key);
         if (!wanted) return;
         this.tiles.set(key, collisionTile(this.tileSide, v));
         this.retryAt.delete(key);

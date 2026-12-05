@@ -129,10 +129,10 @@ for (let y = -1; y <= N; y++) {
   }
 }
 
-// 4. a block placed in a tree (core/world-edits.ts editNode, the one code of host and client): the tree's foliage
+// 4. a block placed in a tree (world/edits.ts editNode, the one code of host and client): the tree's foliage
 // (tiles/1f: leaves, trunk, grass) in the cells the block fills is gone, outside it as it was; a box painting only
 // what is solid leaves the foliage in the air be. Each box of BW x BW x BH cells round a tree's foliage, from its ground up.
-const WE = await imp('src/core/world-edits.ts'), LA = await imp('src/core/layers.ts');
+const WE = await imp('src/world/edits.ts'), LA = await imp('src/core/layers.ts');
 const frame = LA.frameOf(meta);
 const loadF = (tx, ty) => {
   const b = zlib.gunzipSync(fs.readFileSync(`${D}tiles/1f/${tx}_${ty}.bin`));
