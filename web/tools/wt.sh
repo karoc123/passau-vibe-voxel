@@ -2,7 +2,12 @@
 # Dev commands in this checkout or an agent worktree (.claude/worktrees/*). In a worktree they use the main
 # checkout's node_modules and data (web/public), and vite its own dep cache.
 #   tools/wt.sh setup            a worktree's first step: fast-forward its branch to main where it can, link
-#                                node_modules and the pipeline's large inputs under data/ from the main checkout
+#                                node_modules and the pipeline's large inputs under data/ from the main checkout;
+#                                installs the commit hook that keeps tile data off branches (tools/pre-commit.sh)
+#   tools/wt.sh reap [dir]       stop the processes running in this worktree (or dir, a worktree), by their cwd;
+#                                use it instead of pkill -f, which hits other worktrees' processes too
+#   tools/wt.sh merge BRANCH     in the main checkout: merge an agent's branch (--no-ff), refusing one that carries
+#                                tile data; then reap, remove its worktree and delete the branch
 #   tools/wt.sh tsc              type check
 #   tools/wt.sh gates [args]     tools/gates.mjs
 #   tools/wt.sh vite [port] [lan]  dev server on 127.0.0.1, or every interface with lan (default port: the first free
@@ -20,9 +25,27 @@ if [ "$web" != "$main/web" ]; then
   export VOXEL_PUBLIC="$main/web/public"
   export VOXEL_VITE_CACHE="$main/web/node_modules/.vite-$(basename "$(dirname "$web")")"
 fi
+hook="$(git rev-parse --git-common-dir)/hooks/pre-commit"
+install_hook() {
+  mkdir -p "$(dirname "$hook")"
+  printf '#!/bin/sh\nh="$(git rev-parse --show-toplevel)/web/tools/pre-commit.sh"\n[ -x "$h" ] && exec "$h"\nexit 0\n' > "$hook"
+  chmod +x "$hook"
+}
+# Every process whose cwd lies inside $1, by pid: a worktree's vite, Chrome, gates and builds, and nothing else.
+reap() {
+  local d="$1" pid cwd n=0
+  for p in /proc/[0-9]*; do
+    pid="${p#/proc/}"; [ "$pid" = $$ ] && continue
+    cwd="$(readlink "$p/cwd" 2>/dev/null)" || continue
+    case "$cwd/" in "$d"/*) kill "$pid" 2>/dev/null && n=$((n + 1)) ;; esac
+  done
+  echo "reaped $n processes in $d"
+}
+is_worktree() { case "$1/" in "$main"/.claude/worktrees/?*/) [ "$1" != "$main" ] ;; *) false ;; esac; }
 cmd="${1:-}"; shift || true
 case "$cmd" in
   setup)
+    install_hook
     [ "$web" = "$main/web" ] && { echo "main checkout: nothing to link"; exit 0; }
     head="$(git rev-parse HEAD)"
     if ! git merge --ff-only -q main >/dev/null 2>&1; then echo "not fast-forwarded to main (the branch has commits of its own, or changes in the way)"
@@ -44,6 +67,24 @@ case "$cmd" in
        done)
       echo "linked node_modules and $m's inputs into $w; data served: $VOXEL_PUBLIC"
     else echo "linked node_modules; data served: $VOXEL_PUBLIC"; fi ;;
+  reap)
+    d="$(cd "${1:-$web/..}" && pwd)"
+    is_worktree "$d" || { echo "reap: $d is not an agent worktree (the main checkout is never reaped)"; exit 1; }
+    reap "$d" ;;
+  merge)
+    b="${1:?usage: tools/wt.sh merge BRANCH}"
+    [ "$web" = "$main/web" ] || { echo "merge: run it in the main checkout"; exit 1; }
+    [ "$(git symbolic-ref --short HEAD)" = main ] || { echo "merge: main is not checked out"; exit 1; }
+    git diff --quiet && git diff --cached --quiet || { echo "merge: main has uncommitted changes to tracked files"; exit 1; }
+    data="$(git diff --name-only "main...$b" -- public/data | head -5)"
+    if [ -n "$data" ] && [ "${ALLOW_DATA:-}" != 1 ]; then
+      echo "merge: $b carries tile data (branches commit none), e.g.:"; echo "$data" | sed 's/^/  /'
+      echo "drop it on the branch (git checkout main -- web/public/data; commit), or ALLOW_DATA=1"; exit 1
+    fi
+    wt="$(git worktree list --porcelain | awk -v b="refs/heads/$b" '/^worktree /{w=substr($0,10)} $0=="branch "b{print w}')"
+    git merge --no-ff --no-edit "$b" || { echo "merge: stopped on a conflict; resolve, commit, then tools/wt.sh merge $b again to clean up"; exit 1; }
+    if [ -n "$wt" ] && is_worktree "$wt"; then reap "$wt"; git worktree remove -f -f "$wt"; fi
+    git branch -D "$b" ;;
   tsc) exec node node_modules/typescript/bin/tsc --noEmit -p . ;;
   gates) exec node tools/gates.mjs "$@" ;;
   vite-own)
