@@ -248,7 +248,7 @@ const caption = new Caption();
 let setWindows: ((hour: number, day: number) => void) | null = null;
 let lampPosts: LampPosts | null = null, lampHeads: LampHeads | null = null, runwayLights: LampHeads | null = null;
 // ?showroom[=x,z]: the finer vehicle looks beside their far ones round that point of the project grid, else round the
-// view's first target (view/showroom.ts)
+// view's first target (view/showroom.ts); &boats=x,z: the boats and ships round a point of their own (on the river)
 let showroom: import('./view/showroom').Showroom | null = null;
 // the drawn street network, the tracks and the pitches' lines (streets.ts); ?streets=0: the voxels' streets alone
 let streets: Streets | null = null;
@@ -509,9 +509,13 @@ async function boot() {
     crop: cropOf(qs.get('crop') === 'fit' && fo ? String(Math.ceil(fo.reach + 128)) : qs.get('crop'), controls.target, meta.origin), pixelsHigh: () => post.height });
   viewDistance.reset(); // (the view distance handed to the city on the next frame)
   if (qs.has('showroom')) {
-    const xz = qs.get('showroom')?.split(',').map(Number), [ox, oz] = meta.origin ?? [0, 0];
-    const at = xz?.length === 2 && xz.every(Number.isFinite) ? new THREE.Vector3(xz[0] - ox, 0, xz[1] - oz) : controls.target.clone();
-    void import('./view/showroom').then((m) => { showroom = new m.Showroom(at); movingActors.add(showroom.group); });
+    const [ox, oz] = meta.origin ?? [0, 0];
+    const point = (key: string) => {
+      const xz = qs.get(key)?.split(',').map(Number);
+      return xz?.length === 2 && xz.every(Number.isFinite) ? new THREE.Vector3(xz[0] - ox, 0, xz[1] - oz) : null;
+    };
+    const at = point('showroom') ?? controls.target.clone(), water = point('boats');
+    void import('./view/showroom').then((m) => { showroom = new m.Showroom(at, water); movingActors.add(showroom.group); });
   }
   labels = new Labels(meta.labels, goTo.onLabel);
   labels.gate = city.gate;
