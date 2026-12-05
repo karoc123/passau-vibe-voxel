@@ -206,6 +206,13 @@ export class World {
     return d;
   }
 
+  // the top of the lowest run over the ground with room under the next (a bridge's deck: a track on it is laid there,
+  // streets.ts), at its cap; null: none
+  deckTop(x: number, r: number) {
+    const d = this.floatingSurface(x, r), c = this.column(x, r);
+    return d === null || !c ? null : this.capAt(c[0], c[1], d / c[0].s, x, r);
+  }
+
   private floatingSurface(x: number, r: number) {
     const c = this.column(x, r);
     if (!c) return null;

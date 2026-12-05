@@ -253,7 +253,7 @@ let lampPosts: LampPosts | null = null, lampHeads: LampHeads | null = null, runw
 // ?showroom[=x,z]: the finer vehicle looks beside their far ones round that point of the project grid, else round the
 // view's first target (view/showroom.ts)
 let showroom: import('./view/showroom').Showroom | null = null;
-// the drawn street network (streets.ts); ?streets=0: the voxels' streets alone
+// the drawn street network, the tracks and the pitches' lines (streets.ts); ?streets=0: the voxels' streets alone
 let streets: Streets | null = null;
 
 // the fly-to, the search's places and the labels clicked (ui/go-to.ts)
@@ -482,7 +482,9 @@ async function boot() {
   world = nav.world = streamer.world;
   if (qs.get('streets') !== '0') {
     const st = streamer, un = uniforms;
-    fetchJson<{ ways: number[][] }>(dataUrl(CLIENT_FILES.streets)).then((d) => { streets = new Streets(scene, d, st, edits, un); })
+    // (lines.json, the tracks and the pitches' lines: none in data from before them)
+    const lines = fetchJson<{ lines: number[][] }>(dataUrl(CLIENT_FILES.lines)).catch(() => ({ lines: [] }));
+    fetchJson<{ ways: number[][] }>(dataUrl(CLIENT_FILES.streets)).then(async (d) => { streets = new Streets(scene, d, st, edits, un, await lines); })
       .catch(() => { /* (data from before the drawn street network: none) */ });
   }
   // the moving casters: street life (the cars and the motorbike driven are its own), and nav.actors' boat,

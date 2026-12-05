@@ -48,6 +48,11 @@ def underground(t):
         or level_of(t) < 0
 
 
+def on_bridge(t):
+    """whether the way is mapped on a bridge (its deck carries it: lines.py draws a track there on the deck)"""
+    return t.get("bridge") not in (None, "no") or t.get("man_made") == "bridge"
+
+
 def roofed(t):
     """whether the way is mapped under a cover with no tunnel: covered=yes (a road under a junction's deck, under a
     bridge) or a layer below 0, not indoors, on a storey under the ground or a car park's aisle. Underground by

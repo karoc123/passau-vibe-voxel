@@ -1,8 +1,9 @@
 // lines.json (scripts/lines.py): the thin lines drawn as strips on the ground instead of painted into it. A track is
-// its centreline (its two rails and its sleepers are laid along it), a pitch's line the line itself.
+// its centreline (its two rails and its sleepers are laid along it; a deck's on its bridge's deck, not on the ground
+// under it), a pitch's line the line itself.
 
 /** a line's kind, as scripts/lines.py KIND numbers them */
-export const LINE_KIND = { track: 0, pitch: 1 } as const;
+export const LINE_KIND = { track: 0, pitch: 1, deck: 2 } as const;
 export type LineKind = keyof typeof LINE_KIND;
 
 /** one line: its points in map metres (x: column, y: row, growing south) */
