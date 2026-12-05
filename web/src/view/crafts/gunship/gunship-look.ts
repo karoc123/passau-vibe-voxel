@@ -22,7 +22,7 @@ const TINT = new THREE.MeshStandardMaterial({ color: GLASS, roughness: 0.15, tra
 // the cockpit's glass ahead of COCKPIT over SILL, its roof back from SCREEN over HEAD; cut flat at the back (REAR),
 // where the boom goes on
 const C = { x: 0, y: 0.2, z: 0.55 }, R = { x: 1.15, y: 1.0, z: 3.3 }, P = 3;
-const FLOOR = -0.62, SILL = -0.05, HEAD = 0.95, REAR = -2.3, BULK = -1.9, DOOR = -1.25, FRAME = 0.75, COCKPIT = 1.55, SCREEN = 2.35;
+const FLOOR = -0.62, SILL = -0.05, HEAD = 0.95, REAR = -2.3, BULK = -1.9, DOOR = -1.25, FRAME = 0.75, COCKPIT = 1.55, SCREEN = 2.65;
 // the boom's ends
 const BOOM = [{ x: 0, y: 0.55, z: REAR + 0.1 }, { x: 0, y: 0.95, z: -8.1 }] as const;
 const hull = (pts: THREE.Vector3Like[]) => new Kit<'solid'>().hull('solid', pts, 0).build(['solid']).solid;

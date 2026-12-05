@@ -119,7 +119,7 @@ export function panel(k: Parts, root: Sec, tip: Sec, hex: number | ((c: THREE.Ve
 }
 
 /** a point on a panel's upper face (lower: s -1) at the fraction f of its span and f of its chord, lifted by out */
-export function onPanel(root: Sec, tip: Sec, span: number, chord: number, s = 1, out = 0.004): THREE.Vector3 {
+function onPanel(root: Sec, tip: Sec, span: number, chord: number, s = 1, out = 0.004): THREE.Vector3 {
   const L = (a: number, b: number) => a + (b - a) * span, c = L(root.chord, tip.chord), t = L(root.t, tip.t);
   let h = 0;
   for (let i = 0; i + 1 < FOIL.length; i++) {
