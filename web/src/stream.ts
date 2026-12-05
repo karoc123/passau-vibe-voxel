@@ -8,6 +8,7 @@ import { frameOf, type Frame } from './core/layers';
 import { paletteFlags, tileRequest, type TileContext } from './tile-request';
 import type { WorldModel } from './world/model';
 import { perSide } from './sections';
+import { coarseOver } from './world/coarse';
 
 export interface TileNode {
   key: string;
@@ -26,8 +27,8 @@ export interface TileNode {
   covers?: boolean;
   // meshed again after a lost WebGL context (remeshLost): hidden until the new geometry is in (city.ts shows it again)
   remesh?: boolean;
-  // a level-1 tile's: the log position of its node (world/model.ts nodeSeq) its mesh and data are of; a base whose
-  // foliage's cover is its mesh: the cover's
+  // the log position its mesh and data are of (a level-1 tile's: its node's, world/model.ts nodeSeq; a base whose
+  // foliage's cover is its mesh: the cover's; a coarse node's: coarseSeq, the edits under it patched in)
   seq?: number;
   // meshed again in place at its node's position (sync): the mesh shown stays until the new one is in
   redo?: Job;
@@ -205,22 +206,32 @@ export class TileStreamer implements ColumnSource {
     const src = this;
     this.walk = new World({ N: this.N, levels: [1], get version() { return src.version; }, columns: (k) => this.columns(k) }, meta);
     // (the world's edits as the page's client sees them: SimClient.model, handed by the app). A node that changed is
-    // meshed again where it is here (sync); the view's digest is each 1 m tile's position, its scratch its node's
-    model.attach({ name: 'mesh-1m',
+    // meshed again where it is here (sync), and so is every coarse node over it; the view's digest is each tile's
+    // position, its scratch the model's of its node
+    model.attach({ name: 'meshes',
       update: (c) => {
-        for (const [tx, ty] of c.nodes) this.sync(tx, ty);
-        for (const [tx, ty] of c.logged ?? []) this.sync(tx, ty);
+        for (const [tx, ty] of [...c.nodes, ...(c.logged ?? [])]) {
+          this.sync(tx, ty);
+          for (const s of this.levels) {
+            if (s === 1) continue;
+            const [x0, y0, x1, y1] = coarseOver(this.N, s, tx, ty);
+            for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const n = this.nodes.get(this.key(s, x, y)); if (n) this.syncCoarse(n); }
+          }
+        }
       },
       digest: () => this.positions((n) => n.seq ?? 0),
-      scratch: () => this.positions((n) => model.nodeSeq(n.tx, n.ty)) });
+      scratch: () => this.positions((n) => this.want(n)) });
   }
 
-  // the 1 m tiles in, each with a position (digest, scratch)
+  // the tiles in, each with a position (digest, scratch)
   private positions(at: (n: TileNode) => number) {
     const out: string[] = [];
-    for (const n of this.nodes.values()) if (n.s === 1 && n.state === 'ready' && !n.empty) out.push(`${n.key}@${at(n)}`);
+    for (const n of this.nodes.values()) if (n.state === 'ready' && !n.empty) out.push(`${n.key}@${at(n)}`);
     return out.sort().join(' ');
   }
+
+  // the log position node n is to show
+  private want(n: TileNode) { return n.s === 1 ? this.model.nodeSeq(n.tx, n.ty) : this.model.coarseSeq(n.s, n.tx, n.ty); }
 
   columns(key: string) { return this.nodes.get(key)?.data; }
 
@@ -387,7 +398,7 @@ export class TileStreamer implements ColumnSource {
       const job = this.take();
       if (job.state !== 'queued') continue;
       const n = job.node, p = this.workerFor(n, job.redo);
-      if (n.s === 1) n.worker = p;
+      n.worker = p;
       p.busy++; this.inflight++;
       job.state = 'loading';
       this.forward(p);
@@ -400,7 +411,8 @@ export class TileStreamer implements ColumnSource {
   // once for the base and the foliage tile)
   private workerFor(n: TileNode, redo: boolean) {
     const least = this.pool.reduce((a, b) => (a.busy <= b.busy ? a : b));
-    if (n.s !== 1) return least;
+    // (a coarse node's redo where the patches of the edits under it are kept)
+    if (n.s !== 1) return redo && n.worker && this.pool.includes(n.worker) ? n.worker : least;
     const sib = this.nodes.get(n.foliage ? this.key(1, n.tx, n.ty) : `f/${n.tx}_${n.ty}`);
     const w = n.worker ?? sib?.worker;
     return w && this.pool.includes(w) && (redo || w.busy <= least.busy + 1) ? w : least;
@@ -423,7 +435,7 @@ export class TileStreamer implements ColumnSource {
     // A redo in sections (sections.ts): a base alone, or a foliage tile with its base's cover; each from the job the
     // tile shows the sections of (the worker's memo: what changed since; none, every section)
     const b = n.foliage ? this.nodes.get(this.key(1, n.tx, n.ty)) : n;
-    const sections = j.redo && (n.foliage ? j.cover : !this.nodes.has(`f/${n.tx}_${n.ty}`));
+    const sections = j.redo && n.s === 1 && (n.foliage ? j.cover : !this.nodes.has(`f/${n.tx}_${n.ty}`));
     const from = sections && n.sec && !(n.secCovered ?? false) ? n.seq ?? null : null;
     const coverFrom = sections && j.cover && b?.sec && b.secCovered ? b.seq ?? null : null;
     return { type: 'job', req, tx: n.tx, ty: n.ty, foliage: n.foliage, sections, from, coverFrom,
@@ -442,7 +454,7 @@ export class TileStreamer implements ColumnSource {
       else if (m.data && !n.data) {
         this.setData(n, m.data);
         // (data of another position than its mesh: both again, at the node's now)
-        if (n.s === 1 && m.seq !== n.seq) { n.seq = -1; this.sync(n.tx, n.ty); }
+        if (m.seq !== n.seq) { n.seq = -1; this.resync(n); }
       }
       job?.resolve();
     } else if (n && m.type === 'error') {
@@ -465,11 +477,11 @@ export class TileStreamer implements ColumnSource {
       n.cover = m.base?.quads ? this.makeGeometry(m.base) : undefined;
       if (m.data) this.setData(n, m.data);
       if (m.fields) n.fields = m.fields;
-      if (n.s === 1) n.seq = m.seq;
+      n.seq = m.seq;
       n.state = 'ready';
       if (re) this.recover(n);
       // (the node changed while it was on its way: again, in place)
-      if (n.s === 1) this.sync(n.tx, n.ty);
+      this.resync(n);
       n.job.resolve();
     }
     this.pump();
@@ -479,6 +491,15 @@ export class TileStreamer implements ColumnSource {
   // another. Where the foliage's cover is the base's mesh, the foliage's job meshes both (the base's plain mesh would
   // be replaced by the cover at once: a whole node's meshing saved per edit, ADR 0003). One redo of a tile at a time;
   // its reply asks again
+  private resync(n: TileNode) { if (n.s === 1) this.sync(n.tx, n.ty); else this.syncCoarse(n); }
+
+  // a coarse node meshed again whole at its position now if it shows another (one redo at a time)
+  private syncCoarse(n: TileNode) {
+    if (n.state !== 'ready' || n.empty || n.remesh || n.redo) return;
+    const want = this.want(n);
+    if (n.failed !== want && n.seq !== want) this.redo(n, false);
+  }
+
   private sync(tx: number, ty: number) {
     const b = this.nodes.get(this.key(1, tx, ty)), f = this.nodes.get(`f/${tx}_${ty}`), want = this.model.nodeSeq(tx, ty);
     const due = (n: TileNode | undefined): n is TileNode => !!n && n.state === 'ready' && !n.empty && !n.remesh && n.failed !== want;
@@ -503,7 +524,7 @@ export class TileStreamer implements ColumnSource {
     const b = n.foliage ? this.nodes.get(this.key(1, n.tx, n.ty)) : undefined;
     if (m.type === 'error') {
       console.warn(m.error);
-      n.failed = this.model.nodeSeq(n.tx, n.ty);
+      n.failed = this.want(n);
       if (job.cover && b) b.failed = n.failed;
     } else {
       if (m.sec) this.applySections(n, m.sec, false);
@@ -536,7 +557,7 @@ export class TileStreamer implements ColumnSource {
         if (m.data && (b.keep || b.data)) this.setData(b, m.data);
       }
     }
-    this.sync(n.tx, n.ty);
+    this.resync(n);
     job.resolve();
   }
 

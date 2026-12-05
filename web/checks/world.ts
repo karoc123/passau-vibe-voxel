@@ -58,6 +58,8 @@ export interface WorldSpec {
   surface?: (x: number, z: number) => Surface; // the ground's top voxel (default road)
   groundCap?: (x: number, z: number) => number; // the ground surface at each grid corner
   boxes?: Box[];
+  // the foliage tiles' boxes (crowns: mat leaf), each its own run, bottom up
+  foliage?: Box[];
   // rooms (scripts/interiors.py): the voids recorded in the node files' room section, mat the fill (what stood there);
   // their voxels must hold no box
   rooms?: Box[];
@@ -91,7 +93,7 @@ function tile(spec: WorldSpec, tx: number, ty: number, foliage: boolean) {
   const [W, D] = spec.size, rooms: number[] = [], caps: number[][] = [], cap = spec.groundCap;
   const { ground, counts, runs } = columnTile(TILE_N, W, D, tx, ty, (x, z, c, X, Z) => {
     const g = Math.max(1, Math.round(spec.ground(x, z)));
-    if (foliage) return { g, runs: [] };
+    if (foliage) return { g, runs: (spec.foliage ?? []).filter((b) => x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1).sort((a, b) => a.y0 - b.y0).map((b): Run => [b.y0, b.y1 - b.y0, IDS[b.mat]]) };
     if (cap) {
       const corners = [[X, Z], [X + 1, Z], [X + 1, Z + 1], [X, Z + 1]].map(([a, b]) =>
         Math.max(g * 64 - 60, Math.min(g * 64 + 60, Math.round(cap(a, b) * 64))));
@@ -122,7 +124,7 @@ export async function makeWorld(spec: WorldSpec): Promise<TestWorld> {
   const [W, D] = spec.size, nx = Math.ceil(W / TILE_N), nz = Math.ceil(D / TILE_N), files = new Map<string, Uint8Array>();
   let H = 0;
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) H = Math.max(H, spec.ground(x, z));
-  for (const b of spec.boxes ?? []) H = Math.max(H, b.y1);
+  for (const b of [...(spec.boxes ?? []), ...(spec.foliage ?? [])]) H = Math.max(H, b.y1);
   for (let ty = 0; ty < nz; ty++) for (let tx = 0; tx < nx; tx++) for (const f of [false, true])
     files.set(`data/tiles/${f ? '1f' : '1'}/${tx}_${ty}.bin`, await gzip(tile(spec, tx, ty, f)));
   const meta = { W, D, H, base: 0, theta_deg: 0, tiles: { N: TILE_N, levels: [], tris: { 1: [], '1f': [], '1c': [] } },
