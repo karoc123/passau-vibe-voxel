@@ -7,6 +7,7 @@
 // rails (below).
 // usage (in web/): node tools/road-headroom.mjs [-v]; prints PASS lines, or FAIL and exit 1
 import fs from 'node:fs';
+import * as THREE from 'three';
 import { DATA, nodeWorld, readMeta, realTile, trafficRoads, load } from './real-city.mjs';
 
 const verbose = process.argv.includes('-v');
@@ -90,15 +91,93 @@ for (const [name, ways] of Object.entries(UNDER)) {
   check(mine.size > 0 && under_ > 0 && lowAt.length === 0, `${name}: ${mine.size} roads of the traffic (ways ${ways.join(', ')}), ${n} m, ${under_} m of it under something, `
     + `${HEAD} m free all along${lowAt.length ? ` -- low at ${lowAt.slice(0, 6).join('; ')}` : ''}`);
 }
-// The trains (traffic.json's tracks, sim/coaches.ts): every metre of every track stands on drawn rail -- a rail voxel
-// within RAIL_NEAR m, at the track's level -- on the built map, with COACH_UP m free over it; and every coach the
-// timetable draws over three headways, every half second, has its middle on a track (within ON_TRACK m). (Trains ran
-// through the town along the straight beyond a track's end, at a station on the map and at the portals of the
-// Passauer Tunnel; the tunnel's north portal stood shut under the house OSM maps over it.)
+// The trains (traffic.json's tracks, sim/coaches.ts): every metre of every track stands on drawn rail -- a rail as
+// streets.ts lays lines.json's tracks (every node they pass laid), or a rail voxel in a tunnel (scripts/tunnels.py),
+// within RAIL_NEAR m, at the track's level (a track on a bridge: on its deck, not on the ground under it) -- on the
+// built map, with COACH_UP m free over it; and every coach the timetable draws over three headways, every half second,
+// has its middle on a track (within ON_TRACK m). (Trains ran through the town along the straight beyond a track's end,
+// at a station on the map and at the portals of the Passauer Tunnel; the tunnel's north portal stood shut under the
+// house OSM maps over it.) The lines as drawn: the rails' tops RAIL_H over the ground or the deck under them, a pitch's
+// line flat on its ground in a plain entry (the ground's snow, not a road's slush), and the station's node, its tracks
+// and streets, in one draw call of at most STATION_TRIS triangles.
 {
-  const RAIL_NEAR = 3, COACH_UP = 4, ON_TRACK = 1.5, STEP = 0.5;
+  const RAIL_NEAR = 3, COACH_UP = 4, ON_TRACK = 1.5, STEP = 0.5, STATION_TRIS = 10000;
   const { unpackTraffic } = await load('sim/traffic-pack.ts'), { Timetable } = await load('sim/coaches.ts');
-  const { W, src } = await nodeWorld();
+  const { W, src } = await nodeWorld(), meta = readMeta();
+  const { Streets, RAIL_H, PITCH_LIFT } = await load('streets.ts'), { makeUniforms } = await load('voxelMaterial.ts');
+  const { MAT, roadFace } = await load('core/materials.ts');
+  const read = (f) => JSON.parse(fs.readFileSync(`${DATA}${f}`, 'utf8'));
+  const S = new Streets(new THREE.Scene(), read('streets.json'), { meta, N, world: W, nodes: new Map(), columns: (k) => src.columns(k) },
+    { get: () => null }, makeUniforms(meta), read('lines.json'));
+  for (const k of S.linesIn.keys()) { const [tx, ty] = k.split('_').map(Number); if (src.columns(`1/${k}`)) S.lay(k, tx, ty, S.deps(tx, ty), null); }
+  // the rails' tops as segments [ax, ar, atop, bx, br, btop] in 4 m cells; the pitches' lines' faces [x, r, z] (their middles)
+  const railId = S.pal.rail, plineId = S.pal.pline, bars = [], railGrid = new Map(), lineMids = [];
+  const rc = (x, r) => Math.floor(x / 4) * 65536 + Math.floor(r / 4);
+  let stationTris = -1, stationDraws = 0;
+  const [stx, sty] = (({ x, y }) => [x, y])(meta.labels.find((l) => l.name === 'Passau Hauptbahnhof') ?? { x: NaN, y: NaN });
+  for (const [k, c] of S.chunks) {
+    if (!c.mesh) continue;
+    const g = c.mesh.geometry, p = g.attributes.position.array, a = g.attributes.vattr.array, pl = g.attributes.vpal.array;
+    if (k === `${Math.floor(stx / N)}_${Math.floor(sty / N)}`) { stationTris = p.length / 9; stationDraws++; }
+    for (let v = 0; v < pl.length; v += 6) {
+      if (a[v * 4] !== 5) continue;
+      const P = (j) => [p[(v + j) * 3], p[(v + j) * 3 + 2], p[(v + j) * 3 + 1]], q = [P(0), P(1), P(2), P(5)];
+      if (pl[v] === railId) {
+        const b = [(q[0][0] + q[3][0]) / 2, (q[0][1] + q[3][1]) / 2, (q[0][2] + q[3][2]) / 2, (q[1][0] + q[2][0]) / 2, (q[1][1] + q[2][1]) / 2, (q[1][2] + q[2][2]) / 2];
+        for (let x = Math.floor(Math.min(b[0], b[3]) / 4); x <= Math.floor(Math.max(b[0], b[3]) / 4); x++)
+          for (let r = Math.floor(Math.min(b[1], b[4]) / 4); r <= Math.floor(Math.max(b[1], b[4]) / 4); r++) {
+            const key = x * 65536 + r;
+            (railGrid.get(key) ?? railGrid.set(key, []).get(key)).push(bars.length);
+          }
+        bars.push(b);
+      } else if (pl[v] === plineId) {
+        lineMids.push([0, 1, 2].map((i) => q.reduce((t, e) => t + e[i], 0) / 4));
+      }
+    }
+  }
+  // the ground under the drawn rail nearest (x, r) within d m: [its distance, the rail's ground there], null none;
+  // ok(ground): only a rail whose ground passes
+  const railAt = (x, r, d, ok = () => true) => {
+    let best = null;
+    for (let dx = -1; dx <= 1; dx++) for (let dr = -1; dr <= 1; dr++) for (const i of railGrid.get(rc(x, r) + dx * 65536 + dr) ?? []) {
+      const b = bars[i], ux = b[3] - b[0], ur = b[4] - b[1], L2 = ux * ux + ur * ur || 1;
+      const t = Math.max(0, Math.min(1, ((x - b[0]) * ux + (r - b[1]) * ur) / L2)), e = Math.hypot(x - b[0] - t * ux, r - b[1] - t * ur);
+      const g = b[2] + (b[5] - b[2]) * t - RAIL_H;
+      if (e <= d && (!best || e < best[0]) && ok(g)) best = [e, g];
+    }
+    return best;
+  };
+  // every rail's middle: its top RAIL_H over the ground, or over the deck there (5 cm: its pieces are straight)
+  let off_ = 0;
+  for (const b of bars) {
+    const x = (b[0] + b[3]) / 2, r = (b[1] + b[4]) / 2, h = (b[2] + b[5]) / 2 - RAIL_H, d = W.deckTop(x, r);
+    if (Math.abs(h - W.groundAt(x, r)) > 0.05 && (d === null || Math.abs(h - d) > 0.05)) off_++;
+  }
+  check(bars.length > 1000 && off_ === 0, `the tracks' rails: ${bars.length} pieces, each with its top ${RAIL_H} m over the ground or the deck under it${off_ ? ` -- ${off_} not` : ''}`);
+  // the tracks on a bridge (lines.json deck), every 5 m where a deck stands 2 m or more over the ground: a rail within
+  // 1 m on it, over the ground by 1 m and more (beside the centreline the deck's top may be a voxel higher or lower)
+  let onDeck = 0;
+  const below = [], bridgeCells = new Set();
+  for (const q of read('lines.json').lines) {
+    if (q[0] !== 2) continue;
+    let x = q[1] / 100, r = q[2] / 100;
+    for (let j = 3; j + 1 < q.length; j += 2) {
+      const dx = q[j] / 100, dr = q[j + 1] / 100, L = Math.hypot(dx, dr);
+      for (let s = 0; s < L; s += 1) bridgeCells.add(rc(x + dx * s / L, r + dr * s / L));
+      for (let s = 0; s < L; s += 5) {
+        const px = x + dx * s / L, pr = r + dr * s / L, d = W.hasColumn(px, pr) ? W.deckTop(px, pr) : null;
+        if (d === null || d - W.groundAt(px, pr) < 2) continue;
+        const near = railAt(px, pr, 1);
+        if (near && near[1] > W.groundAt(px, pr) + 1) onDeck++; else below.push(`${px.toFixed(0)},${pr.toFixed(0)}`);
+      }
+      x += dx; r += dr;
+    }
+  }
+  check(onDeck > 20 && !below.length, `tracks on bridges: ${onDeck} points every 5 m, their rails on the deck, not the ground under it${below.length ? ` -- ${below.length} not, at ${below.slice(0, 6).join('; ')}` : ''}`);
+  const notFlat = lineMids.filter(([x, r, z]) => Math.abs(z - PITCH_LIFT - W.groundAt(x, r)) > 0.04).length;
+  const plain = meta.palette[plineId][3] === MAT.SOLID && !roadFace(meta.palette[plineId]) && railId > 0 && meta.palette[railId][3] === MAT.METAL;
+  check(lineMids.length > 500 && !notFlat && plain, `the pitches' lines: ${lineMids.length} pieces, each flat ${PITCH_LIFT} m over its ground (4 cm)${notFlat ? ` -- ${notFlat} not` : ''}, in a plain entry, no road's (the rails' metal)${plain ? '' : ' -- not'}`);
+  check(stationDraws === 1 && stationTris > 0 && stationTris <= STATION_TRIS, `the station's node (${Math.floor(stx / N)}_${Math.floor(sty / N)}): its tracks and streets ${stationTris} triangles in ${stationDraws} draw call`);
   const tracks = unpackTraffic(JSON.parse(fs.readFileSync(`${DATA}traffic.json`, 'utf8'))).trains ?? [];
   // the rail's palette ids (scripts/voxelize.py C["rail"]: #55575d, metal, on the palette's 4-step colours)
   const rail = new Set(readMeta().palette.flatMap((e, i) => (e[3] === 6 && Math.abs(e[0] - 0x55) <= 4 && Math.abs(e[1] - 0x57) <= 4 && Math.abs(e[2] - 0x5d) <= 4 ? [i] : [])));
@@ -111,11 +190,16 @@ for (const [name, ways] of Object.entries(UNDER)) {
   };
   // (the rail is the voxel under the track's level; between two of its points on a grade the level is in between)
   const onRail = (x, r, y) => {
+    if (railAt(x, r, RAIL_NEAR, (g) => g > y - 2.5 && g < y + 0.5)) return true;
     for (let z = Math.floor(y) - 2; z <= Math.ceil(y) - 1; z++) for (let dx = -RAIL_NEAR; dx <= RAIL_NEAR; dx++) for (let dr = -RAIL_NEAR; dr <= RAIL_NEAR; dr++) {
       if (dx * dx + dr * dr <= RAIL_NEAR * RAIL_NEAR && rail.has(idAt(x + dx, r + dr, z))) return true;
     }
     return false;
   };
+  // a bridge's track where the volume has no deck (the bridge not built: a stream's culvert under an embankment the
+  // terrain model dips at): the rail on the ground, the train at the track's level over it; counted, not failed
+  const unbuilt = (x, r, y) => bridgeCells.has(rc(x, r)) && W.deckTop(x, r) === null && railAt(x, r, RAIL_NEAR, (g) => g < y);
+  let gaps = 0;
   const off = [], grid = new Map(), cell = (x, z) => Math.floor(x / 2) * 65536 + Math.floor(z / 2), P = { x: 0, y: 0, z: 0 };
   let metres = 0;
   for (const [i, t] of tracks.entries()) {
@@ -126,13 +210,15 @@ for (const [name, ways] of Object.entries(UNDER)) {
       const k = cell(P.x, P.y);
       if (!grid.has(k)) grid.set(k, []);
       grid.get(k).push([P.x, P.y]);
-      const why = !W.inside(P.x, P.y) ? 'off the built map' : !onRail(P.x, P.y, P.z) ? 'no rail'
+      const rail_ = W.inside(P.x, P.y) && onRail(P.x, P.y, P.z), gap = !rail_ && W.inside(P.x, P.y) && unbuilt(P.x, P.y, P.z);
+      gaps += gap ? 1 : 0;
+      const why = !W.inside(P.x, P.y) ? 'off the built map' : !rail_ && !gap ? 'no rail'
         : W.blocked(P.x, P.y, Math.ceil(P.z), P.z + COACH_UP) ? 'no room' : null;
       if (why) off.push(`track ${i} at ${d} m, ${P.x.toFixed(0)},${P.y.toFixed(0)},${P.z.toFixed(0)}: ${why}`);
     }
   }
   if (verbose) for (const o of off) console.log(`  ${o}`);
-  check(tracks.length > 0 && !off.length, `trains: ${tracks.length} tracks, ${metres} m, every metre on a drawn rail (within ${RAIL_NEAR} m) on the built map with ${COACH_UP} m free over it`
+  check(tracks.length > 0 && !off.length, `trains: ${tracks.length} tracks, ${metres} m, every metre on a drawn rail (within ${RAIL_NEAR} m) on the built map with ${COACH_UP} m free over it (${gaps} m over a bridge the volume has no deck for)`
     + (off.length ? ` -- ${off.length} m not: ${off.slice(0, 6).join('; ')}` : ''));
   const table = new Timetable(tracks), away = [];
   let coaches = 0;

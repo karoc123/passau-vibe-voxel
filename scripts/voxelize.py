@@ -61,7 +61,8 @@ import tunnels
 import underpass
 import window
 from ways import HW, ROADS, SIDEWALK, sidewalk_sides, unlit, way_width  # (the widths ways are drawn at: shared with overrides.py)
-from ways import cells as _way_cells, layer_of, parse_len, underground
+from ways import cells as _way_cells, layer_of, on_bridge, parse_len, underground
+from lines import TRACKS, pitch_key  # (the tracks and pitches the viewer draws lines on: their beds and colours here)
 
 if __name__ == "__main__" and not os.environ.get("VOXEL_REGION"):  # the driver: region by region (scripts/regions.py)
     import regions
@@ -413,10 +414,6 @@ def rasters(ctx):
                      nd_mean=nd_mean, osm=osm, rgbsum=rgbsum)
 
 
-def on_bridge(t):
-    return t.get("bridge") not in (None, "no") or t.get("man_made") == "bridge"
-
-
 def carriageway_sanity(road_lines, sanity, surface, stage):
     """every carriageway's centreline (road_lines: (way id, line, its colour)) in its own colour: the build stops if a
     road has 6 m or more of it painted as pavement (a junction square, an area drawn over it, a pit filled over a road
@@ -464,8 +461,8 @@ def _bodies(ww, pool, pool0):
 
 
 def ground_classes(ctx):
-    """The ground's colours (gcol): land use, pitches, squares, car parks, ways and their areas, rails, water and
-    the rivers' levels, culverts; the bridge ways and their shapes for the decks."""
+    """The ground's colours (gcol): land use, pitches, squares, car parks, ways and their areas, the tracks' beds, water
+    and the rivers' levels, culverts; the bridge ways and their shapes for the decks."""
     (GCTX, SAG_SRC, cellcol, dtm, exg, g, lum, nd_max, nd_max_b, nd_mean, osm) = (
         ctx.GCTX, ctx.SAG_SRC, ctx.cellcol, ctx.dtm, ctx.exg, ctx.g, ctx.lum, ctx.nd_max, ctx.nd_max_b,
         ctx.nd_mean, ctx.osm)
@@ -482,17 +479,9 @@ def ground_classes(ctx):
             "wood": "track", "metal": "rail", "rubber": "cycle", "tartan": "cycle", "artificial_turf": "grass"}
 
     def _pitch_key(shape):
-        """a pitch's or a track's colour as the ortho sees it: red tartan, a blue court, green turf, white (an air hall) or
-        a grey or black hard court"""
-        rr_, cc_ = cells_of(shape)
-        if len(rr_) < 10:
-            return None
-        r_, g_, b_ = np.median(cellcol[rr_, cc_], axis=0)
-        return "tartan" if r_ > g_ + 18 and r_ > b_ + 25 else "court" if b_ > r_ + 25 else \
-            "grass" if (2 * g_ - r_ - b_) / (r_ + g_ + b_ + 1) > 0.03 else "paving" if r_ + g_ + b_ > 560 else "asphalt_l"
+        return pitch_key(cellcol, shape, D, W)
 
     containers, soft, hard = [], [], []
-    pitch_lines = []
 
     def _lawn(rr_, cc_):  # a lawn the ortho sees paved over (a pavement widened since) is paving
         return "paving2" if len(rr_) >= 30 and np.median(exg[rr_, cc_]) < 0 and np.median(lum[rr_, cc_]) > 120 else "grass"
@@ -517,10 +506,8 @@ def ground_classes(ctx):
             # surface tags disagree with it (a green turf pitch tagged tartan, red courts untagged)
             inner = geom.buffer(-1) if geom.area > 60 else geom
             key = _pitch_key(geom if inner.is_empty else inner)
-            if key:
+            if key:  # (its white lines are the viewer's, lines.py)
                 soft.append((geom, C[key]))
-                if t.get("leisure") == "pitch" and geom.area >= 150 and key != "paving":
-                    pitch_lines.append(geom.difference(geom.buffer(-1)))  # its white outline
                 continue
         if t.get("leisure") in LEISURE:
             soft.append((geom, C[SURF.get(t.get("surface"), LEISURE[t["leisure"]])]))
@@ -554,7 +541,6 @@ def ground_classes(ctx):
     burn(gcol, containers)
     burn(gcol, soft)
     burn(gcol, hard)
-    burn(gcol, [(l_, C["pline"]) for l_ in pitch_lines if not l_.is_empty])
     # a lawn island inside a car park (the stadium's) is drawn over it, not under
     _hard_u = _uu([h_ for h_, _ in hard]) if hard else None
     burn(gcol, [(g_, c_) for g_, c_ in soft if c_ in (C["grass"], C["grass2"]) and _hard_u is not None and g_.area < 20000
@@ -643,7 +629,6 @@ def ground_classes(ctx):
     note("ground under canopy drawn as soil (OSM silent):", int(_floor.sum()))
 
     foot_shapes, road_shapes, bridge_shapes, cycle_shapes, road_lines = [], [], [], [], []  # bridge ways are painted on the deck, not on the river below
-    bridge_rails = []  # (line, colour) the rails of tracks on bridges, drawn on the deck like those on the ground
     bridge_lines = []  # (line, half width, layer) of every way on a bridge: the deck's height profile is taken along them
     bridge_roads = []  # (line, width) of carriageways on bridges, for the inferred deck lamps
     bridge_road_polys = []  # the carriageways on bridges, where one is drawn on the ground (a ramp's embankment)
@@ -834,27 +819,22 @@ def ground_classes(ctx):
     carriageway_sanity(road_lines, SANITY, lambda r, c: gcol[r, c], "ground colours")
 
     # rails & trams (only open-air)
+    # (their rails and sleepers are the viewer's, lines.py; rail_m keeps where they run: no tree, no lamp, the traffic's
+    # track bed)
     rail_beds, rails = [], []
     for oid, t, line in osm.lines_with("railway"):
-        if underground(t) or t["railway"] not in ("rail", "tram", "light_rail", "subway"):
-            continue
-        if t["railway"] == "subway":
+        if underground(t) or t["railway"] not in TRACKS:
             continue
         tram = t["railway"] == "tram"
         if on_bridge(t):
             bridge_shapes.append((line.buffer(1.4 if tram else 1.9, cap_style="flat"), C["trambed" if tram else "ballast"], int(layer_of(t) or 1)))
             bridge_lines.append((line, 1.4 if tram else 1.9, int(layer_of(t) or 1), C["trambed" if tram else "ballast"]))
             bridge_ways.append((oid, t, line, 1.4 if tram else 1.9))
-            for off in (-0.72, 0.72):
-                try:
-                    bridge_rails.append((line.offset_curve(off), C["rail"]))
-                except Exception as exc:
-                    note(f"skipped bridge rail on OSM way {oid} at offset {off:+.2f} m: {exc!r}")
             continue
         rail_beds.append((line.buffer(1.4 if tram else 1.9, cap_style="flat"), C["trambed" if tram else "ballast"]))
         for off in (-0.72, 0.72):
             try:
-                rails.append((line.offset_curve(off), C["rail"]))
+                rails.append((line.offset_curve(off), 1))
             except Exception as exc:
                 note(f"skipped rail on OSM way {oid} at offset {off:+.2f} m: {exc!r}")
     burn(gcol, rail_beds)
@@ -863,7 +843,9 @@ def ground_classes(ctx):
     burn(_pf, [(geom, 1) for oid, typ, t, geom in osm.areas_with("railway", ("platform",)) if not underground(t)])
     gcol[(_pf > 0) & (road_mask == 0)] = C["platform"]
     explicit[_pf > 0] = 1
-    burn(gcol, rails, all_touched=True)
+    rail_m = np.zeros((D, W), np.uint8)
+    burn(rail_m, rails, all_touched=True)
+    rail_m, _rail_g = rail_m > 0, gcol.copy()  # (a cell a later pass paints over, a crossing's, is no longer the track's)
 
     # water
     water = [(geom, C["granite_d"] if t.get("fountain") == "splash_pad" else C["water"]) for oid, typ, t, geom in osm.areas
@@ -1080,13 +1062,14 @@ def ground_classes(ctx):
     note("zebra crossings:", n_cross)
     airfields.paint(gcol, explicit, C)  # (the airfields' strips, aprons and ways: over whatever OSM drew there)
 
+    rail_m &= gcol == _rail_g
     vars(ctx).update(RIVER_LV=RIVER_LV, SANITY=SANITY, TN=TN, core_slice=core_slice,
                      water_overrides=water_overrides,
-                     bridge_lines=bridge_lines, bridge_rails=bridge_rails, bridge_road_polys=bridge_road_polys,
+                     bridge_lines=bridge_lines, bridge_road_polys=bridge_road_polys,
                      bridge_roads=bridge_roads, bridge_shapes=bridge_shapes, bridge_ways=bridge_ways,
                      cycle_shapes=cycle_shapes, explicit=explicit, foot_shapes=foot_shapes, gcol=gcol,
                      is_road=is_road, lit_ground_ways=lit_ground_ways, parking_mask=parking_mask,
-                     rail_beds=rail_beds, rails=rails, road_lines=road_lines, splash_pads=splash_pads, tn=tn,
+                     rail_beds=rail_beds, rail_m=rail_m, road_lines=road_lines, splash_pads=splash_pads, tn=tn,
                      tn_cover=tn_cover)
 
 
@@ -2455,9 +2438,9 @@ def natural_ground(ctx):
 def vegetation(ctx):
     """The trees (the laser's canopy, OSM's and the register's trees): trunks, crowns, branches; trees.json's
     records."""
-    (H, bmask, cellcol, exg, feats, g, gcol, is_road, lum, nd_mean, osm, rgbsum, topi, vol) = (
+    (H, bmask, cellcol, exg, feats, g, gcol, is_road, lum, nd_mean, osm, rail_m, rgbsum, topi, vol) = (
         ctx.H, ctx.bmask, ctx.cellcol, ctx.exg, ctx.feats, ctx.g, ctx.gcol, ctx.is_road, ctx.lum, ctx.nd_mean,
-        ctx.osm, ctx.rgbsum, ctx.topi, ctx.vol)
+        ctx.osm, ctx.rail_m, ctx.rgbsum, ctx.topi, ctx.vol)
     # ---------------------------------------------------------------- vegetation (LiDAR canopy + OSM trees)
     trees = [(oid, t, p) for oid, t, p in osm.nodes if t.get("natural") == "tree"]
     # every known tree (scripts/trees.py: OSM's tree nodes and the Bavarian single-tree register of the 2024 flight)
@@ -2583,7 +2566,7 @@ def vegetation(ctx):
     trunk_at = np.zeros((D, W), bool)
     # where a trunk may stand: never on a carriageway, rails, tram bed or in the water; a trunk placed only from the canopy
     # (no tree known there) also not on paths and squares -- it would stand in the walkers' way -- but on soft ground
-    _hard = np.isin(gcol, [C[k] for k in ("water", "asphalt", "asphalt_l", "rail", "trambed", "ballast", "cycle", "parking")]) | is_road
+    _hard = np.isin(gcol, [C[k] for k in ("water", "asphalt", "asphalt_l", "trambed", "ballast", "cycle", "parking")]) | is_road | rail_m
     trunk_ok_db = ~_hard
     trunk_ok_peak = np.isin(gcol, [C[k] for k in ("grass", "grass2", "garden", "scrub", "dirt", "dirt2", "fresh", "bare", "soil",
                                                    "flower", "flower2", "gravel")]) & ~is_road
@@ -3199,10 +3182,10 @@ def _knn(pts, q, k):
 def furniture(ctx):
     """Fountains, planted beds and street furniture (lamps, benches, shelters, flagpoles); the lamps by the bridge
     ways wait for the decks (bridges, piers_vehicles)."""
-    (bmask, bridge_shapes, cycle_shapes, foot_shapes, g, gcol, grave_stones, is_road, lit_ground_ways, osm, splash_pads,
-     vol) = (
+    (bmask, bridge_shapes, cycle_shapes, foot_shapes, g, gcol, grave_stones, is_road, lit_ground_ways, osm, rail_m,
+     splash_pads, vol) = (
         ctx.bmask, ctx.bridge_shapes, ctx.cycle_shapes, ctx.foot_shapes, ctx.g, ctx.gcol, ctx.grave_stones, ctx.is_road,
-        ctx.lit_ground_ways, ctx.osm, ctx.splash_pads, ctx.vol)
+        ctx.lit_ground_ways, ctx.osm, ctx.rail_m, ctx.splash_pads, ctx.vol)
     # ---------------------------------------------------------------- fountains
     # A flat walk-on fountain (OSM fountain=splash_pad): dark speckled granite cut into irregular
     # polygons, darker shard inlays, flush with the paving, slot drain round the edge, jets from steel rings ~2 m apart.
@@ -3267,7 +3250,7 @@ def furniture(ctx):
     # a post stands beside the carriageway and the tracks, not in them: OSM's lamp nodes sit on the kerb line, and 89 of
     # them fell a metre or two inside the road as drawn (cars drove through the poles); such a post takes the nearest
     # cell off the road within 4 m, and one deeper in (a lamp hung over the street) gets no pole
-    _driven = is_road | np.isin(gcol, [C["trambed"], C["rail"], C["ballast"]])
+    _driven = is_road | rail_m | np.isin(gcol, [C["trambed"], C["ballast"]])
     kerb_near = ndimage.distance_transform_edt(_driven, return_indices=True)
 
     # a lamp node by a bridge way (within 3 m: OSM's lamp nodes sit on the kerb line) waits for the deck (below): it
@@ -3390,12 +3373,12 @@ def furniture(ctx):
 def bridges(ctx):
     """The bridges' decks and the ground at their ends (ground.py's decks passes): what stands on a lifted bridgehead
     (the lamps, the trees, the fountain jets) rises with it."""
-    (GCTX, H, RIVER_LV, bmask, bridge_lines, bridge_rails, bridge_road_polys, bridge_shapes, bridge_ways, dsm,
-     dsm_mean, dtm, exg, explicit, g, gcol, is_road, jets, lamps, nd_mean, osm, rails, topi,
+    (GCTX, H, RIVER_LV, bmask, bridge_lines, bridge_road_polys, bridge_shapes, bridge_ways, dsm,
+     dsm_mean, dtm, exg, explicit, g, gcol, is_road, jets, lamps, nd_mean, osm, topi,
      tree_of_record, veg, vol) = (
-        ctx.GCTX, ctx.H, ctx.RIVER_LV, ctx.bmask, ctx.bridge_lines, ctx.bridge_rails, ctx.bridge_road_polys,
+        ctx.GCTX, ctx.H, ctx.RIVER_LV, ctx.bmask, ctx.bridge_lines, ctx.bridge_road_polys,
         ctx.bridge_shapes, ctx.bridge_ways, ctx.dsm, ctx.dsm_mean, ctx.dtm, ctx.exg, ctx.explicit, ctx.g, ctx.gcol,
-        ctx.is_road, ctx.jets, ctx.lamps, ctx.nd_mean, ctx.osm, ctx.rails, ctx.topi,
+        ctx.is_road, ctx.jets, ctx.lamps, ctx.nd_mean, ctx.osm, ctx.topi,
         ctx.tree_of_record, ctx.veg, ctx.vol)
     # bridges / decks: over the rail cut (DTM drops below them) and the rivers. The deck follows the bridge ways
     # (bridge=yes roads, paths, tracks buffered to their width; man_made=bridge areas only near them). Its top takes the
@@ -3679,17 +3662,13 @@ def bridges(ctx):
         vol[_z, _rr[_k], _cr[_k]] = 0
         n_rim += int(_k.sum())
     note("leaves off the water beside the decks:", n_rim)
-    # a railway bridge carries its track across: the rails on the ballast, and ballast (not the grey road deck) between
-    # tracks and to the deck edges -- the rail bridge read as a road with a step where the track left the embankment
+    # a railway bridge carries its track across: ballast (not the grey road deck) between tracks and to the deck edges --
+    # the rail bridge read as a road with a step where the track left the embankment (its rails are the viewer's)
     _way = (deck_col > 0) & (deck_col != C["deck"])
     _dw, (_iw, _jw) = ndimage.distance_transform_edt(~_way, return_indices=True)
     _fill = deck & (deck_col == C["deck"]) & (deck_col[_iw, _jw] == C["ballast"]) & (_dw <= 4)
     deck_col[_fill] = C["ballast"]
-    _rl = np.zeros((D, W), np.uint16)
-    burn(_rl, bridge_rails + rails, all_touched=True)  # (the ground track's too: the deck runs on over the abutments)
-    _on = deck & (_rl > 0) & np.isin(deck_col, [C["ballast"], C["trambed"]])  # rails lie on a track bed, a tram's too
-    deck_col[_on] = _rl[_on]
-    note("rail decks: ballast fill", int(_fill.sum()), "rail cells", int(_on.sum()))
+    note("rail decks: ballast fill", int(_fill.sum()))
     # the slab's lowest voxel under each deck cell (-1: no deck), the tunnels' and the build's checks' too
     deck_lo = np.where(deck, ground.deck_underside(zt_, g, GCTX.corridor_clear), -1)
     rr, cc = np.nonzero(deck)
@@ -3735,7 +3714,7 @@ def piers_vehicles(ctx):
     # bridge: ways.unlit, as the streets' lamps). A kerb is
     # deck that carries no way of its own, with no carriageway or track within 4 m beyond it: the inner side of a
     # carriageway with tram tracks beside it has none, and its lamps stood in the trams' way
-    _bed = np.isin(deck_col, [C["asphalt"], C["mark"], C["trambed"], C["ballast"], C["rail"]])
+    _bed = np.isin(deck_col, [C["asphalt"], C["mark"], C["trambed"], C["ballast"]])
     # OSM's lamps by the bridge ways (street furniture above) stand on the deck's top: on the nearest deck cell off the
     # carriageway and the tracks within 4 m of the node, else on the deck cell nearest the kerb (the edge of a deck that
     # is carriageway from edge to edge). One as near a way on the ground as the bridge way (by a street under the bridge)
@@ -4091,7 +4070,7 @@ def qa_lists(ctx):
     # drivable-surface mask (1 = carriageway/road area, 2 = rails / track bed): regions.py writes it as qa_roadmask.bin.gz
     qa = np.zeros((D, W), np.uint8)
     qa[is_road] = 1
-    qa[np.isin(gcol, [C["trambed"], C["rail"]])] = 2
+    qa[(gcol == C["trambed"]) | ctx.rail_m] = 2
     CORE_OUT["qa"] = qa
     # what traffic.py drives on (regions.py runs it over the map): vehicles on a bridge way take the deck under them, or
     # the nearest deck cell within 2 m (a way's centreline can run just off the deck)
