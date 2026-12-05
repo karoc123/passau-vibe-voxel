@@ -42,7 +42,10 @@ terrain model runs over the library's podium 3-6 m over the car park's floor, so
 plan() gives the ways bored (and the covered passages carved) besides its plan, for underpass.py (which leaves them)
 and traffic.py; build() gives a Bored: `floor`, the driving or walking level (z of the first free voxel) of every
 bored cell, -1 elsewhere, for traffic.py (cars and walkers go through, not over the hill), and `lowered`, (r, c) ->
-the hill's surface over a bored column whose ground it lowered to the bore's floor (surface()).
+the hill's surface over a bored column whose ground it lowered to the bore's floor (surface()), and `room`, the clear
+room of every bore, cut, passage and building passage ([z0, z1) per cell, (2, D, W); z1 <= z0: none): decided here once,
+for every step after the carving to leave empty (the walls and portals of the others, debris.support_floating) and for
+voxelize.py's check that it is.
 """
 from collections import namedtuple
 
@@ -59,7 +62,19 @@ COVER = 2  # metres of ground over the crown that make a bore, not a cut
 CLEAR = dict(road=4, rail=5)
 LOW = 3
 Covered = namedtuple("Covered", "kind half clear room")
-Bored = namedtuple("Bored", "floor lowered")
+Bored = namedtuple("Bored", "floor lowered room")
+
+
+def _keep(res, r, c, z0, z1):
+    """the clear room of res (a Bored) at (r, c) grown to hold [z0, z1)"""
+    if z1 <= z0:
+        return
+    a, b = int(res.room[0, r, c]), int(res.room[1, r, c])
+    res.room[0, r, c], res.room[1, r, c] = (min(a, z0), max(b, z1)) if b > a else (z0, z1)
+
+
+def _empty(D, W):
+    return Bored(np.full((D, W), -1, np.int16), {}, np.zeros((2, D, W), np.int16))
 
 
 def _profile(t):
@@ -316,7 +331,7 @@ def build(vol, g, pal, C, stone, note, tunnels, deck_lo=None, bmask=None):
     road where the approach is cut open, and to the floor under a bore or a covered passage; a Bored (its lowered keeps
     the surface over it)"""
     D, W = g.shape
-    bored = Bored(np.full((D, W), -1, np.int16), {})
+    bored = _empty(D, W)
     lining = C["concrete"]  # (an existing entry: a new one would renumber every later palette colour)
     stone = np.asarray(stone, vol.dtype)
     from aoi import C0, R0  # (the project grid's rows and columns: the same stones in every region)
@@ -339,6 +354,7 @@ def _bore(vol, g, C, note, tunnels, lining, masonry, res):
     floor = {}  # (r, c) -> (z, palette id): the road's (or the path's) surface voxel
     wall = {}  # (r, c) -> [z0, z1, hole0, hole1): portal wall from z0 to z1 round the arch's hole
     bore = {}  # (r, c) -> in the bored stretch (a pale lining) or not (the cut and the portal: masonry)
+    room = {}  # (r, c) -> [z0, z1): the room a vehicle or a walker needs, of every way: no portal wall stands in it
     lamps = []
 
     def add(r, c, z0, z1):
@@ -364,6 +380,9 @@ def _bore(vol, g, C, note, tunnels, lining, masonry, res):
                 wall[(r, c)] = (min(z, int(g0[r, c])) - 1, z + int(round(hc)) + 2) + hole
             if d_ > hb:
                 continue
+            if bored or front or 0 <= s_ <= L:
+                o = room.get((r, c))
+                room[(r, c)] = (min(z, o[0]), max(z + h_, o[1])) if o else (z, z + h_)
             if bored or front:
                 add(r, c, z, z + h_)
             elif 0 <= s_ <= L:  # the approach under the slope: cut open to the sky
@@ -380,15 +399,23 @@ def _bore(vol, g, C, note, tunnels, lining, masonry, res):
             n_c += 1
         note(f"tunnel {t.get('name') or oid} ({oid}, {t.get('highway')}): {L:.0f} m, road level {z0} -> {z1}, "
              f"bored {sp0:.1f}-{sp1:.1f} m along it, {n_c} columns")
-    # the portal walls: masonry from the ground to 2 m over the crown, the arch open
+    # the portal walls: masonry from the ground to 2 m over the crown, the arch open -- and so is every other way's
+    # room (a footway's tube beside the road's: its portal wall stood in the road's tube, pillars in the Angerstrasse,
+    # way 27662505)
     n_w = 0
     for (r, c), (zb, zt, h0, h1) in wall.items():
+        k0, k1 = room.get((r, c), (0, 0))
         for z in range(max(zb, 0), min(zt, H)):
-            if not h0 <= z < h1:
+            if not (h0 <= z < h1 or k0 <= z < k1):
                 vol[z, r, c] = masonry(z, r, c)
                 n_w += 1
         if (r, c) in clear:  # (over the arch the wall stands, not the open cut)
-            clear[(r, c)] = (clear[(r, c)][0], h1) if h1 > h0 else (0, 0)
+            a, b = (h0, h1) if h1 > h0 else (0, 0)
+            if k1 > k0:
+                a, b = (min(a, k0), max(b, k1)) if b > a else (k0, k1)
+            clear[(r, c)] = (clear[(r, c)][0], b) if b > a else (0, 0)
+    for (r, c), (z0, z1) in room.items():
+        _keep(res, r, c, z0, z1)
     for (r, c), (z0, z1) in clear.items():
         vol[z0:min(z1, H), r, c] = 0
         if not bore[(r, c)] and (r, c) not in wall and z1 >= g0[r, c]:
@@ -479,17 +506,20 @@ def _cover(vol, g, C, note, covered, lining, masonry, res, deck_lo=None, bmask=N
                         vol[z + h, r, c] = lining
                     clr[(r, c)] = (z, z + h, True)
                     lo_h = min(lo_h, h)
+                    _keep(res, r, c, z, z + h)
                 if t_ > z and z + h < t_:  # (the street over it: none where the passage goes up to a deck)
                     res.lowered[(r, c)] = t_
             elif t_ > z:  # the approach: cut open
                 vol[z:min(t_, H), r, c] = 0
                 clr[(r, c)] = (z, t_, False)
                 n_cut += 1
+                _keep(res, r, c, z, z + clear)
             # (a building on the bed out from under the street, or on a slab the passage leaves under the clearance:
             # OSM maps one over the portal)
             if carved < clear and bmask is not None and bmask[r, c] and vol[z:z + clear, r, c].any():
                 vol[z:z + clear, r, c] = 0
                 n_bld += 1
+                _keep(res, r, c, z, z + clear)
                 if res.lowered.get((r, c), H) <= z + clear:  # (no street over it left: the building's)
                     del res.lowered[(r, c)]
             lo = max(min(t_, z) - 1, 0)  # (a floor over a dip: soil under it)
@@ -526,24 +556,28 @@ def through_building(t):
         and level_of(t) >= 0
 
 
-def rail_under_buildings(vol, g, rail_bed, bmask, note):
+def rail_under_buildings(vol, g, rail_bed, bmask, note, res=None):
     """A building OSM maps over a railway's bed on the ground stood on it from the ground up, a wall across the track
     (the house over the Passauer Tunnel's north portal, way 96488064, reaches out over the open track before it): over
     every such cell the building is opened a train's clearance high (CLEAR) from the bed's ground, the rest of it kept
-    over the track"""
+    over the track (res: the Bored whose room that is then)"""
     h, n = CLEAR["rail"], 0
     for r, c in zip(*np.nonzero(rail_bed & bmask)):
         z = int(g[r, c])
         if 1 <= z < vol.shape[0] and vol[z:z + h, r, c].any():
             vol[z:z + h, r, c] = 0
             n += 1
+            if res is not None:
+                _keep(res, r, c, z, z + h)
     note(f"railways under buildings: {n} columns of a building opened over the track bed")
 
 
 def building_passages(vol, g, osm, bmask, res, note):
     """The building passages (through_building): voxelize.py draws such a way on the ground like the street it carries
     on, and the building stood over it from the ground up -- the Seminarbogen, Grosse Messergasse's archway (way
-    136323331), and every other gateway was a wall across its street. The building over the way is opened up from its
+    136323331), and every other gateway was a wall across its street. bmask: the buildings as built, OSM's and those
+    built by hand (passau.hand_built: a castle's range on its own outline stood over the Veste Oberhaus' gateways where
+    OSM's outline does not reach). The building over the way is opened up from its
     ground, the way's width, the vehicle's clearance high (CLEAR: 4 m, a footway's LOW, OSM's maxheight where it is
     lower), leaving a metre of it at least over the passage (lower, the cell stays as it is: no building there to pass
     under, or one too low). Its cells' ground is the passage's floor in res.floor (Bored.floor: traffic.py drives and
@@ -573,14 +607,30 @@ def building_passages(vol, g, osm, bmask, res, note):
             if len(solid) and bmask[r, c]:  # (a building's column: not a crown or a lamp over the way outside it)
                 top = z + int(solid[-1])
                 hc = min(h, top - z)  # (a metre of the building over it at least: top is its highest voxel)
-                if hc >= 2 and vol[z:z + hc, r, c].any():
-                    vol[z:z + hc, r, c] = 0
-                    n_c += 1
+                if hc >= 2:
+                    if vol[z:z + hc, r, c].any():
+                        vol[z:z + hc, r, c] = 0
+                        n_c += 1
+                    _keep(res, r, c, z, z + hc)
             res.floor[r, c] = z if res.floor[r, c] < 0 else min(int(res.floor[r, c]), z)
         if len(rr):
             ids.add(oid)
     note(f"building passages: {len(ids)} ways, {n_c} columns opened under the buildings over them")
     return ids
+
+
+def blocked(vol, res, solid=None):
+    """the cells (r, c) of res.room (a Bored's) where the clear room holds a voxel that solid (bool by palette id; None:
+    any) calls solid"""
+    lo, hi = res.room
+    rr, cc = np.nonzero(hi > lo)
+    H = vol.shape[0]
+    out = []
+    for r, c in zip(rr.tolist(), cc.tolist()):
+        seg = vol[max(int(lo[r, c]), 0):min(int(hi[r, c]), H), r, c]
+        if (solid[seg] if solid is not None else seg != 0).any():
+            out.append((r, c))
+    return out
 
 
 # ---------------------------------------------------------------- synthetic checks (--test)
@@ -667,12 +717,30 @@ def _test():
     for z in range(40):
         vol[z][g > z] = 1
     road = {"highway": "primary", "tunnel": "yes", "layer": "-1"}
-    res = Bored(np.full((100, 100), -1, np.int16), {})
+    res = _empty(100, 100)
     _bore(vol, g, C, lambda *a: None, [(1, road, LineString([(10, 50), (90, 50)]), _profile(road), 8, 8, 20.0, 60.0)],
           2, lambda z, r, c: 11, res)
     rr, cc = np.nonzero(res.floor >= 0)
     off = [(int(c), int(r)) for r, c in zip(rr, cc) if not (vol[:g[r, c], r, c].all() and vol[g[r, c], r, c] == 0)]
     check("a bored road's ground is its floor's top, over a dip before its portal too", not off, off[:5])
+
+    # the same hill, a footway bored beside the road (its line 2 m off the road's edge), its portal 6 m further in: its
+    # portal wall stands in front of its own tube only, none in the road's tube, and every bore's room is empty
+    g = np.full((100, 100), 8, np.int16)
+    g[:, 30:70] = 20
+    vol = np.zeros((40, 100, 100), np.uint8)
+    for z in range(40):
+        vol[z][g > z] = 1
+    foot = {"highway": "footway", "tunnel": "yes", "layer": "-1"}
+    res = _empty(100, 100)
+    _bore(vol, g, C, lambda *a: None, [(1, road, LineString([(10, 50), (90, 50)]), _profile(road), 8, 8, 20.0, 60.0),
+                                       (2, foot, LineString([(10, 56.6), (90, 56.6)]), _profile(foot), 8, 8, 26.0, 60.0)],
+          2, lambda z, r, c: 11, res)
+    shut = [(c, r) for r in range(47, 54) for c in range(20, 60) if vol[8:12, r, c].any()]
+    check("a footway's portal wall beside a road's tube stands in neither tube", not shut, shut[:5])
+    check("the footway's portal wall stands round its arch", (vol[8:14, 54:60, 35] == 11).any())
+    check("every bore's room recorded and empty", res.room[1, 50, 40] > res.room[0, 50, 40] and not blocked(vol, res),
+          blocked(vol, res)[:5])
 
     # a railway tunnel under a hill (ground 16 m from x 40 to 70) at 8 m, a house OSM maps on its approach standing
     # over the track (x 30-38, 6 m high): the train's clearance opened under it, the house over that kept

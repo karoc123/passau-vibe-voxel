@@ -3878,8 +3878,9 @@ def landmarks_tunnels(ctx):
         walked.ids.update(_walk[0])
         walked.level[_walk[1] >= 0] = _walk[1][_walk[1] >= 0]
     bored = tunnels.build(vol, g, pal, C, STONE, note, bore_plan, deck_lo, bmask)  # (after the set pieces: the curtain wall stands over the bore)
-    bore_ids |= tunnels.building_passages(vol, g, osm, bmask, bored, note)  # (after the set pieces too: the Dom's over the Zengergasse)
-    tunnels.rail_under_buildings(vol, g, rail_bed, bmask, note)
+    # (a hand-built range stands off OSM's outline: its walls block a passage's way as much as OSM's buildings do)
+    bore_ids |= tunnels.building_passages(vol, g, osm, bmask if _hand is None else bmask | _hand, bored, note)  # (after the set pieces too: the Dom's over the Zengergasse)
+    tunnels.rail_under_buildings(vol, g, rail_bed, bmask, note, bored)
     vars(ctx).update(bore_ids=bore_ids, bored=bored, bore_plan=bore_plan, rail_bed=rail_bed, walked=walked,
                      bkind=bkind)
 
@@ -3988,7 +3989,7 @@ def support_floating(ctx):
     """Nothing hangs in the air: crowns get trunks, building pieces walls or posts, specks go."""
     bkind, g, trunk_ok_db, vol = ctx.bkind, ctx.g, ctx.trunk_ok_db, ctx.vol
     # nothing hangs in the air: crowns get trunks, building pieces walls or posts, specks go (debris.support_floating)
-    debris.support_floating(vol, g, pal, bkind, note, C["trunk"], C["pole"], trunk_ok=trunk_ok_db, dbg=RDIR)
+    debris.support_floating(vol, g, pal, bkind, note, C["trunk"], C["pole"], trunk_ok=trunk_ok_db, dbg=RDIR, room=ctx.bored.room)
 
 
 def roof_planes(ctx):
@@ -4230,9 +4231,15 @@ def qa_lists(ctx):
         _tu["holes"] += int(_hole.any())
         if (_room < tunnels.LOW).any() or _hole.any():
             _tu["worst"].append([_oid, round(_mid.x) + C0, round(_mid.y) + R0, int(_room.min()), int((_room < tunnels.LOW).sum()), int(_hole.sum())])
+    # every column's clear room, as the bores and passages recorded it (Bored.room), holds nothing solid: whatever a
+    # later step put there stands in a way through the ground or a building
+    _bl = [(r_, c_) for r_, c_ in tunnels.blocked(vol, bored, _solid) if in_core(r_, c_)]
+    _tu["rooms"] = len(_bl)
+    _tu["rooms_worst"] = [[c_ + C0, r_ + R0] for r_, c_ in _bl[:10]]
     report["counters"]["tunnels"] = _tu
     note("tunnels and roofed carriageways and railways (ways, blocked under the least clearance, lower than the vehicle's, a hole in "
          "the street over them):", _tu["ways"], _tu["blocked"], _tu["low"], _tu["holes"], _tu["worst"][:5])
+    note("cells of a bore's or passage's clear room with something solid in it:", _tu["rooms"], _tu["rooms_worst"])
     note("surface exports: deck cells", int(deck[CORE_SL].sum()), "roof cells with a plane", int(_rk[CORE_SL].sum()),
          "of them rounded off their top:", int((_rk & bmask & (np.round(np.nan_to_num(roof_exact)) != zt))[CORE_SL].sum()))
     _lines = {oid: l_ for oid, _, l_ in osm.lines}

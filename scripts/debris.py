@@ -147,7 +147,7 @@ LOG = []  # every fill and set of posts the support pass made (data/debug/suppor
 
 
 def support_floating(vol, g, pal, bkind, note, trunk_id, post_id, trunk_ok=None, B=128, K=64, _noleaf=True,
-                     dbg=Path("data/debug")):
+                     dbg=Path("data/debug"), room=None):
     """Everything still hanging in the air at the end of the build (6-connected: walking and falling need face contact;
     pieces spanning K m or less, see above; `scripts/check.py verify` fails on any left) gets put on the ground or removed:
     - a piece under 12 voxels: removed (a LiDAR return off a wire, a lone sign voxel); a spike (<= 4 cells across,
@@ -158,8 +158,17 @@ def support_floating(vol, g, pal, bkind, note, trunk_id, post_id, trunk_ok=None,
       ground in the colour of its lowest voxel; under a roof-only structure (bkind 2: building=roof, carport, canopy) or
       outside any outline, posts every 6 m (of the project grid) and at its four extreme cells
     - anything else (cable stays, cranes, the stadium's suspended hub): left, listed in data/debug/floating_left.json
-    bkind: (D, W) uint8, 1 = inside a building outline, 2 = under a roof-only structure."""
+    bkind: (D, W) uint8, 1 = inside a building outline, 2 = under a roof-only structure.
+    room: (2, D, W) [z0, z1) of a way's clear room per column (tunnels.Bored.room), or None: a wall, post or trunk
+    stands on its top, not in it."""
     H, Dd, Ww = vol.shape
+
+    def base(r, c, z):
+        # (a support set down through a tunnel or a passage would stand in its way: it starts over the room instead)
+        gz = int(g[r, c])
+        if room is not None and room[0, r, c] < room[1, r, c] <= z and room[1, r, c] > gz:
+            return int(room[1, r, c])
+        return gz
     mat = np.array([e[3] for e in pal.entries] + [0] * 64)
     solid = np.ones(len(pal.entries) + 64, bool)
     solid[0] = False
@@ -217,7 +226,7 @@ def support_floating(vol, g, pal, bkind, note, trunk_id, post_id, trunk_ok=None,
         rows, cols, zs, vs = ri[first], ci[first], zi[first], vol[zi[first], ri[first], ci[first]]
         inside = bkind[rows, cols] == 1
         for r_, c_2, z_, v_ in zip(rows[inside], cols[inside], zs[inside], vs[inside]):
-            col = vol[int(g[r_, c_2]):z_, r_, c_2]
+            col = vol[base(r_, c_2, z_):z_, r_, c_2]
             col[col == 0] = v_
             n_fill += 1
         if inside.any():
@@ -230,7 +239,7 @@ def support_floating(vol, g, pal, bkind, note, trunk_id, post_id, trunk_ok=None,
             for e in (np.argmin(ro), np.argmax(ro), np.argmin(co), np.argmax(co)):
                 pick[e] = True
             for r_, c_2, z_ in zip(ro[pick], co[pick], zo[pick]):
-                col = vol[int(g[r_, c_2]):z_, r_, c_2]
+                col = vol[base(r_, c_2, z_):z_, r_, c_2]
                 col[col == 0] = post_id
                 n_post += 1
             LOG.append(dict(kind="posts", r=int(ro.mean()) + aoi.R0, c=int(co.mean()) + aoi.C0, n=int(pick.sum()),
@@ -241,7 +250,7 @@ def support_floating(vol, g, pal, bkind, note, trunk_id, post_id, trunk_ok=None,
             h, r_, c_2 = s["low"]
             h %= 1000
             gz = int(g[r_, c_2])
-            col = vol[gz:gz + h, r_, c_2]
+            col = vol[base(r_, c_2, gz + h):gz + h, r_, c_2]
             col[col == 0] = trunk_id
             n_trunk += 1
     left = [dict(r=s["low"][1] + aoi.R0, c=s["low"][2] + aoi.C0, n=s["n"], leaf=s["leaf"], bld=s["bld"], low=s["low"][0])
@@ -250,7 +259,7 @@ def support_floating(vol, g, pal, bkind, note, trunk_id, post_id, trunk_ok=None,
         note(f"floating, leaves not holding: {cls.count('build')} building pieces resting only on crowns: {n_fill} "
              f"columns filled down, {n_post} posts; pieces over {K} m across left: {n_big}")
         del comps, stats  # (not held through the second round)
-        return support_floating(vol, g, pal, bkind, note, trunk_id, post_id, trunk_ok, B, K, _noleaf=False, dbg=dbg)
+        return support_floating(vol, g, pal, bkind, note, trunk_id, post_id, trunk_ok, B, K, _noleaf=False, dbg=dbg, room=room)
     note(f"floating: {len(stats)} components; removed {n_drop} voxels; {n_trunk} crowns given a trunk; building pieces: "
          f"{n_fill} columns filled down inside outlines, {n_post} posts; {len(left)} left (listed); pieces over {K} m "
          f"across left: {n_big}")

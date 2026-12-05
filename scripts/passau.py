@@ -644,7 +644,8 @@ def campus_part(vol, g, pal, note, osm, k):
 
 def _curtain(vol, g, line, wall, h, step, cap):
     """A curtain wall along `line` (grid coords): `h` m of masonry on the ground under a capping course of `cap`.
-    Cells where something already stands (a building, a tower) keep it. Returns the cells built."""
+    Cells where something already stands (a building, a tower) keep it; a mapped way's cells stay open (OSM draws the
+    wall through its gateways: the Veste's gates and sally ports). Returns the cells built."""
     n, seen = 0, set()
     for k, t in enumerate(np.arange(0, line.length, step)):
         x, y = line.interpolate(t).coords[0]
@@ -653,7 +654,7 @@ def _curtain(vol, g, line, wall, h, step, cap):
             continue
         seen.add((r, c))
         gz = int(g[r, c])
-        if vol[gz:gz + h + 2, r, c].any():
+        if vol[gz:gz + h + 2, r, c].any() or _on_way(r, c):
             continue
         vol[gz:gz + h, r, c] = wall
         vol[gz + h, r, c] = cap
@@ -810,11 +811,20 @@ def build(vol, g, pal, note, osm=None):
         m = np.zeros(g.shape, bool)
         for _, t, line in osm.lines:
             hw = t.get("highway")
-            if not hw or t.get("area") == "yes" or (underground(t) and not tunnels.through_building(t)) \
+            # (a covered way on the ground is walked there under its roof: the Veste's gateways through its walls)
+            on_ground = not underground({k: v for k, v in t.items() if k != "covered"}) or tunnels.through_building(t)
+            if not hw or t.get("area") == "yes" or not on_ground \
                     or t.get("bridge") not in (None, "no") or way_width(t) <= 0:
                 continue
             rr, cc = cells(line.buffer(way_width(t) / 2, cap_style="flat"), *g.shape)
             m[rr, cc] = True
+        # (a way OSM ends at a door or a gate in a wall goes through it: the door's metre round the node stays open too;
+        # only a wall's, a door in a house's outline is the house's)
+        walls = [ln for _, t, ln in osm.lines if t.get("barrier") in ("wall", "city_wall")]
+        for _, t, pt in osm.nodes:
+            if (t.get("barrier") in ("entrance", "gate") or t.get("entrance")) and any(ln.distance(pt) < 0.1 for ln in walls):
+                rr, cc = cells(pt.buffer(1.0), *g.shape)
+                m[rr, cc] = True
         _WAYS[0] = Project(m)
     _HAND[0] = Project(np.zeros(g.shape, bool))
     _WALK[0] = (set(), Project(np.full(g.shape, -1, np.int16)))
