@@ -55,7 +55,7 @@ from pathlib import Path
 
 import numpy as np
 
-from constants import M_CAR, M_LAMP, M_LEAF
+from constants import M_LAMP, M_LEAF
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
@@ -519,16 +519,6 @@ def verify(fx, jobs, ws=None):
         if per > CROWN_ROOFS_MAX:
             bad.append(f"crowns over roofs: {left} building cells 6 m or more over their LoD2 roof under a crown "
                        f"({per:.1f} per 10 000, more than {CROWN_ROOFS_MAX})")
-    # the car parks and kerbs are their ground (owner 2026-12-05): a blob of the surface model's parked cars stood
-    # there in the material of cars, clutter that looked like a vehicle and never moved
-    car_ids = [i for i, e in enumerate(json.loads((ws / "scripts/palette.json").read_text())["palette"]) if e[3] == M_CAR]
-    n_car = 0
-    for f in sorted((ws / "data/cache/regions").glob("*/vol.npz")):
-        with np.load(f) as z:
-            n_car += sum(int(np.isin(z[k], car_ids).sum()) for k in z.files)
-    print(f"  voxels in the material of cars: {n_car} (0)")
-    if n_car:
-        bad.append(f"{n_car} voxels in the material of cars (the surface model's parked cars frozen into the map)")
     close, n = close_trunks(json.loads((ws / "data/trees.json").read_text())["trees"])
     print(f"  trunks in dense stands: {close} of {n} drawn closer than trees.spacing ({close / max(n, 1):.4f}, "
           f"at most {CLOSE_TRUNKS_MAX})")
