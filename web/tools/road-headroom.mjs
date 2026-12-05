@@ -74,6 +74,33 @@ if (verbose) for (const [i, at_] of low) console.log(`  road ${i} (way ${roads[i
 check(under > 0 && low.size === 0, `roads under other roads: ${under} m on ${crossed.size} roads, each with ${HEAD} m free over its surface`
   + (low.size ? ` -- ${[...low].map(([i, a]) => `road ${i} (way ${roads[i].w}) ${a.length} m, at ${a[0]}`).slice(0, 6).join('; ')}` : ''));
 
+// every metre of every lane at most FLOAT m over the surface under it: the road's profile, which the traffic drives, on
+// the voxels as drawn (scripts/traffic.py fit). The cars had driven 2-3 m in the air over the B 12's ramp at Eggendobl
+// (7292-7309, 2530), 40 m of road bridges in all, the profile kept at a deck height the volume does not hold. Under the
+// car, not under its centre: a car CAR m from a step's edge rests on the step (a voxel stair under a ramp, a kerb), and
+// fit takes the level off the lane's width too
+const FLOAT = 1, CAR = 1;
+const air = new Map();
+for (const p of pts) {
+  let gap = Infinity;
+  for (const [dx, dz] of [[0, 0], [CAR, 0], [-CAR, 0], [0, CAR], [0, -CAR]]) {
+    const r = await room(p.x + dx, p.z + dz, p.y);
+    if (r && r.s !== null) gap = Math.min(gap, p.y - r.s);
+  }
+  if (gap > FLOAT && gap < Infinity) (air.get(p.i) ?? air.set(p.i, []).get(p.i)).push(`${p.x.toFixed(0)},${p.z.toFixed(0)} (${gap.toFixed(1)} m)`);
+}
+// spots of other causes, each a metre or two: Lueg's bridge (way 305848746) over a stream with no deck drawn; the
+// Steffelmühlweg ramp (1169724321) and the short ramps beside it, where fit's rise ahead of a step (the highest level
+// over 1 m along and across the lane) stands over the ramp's caps; a street through a building's ground floor
+// (96131676) on the floor under it; 40308996 at 921, 970. Together at most AIR_KNOWN m; any other road, none
+const KNOWN_AIR = new Set([305848746, 1169724321, 96131676, 40308996, 8010553, 11773610, 67396544, 73919754]), AIR_KNOWN = 20;
+if (verbose) for (const [i, a] of air) console.log(`  road ${i} (way ${roads[i].w}): ${a.length} m in the air, ${a.slice(0, 4).join('; ')}`);
+const airKnown = [...air].filter(([i]) => KNOWN_AIR.has(roads[i].w)).reduce((t, [, a]) => t + a.length, 0);
+const airNew = [...air].filter(([i]) => !KNOWN_AIR.has(roads[i].w));
+check(airNew.length === 0 && airKnown <= AIR_KNOWN, `every road's lanes, ${pts.length} m, at most ${FLOAT} m over the surface under a car on them, `
+  + `but ${airKnown} m on ${KNOWN_AIR.size} known ways (at most ${AIR_KNOWN})`
+  + (airNew.length ? ` -- ${airNew.reduce((t, [, a]) => t + a.length, 0)} m not: ${airNew.map(([i, a]) => `road ${i} (way ${roads[i].w}) ${a.length} m, at ${a[0]}`).slice(0, 6).join('; ')}` : ''));
+
 const [ox, oz] = readMeta().origin ?? [0, 0], here = await realTile(Math.floor((SCHANZL[0] - ox) / N), Math.floor((SCHANZL[1] - oz) / N));
 for (const [name, ways] of Object.entries(UNDER)) {
   if (!here) { console.log(`skip ${name}: the map does not hold the junction`); continue; }
