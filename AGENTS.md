@@ -30,5 +30,6 @@
 - Commits stay local (the owner pushes); `.github/` is the owner's.
 - Test by need: before a merge `node tools/gates.mjs --changed` (tsc and the gates guarding what the branch
   changed); the full fast set after a series of merges.
-- A full data rebuild (`scripts/build_data.sh`) rewrites committed tiles: not unasked. `scripts/palette.json` is
-  append-only. Open data only.
+- A branch that changes the pipeline rebuilds only the regions it needs to check its work (`JUST=…`) and does not
+  commit that data: branches' tile data collide on merge. The lead merges the code and rebuilds the whole map on main
+  after a series of such merges (owner 2026-12-05). `scripts/palette.json` is append-only. Open data only.
