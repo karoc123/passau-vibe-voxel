@@ -23,7 +23,7 @@ const meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
 const N = meta.tiles.N, ctx = { N, W: meta.W, D: meta.D, ...req.paletteFlags(meta.palette) };
 const raw = (f) => { const b = zlib.gunzipSync(fs.readFileSync(path.join(dir, 'tiles', `${f}.bin`))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const files = new Map();
-const load = async (f) => { if (!files.has(f)) files.set(f, raw(f)); return files.get(f).slice(0); };
+const load = async (f) => { if (!files.has(f)) files.set(f, raw(f)); return TD.decodeTile(files.get(f).slice(0), N); };
 const has = (f) => fs.existsSync(path.join(dir, 'tiles', `${f}.bin`));
 
 const [mx, my] = (process.argv[2] ?? '63_21').split('_').map(Number);

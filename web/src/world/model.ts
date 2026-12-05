@@ -6,14 +6,15 @@
 // Pure data: the bytes come from an injected `load`.
 import { HOST_FILES } from '../core/data-contract';
 import type { Frame, WorldOp } from '../core/layers';
-import { decodeLog, type Entry } from './log-wire';
+import { decodeTile } from '../core/tile-data';
+import { decodeLog, encodeLog, type Entry } from './log-wire';
 import { editNodeOps, opRegion, type LiveNode, type NodeView, type Region } from './node-edit';
 import { TileCache, type NodeColumns } from './tile-cache';
 
 export type { NodeColumns, NodeView, LiveNode, Region, Entry };
 /** one write: the nodes it changed and their columns now (null: their files again), the box it changed in them;
  * logged: a mirror's nodes the write changed that are not made (no one holds them: made from their files and the log
- * when acquired) */
+ * when acquired; reset, their files again) */
 export interface Change { seq: number; box: Region; nodes: readonly (readonly [number, number, LiveNode | null])[]; logged?: readonly (readonly [number, number])[] }
 
 /** what is built from the voxels and kept up by the changes: digest() it as it is, scratch() as it would be built now
@@ -21,7 +22,7 @@ export interface Change { seq: number; box: Region; nodes: readonly (readonly [n
 export interface View { name: string; update(c: Change): void; digest(): string; scratch(): string }
 /** the readers that hear of the changes but cannot yet be checked against a build from scratch (they come with the
  * plan's later steps, docs/plans/one-world.md) */
-export const PENDING = ['mesh-1m', 'agents'] as const;
+export const PENDING = ['agents'] as const;
 export interface Reader { name: (typeof PENDING)[number]; update(c: Change): void }
 
 export interface WorldModelOptions {
@@ -32,7 +33,12 @@ export interface WorldModelOptions {
   keep?: number;
   // a mirror's: the frame the log's ops are applied in (take)
   frame?: Frame;
+  // keep each node's shader fields with its files (NodeView.fields)
+  fields?: boolean;
 }
+
+/** a node file of any level as decoded */
+export type NodeFile = ReturnType<typeof decodeTile>;
 
 const keyOf = (tx: number, ty: number) => `${tx}_${ty}`;
 
@@ -41,7 +47,10 @@ interface Hit { tx: number; ty: number; ops: WorldOp[]; reset: boolean; box: Reg
 
 export class WorldModel {
   readonly N: number;
-  private readonly files: TileCache;
+  private readonly cache: TileCache;
+  private readonly load: (path: string) => Promise<ArrayBuffer>;
+  // each node's last entry (nodeSeq)
+  private readonly seqs = new Map<string, number>();
   private readonly nodes = new Map<string, LiveNode>();
   private readonly attached: (View | Reader)[] = [];
   /** the writes, oldest first; a reset takes its nodes out of the entries before it (those left with none go), so
@@ -63,17 +72,32 @@ export class WorldModel {
     this.frame = opts.frame ?? null;
     if (this.frame && this.frame.N !== opts.N) throw new Error(`world model: a model of ${opts.N}, nodes of ${this.frame.N}`);
     // (a mirror's node made from the log goes with its files: made again when held again)
-    this.files = new TileCache({ N: opts.N, load: (p) => opts.load(HOST_FILES.tiles + p), keep: opts.keep,
+    this.load = opts.load;
+    this.cache = new TileCache({ N: opts.N, load: (p) => opts.load(HOST_FILES.tiles + p), keep: opts.keep, fields: opts.fields,
       dropped: (k) => { if (this.frame) this.nodes.delete(k); } });
   }
 
   /** holds node (tx, ty): resolves to it as it is when its files are in (rejects, and holds nothing, if one fails) */
   acquire(tx: number, ty: number): Promise<NodeView> {
-    return this.files.acquire(tx, ty).then((files) => this.over(tx, ty, files));
+    return this.cache.acquire(tx, ty).then((files) => this.over(tx, ty, files));
   }
 
   /** the seq of the last write (or entry taken) */
   get seq() { return this.last; }
+
+  /** the seq of the last entry that changed node (tx, ty), 0: none. What is built from a node at this position shows
+   * it as the log has it */
+  nodeSeq(tx: number, ty: number) { return this.seqs.get(keyOf(tx, ty)) ?? 0; }
+
+  /** the log's entries after seq as a log message (log-wire.ts), for another mirror of the same host (a mesher's);
+   * null: no log yet */
+  logAfter(seq: number): Uint8Array | null {
+    const host = this.logHost;
+    return host === null ? null : encodeLog(host, this.since(seq));
+  }
+
+  /** whose log this is: a host's own id, a mirror's host's (null: none taken yet) */
+  get logHost() { return this.frame ? this.host : this.id; }
 
   /** the log's entries after seq */
   since(seq: number): Entry[] {
@@ -85,6 +109,11 @@ export class WorldModel {
 
   /** whether node (tx, ty) has an edit (a mirror's: made, or waiting in the log for its files) */
   logged(tx: number, ty: number) { return this.frame ? this.logOps.has(keyOf(tx, ty)) : this.nodes.has(keyOf(tx, ty)); }
+
+  /** the ops that make node (tx, ty) from its files (made or not; none: undefined) */
+  ops(tx: number, ty: number): readonly WorldOp[] | undefined {
+    return this.frame ? this.logOps.get(keyOf(tx, ty)) : this.nodes.get(keyOf(tx, ty))?.ops;
+  }
 
   /** A mirror takes a host's log messages (log-wire.ts): what it has taken already skipped, another log's from the
    * start (all its nodes their files again first). A node held (its files in) takes its new ops at once, in one pass,
@@ -98,8 +127,12 @@ export class WorldModel {
       for (const e of entries) {
         if (e.seq <= this.last) continue;
         this.last = e.seq;
+        // (kept as the host keeps it: another mirror is handed it, logAfter)
+        if (!e.ops) this.compact(new Set(e.nodes.map(([tx, ty]) => keyOf(tx, ty))));
+        this.log.push(e);
         for (const [tx, ty] of e.nodes) {
           const k = keyOf(tx, ty);
+          this.seqs.set(k, e.seq);
           let h = hit.get(k);
           if (!h) hit.set(k, h = { tx, ty, ops: [], reset: false, box: null });
           if (!e.ops) { this.logOps.delete(k); h.ops = []; h.reset = true; h.box = null; continue; }
@@ -120,7 +153,7 @@ export class WorldModel {
   private settle(k: string, h: Hit) {
     const { tx, ty } = h, was = this.nodes.get(k), seq = this.last;
     if (h.reset) this.nodes.delete(k);
-    if (!this.logOps.has(k)) { if (was) this.tell({ seq, box: null, nodes: [[tx, ty, null]] }); return; }
+    if (!this.logOps.has(k)) { this.tell(was ? { seq, box: null, nodes: [[tx, ty, null]] } : { seq, box: null, nodes: [], logged: [[tx, ty]] }); return; }
     const on = h.reset ? undefined : was;
     const node = on ? editNodeOps(this.frame!, tx, ty, { base: on.base, foliage: on.foliage as NodeView['foliage'], edited: true }, h.ops, on.ops ?? []) : this.live(tx, ty);
     if (!node) { this.tell({ seq, box: h.box, nodes: [], logged: [[tx, ty]] }); return; }
@@ -129,13 +162,17 @@ export class WorldModel {
     this.tell({ seq, box: on ? h.box : null, nodes: [[tx, ty, node]] });
   }
 
-  // every node its files again, the log taken none
+  // every node its files again, the log taken none (what showed a node not made hears of it too: logged)
   private forget() {
-    const made = [...this.nodes.keys()];
+    const made = new Set(this.nodes.keys()), logged = [...new Set([...this.logOps.keys(), ...this.seqs.keys()])].filter((k) => !made.has(k));
     this.nodes.clear();
     this.logOps.clear();
+    this.seqs.clear();
+    this.log.length = 0;
     this.last = 0;
-    for (const k of made) { const [tx, ty] = k.split('_').map(Number); this.tell({ seq: 0, box: null, nodes: [[tx, ty, null]] }); }
+    const at = (k: string) => k.split('_').map(Number) as [number, number];
+    for (const k of made) { const [tx, ty] = at(k); this.tell({ seq: 0, box: null, nodes: [[tx, ty, null]] }); }
+    if (logged.length) this.tell({ seq: 0, box: null, nodes: [], logged: logged.map(at) });
   }
 
   private tell(c: Change) { for (const v of [...this.attached]) v.update(c); }
@@ -144,7 +181,7 @@ export class WorldModel {
   private live(tx: number, ty: number): LiveNode | undefined {
     const k = keyOf(tx, ty), n = this.nodes.get(k);
     if (n || !this.frame) return n;
-    const ops = this.logOps.get(k), files = ops && this.files.files(tx, ty);
+    const ops = this.logOps.get(k), files = ops && this.cache.files(tx, ty);
     if (!ops || !files) return undefined;
     const made = editNodeOps(this.frame, tx, ty, { ...files, edited: false }, ops, []);
     this.nodes.set(k, made);
@@ -152,7 +189,7 @@ export class WorldModel {
   }
 
   /** lets go of node (tx, ty) (as many times as it was acquired) */
-  release(tx: number, ty: number) { this.files.release(tx, ty); }
+  release(tx: number, ty: number) { this.cache.release(tx, ty); }
 
   /** holds nodes: resolves, once each is in or has failed (it never rejects), to their release */
   hold(nodes: readonly (readonly [number, number])[]): Promise<() => void> {
@@ -166,7 +203,7 @@ export class WorldModel {
   /** node (tx, ty) as it is now, if that needs no load: its files are in (held or kept), or an edit gives both its base
    * and foliage; else null */
   columns(tx: number, ty: number): NodeView | null {
-    const files = this.files.files(tx, ty);
+    const files = this.cache.files(tx, ty);
     if (files) return this.over(tx, ty, files);
     const live = this.nodes.get(keyOf(tx, ty));
     return live?.foliage ? { base: live.base, foliage: live.foliage, edited: true } : null;
@@ -174,7 +211,15 @@ export class WorldModel {
 
   private over(tx: number, ty: number, files: NodeColumns): NodeView {
     const live = this.live(tx, ty);
-    return live ? { base: live.base, foliage: live.foliage ?? files.foliage, edited: true } : { ...files, edited: false };
+    return live ? { base: live.base, foliage: live.foliage ?? files.foliage, fields: files.fields, edited: true } : { ...files, edited: false };
+  }
+
+  /** node (tx, ty)'s files as they are, without its edits, if they are in (held or kept); else null */
+  files(tx: number, ty: number): NodeColumns | null { return this.cache.files(tx, ty); }
+
+  /** node (tx, ty) of level s (2, 4, 8) from its file, decoded, not kept. (Its edits do not show in it yet) */
+  coarse(s: number, tx: number, ty: number): Promise<NodeFile> {
+    return this.load(`${HOST_FILES.tiles}${s}/${tx}_${ty}.bin`).then((b) => decodeTile(b, this.N));
   }
 
   /** node (tx, ty)'s edit (undefined: its files) */
@@ -188,10 +233,10 @@ export class WorldModel {
   get editedCount() { return this.nodes.size; }
 
   /** the nodes held or kept */
-  get size() { return this.files.size; }
+  get size() { return this.cache.size; }
 
   /** node files fetched and decoded (each node's pair once) */
-  get loads() { return this.files.loads; }
+  get loads() { return this.cache.loads; }
 
   /** ops (applied to these nodes already: their columns now, null their files again) written; box: what they changed
    * (null: the nodes whole). Every view hears of it once */
@@ -201,6 +246,7 @@ export class WorldModel {
     if (!changed.length) return;
     for (const [tx, ty, n] of changed) { if (n) this.nodes.set(keyOf(tx, ty), n); else this.nodes.delete(keyOf(tx, ty)); }
     const seq = ++this.last, at = changed.map(([tx, ty]) => [tx, ty] as const);
+    for (const [tx, ty] of at) this.seqs.set(keyOf(tx, ty), seq);
     if (!ops) this.compact(new Set(at.map(([tx, ty]) => keyOf(tx, ty))));
     this.log.push({ seq, tick: this.now(), ops, nodes: at });
     this.tell({ seq, box: ops ? box : null, nodes: changed });

@@ -29,7 +29,7 @@ async function check(mesher, req, TD, SF, ctx, key) {
   const N = ctx.N, S = N + 2, G = S, [tx, ty] = key.split('_').map(Number);
   const has = (f) => fs.existsSync(path.join(dir, 'tiles', `${f}.bin`));
   const raw = (f) => { const b = zlib.gunzipSync(fs.readFileSync(path.join(dir, 'tiles', `${f}.bin`))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-  const load = async (f) => raw(f);
+  const load = async (f) => TD.decodeTile(raw(f), N);
   const base = TD.decodeTile(raw(`1/${key}`), N), caps = SF.capField(N, base);
   if (!caps) return [];
   const fol = has(`1f/${key}`) ? TD.decodeTile(raw(`1f/${key}`), N) : null;

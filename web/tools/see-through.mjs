@@ -34,7 +34,7 @@ async function check(mesher, req, TD, RF, ctx, key) {
   const N = ctx.N, S = N + 2, [tx, ty] = key.split('_').map(Number);
   const raw = (f) => { const b = zlib.gunzipSync(fs.readFileSync(path.join(dir, 'tiles', `${f}.bin`))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
   const r = req.tileRequest(ctx, 1, tx, ty, false, (k) => k);
-  const m = (await mesher.meshJob(r, async (f) => raw(f))).out;
+  const m = (await mesher.meshJob(r, async (f) => TD.decodeTile(raw(f), N))).out;
   const cols = TD.decodeTile(raw(`1/${key}`), N), rf = SAMPLES ? RF.roofField(N, cols) : null;
   if (!m.bld || !cols.bld) return [];
   // the triangles in node coordinates (A, e1, e2, normal), and per 1 m cell of the node and its apron those over it

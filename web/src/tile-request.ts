@@ -35,7 +35,7 @@ export function paletteFlags(palette: [number, number, number, number][]) {
 export const tileOrigin = (c: TileContext, s: number, tx: number, ty: number) => [tx * c.N * s, ty * c.N * s];
 
 // The request for node (s, tx, ty), or (foliage) tiles/1f's over its base tile; file(k): the URL of tiles/k.bin. The
-// foliage's base tile goes as a URL (stream.ts hands over its column data instead where it still has it). The buildings
+// foliage's base tile goes as a URL (the page's meshers read both from their own world model instead). The buildings
 // of the columns are in each node's file (scripts/tile_fields.py bldg).
 export function tileRequest(c: TileContext, s: number, tx: number, ty: number, foliage: boolean, file: (k: string) => string,
   keep = false, dataOnly = false): MeshRequest {

@@ -38,7 +38,7 @@ async function worker() {
   globalThis.self ??= globalThis; // (the worker module sets self.onmessage when loaded)
   const { imp } = await import('./lib.mjs');
   const mesher = await imp('src/mesher.worker.ts');
-  const req = await imp('src/tile-request.ts');
+  const req = await imp('src/tile-request.ts'), TD = await imp('src/core/tile-data.ts');
   const meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
   const ctx = { N: meta.tiles.N, W: meta.W, D: meta.D, ...req.paletteFlags(meta.palette) };
   process.on('message', async (jobs) => {
@@ -51,7 +51,7 @@ async function worker() {
         try { raw = fs.readFileSync(path.join(dir, 'tiles', `${f}.bin`)); } catch (e) { read.push([f, null]); throw e; }
         read.push([f, sha(raw)]);
         const b = zlib.gunzipSync(raw);
-        return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+        return TD.decodeTile(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), ctx.N);
       };
       const r = await mesher.meshJob(req.tileRequest(ctx, s, tx, ty, fol, (k) => k), load);
       out.push([id, read, fol ? [r.out.quads * 2, (r.base?.quads ?? 0) * 2] : [r.out.quads * 2]]);

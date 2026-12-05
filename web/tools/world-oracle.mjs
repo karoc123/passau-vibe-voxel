@@ -134,6 +134,56 @@ function startOver(c) {
   c.session = server.connect(`w${2 + anew++}`);
 }
 
+// The 1 m meshes as the page's workers keep them (mesher.worker.ts runJob): a mirror of the host's model fed its log;
+// each node the host tells of meshed again where the mirror's position of it moved on, in sections from the last job's
+// (the worker's memo): its base tile alone, and its foliage tile with the base's cover. Against the node meshed whole
+// at that position, compared in canonical form. (Kept up before each look, meshUp: the jobs are async)
+globalThis.self ??= globalThis; // (the worker module sets self.onmessage when loaded)
+const mesher = await imp('src/mesher.worker.ts'), TR = await imp('src/tile-request.ts');
+const { canon: meshCanon, Sum } = await import('./mesh-canon.mjs');
+const mctx = { N, W: meta.W, D: meta.D, ...TR.paletteFlags(meta.palette) };
+const mirror = nodeModel(dir, N, 4, false, frame);
+const tiles = NODES.map(([tx, ty]) => ({ tx, ty, seq: -1, base: new Map(), fol: new Map(), cover: new Map() }));
+const due = new Set(NODES.map((_, k) => k));
+let fed = 0, meshed = 0, meshDigest = '', meshScratch = '';
+const meshJob = (t, foliage, sections, cover) => mesher.runJob(mirror, mctx.innerPal, { type: 'job',
+  req: { ...TR.tileRequest(mctx, 1, t.tx, t.ty, foliage, (k) => k), url: undefined, under: undefined },
+  tx: t.tx, ty: t.ty, foliage, sections, from: t.seq < 0 ? null : t.seq, coverFrom: t.seq < 0 ? null : t.seq, fields: false, cover });
+const put = (map, sec) => { sec?.ids.forEach((k, i) => map.set(k, sec.meshes[i])); };
+// (a section's Sum kept with its mesh: only those meshed again are digested again)
+const sums = new WeakMap();
+const sumOf = (x) => { let v = sums.get(x); if (!v) { meshCanon(x, v = new Sum(), 1); sums.set(x, v); } return v; };
+const hash = (meshes) => [...meshes].reduce((a, x) => a.add(sumOf(x)), new Sum()).digest();
+async function meshUp() {
+  const bytes = model.logAfter(fed);
+  if (bytes) mirror.take(bytes);
+  fed = model.seq;
+  check(mirror.seq === model.seq, `the meshes' mirror at seq ${mirror.seq}, the host at ${model.seq}`);
+  for (const k of due) {
+    const t = tiles[k];
+    if (t.seq === mirror.nodeSeq(t.tx, t.ty)) continue;
+    const b = await meshJob(t, false, true, false), f = await meshJob(t, true, true, true);
+    put(t.base, b.sec); put(t.fol, f.sec); put(t.cover, f.baseSec);
+    t.seq = b.seq;
+    meshed++;
+  }
+  due.clear();
+  const kept = [], whole = [];
+  for (const t of tiles) {
+    const b = await meshJob(t, false, false, false), f = await meshJob(t, true, false, false);
+    kept.push(`${t.tx}_${t.ty}@${t.seq} ${hash(t.base.values())} ${hash(t.fol.values())} ${hash(t.cover.values())}`);
+    whole.push(`${t.tx}_${t.ty}@${b.seq} ${hash([b.out])} ${hash([f.out])} ${hash([f.base])}`);
+  }
+  meshDigest = kept.join(' | '); meshScratch = whole.join(' | ');
+}
+const nodeIndex = (tx, ty) => NODES.findIndex(([x, y]) => x === tx && y === ty);
+model.attach({
+  name: 'mesh-1m',
+  update: (c) => { for (const [tx, ty] of [...c.nodes, ...(c.logged ?? [])]) due.add(nodeIndex(tx, ty)); },
+  digest: () => meshDigest,
+  scratch: () => meshScratch,
+});
+
 let checks = 0, crossed = 0, replayed = 0;
 const views = new Set();
 function oracle(when) {
@@ -173,6 +223,7 @@ async function replay(when) {
 
 async function after(when) {
   await wireIn();
+  await meshUp();
   oracle(when);
   await buildTerrain();
   await buildCraft();
@@ -211,14 +262,14 @@ check(clients[1].session !== null, `the second client joined (at write ${joinAt}
 const sent = clients.reduce((n, c) => n + c.bytes, 0), firsts = clients[1].first;
 
 const pending = [...new Set([...model.pending, ...PENDING])];
-const deaf = ['the 2, 4 and 8 m meshes (client/stream.ts: the files only)', 'the trains', 'far cars (core/world.ts heights off the files)', 'the ways (traffic.json)'];
+const deaf = ['the 2, 4 and 8 m meshes (stream.ts: the files only)', 'the trains', 'far cars (core/world.ts heights off the files)', 'the ways (traffic.json)'];
 terrain.dispose(); craft.release(); server.dispose();
 const ms = performance.now() - t0;
 if (verbose || bad.length) console.log(`  log ${model.log.length} entries; views ${[...views].join(', ')}`);
 console.log(`  not yet attached: ${pending.join(', ')} (hear of the edits, no digest); ${deaf.join('; ')} (do not hear of them)`);
-if (!check(views.size >= 4, `the views attached: ${[...views].join(', ')}`) || bad.length) {
+if (!check(views.size >= 6, `the views attached: ${[...views].join(', ')}`) || bad.length) {
   console.log(`FAIL world-oracle: ${bad.length} failures`);
   process.exit(1);
 }
-console.log(`PASS world-oracle: ${views.size} views (${[...views].join(', ')}) equal to themselves built anew, ${checks} digests over 7 states; ${crossed} points across query, terrain and craft; ${replayed} nodes replayed; the wire: ${writes} writes, ${sent} B to 2 clients, one joining at write ${joinAt} sent ${firsts} B (${(ms / 1000).toFixed(1)} s)`);
+console.log(`PASS world-oracle: ${views.size} views (${[...views].join(', ')}) equal to themselves built anew, ${checks} digests over 7 states; ${crossed} points across query, terrain and craft; ${replayed} nodes replayed; ${meshed} 1 m nodes meshed again in sections; the wire: ${writes} writes, ${sent} B to 2 clients, one joining at write ${joinAt} sent ${firsts} B (${(ms / 1000).toFixed(1)} s)`);
 process.exit(0);

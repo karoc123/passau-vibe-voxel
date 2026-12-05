@@ -476,6 +476,7 @@ async function boot() {
   prepass.add(tileMat, makeVoxelPrepassMaterial(uniforms));
   prepass.enabled = gfx.now.prepass;
   world = nav.world = streamer.world;
+  nav.walk = streamer.walk;
   if (qs.get('streets') !== '0') {
     const st = streamer, un = uniforms;
     // (lines.json, the tracks and the pitches' lines: none in data from before them)
