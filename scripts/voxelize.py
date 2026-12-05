@@ -2560,13 +2560,13 @@ def vegetation(ctx):
     trunk_rec = []  # per trunk: its record in the tree register (trees.json), None for the canopy tops' (added below)
     trunk_broad = []  # per trunk: known to be broadleaved (species, leaf_type): never a conifer by the laser
 
-    # the trunks drawn, binned by 10 m (treedb.SPACING_MAX), with their tree's height: a trunk the register or a canopy
+    # the trunks drawn, binned by treedb.SPACING_MAX, with their tree's height: a trunk the register or a canopy
     # top gives stands no nearer to another than treedb.spacing of the taller one's height (OSM's trees all stand). The
     # tree's own height, not the canopy's round it: in a mixed stand the tall crowns stand and the low ones under them go
-    _bins = {}
+    _bins, _BIN = {}, int(np.ceil(treedb.SPACING_MAX))
 
     def spaced(r, c, h):
-        br, bc = r // 10, c // 10
+        br, bc = r // _BIN, c // _BIN
         for dr in (-1, 0, 1):
             for dc in (-1, 0, 1):
                 for r2, c2, h2 in _bins.get((br + dr, bc + dc), ()):
@@ -2580,7 +2580,7 @@ def vegetation(ctx):
         trunk_rec.append(rec)
         trunk_broad.append(rec is not None and treedb.is_broadleaf(rec))
         trunk_at[r, c] = True
-        _bins.setdefault((r // 10, c // 10), []).append((r, c, h))
+        _bins.setdefault((r // _BIN, c // _BIN), []).append((r, c, h))
 
     def tree_h(t, r, c):
         # the register's height (its own crown in the 2024 surface model), else the canopy's top at its trunk

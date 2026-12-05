@@ -164,8 +164,8 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
   canopy heights are the laser's (grown by up to 1.5 m to the 2024 surface; the surface model wins where a tree has
   been cut since). Every crown stands on a trunk: OSM's trees and the Einzelbäume register's (merged within 3 m, OSM
   keeping the species), one crown per trunk. In a dense stand the register finds a crown at every bump of the canopy:
-  its trees and the canopy tops no known tree stands under are thinned, the tallest first, to 0.4 of the taller
-  tree's height apart (5-10 m), so each crown reads as its own and the stand stays closed (OSM's trees all stand).
+  its trees and the canopy tops no known tree stands under are thinned, the tallest first, to 0.6 of the taller
+  tree's height apart (7-14 m), so each crown reads as its own and the stand stays closed (OSM's trees all stand).
   Crown depth follows the laser's crown base (halfway to the default for
   broadleaved trees, whose winter scan reads low); crowns that stop the winter pulses (a fifth of them single returns)
   are conifers: cones in needle green, evergreen in the viewer (but the larches, light green in summer, golden in

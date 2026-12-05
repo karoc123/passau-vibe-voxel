@@ -276,7 +276,7 @@ CROWN_ROOFS_MAX = 12.0  # building cells per 10 000 standing 6 m or more over th
 CAPS = dict(road_share=0.95, rough_p99_cm=12.0, mismatch_share=0.01)
 MATCH_SHARE = 0.40    # matched OSM outlines moved onto their LoD2 footprints (0.493)
 # drawn trunks of the register and the canopy tops nearer to one another than trees.spacing allows (by the lower of the
-# two trees, 1 m slack: the build spaces them by the taller), per trunk (region 5120_5120: 0.000; 0.58 before the rule)
+# two trees, 1 m slack: the build spaces them by the taller), per trunk (region 5120_5120: 0.000; 0.84 before the rule)
 CLOSE_TRUNKS_MAX = 0.02
 SURFACE = {"road": dict(sunk=0.015, hover=0.005),  # (0.0090, 0.0022)
            "ped": dict(sunk=0.015, hover=0.015)}  # shares of the metres walked, see surface() (0.0078, 0.0075)
