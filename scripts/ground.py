@@ -72,6 +72,8 @@ T = dict(
     # and the windows of a street left the terrain model's metre steps in its ballast; the strip beside its bed (m)
     # at its level (between a yard's tracks)
     gr_rail_med=15, gr_rail_mean=31, gr_rail_side=1.5,
+    # within bh_seed (m) of a bridge's end a line's sample this far (m) under the surface model's low end is no ground
+    gr_end_dip=0.5,
 )
 # the order the carriageways are graded in: at a junction the higher class keeps its level
 GR_RANK = {"motorway": 8, "trunk": 7, "primary": 6, "secondary": 5, "tertiary": 4, "unclassified": 3, "residential": 3,
@@ -533,6 +535,48 @@ def deck_underside(zt, g, clear):
     return np.where((clear > 0) & (zt - 2 - g < clear), zt - 1, zt - 2)
 
 
+def deck_samples(h, ok, rise=0.15, tol=1.0, win=15):
+    """Which of a bridge way's deck samples h (one per metre; ok: the usable ones) are the deck: those at most tol m
+    over a cone rising rise m per metre each way from the low quarter of the usable samples within win m (a deck climbs
+    no steeper than a ramp). What stands higher is something on or over it: tree crowns over a footbridge's end the
+    vegetation mask missed lifted the Ilzsteg's deck 25 m into them (2691, -49), a through truss's top chords stood
+    11 m over the Inn bridge's rails. A lone low sample (a gap in the railing) lowers nothing: the low quarter needs a
+    quarter of the window to agree."""
+    k = np.flatnonzero(ok)
+    keep = np.zeros(len(h), bool)
+    if len(k) < 2 or not np.isfinite(rise):
+        keep[k] = True
+        return keep
+    hv = h[k]
+    lo = np.array([np.percentile(hv[(k >= k[i] - win // 2) & (k <= k[i] + win // 2)], 25) for i in range(len(k))])
+    env, d = lo.copy(), np.diff(k) * rise
+    for i in range(1, len(k)):
+        env[i] = min(env[i], env[i - 1] + d[i - 1])
+    for i in range(len(k) - 2, -1, -1):
+        env[i] = min(env[i], env[i + 1] + d[i])
+    keep[k] = hv <= env + tol
+    return keep
+
+
+def truss_spans(raw, deck, high=4.0, run=20, gap=5):
+    """The stretches of a railway bridge way where the surface model stands high m or more over its deck for run m or
+    more (gaps up to gap m: the truss's portals and panels the laser saw through), as (first metre, last metre, the
+    truss's height over the deck in whole metres): a through truss, whose top is all the surface model sees of it
+    (raw: the way's samples per metre, NaN where unusable; deck: its deck's level per metre)"""
+    with np.errstate(invalid="ignore"):
+        up = np.nan_to_num(raw - deck, nan=-np.inf) >= high
+    up = ndimage.binary_closing(np.pad(up, gap), np.ones(gap, bool))[gap:-gap] if up.any() else up
+    out = []
+    lab, n = ndimage.label(up)
+    for k in range(1, n + 1):
+        i = np.flatnonzero(lab == k)
+        if i[-1] - i[0] + 1 >= run:
+            d = (raw - deck)[i]
+            with np.errstate(invalid="ignore"):
+                out.append((float(i[0]), float(i[-1]), int(round(np.median(d[d >= high])))))
+    return out
+
+
 def bridge_mask(ctx):
     """the cells of the bridges as OSM draws them: the bridge ways' width and a metre each side, the bridges' outlines"""
     m = np.zeros((ctx.D, ctx.W), np.uint8)
@@ -616,8 +660,8 @@ def grade(ctx):
     model over 3 x 3 m rounds to it), a median over gr_med and a mean over gr_mean of them (the windows shrink towards
     a way's ends), but none within a metre of a bridge's outline: at a bridge's end the line's last node is over the
     terrain model under the deck, and as the end's own level it pulled the road's last metres down a metre and more
-    (pits of 0.7 m before the Gaißabrücke, 1366, 430 on the map) -- such samples take their level from the line's
-    samples off it.
+    (pits of 0.7 m before the Gaißabrücke, 1366, 430 on the map), nor within bh_seed m of a bridge's end where it lies
+    gr_end_dip m or more under the surface model -- such samples take their level from the line's samples off it.
 
     Junctions: the ways are graded in the order of their class (a main road first, GR_RANK), and a way whose line runs
     over a carriageway graded before it, at that one's level within a metre, is bent to meet it there, faded out over
@@ -648,6 +692,13 @@ def grade(ctx):
     h0 = np.where(np.isfinite(ctx.src), ctx.src, np.where(np.abs(g - (ctx.dtm_s - ctx.BASE)) <= 0.5, ctx.dtm_s - ctx.BASE, g))
     bm = bridge_mask(ctx)
     off_bridge = ~ndimage.binary_dilation(bm, np.ones((3, 3), bool))
+    # (the terrain model drops with a bridge often metres before the way's end node, under the abutment or the last
+    # metres of the embankment the surface model still sees: as samples they pulled a track's level 3 m down under
+    # the deck's end before the Steinbachbruecke, -1988, 758, and the trains ran in under the deck)
+    near_end = np.zeros((D, W), np.uint8)
+    ctx.burn(near_end, [(Point(p_).buffer(T["bh_seed"]), 1) for p_ in sorted(way_ends(
+        osm, lambda t_: on_bridge(t_) and (t_.get("highway") or t_.get("railway"))))])
+    off_bridge &= ~((near_end > 0) & (ctx.dsm_low(5, "median") - h0 >= T["gr_end_dip"]))
     to, lo, hi = np.full((D, W), np.nan), np.full((D, W), np.inf), np.full((D, W), -np.inf)
 
     def smooth(h, size, fn):
@@ -1056,6 +1107,39 @@ def _test():
     g = grade(c)
     check("a carriageway graded up to a bridge's end keeps its level there, not the terrain model's under the deck",
           (g[97:104, 12:100] == 12).all(), np.unique(g[97:104, 12:100]).tolist())
+
+    # a footbridge's deck 50 m long climbing from 10 to 11 m, tree crowns at 30 m over its last 13 m, one sample 3 m low
+    # (a gap in its railing) mid-span; a railway bridge 200 m long at 16 m whose surface model sees a truss's top at
+    # 27 m from 80 to 178 m, the laser through its panels every 12 m; a ramp climbing 8 % keeps every sample
+    x = np.arange(50.0)
+    h = 10 + x / 50
+    h[37:], h[20] = 30.0, h[20] - 3
+    keep = deck_samples(h, np.ones(50, bool))
+    check("crowns over a footbridge's end are no deck; its own samples and a lone low one stay",
+          not keep[37:].any() and keep[:37].all(), np.flatnonzero(~keep).tolist())
+    x = np.arange(201.0)
+    h = np.where((x >= 80) & (x <= 178) & (x % 12 != 0), 27.0, 16.0)
+    keep = deck_samples(h, np.ones(201, bool))
+    tr = truss_spans(np.where(np.isfinite(h), h, np.nan), np.full(201, 16.0))
+    check("a through truss's top over a railway bridge is no deck, and is its truss: 80 to 178 m, 11 m high",
+          not keep[(x >= 80) & (x <= 178) & (x % 12 != 0)].any() and keep[(x < 80) | (x > 178)].all()
+          and tr == [(80.0, 178.0, 11)], tr)
+    check("a ramp climbing 8 % keeps all its samples", deck_samples(5 + 0.08 * x, np.ones(201, bool)).all())
+    check("a railway bridge with no truss has none", truss_spans(16 + np.sin(x / 9), np.full(201, 16.0)) == [])
+
+    # a track on an embankment at 12 m up to a bridge's end (x 100), the terrain model falling to 4 m over its last
+    # 12 m (the abutment it dropped with the bridge; the surface model sees the embankment), the deck 13 m beyond
+    dtm = np.where(cols < 88, 12.0, np.clip(12 - 8 * (cols - 88) / 12, 4, 12))
+    c = ctx_of(dtm, np.where(cols < 100, 12.0, 13.0), np.where(cols < 88, 5, 0), lines=[
+        (1, {"railway": "rail"}, LineString([(10, 100.5), (100, 100.5)])),
+        (2, {"railway": "rail", "bridge": "yes", "layer": "1"}, LineString([(100, 100.5), (190, 100.5)]))])
+    grade(c)
+    lv = c.rsrc[100, 12:100]
+    fin = np.isfinite(lv)
+    check("a track graded up to a bridge's end where the terrain model dropped before it keeps the embankment's level "
+          "to the end, not pulled down under the deck (the cells it leaves are the bridgehead's to lift)",
+          fin[:80].all() and (np.round(lv[fin]) == 12).all() and np.nanmax(np.abs(lv - 12)) < 0.3
+          and (dtm[100, 12:100][~fin] < 9).all(), np.round(lv[60:], 2).tolist())
 
     # a road on the ground at 8 m under a bridge 12 m wide whose deck (17 m) the terrain model kept as ground
     dtm = np.full((200, 200), 8.0)

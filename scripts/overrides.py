@@ -36,9 +36,6 @@ A street file:
                   the way's length (an abutment's few metres more or less), as bridge:support=pier nodes on the way
                   (bridgeworks.py piers: across the whole deck, its twin carriageway's too, in the river as well;
                   the way and the ways beside it get no derived piers). For a bridge OSM maps no piers on
-  truss           {span, height}: a through truss over span `span` (0-based, in the order `piers.spans` lists them)
-                  of the piers, `height` m over the deck's top (bridgeworks.py trusses: on both edges of the
-                  deck, its twin track's too)
   bridge          what a bridge's tags do not say, for scripts/bridgeworks.py: structure (beam, arch, suspension),
                   towers [m from the way's first node: a suspension bridge's towers] and tower_height [m over the deck,
                   one per tower], railing {height (1 or 2 voxels), colour}, and the colours ('#rrggbb') of its girder
@@ -234,7 +231,7 @@ def _along(d, where, extra=()):
 
 def _street(d, where):
     _keys(d, ("osm", "note", "sources", "width", "lanes", "surface", "layer", "sidewalk", "trees", "lamps", "piers",
-              "truss", "bridge"), where, required=("osm",))
+              "bridge"), where, required=("osm",))
     if "layer" in d:
         _num(d["layer"], f"{where}.layer", -5, 5, integer=True)
     if "width" in d:
@@ -272,13 +269,6 @@ def _street(d, where):
             _num(v, f"{where}.piers.spans[{k}]", 3, 500)
         if pi.get("from", "start") not in ("start", "end"):
             raise Invalid(f"{where}.piers.from: start or end")
-    if "truss" in d:
-        tr = d["truss"]
-        _keys(tr, ("span", "height"), f"{where}.truss", required=("span", "height"))
-        if "piers" not in d:
-            raise Invalid(f"{where}.truss: needs `piers` (its span is one of theirs)")
-        _num(tr["span"], f"{where}.truss.span", 0, len(d["piers"]["spans"]) - 1, integer=True)
-        _num(tr["height"], f"{where}.truss.height", 4, 30)
     if "bridge" in d:
         _bridge(d["bridge"], f"{where}.bridge")
     if "sources" in d and not (isinstance(d["sources"], list) and all(isinstance(s, str) for s in d["sources"])):
@@ -569,15 +559,6 @@ def pier_stations(length, spec):
         acc += v
         out.append(acc * f)
     return out
-
-
-def truss_stretch(length, d):
-    """metres from the way's first node to the two ends of a street override's `truss` (d: the override)"""
-    st = [0.0] + pier_stations(length, d["piers"]) + [length]
-    k = d["truss"]["span"]
-    if d["piers"].get("from", "start") != "start":
-        k = len(d["piers"]["spans"]) - 1 - k
-    return st[k], st[k + 1]
 
 
 def _piers(e, spec, back):
