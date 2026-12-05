@@ -37,9 +37,9 @@ const connect = host.server.connect.bind(host.server);
 host.server.connect = (...a) => { const s = connect(...a), send = s.send.bind(s); s.send = (c) => { taken++; send(c); }; return s; };
 const port = await host.port, mine = hello(checkBuild(data.meta, () => {})), fail = [];
 const client = () => {
-  // (the edits' ops applied over the client's own node files, as the page's over its world model)
+  // (the world's log taken by a model over the client's own node files, as the page's)
   const link = new SocketLink(`ws://127.0.0.1:${port}`);
-  const c = new MirrorSimClient(link, structuredClone(data.traffic), null, mine, { model: nodeModel(DATA, data.meta.tiles.N), frame: frameOf(data.meta) });
+  const c = new MirrorSimClient(link, structuredClone(data.traffic), null, mine, nodeModel(DATA, data.meta.tiles.N, 9, false, frameOf(data.meta)));
   const send = link.send.bind(link), take = link.onSnapshot;
   link.send = (cmds) => { sent += cmds.length; send(cmds); };
   link.onSnapshot = (s) => { c.snapshots++; take(s); };
@@ -127,7 +127,8 @@ const frameM = frameOf(data.meta), [col, row] = mapToGrid(frameM, Math.floor(foc
 const op = { kind: 'sphere', col, row, z: cellToAbsZ(frameM, Math.floor(ground())), r: 4, colour: 0 };
 let nodes = null;
 B.edit(op).then((n) => { nodes = n; }, (e) => fail.push(`B's edit: ${e.message}`));
-if (await until('B\'s edit made', () => nodes, 10)) await until('A has B\'s edit', () => nodes.every(([tx, ty]) => A.model.edited(tx, ty)), 3);
+// (A holds its nodes, as its page's tiles there would: which makes them from A's files and the log)
+if (await until('B\'s edit made', () => nodes, 10)) { A.model.hold(nodes); await until('A has B\'s edit', () => nodes.every(([tx, ty]) => A.model.edited(tx, ty)), 3); }
 
 // A on foot (the commands the Walk button sends: nav.ts walkBody): put down by the cathedral, then walking east at
 // 5 m/s; B draws A's body (as view/life.ts: between its ticks, eased) moving smoothly on its render clock, and no

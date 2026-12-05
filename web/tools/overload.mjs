@@ -27,7 +27,9 @@ const client = () => {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`), c = { ws, got: [], open: false }, held = new Set();
   let seat = null;
   ws.on('open', () => { c.open = true; });
-  ws.on('message', (data) => {
+  ws.on('message', (data, binary) => {
+    // (the world's log: binary frames beside the JSON ones)
+    if (binary) return;
     for (const m of JSON.parse(data.toString())) if (m.kind === 'snapshot') {
       const s = m.snapshot;
       for (const id of s.gone[3]) held.delete(id);

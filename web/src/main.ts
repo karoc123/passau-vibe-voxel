@@ -470,7 +470,7 @@ async function boot() {
   const streetLamps = fetchJson<{ lamps: [number, number, number][] }>(dataUrl(CLIENT_FILES.streetlamps)).then((j) => j.lamps).catch((e) => { console.warn('street lamps', e); return []; });
   const tileMat = makeVoxelMaterial(uniforms);
   // (the session's options, the page's world model: its client's edits, read by the streamer and the crafts)
-  const session = sessionOptions(qs), model = viewerModel(meta.tiles.N);
+  const session = sessionOptions(qs), model = viewerModel(frameOf(meta));
   streamer = new TileStreamer(meta, tileMat, scene, model);
   prepass = new DepthPrepass(streamer.group, scene);
   prepass.add(tileMat, makeVoxelPrepassMaterial(uniforms));

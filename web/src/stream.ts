@@ -199,6 +199,8 @@ export class TileStreamer implements ColumnSource {
   private quadIdx: THREE.BufferAttribute | null = null;
   // what the tiles are meshed with (tile-request.ts)
   private readonly ctx: TileContext;
+  // the level-1 nodes held in the model for the tiles here (need), by "tx_ty"
+  private readonly needs = new Map<string, { held: boolean }>();
 
   constructor(readonly meta: Meta, private readonly material: THREE.Material, scene: THREE.Scene, private readonly model: WorldModel) {
     this.N = meta.tiles.N;
@@ -210,7 +212,33 @@ export class TileStreamer implements ColumnSource {
     this.spawn();
     this.world = new World(this, meta);
     // (the world's edits as the page's client sees them: SimClient.model, handed by the app)
-    model.attach({ name: 'mesh-1m', update: (c) => { for (const [tx, ty, live] of c.nodes) this.onLive(tx, ty, live, c.box); } });
+    model.attach({ name: 'mesh-1m', update: (c) => {
+      for (const [tx, ty, live] of c.nodes) { this.onLive(tx, ty, live, c.box); if (live) this.need(tx, ty); else this.unneed(tx, ty); }
+      for (const [tx, ty] of c.logged ?? []) this.need(tx, ty);
+    } });
+  }
+
+  // A 1 m tile here whose node has edits holds the node in the model, which makes it (from its files and the log)
+  // only while someone does; it shows once made (onLive). The token: an acquire that lands after its tile went and
+  // came again is not taken for the new one's
+  private need(tx: number, ty: number) {
+    const k = `${tx}_${ty}`, n = this.nodes.get(this.key(1, tx, ty)), { model } = this;
+    if (this.needs.has(k) || !n || n.foliage || !model.logged(tx, ty)) return;
+    const t = { held: false };
+    this.needs.set(k, t);
+    model.acquire(tx, ty).then(() => {
+      if (this.needs.get(k) !== t) { model.release(tx, ty); return; }
+      t.held = true;
+      const live = model.edited(tx, ty);
+      if (live && this.nodes.get(this.key(1, tx, ty))?.shows !== live) this.onLive(tx, ty, live, null);
+    }, (e) => { if (this.needs.get(k) === t) this.needs.delete(k); console.warn(`${k}: its files for its edits`, e); });
+  }
+
+  private unneed(tx: number, ty: number) {
+    const k = `${tx}_${ty}`, t = this.needs.get(k);
+    if (!t) return;
+    this.needs.delete(k);
+    if (t.held) this.model.release(tx, ty);
   }
 
   columns(key: string) { return this.nodes.get(key)?.data; }
@@ -269,6 +297,7 @@ export class TileStreamer implements ColumnSource {
     n.job = makeJob(n, false, 0);
     n.ready = n.job.done;
     this.nodes.set(key, n);
+    if (s === 1 && !foliage) this.need(tx, ty);
     if (!this.built.node(this.N * s, tx, ty)) { // (a block not built has no node files: empty, nothing to fetch)
       n.state = 'ready'; n.empty = true;
       n.job.resolve();
@@ -343,7 +372,7 @@ export class TileStreamer implements ColumnSource {
     this.queue = this.queue.filter((j) => {
       if (j.state !== 'queued' || keep(j.node) || j.node.remesh || j.edit) return true;
       j.at = -1;
-      if (j.dataOnly) { j.node.dataJob = undefined; j.resolve(); } else this.nodes.delete(j.node.key);
+      if (j.dataOnly) { j.node.dataJob = undefined; j.resolve(); } else { this.nodes.delete(j.node.key); if (j.node.s === 1 && !j.node.foliage) this.unneed(j.node.tx, j.node.ty); }
       return false;
     });
     this.stale = true;
@@ -751,6 +780,7 @@ export class TileStreamer implements ColumnSource {
     this.unsection(n);
     if (n.mesh) { disposeGeometry(n.mesh.geometry); this.group.remove(n.mesh); }
     this.nodes.delete(n.key);
+    if (n.s === 1 && !n.foliage) this.unneed(n.tx, n.ty);
     if (n.data) this.version++;
     // (the world's edit of it stays: the world decides how long, sim/edit-keeper.ts; it shows when the node comes again)
   }

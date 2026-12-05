@@ -4,6 +4,9 @@ console.log('PLAN 15');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
+const { decodeLog } = await imp('src/world/log-wire.ts');
+// (the world log's entries a snapshot carries)
+const entries = (log) => (log ? decodeLog(log).reduce((n, m) => n + m.entries.length, 0) : 0);
 const { STEP } = await imp('src/sim/road-net.ts');
 const { weaponById } = await imp('src/sim/weapons/index.ts');
 const { flight } = await imp('src/sim/weapons/projectile.ts');
@@ -28,7 +31,7 @@ const walk = (c, x, z, y = G, arm) => c.send({ kind: 'request', request: { kind:
 const add = (name, x, z, y = G, arm) => {
   const link = sessionLink(host.connect(name)), c = new MirrorSimClient(new CloneLink(link), traffic(), null, host.hello);
   const take = link.onSnapshot;
-  link.onSnapshot = (s) => { edits += s.edits.length; take(s); };
+  link.onSnapshot = (s) => { edits += entries(s.log); take(s); };
   c.send({ kind: 'view', view: { focus: { x, z } } });
   walk(c, x, z, y, arm);
   if (arm) c.send({ kind: 'request', request: { kind: 'arm', weapon: arm } });

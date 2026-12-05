@@ -2,7 +2,7 @@
 // A page under a volley of craters: does it hitch? A host on the real data (host/ws.ts) in this process, players over
 // real WebSockets from a worker thread (their own clock) on foot round the cathedral firing the launcher at the ground
 // between them and a page on foot there (headless Chrome, its own vite dev server; a phone's screen and its CPU
-// throttled 4x). Each crater is an edit the page applies over its node files (sim-client.ts applyEdit), its nodes'
+// throttled 4x). Each crater is an entry of the world's log the page's model applies over its node files (model.ts take), its nodes'
 // meshes made again (stream.ts), what reads the columns told. First QUIET s with the shooters standing, then FIRE s
 // of fire: the frames (over 50 ms: what a player sees as a hitch), the page's main-thread tasks over 50 ms, its time
 // applying the edits and taking the workers' meshes, the edits' remeshing queue, and where the main thread's time went
@@ -124,17 +124,18 @@ if (!isMainThread) {
   // and taking the workers' meshes, the edits' remesh jobs waiting; the main thread's tasks over 50 ms
   await page.evaluate(() => {
     const S = window.__streamer, C = window.__sim, out = window.__vol = { frames: [], long: [] };
-    const acc = { e: 0, en: 0, r: 0, ops: 0, one: 0, f: 0 }, F = window.__fires, f0 = F.update.bind(F);
+    const acc = { e: 0, en: 0, r: 0, one: 0, f: 0 }, F = window.__fires, f0 = F.update.bind(F);
     F.update = (...a) => { const t = performance.now(); f0(...a); acc.f += performance.now() - t; out.burning = Math.max(out.burning ?? 0, F.patches.count); };
-    const a0 = C.applyEdit.bind(C), r0 = S.onReply.bind(S);
-    C.applyEdit = (n) => { const t = performance.now(); try { return a0(n); } finally { const d = performance.now() - t; acc.e += d; acc.en++; acc.ops += n.ops?.length ?? 0; acc.one = Math.max(acc.one, d); } };
+    // (the log's entries taken: the model's seq on)
+    const M = C.model, a0 = M.take.bind(M), r0 = S.onReply.bind(S);
+    M.take = (b) => { const t = performance.now(), s0 = M.seq; try { return a0(b); } finally { const d = performance.now() - t; acc.e += d; acc.en += M.seq - s0; acc.one = Math.max(acc.one, d); } };
     S.onReply = (m, p) => { const t = performance.now(); r0(m, p); acc.r += performance.now() - t; };
     new PerformanceObserver((l) => { for (const e of l.getEntries()) out.long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: false });
     const loop = (now) => {
       let edits = 0;
       for (const n of S.nodes.values()) if (n.editJob) edits++;
-      out.frames.push([now, acc.e, acc.en, acc.r, edits, window.__fire ? 1 : 0, acc.ops, acc.one, acc.f]);
-      acc.e = acc.en = acc.r = acc.ops = acc.one = acc.f = 0;
+      out.frames.push([now, acc.e, acc.en, acc.r, edits, window.__fire ? 1 : 0, 0, acc.one, acc.f]);
+      acc.e = acc.en = acc.r = acc.one = acc.f = 0;
       if (!window.__volStop) requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -172,15 +173,15 @@ if (!isMainThread) {
     for (const [id, ms] of self) {
       const seen = new Set();
       let inEdit = false;
-      for (let x = id; x !== undefined; x = parent.get(x)) if (byId.get(x).callFrame.functionName === 'applyEdit') inEdit = true;
+      for (let x = id; x !== undefined; x = parent.get(x)) if (byId.get(x).callFrame.functionName === 'take') inEdit = true;
       if (!inEdit) continue;
       for (let x = id; x !== undefined; x = parent.get(x)) {
         const cf = byId.get(x).callFrame, fn = `${cf.functionName || '(anon)'} ${cf.url.replace(/^.*\/src\//, '').replace(/\?.*$/, '')}:${cf.lineNumber + 1}`;
         if (!seen.has(fn)) { seen.add(fn); incl.set(fn, (incl.get(fn) ?? 0) + ms); }
-        if (cf.functionName === 'applyEdit') break;
+        if (cf.functionName === 'take') break;
       }
     }
-    console.log(`  inside applyEdit, inclusive:\n${top(incl, 24)}`);
+    console.log(`  inside the model's take, inclusive:\n${top(incl, 24)}`);
   }
 
   const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))] ?? 0; };
@@ -200,8 +201,8 @@ if (!isMainThread) {
   const burn = res.frames.slice(1).map((r) => r[8]), burnMean = burn.reduce((a, b) => a + b, 0) / burn.length;
   console.log(`the ${FIRES} fires drawn: ${burnMean.toFixed(3)} ms a frame on average, p99 ${q(burn, 0.99).toFixed(2)}, max ${Math.max(...burn).toFixed(2)} (${burn.length} frames)`);
   if (verbose) {
-    const F = res.frames.filter((r) => r[5] === 1), ops = F.reduce((a, r) => a + r[6], 0), notes = F.reduce((a, r) => a + r[2], 0);
-    console.log(`  ${notes} notes, ${ops} ops; the 8 frames with the most edit work: ${[...F].sort((a, b) => b[1] - a[1]).slice(0, 8).map((r) => `${r[1].toFixed(0)} ms (${r[2]} notes, ${r[6]} ops, longest ${r[7].toFixed(0)})`).join(', ')}`);
+    const F = res.frames.filter((r) => r[5] === 1), entries = F.reduce((a, r) => a + r[2], 0);
+    console.log(`  ${entries} entries; the 8 frames with the most edit work: ${[...F].sort((a, b) => b[1] - a[1]).slice(0, 8).map((r) => `${r[1].toFixed(0)} ms (${r[2]} entries, longest ${r[7].toFixed(0)})`).join(', ')}`);
   }
   for (const [name, p] of [['standing', quiet], ['under fire', fire]]) {
     console.log(`${name} (${p.dur.toFixed(1)} s, ${PHONE ? 'phone, 4x CPU' : 'desktop'}): frames median ${p.med.toFixed(1)} ms, p99 ${p.p99.toFixed(0)}, max ${p.max.toFixed(0)}, ${p.over.toFixed(0)} a minute over 50 ms (the edits' work over half: ${p.byEdits.toFixed(0)}); ` +

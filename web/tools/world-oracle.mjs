@@ -6,8 +6,11 @@
 // and again once the NPCs have searched anew, every view attached must digest as it would if built from scratch from
 // the model's columns now (an update that missed an edit, or touched too little, differs). Across the views: the
 // query's support and ground against the terrain's and the craft collision's, and each edited node's columns against
-// its files with its ops applied again (what a client is sent). Prints the readers that hear of the edits but cannot
-// be checked yet, and those that do not hear of them at all.
+// its files with its ops applied again. The wire: two clients' models (mirrors) fed the sessions' log bytes, cut at
+// random writes and joined in random runs, one joining at a random write, one starting over from another host's log;
+// their nodes held and let go at random (made from the log, dropped with their files): each node as the host's, and
+// the log through its encoding as it was. Prints the readers that hear of the edits but cannot be checked yet, and
+// those that do not hear of them at all.
 // usage (in web/): node tools/world-oracle.mjs [-v]; prints PASS with the counts, or the failures and exit code 1
 import { imp, synthData } from './lib.mjs';
 console.log('PLAN 1');
@@ -33,7 +36,8 @@ const { dir, data } = await synthData({
 const { meta } = data, N = meta.tiles.N;
 const { nodeHost, nodeModel, worldEdits: WE } = await imp('src/host/node.ts');
 const T = await imp('src/physics/rapier/terrain.ts'), { VoxelCollision } = await imp('src/sim/craft/voxel-collision.ts');
-const { PENDING } = await imp('src/world/model.ts'), { frameOf, mapToGrid, cellToAbsZ } = await imp('src/core/layers.ts');
+const { PENDING, digestOf } = await imp('src/world/model.ts'), { frameOf, mapToGrid, cellToAbsZ, encodeOps, decodeOps } = await imp('src/core/layers.ts');
+const { encodeLog, decodeLog, joinLogs } = await imp('src/world/log-wire.ts');
 const R = (await import('@dimforge/rapier3d-compat')).default;
 await R.init();
 
@@ -81,6 +85,55 @@ const block = (p, w, d, h, colour) => {
   return { kind: 'box', col, row, z: cellToAbsZ(frame, p.y), w, d, h, colour };
 };
 
+// The wire: each client a mirror over the files (keep 0 and 1: a node let go is dropped at once or soon) and a session
+// whose snapshots' logs it takes. Another random, so the edits are those without it
+let wseed = 11;
+const wrnd = () => ((wseed = Math.imul(wseed ^ (wseed >>> 15), 0x2c1b3c6d) + 0x297a2d39 | 0) >>> 0) / 2 ** 32;
+const NODES = [[0, 0], [1, 0], [0, 1], [1, 1]];
+const clients = [0, 1].map((keep) => ({ model: nodeModel(dir, N, keep, false, frame), session: null, held: new Set(), queue: [], bytes: 0, msgs: 0, first: 0 }));
+clients[0].session = server.connect('w0');
+let writes = 0, tick = 0, joinAt = 20 + Math.floor(wrnd() * 40), anew = 0;
+model.now = () => tick;
+const wireTake = (c) => { const log = c.session.snapshot().log; if (log) { c.queue.push(log); c.bytes += log.length; c.msgs++; c.first ||= log.length; } };
+const wireFeed = (c) => { if (c.queue.length) c.model.take(joinLogs(c.queue.splice(0))); };
+// a node held or let go: a hold that lands after it was let go is let go again
+const toggle = (c, k) => {
+  const [tx, ty] = NODES[k];
+  if (c.held.delete(k)) { c.model.release(tx, ty); return; }
+  c.held.add(k);
+  return c.model.acquire(tx, ty);
+};
+const colDigest = (v) => (v ? digestOf([v.base.runs, v.base.counts, v.base.ground, v.foliage.runs, v.foliage.counts]) : 'none');
+const nodesOf = (m) => NODES.map(([tx, ty]) => `${colDigest(m.columns(tx, ty))}${m.logged(tx, ty) ? '*' : ''}`).join(' ');
+model.attach({
+  name: 'wire',
+  update: () => {
+    writes++;
+    tick += Math.floor(wrnd() * 3);
+    if (writes === joinAt) clients[1].session = server.connect('w1');
+    for (const c of clients) {
+      if (!c.session) continue;
+      if (wrnd() < 0.4) wireTake(c);
+      if (wrnd() < 0.5) wireFeed(c);
+      if (wrnd() < 0.3) toggle(c, Math.floor(wrnd() * 4));
+    }
+  },
+  digest: () => clients.filter((c) => c.session).map((c) => nodesOf(c.model)).join(' | '),
+  scratch: () => clients.filter((c) => c.session).map(() => nodesOf(model)).join(' | '),
+});
+// every client fed all the log so far, every node held (made from its files and the log), then as it was
+async function wireIn() {
+  for (const c of clients) if (c.session) { wireTake(c); wireFeed(c); }
+  await Promise.all(clients.flatMap((c) => NODES.map(([tx, ty]) => c.model.acquire(tx, ty))));
+  for (const c of clients) if (c.session) check(c.model.seq === model.seq, `the wire: a client at seq ${c.model.seq}, the host at ${model.seq}`);
+}
+const wireOut = () => { for (const c of clients) for (const [tx, ty] of NODES) c.model.release(tx, ty); };
+// a client that takes another host's log first: its nodes their files, then this host's log whole
+function startOver(c) {
+  c.model.take(encodeLog((model.id ^ 1) >>> 0, []));
+  c.session = server.connect(`w${2 + anew++}`);
+}
+
 let checks = 0, crossed = 0, replayed = 0;
 const views = new Set();
 function oracle(when) {
@@ -119,11 +172,13 @@ async function replay(when) {
 }
 
 async function after(when) {
+  await wireIn();
   oracle(when);
   await buildTerrain();
   await buildCraft();
   await search();
   oracle(`${when}, searched again`);
+  wireOut();
   cross(when);
   await replay(when);
 }
@@ -142,9 +197,18 @@ for (let batch = 0; batch < 6; batch++) {
   const { falls } = WE.freed(ops.filter((o) => o.colour === 0));
   for (const f of falls) { await WE.apply(f.cut); if (f.land) await WE.apply(f.land); }
   if (batch === 2) WE.drop(0, 1);
+  if (batch === 3) startOver(clients[0]);
   if (batch === 4) WE.dropAll();
   await after(`batch ${batch}${batch === 2 ? ' (a node dropped)' : batch === 4 ? ' (all dropped)' : ''}`);
 }
+
+// the log through its encoding: every entry as it is, its tick too
+const back = decodeLog(encodeLog(model.id, model.log));
+// (an op's form: as its own encoding gives it back, its defaults filled)
+const canon = (E) => JSON.stringify(E.map((e) => ({ ...e, ops: e.ops && decodeOps(encodeOps(e.ops)) })));
+check(back.length === 1 && back[0].host === model.id && canon(back[0].entries) === canon(model.log), 'the log through its encoding as it was');
+check(clients[1].session !== null, `the second client joined (at write ${joinAt} of ${writes})`);
+const sent = clients.reduce((n, c) => n + c.bytes, 0), firsts = clients[1].first;
 
 const pending = [...new Set([...model.pending, ...PENDING])];
 const deaf = ['the 2, 4 and 8 m meshes (client/stream.ts: the files only)', 'the trains', 'far cars (core/world.ts heights off the files)', 'the ways (traffic.json)'];
@@ -156,5 +220,5 @@ if (!check(views.size >= 4, `the views attached: ${[...views].join(', ')}`) || b
   console.log(`FAIL world-oracle: ${bad.length} failures`);
   process.exit(1);
 }
-console.log(`PASS world-oracle: ${views.size} views (${[...views].join(', ')}) equal to themselves built anew, ${checks} digests over 7 states; ${crossed} points across query, terrain and craft; ${replayed} nodes replayed (${(ms / 1000).toFixed(1)} s)`);
+console.log(`PASS world-oracle: ${views.size} views (${[...views].join(', ')}) equal to themselves built anew, ${checks} digests over 7 states; ${crossed} points across query, terrain and craft; ${replayed} nodes replayed; the wire: ${writes} writes, ${sent} B to 2 clients, one joining at write ${joinAt} sent ${firsts} B (${(ms / 1000).toFixed(1)} s)`);
 process.exit(0);

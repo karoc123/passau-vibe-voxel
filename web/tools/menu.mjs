@@ -52,13 +52,14 @@ lagged = new WebSocketServer({ host: '127.0.0.1', port: 0 });
 const held = { ping: [], pong: [] };
 lagged.on('connection', (down) => {
   const up = new WebSocket(server), early = [];
-  const later = (to, d) => {
-    const t = performance.now(), k = /"kind":"(ping|pong)"/.exec(d.toString())?.[1];
-    setTimeout(() => { if (k) held[k].push(performance.now() - t); if (to.readyState === WebSocket.OPEN) to.send(d.toString()); else if (to === up) early.push(d); }, LAG);
+  // (the world's log crosses as binary frames: passed on as binary)
+  const later = (to, d, binary) => {
+    const t = performance.now(), k = binary ? undefined : /"kind":"(ping|pong)"/.exec(d.toString())?.[1];
+    setTimeout(() => { if (k) held[k].push(performance.now() - t); if (to.readyState === WebSocket.OPEN) to.send(binary ? d : d.toString()); else if (to === up) early.push(d); }, LAG);
   };
   up.on('open', () => { for (const d of early.splice(0)) up.send(d.toString()); });
-  up.on('message', (d) => later(down, d));
-  down.on('message', (d) => later(up, d));
+  up.on('message', (d, binary) => later(down, d, binary));
+  down.on('message', (d, binary) => later(up, d, binary));
   up.on('close', () => setTimeout(() => down.close(), LAG));
   down.on('close', () => setTimeout(() => up.close(), LAG));
   up.on('error', () => {});

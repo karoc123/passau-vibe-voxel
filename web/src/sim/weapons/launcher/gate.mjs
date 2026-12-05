@@ -1,9 +1,10 @@
 // The grenade launcher's gate, on a synthetic world (flat ground, a wall; node files a real host reads: tools/lib.mjs
 // synthData, host/node.ts nodeHost, a few seconds): players on foot through the host, each with a client of its
 // snapshots. A grenade flies (launch), bursts on the wall (blast) and leaves a crater of the blast's radius: every cell
-// within it air, every one beyond it as it was. The crater crosses as its op, to the players near it only (one far
-// off is sent it once it looks near), and each client applies it over its own node files: the same columns, cell for
-// cell, as the host's, also for a player who joins after and one whose snapshots cross as JSON; kept when
+// within it air, every one beyond it as it was. The crater crosses as its op in the world's log, to every player (one far
+// off makes none of its nodes), and each client that holds a node makes it from its own node files and the log: the
+// same columns, cell for cell, as the host's, also for a player who joins after, one whose snapshots cross as JSON
+// (the log beside them as bytes) and the far one once it holds them; kept when
 // nobody has been near for longer than the edits' keeping. A grenade bursts on a body, which stays as it was. A held
 // trigger fires at most one each 1.5 s; one far off is sent neither flight nor blast; the others are told the weapon in
 // a player's hand. The view draws the flight and the blast and lets them go, an avatar carries the weapon in its hand,
@@ -17,6 +18,7 @@ console.log('PLAN 30');
 
 const { nodeHost, nodeModel } = await imp('src/host/node.ts');
 const { frameOf } = await imp('src/core/layers.ts');
+const { decodeLog } = await imp('src/world/log-wire.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { weaponById } = await imp('src/sim/weapons/index.ts');
@@ -34,9 +36,9 @@ server.trackEdits();
 const N = data.meta.tiles.N, live = server.model;
 
 const traffic = () => ({ roads: [], peds: [], ctrls: [] });
-// a client applies the edits' ops over its own node files, as the page does over its world model
-const client = (link, hello) => new MirrorSimClient(link, traffic(), null, hello, { model: nodeModel(dir, N), frame: frameOf(data.meta) });
-// the edits the snapshots carried: the ops (not the nodes' columns), and their bytes as JSON
+// a client's world model makes the nodes it holds from its own node files and the log, as the page's does
+const client = (link, hello) => new MirrorSimClient(link, traffic(), null, hello, nodeModel(dir, N, 9, false, frameOf(data.meta)));
+// the log entries the snapshots carried: ops (not the nodes' columns), and their bytes
 let opNotes = 0, opBytes = 0, notOps = 0;
 
 // json: the snapshots cross as the network host sends them (JSON)
@@ -45,7 +47,9 @@ const player = (name, x, z, json = false) => {
   const c = client(json ? jsonLink(link) : new CloneLink(link), server.hello);
   const take = link.onSnapshot;
   link.onSnapshot = (snap) => {
-    for (const e of snap.edits) { opNotes++; opBytes += JSON.stringify(e).length; if (e.ops && !e.ops.every((o) => o.kind === 'sphere')) notOps++; }
+    const got = snap.log ? decodeLog(snap.log).flatMap((m) => m.entries) : [];
+    if (got.length) { opNotes += got.length; opBytes += snap.log.length; }
+    for (const e of got) if (!e.ops || !e.ops.every((o) => o.kind === 'sphere')) notOps++;
     take(snap);
   };
   c.send({ kind: 'view', view: { focus: { x, z } } });
@@ -56,7 +60,8 @@ const player = (name, x, z, json = false) => {
 const jsonLink = (link) => {
   const trip = (v) => JSON.parse(JSON.stringify(v)), out = { onHello() {}, onSnapshot() {}, send: (c) => link.send(c), close: () => link.close() };
   link.onHello = (h) => out.onHello(trip(h));
-  link.onSnapshot = (s) => out.onSnapshot(trip(s));
+  // (the log crosses beside the JSON as a binary frame: host/ws.ts)
+  link.onSnapshot = ({ log, ...s }) => out.onSnapshot(log ? { ...trip(s), log } : trip(s));
   return out;
 };
 const all = [];
@@ -125,8 +130,14 @@ check(hc.ok, `the crater: ${hc.text}`);
 const nodesOf = () => [...live.editedNodes()].map(([tx, ty]) => [tx, ty]);
 const bytes = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
 const eq = (a, b) => !!a && !!b && a.constructor === b.constructor && bytes(a).equals(bytes(b));
-// (cell for cell: the columns and the ground, the foliage's too)
+// (cell for cell: the columns and the ground, the foliage's too; the client holds each node, which makes it)
+const holds = new Map();
+const hold = (c, tx, ty) => {
+  const h = holds.get(c) ?? holds.set(c, new Set()).get(c), k = `${tx}_${ty}`;
+  if (!h.has(k)) { h.add(k); c.model.acquire(tx, ty); }
+};
 const same = (c) => nodesOf().length > 0 && nodesOf().every(([tx, ty]) => {
+  hold(c, tx, ty);
   const h = live.edited(tx, ty), e = c.model.edited(tx, ty);
   return e && ['counts', 'runs', 'ground'].every((k) => eq(e.base[k], h.base[k]) && eq(e.foliage[k], h.foliage[k]));
 });
@@ -134,8 +145,8 @@ const same = (c) => nodesOf().length > 0 && nodesOf().every(([tx, ty]) => {
 const settle = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await tick(); };
 await settle(() => same(A.c) && same(B.c));
 check(same(A.c) && same(B.c), `A and B have the crater's ${nodesOf().length} node(s) as the host has them, cell for cell`);
-check(opNotes > 0 && notOps === 0 && opBytes / opNotes < 200, `the crater crosses as its op: ${opNotes} note(s) of ${(opBytes / opNotes).toFixed(0)} bytes`);
-check(C.c.model.editedCount === 0, 'C, 250 m off, is sent none of it');
+check(opNotes > 0 && notOps === 0 && opBytes / opNotes < 200, `the crater crosses as its op: ${opNotes} entr(ies) of ${(opBytes / opNotes).toFixed(0)} bytes`);
+check(C.c.model.editedCount === 0 && nodesOf().every(([tx, ty]) => C.c.model.logged(tx, ty)), 'C, 250 m off, is sent the entry and makes none of its nodes');
 const D = player('d', 44, 120), E = player('e', 46, 122, true);
 all.push(D, E);
 await settle(() => same(D.c) && same(E.c));
@@ -143,7 +154,7 @@ check(same(D.c), 'a player who joins after has them');
 check(same(E.c), "one whose snapshots cross as JSON (the network host's) has them too");
 C.c.send({ kind: 'view', view: { focus: { x: 70, z: 128 } } });
 await settle(() => same(C.c));
-check(same(C.c), 'C has them once it looks near');
+check(same(C.c), 'C has them once it looks near and holds them');
 
 // at B's body: it bursts there, B is still on foot where it was
 await tick(50);
@@ -280,9 +291,13 @@ server.dispose();
   for (let i = 0; i < 120 && !b; i++) { await run([P], 1); b = P.eventsSince(t).find((e) => e.kind === 'blast'); }
   // (the client loads the node files before it applies the ops: ticks until they are in)
   const until = async (cs, ok) => { for (let i = 0; i < 3000 && !ok(); i++) await run(cs, 1); };
-  await until([P], () => P.model.editedCount > 0);
+  // (each holds the nodes round the blast, which makes the edited ones)
+  const round = [];
+  if (b) for (const dx of [-6, 6]) for (const dz of [-6, 6]) { const n = [Math.floor((b.at.x + dx) / N), Math.floor((b.at.z + dz) / N)]; if (!round.some((r) => r[0] === n[0] && r[1] === n[1])) round.push(n); }
+  await until([P], () => round.some(([tx, ty]) => P.model.logged(tx, ty)));
   const L = join(44, 120);
-  await until([P, L], () => L.model.editedCount >= P.model.editedCount);
+  await until([P, L], () => L.model.seq > 0 && L.model.seq === P.model.seq);
+  await Promise.all([P, L].flatMap((c) => round.map(([tx, ty]) => c.model.acquire(tx, ty))));
   const a = b ? crater(P.model, b.at) : { ok: false, text: 'no blast' }, l = b ? crater(L.model, b.at) : a;
   const typed = (c) => [...c.model.editedNodes()].every(([, , n]) => n.base.runs instanceof Uint16Array && n.base.counts instanceof Uint16Array && n.base.ground instanceof Uint8Array);
   check(a.ok && l.ok && P.model.editedCount > 0 && L.model.editedCount === P.model.editedCount && typed(P) && typed(L), `over a WebSocket the shooter's crater (${a.text}) and a late joiner's (${l.text}) are whole`);
