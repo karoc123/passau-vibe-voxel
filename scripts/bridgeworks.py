@@ -179,13 +179,15 @@ class Site:
         return {i for i, e in enumerate(self.pal.entries) if e[3] == M_LEAF}
 
 
-def piers(S, osm, bridge_ways, specs, burn, on_bridge, pier_colours):
+def piers(S, osm, bridge_ways, specs, burn, on_bridge, pier_colours, truss_at):
     """A pier is a wall across the deck (as wide as the deck less PIER_INSET at each edge, thick metres along the way;
     under a deck narrower than PIER_NARROW a column that wide and thick) from the deck's underside down to the ground,
     or through the river to its bed. Where OSM maps them (bridge:support=pier nodes: the Marienbrücke), or a street
     override lists the way's spans (overrides.py `piers`, as such nodes: the A 3's Donaubrücke Schalding), they stand
-    there (in the river too), and the ways near them get no others. Elsewhere every span metres along each bridge way
-    (by its structure and kind, pier_span; a way shorter than 1.5 spans none: one span), evenly over its length. A pier
+    there (in the river too), and the ways near them get no others; so do a through truss's ends (truss_at: OSM id: its
+    trusses' stretches, what stands over the deck) and the approach spans each side of it, evenly by pier_span.
+    Elsewhere every span metres along each bridge way (by its structure and kind, pier_span; a way shorter than 1.5
+    spans none: one span), evenly over its length. A pier
     is left out where it would stand in the river more than PIER_WATER metres from the bank (the fairway: the cruise
     ships, the boats, boats.py, keep further out than that), where a pier already stands within a third of a span (twin
     decks, the sidewalks beside a carriageway: one pier under all of them), and cell by cell on a building, on a road,
@@ -247,6 +249,16 @@ def piers(S, osm, bridge_ways, specs, burn, on_bridge, pier_colours):
 
     n_osm = n_der = 0
     supports = [p_ for _, t_, p_ in osm.nodes if t_.get("bridge:support") == "pier"]
+    for oid_, t_, l_, hw_ in bridge_ways:
+        if oid_ not in truss_at:
+            continue
+        span = pier_span(t_, None) or 30.0
+        ends = sorted(s_ for s0, s1, _ in truss_at[oid_] for s_ in (s0, s1))
+        st = []
+        for a, b in zip([0.0] + ends[1::2], ends[::2] + [l_.length]):  # (the approaches between and beside them)
+            n = int(round((b - a) / span)) if b - a >= 1.5 * span else 1
+            st += [a + (b - a) * k / n for k in range(1, n)]
+        supports += [l_.interpolate(s_) for s_ in sorted(st + ends)]
     mapped = set()
     for p_ in supports:
         near = [(l_.distance(p_), i, oid_, t_, l_, hw_) for i, (oid_, t_, l_, hw_) in enumerate(bridge_ways)
@@ -285,21 +297,22 @@ def piers(S, osm, bridge_ways, specs, burn, on_bridge, pier_colours):
     return pier, clr
 
 
-def trusses(S, bridge_ways):
-    """A through truss (a street override's `truss`: one span between the override's piers, its height over the
-    rails) stands on both edges of the deck of its way's level, so a twin-track bridge's trusses take both tracks
-    between them. The surface model sees only a truss's top, so the rest is the common riveted rail truss: parallel
-    chords, a vertical at each panel point (panels about as long as the truss is high), the diagonals falling towards
-    mid-span, a cross beam and a cross of bracing over the tracks in each panel, a deeper portal over each end. The
-    sides follow the deck's median edges over the span: its edge cells are ragged by a cell"""
+def trusses(S, bridge_ways, truss_at):
+    """A through truss (truss_at: a railway bridge way's OSM id: its stretches where the surface model stands metres
+    over its deck, and the height over the rails) stands on both edges of the deck of its way's level, so a twin-track
+    bridge's trusses take both tracks between them (the twin way's truss is the same one). The surface model sees only
+    a truss's top, so the rest is the common riveted rail truss: parallel chords, a vertical at each panel point (panels
+    about as long as the truss is high), the diagonals falling towards mid-span, a cross beam and a cross of bracing
+    over the tracks in each panel, a deeper portal over each end. The sides follow the deck's median edges over the
+    span: its edge cells are ragged by a cell"""
     TRUSS = S.pal("#788084", M_METAL)
     n_tr = n_vox = 0
-    for oid_, t_, l_, hw_ in bridge_ways:
-        o = overrides.streets().get(("way", oid_))
-        if not o or "truss" not in o["data"]:
+    built = []  # (a truss's middle, its width): a twin way's truss within that of one is that one
+    for oid_, t_, l_, s0, s1, H in [(o_, t_, l_, *tr_) for o_, t_, l_, _ in sorted(bridge_ways, key=lambda w_: w_[0])
+                                    for tr_ in truss_at.get(o_, ())]:
+        mid = l_.interpolate((s0 + s1) / 2)
+        if any(mid.distance(m_) <= w_ for m_, w_ in built):
             continue
-        s0, s1 = overrides.truss_stretch(l_.length, o["data"])
-        H = int(round(o["data"]["truss"]["height"]))
         secs = [S.section(l_, s, int(layer_of(t_) or 1)) for s in np.arange(s0, s1 + 0.01, 0.5)]
         if not any(secs):
             continue
@@ -307,6 +320,7 @@ def trusses(S, bridge_ways):
         lo = -float(np.median([x[4][0] for x in secs if x])) + 0.5
         hi = float(np.median([x[4][1] for x in secs if x])) - 0.5
         ref = int(np.median([x[3] for x in secs if x]))  # (straight chords over a deck a voxel off here and there)
+        built.append((mid, hi - lo))
 
         def member(p, q):
             nonlocal n_vox
@@ -622,8 +636,8 @@ def suspension(S, bridge_ways, specs, pier, tower_colours, cable_colours, rail_s
     S.note(f"suspension bridges: {n_b}, {n_vox} voxels, back stays anchored at {anchors}")
 
 
-def build(vol, g, deck, deck_h, deck_lay, bmask, water, osm, bridge_ways, pal, C, burn, on_bridge, corridor_clear,
-          note):
+def build(vol, g, deck, deck_h, deck_lay, bmask, water, osm, bridge_ways, truss_at, pal, C, burn, on_bridge,
+          corridor_clear, note):
     """the piers, trusses, girders and arches, railings and suspension (in that order: a railing sits on the slab's
     edge, a tower's leg and a hanger on the railing's line)"""
     S = Site(vol, g, deck, deck_h, deck_lay, bmask, water, pal, C, note)
@@ -655,8 +669,8 @@ def build(vol, g, deck, deck_h, deck_lay, bmask, water, osm, bridge_ways, pal, C
     cable_c = [colour(i, "cable", STEEL) for i in range(len(specs))]
     # the edge of a deck under its railing: its girder's colour where it has one of its own, else the deck's
     edge_c = [girder_c[i] if "girder" in specs[i]["own"] else C["deck"] for i in range(len(specs))]
-    pier, clr = piers(S, osm, bridge_ways, specs, burn, on_bridge, pier_c)
-    trusses(S, bridge_ways)
+    pier, clr = piers(S, osm, bridge_ways, specs, burn, on_bridge, pier_c, truss_at)
+    trusses(S, bridge_ways, truss_at)
     girders(S, bridge_ways, specs, pier, floor_of(S, clr, corridor_clear), girder_c)
 
     # the bridge way nearest a cell (its points every metre; ties by the ways' order)

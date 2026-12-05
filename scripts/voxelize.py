@@ -3431,7 +3431,9 @@ def bridges(ctx):
     water_ = gcol == C["water"]
     prof = []  # per way: (x, y, h, layer) every metre
     deck_own = []  # per way: (OSM id, points, the way's own deck level per point: NaN off the span) for the sag counter
-    for (line, hw, layer, _), oid_ in zip(bridge_lines, [b_[0] for b_ in bridge_ways]):
+    raws = []  # per way: its usable samples per point before deck_samples (NaN elsewhere): what stands over the deck
+    trusses = {}  # railway bridge way's OSM id: its through trusses (bridgeworks.trusses): what stands over its deck
+    for (line, hw, layer, _), (oid_, tw_, _, _) in zip(bridge_lines, bridge_ways):
         n_ = max(2, int(line.length) + 1)
         P_ = np.array([line.interpolate(v_).coords[0] for v_ in np.linspace(0, line.length, n_)])
         T_ = np.gradient(P_, axis=0)
@@ -3460,14 +3462,19 @@ def bridges(ctx):
             span_[over_[0]:over_[-1] + 1] = True
         ok_ = np.isfinite(h_) & (deck_lay[pr_, pc_] <= layer + 1) \
             & ((h_ > gd_ + DECK_DIP) | (~water_[pr_, pc_] & ~span_ & (h_ > gd_ - DECK_DIP)))
+        # what stands over the deck's climb (crowns, a truss's chords) is no deck: steps climb as steep as they are
+        h_raw = np.where(ok_, h_, np.nan)
+        ok_ &= ground.deck_samples(h_, ok_, np.inf if tw_.get("highway") == "steps" else 0.15)
         # the way's own deck level: the median of its samples DECK_OVER m or more over the terrain within 15 m (a long
         # bridge climbs), on its span
         own_ = np.full(n_, np.nan)
+        over_ = over_[ok_[over_]]
         for i_ in np.nonzero(span_)[0]:
             near_ = over_[np.abs(over_ - i_) <= 15]
             if len(near_):
                 own_[i_] = np.median(h_[near_])
         deck_own.append((oid_, P_, own_))
+        raws.append(h_raw)
         if ok_.sum() >= 2:
             h_ = np.interp(np.arange(n_), np.nonzero(ok_)[0], h_[ok_])
         else:  # hidden all along (a walkway slung under a higher deck): straight between its ends' ground
@@ -3495,6 +3502,11 @@ def bridges(ctx):
             n_ = len(h_)
             pw_[:, 2] = region.movmean(ndimage.median_filter(h_, min(25, n_), mode="nearest"), min(15, n_))
             k0 += n_
+        for (oid_, tw_, l_, _), pw_, raw_ in zip(bridge_ways, prof, raws):
+            if tw_.get("railway") and (tr_ := ground.truss_spans(raw_, pw_[:, 2])):
+                m_ = l_.length / (len(pw_) - 1)  # (metres per sample)
+                trusses[oid_] = [(s0_ * m_, s1_ * m_, H_) for s0_, s1_, H_ in tr_]
+        note("through trusses over railway bridge ways (what stands over their decks):", trusses)
         # a bridge way often ends (in OSM) metres before the ground climbs back to the deck: the deck carries on along the
         # way's direction, level, until the ground is within 1.5 m of it (up to 15 m) -- no hole for the cars to drop into
         ext_shapes = []
@@ -3737,7 +3749,7 @@ def bridges(ctx):
     note("bridge deck cells:", int(deck.sum()), "; one voxel thick over a way under them:",
          int((deck_lo[rr, cc] == zt_ - 1).sum()) if len(rr) else 0)
     vars(ctx).update(bridge_area=bridge_area, deck=deck, deck_abs=deck_abs, deck_col=deck_col, deck_h=deck_h, deck_lo=deck_lo,
-                     deck_lay=deck_lay, deck_own=deck_own, g=g, is_road=is_road, water_=water_)
+                     deck_lay=deck_lay, deck_own=deck_own, trusses=trusses, g=g, is_road=is_road, water_=water_)
 
 
 def piers_vehicles(ctx):
@@ -3750,8 +3762,8 @@ def piers_vehicles(ctx):
         ctx.kerb_near, ctx.lamp_xy, ctx.lamps, ctx.nd_max, ctx.nd_mean, ctx.osm, ctx.parking_mask, ctx.render,
         ctx.topi, ctx.veg, ctx.vol, ctx.water_)
     # ---------------------------------------------------------------- bridges: piers, trusses, girders, railings, cables
-    bridgeworks.build(vol, g, deck, deck_h, deck_lay, bmask, water_, osm, bridge_ways, pal, C, burn, on_bridge,
-                  ctx.GCTX.corridor_clear, note)
+    bridgeworks.build(vol, g, deck, deck_h, deck_lay, bmask, water_, osm, bridge_ways, ctx.trusses, pal, C, burn,
+                      on_bridge, ctx.GCTX.corridor_clear, note)
     # bridge pylons (a cable-stayed bridge's mast): compact LiDAR blobs far above the deck inside a bridge
     pyl = (bridge_area > 0) & (nd_max > np.where(deck_h > 0, deck_h, nd_mean) + 45) & ~bmask  # the stays fan out low; only the mast stands this high
     pyl = ndimage.binary_opening(pyl, iterations=2)  # the cable-stay fan is a thin sheet in the LiDAR; the mast is thick

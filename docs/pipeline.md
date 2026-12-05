@@ -233,8 +233,8 @@ lists them and their parameters).
   traffic and the lamps all see them; `layer` gives a bridge way a deck of its own beside another of the same layer at
   another level), `sidewalk` (paved strips left and right of the carriageway, with a kerb line),
   `trees` and `lamps` every so many metres along a side (added as OSM nodes, ids from 10^15: young trees where the
-  surface model has no crown, lamps with their poles and light); a bridge way's `piers` (its spans), a through
-  `truss` over one of those spans, and `bridge` (its structure, a suspension bridge's towers, its railing and colours).
+  surface model has no crown, lamps with their poles and light); a bridge way's `piers` (its spans) and
+  `bridge` (its structure, a suspension bridge's towers, its railing and colours).
 - **Water** (`scripts/overrides/water/<way id>.json` or `r<relation id>.json`, a `natural=water` area): a `level` of
   its own (m a.s.l.; the polygon then leaves the river bodies whose median level the rest of the water takes), `walls`
   (the face colour of its banks, default concrete; its outline counts as a mapped wall; `false`: natural banks),
