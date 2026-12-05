@@ -598,8 +598,9 @@ async function boot() {
   $('#loading').classList.add('hidden');
   hook('__streamer', streamer);
   hook('__ready', true);
-  const [{ ParagliderMode }, modes, { CraftsView }] = await Promise.all([import('./nav/special-craft'), Promise.all(CRAFTS()),
-    import('./view/crafts/crafts-view')]);
+  const [{ ParagliderMode }, modes, { CraftsView }, { prepareLooks }] = await Promise.all([import('./nav/special-craft'), Promise.all(CRAFTS()),
+    import('./view/crafts/crafts-view'), import('./view/crafts')]);
+  prepareLooks();
   const ctx: CraftContext = { nav, camera, target: controls.target, meta, host: modeTools, offer, canvas: renderer.domElement,
     env: { night: () => daylight.night, river: () => riverPoints },
     sim: simReady,

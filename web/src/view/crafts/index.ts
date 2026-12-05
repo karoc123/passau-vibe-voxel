@@ -25,3 +25,8 @@ const SHOWS: { readonly [K in CraftType]: CraftShow<K> } = {
 export const craftShow = <K extends CraftType>(type: K): CraftShow<K> => SHOWS[type] as CraftShow<K>;
 /** a new look of a craft of type */
 export const craftLook = <K extends CraftType>(type: K): CraftLook<K> => wrecked(type, SHOWS[type].look() as CraftLook<K>);
+/** every look made once and dropped: a model's geometry is built at its first look, so this builds them all at boot
+ * rather than in the frame a craft first comes into view */
+export function prepareLooks() {
+  for (const show of Object.values(SHOWS)) show.look();
+}

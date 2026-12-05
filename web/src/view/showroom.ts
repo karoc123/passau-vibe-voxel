@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import type { World } from '../core/world';
-import { CRAFT_SCALE } from '../sim/craft/craft-motion';
+import type { CraftType } from '../sim/contract/ids';
 import { modelHalf, VEHICLE_IDS, VEHICLES } from '../sim/vehicles';
 import { craftShow } from './crafts';
 import { typeMeshes, vehicleMats } from './meshes';
@@ -10,10 +10,11 @@ import { NEAR_LOOKS } from './near-cars';
 // ?showroom: the vehicles with a finer look near the camera, each beside its far look, round the view's first target,
 // so that the two levels are judged side by side in the game's own light: each road vehicle's finer look closed, opened
 // (as one a player sits in) and its far look in a row facing +z, the types in rows of COLS from the target back (their
-// order in sim/vehicles.ts), the helicopter behind them.
+// order in sim/vehicles.ts), the aircraft behind them.
 
 const RED = new THREE.Color('#9b2a24'), BLUE = new THREE.Color('#24467a'), TAIL = new THREE.Color(0.55, 0.06, 0.05);
 const COLS = 4, CELL = 13, GAP = 4;
+const AIRCRAFT: readonly CraftType[] = ['helicopter', 'gyroplane', 'paraglider', 'drone', 'floatplane', 'jet', 'fighter', 'bomberPlane', 'gunship', 'airship'];
 
 export class Showroom {
   readonly group = new THREE.Group();
@@ -41,17 +42,26 @@ export class Showroom {
       });
       row += depth;
     }
-    // (the helicopter's look: its finer level forced on the left, its far one on the right)
-    for (const [level, dx] of [[0, -6], [1, 7]] as const) {
-      const look = craftShow('helicopter').look();
-      look.group.visible = true;
-      look.group.rotation.y = 0.6;
-      look.group.traverse((o) => {
-        if (!(o instanceof THREE.LOD)) return;
-        o.autoUpdate = false;
-        o.levels.forEach((l, i) => { l.object.visible = i === Math.min(level, o.levels.length - 1); });
+    // (the aircraft behind them, one a row: each finer level forced on the left, its far one on the right, set on the
+    // ground by its lowest point)
+    for (const type of AIRCRAFT) {
+      const looks = [0, 1].map((level) => {
+        const look = craftShow(type).look();
+        look.group.visible = true;
+        look.group.rotation.y = 0.6;
+        look.group.traverse((o) => {
+          if (!(o instanceof THREE.LOD)) return;
+          o.autoUpdate = false;
+          o.levels.forEach((l, i) => { l.object.visible = i === Math.min(level, o.levels.length - 1); });
+        });
+        return { group: look.group, box: new THREE.Box3().setFromObject(look.group) };
       });
-      this.spot(look.group, at.x + dx, at.z - row - 8, -1.05 * CRAFT_SCALE.helicopter);
+      const size = looks[0].box.getSize(new THREE.Vector3()), centre = looks[0].box.getCenter(new THREE.Vector3());
+      looks.forEach(({ group, box }, i) => {
+        const dx = (i ? 1 : -1) * (size.x / 2 + 2) - centre.x;
+        this.spot(group, at.x + dx, at.z - row - size.z / 2 - centre.z, box.min.y);
+      });
+      row += size.z + GAP;
     }
   }
 
