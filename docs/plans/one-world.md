@@ -209,6 +209,9 @@ What the architecture changes:
    the far half of `popin-check` are folded into the movers check; delete this plan, `one-world-moving.md` and
    `world-state.md`. Done when:
    the fast set's time and gate count are in the commit message, both lower than today's.
+   Then the owner's cases replayed with two pages and looked at by the lead (owner Q71): a bridge blown by one player
+   is gone and impassable for the other, also for one who joins later; a train meets the gap and falls; a far car
+   flown up to is still there; no car drives over a destroyed road.
 
 ## Risks
 

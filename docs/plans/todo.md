@@ -10,7 +10,7 @@ air, water and land; no house or alley fights. Loot and routes wait for a concep
 Numbers to try in play: the enemies on foot and their spawners; the fuel tank's minutes; the gunner's swing; the
 grappling hook; the lookout and the anti-aircraft gun at the Oberhaus; the combat plane and its swing; the enemy plane
 and its feel at the Oberhaus; the military helicopter's swing and its drawn tilt against the level mount; health and
-damage (a hard landing or a drone's bump may wreck too readily); placed vehicles' wake and refill.
+damage (owner 2026-12-05: content with how readily landings and bumps wreck); placed vehicles' wake and refill.
 
 Open:
 - More spawners. NPCs in vehicles only once enemies on foot have been seen and played.
@@ -22,6 +22,7 @@ Open:
 - Placed vehicles: how and where, refined with the owner; the draw cost of many standing crafts on the phone.
 - Dogfights later, not ruled out. Wind and weather later.
 - Traffic gridlock: the double signalled junction at map 6400,2735 locks box-busy for minutes in the evening rush.
+  Owner Q68: fix it after the architecture, not urgent (traffic will change anyway).
 - Roofs: the rule buildings' `slopes` look is on, for the owner to look at in the viewer.
 
 Standing rules: desktop first, and the phone must keep running well (the owner tests on it); the traffic sim is
@@ -106,6 +107,3 @@ expensive.
 ## Owner questions (asked in chat when they matter)
 
 - The viewer's credits line: iNaturalist (tree species) and the Bundeswaldinventur in it, or the sources file enough?
-- The Grubweg label sits 10 m inside the map's east edge: move it 100–200 m west?
-- Winter: the old town's sett carriageways keep the pavements' patchy snow (the page cannot tell sett road from sett
-  square); an even slush cover would need a colour of their own.
