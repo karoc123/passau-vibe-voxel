@@ -60,6 +60,7 @@
 import fs from 'node:fs';
 import { DATA, load, nodeWorld, rawTile as raw, readMeta } from './real-city.mjs';
 import { sessionLink } from './lib.mjs';
+console.log('PLAN 1');
 
 const argv = process.argv.slice(2), verbose = argv.includes('-v');
 const only = argv.filter((a) => !a.startsWith('-'));

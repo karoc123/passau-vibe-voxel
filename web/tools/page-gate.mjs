@@ -1,30 +1,24 @@
 // Not a tool: what the gates that drive the page in a browser share (not in lib.mjs, which every gate loads).
-import fs from 'node:fs';
-import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { web } from './data-dir.mjs';
+import { CHROME_ARGS, keeper } from './keeper.mjs';
 
-const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
-
-/** a vite dev server of web/ on a free port, the page's data dataDir's, its host at hostPort (without: the page's own
- * worker): its port once it answers. Not started: its log printed as gate's FAIL and fail() called (it exits). Its own
- * dep cache (not the one of the dev server running beside it); killed and the cache gone at the process's exit, also
- * when a wait throws */
-export async function startVite(gate, dataDir, hostPort, fail) {
-  const cache = fs.mkdtempSync(path.join(os.tmpdir(), `${gate}-gate-`));
-  const port = await freePort();
-  const host = hostPort === undefined ? {} : { VITE_HOST_PORT: String(hostPort) };
-  const vite = spawn(process.execPath, [path.join(web, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
-    { cwd: web, env: { ...process.env, VOXEL_PUBLIC: path.dirname(dataDir), VOXEL_VITE_CACHE: cache, ...host }, stdio: ['ignore', 'pipe', 'pipe'] });
-  let log = '';
-  vite.stdout.on('data', (d) => (log += d));
-  vite.stderr.on('data', (d) => (log += d));
-  process.on('exit', () => { vite.kill(); fs.rmSync(cache, { recursive: true, force: true }); });
-  for (let i = 0; ; i++) {
-    if (await fetch(`http://127.0.0.1:${port}/`).then((r) => r.ok, () => false)) return port;
-    if (i > 300 || vite.exitCode !== null) { console.log(`FAIL ${gate}: vite did not start\n${log}`); fail(); }
-    await new Promise((r) => setTimeout(r, 100));
-  }
+/** the page served with dataDir's data and a Chrome to open it in: the kept ones (tools/keeper.mjs, warm between runs;
+ * closing the browser closes this gate's pages only and hands the Chrome back), a Chrome of the gate's own when
+ * headed. url: the page's address, ending in '/'. another(): one more such Chrome, for a gate's next page that draws
+ * beside the first: a Chrome draws all its pages on one thread (three pages in one drew 4 frames a second each) */
+export async function pageServer(dataDir, { headed = false } = {}) {
+  const k = await keeper();
+  const url = await k.vite(web, path.dirname(dataDir));
+  const another = () => {
+    if (!headed) return k.browser();
+    const { chromium } = createRequire(path.join(web, 'package.json'))('playwright-core');
+    return chromium.launch({ channel: 'chrome', headless: false, args: CHROME_ARGS });
+  };
+  return { url, browser: await another(), another };
 }
+
+/** a page in ctx built as `./voxel start` builds it for the host at port (the start menu offers it first): the kept
+ * vite reads VITE_HOST_PORT from the page's globalThis.__VITE_HOST_PORT (keeper.mjs), set here before its modules run */
+export const hostPortFor = (ctx, port) => ctx.addInitScript((p) => { globalThis.__VITE_HOST_PORT = p; }, String(port));

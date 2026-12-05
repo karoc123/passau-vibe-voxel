@@ -10,16 +10,13 @@
 //           name: a yellow bus was olive green from the street); a paint of some colour within HUE degrees of the
 //           hue its roof shows
 // And every vehicle type's paint, closed and opened, is that one material.
-// usage (in web/): node tools/paint.mjs [--port 5256] [-v]; prints PASS lines, or FAIL and exit 1
-import { createRequire } from 'node:module';
-import path from 'node:path';
-import { createServer } from 'vite';
-import { web } from './data-dir.mjs';
+// usage (in web/): node tools/paint.mjs [-v]; prints PASS lines, or FAIL and exit 1
+import { dataDir } from './data-dir.mjs';
+import { pageServer } from './page-gate.mjs';
 import { imp } from './lib.mjs';
+console.log('PLAN 6');
 
-const require = createRequire(path.join(web, 'package.json'));
-const { chromium } = require('playwright-core');
-const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
+const args = process.argv.slice(2);
 const verbose = args.includes('-v');
 const NEAR = 10, FAR = 160, SAME = 24, SHADE = 0.4, HUE = 14;
 // a light paint, a paint of some colour (of its own value and saturation)
@@ -31,19 +28,20 @@ const PAINTS = [...new Set([BUS_COLOUR, ...CAR_COLOURS, ...Object.values(VEHICLE
 const Q = 'play&cam=2006,22,687,2060,23,696&crop=192&ui=0&autores=0&weather=clear&date=7-15&hour=13&taa=0&res=0.5';
 const C = { x: 8204, z: 2744 };
 
-const server = await createServer({ root: web, logLevel: 'error', server: { host: '127.0.0.1', port: +opt('--port', 5256) } });
-await server.listen();
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
+const { url, browser } = await pageServer(dataDir);
 const results = [];
 const check = (name, pass, detail) => { results.push(pass); console.log(`${pass ? 'PASS' : 'FAIL'} ${name}${pass && !verbose ? '' : `: ${JSON.stringify(detail)}`}`); };
 try {
   const page = await browser.newPage({ viewport: { width: 480, height: 300 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${server.resolvedUrls.local[0]}?${Q}`);
+  const t0 = Date.now(), at = (what) => verbose && console.log(`  ${((Date.now() - t0) / 1000).toFixed(1)} s ${what}`);
+  page.on('console', (m) => m.text().startsWith('@') && at(m.text().slice(1)));
+  await page.goto(`${url}?${Q}`);
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 300000 });
   await page.waitForFunction(() => { const c = window.__three.city(); return c?.complete && c?.settled && window.__streamer?.idle; }, null, { timeout: 300000, polling: 200 });
   await page.waitForFunction(() => !!window.__life, null, { timeout: 240000 });
+  at('loaded');
   const got = await page.evaluate(async ([C, PAINTS, NEAR, FAR]) => {
     const T = window.__three, L = window.__life, M = L.M, cam = T.camera, V3 = cam.position.constructor, w = T.nav.world;
     L.update = () => {}; // (the bus stood here is the only thing of the street life drawn)
@@ -75,32 +73,25 @@ try {
     const gl = T.renderer.getContext();
     // the pixel in the middle; null in a frame the page did not draw (the canvas already handed on: all zero)
     const read = () => { const px = new Uint8Array(4); gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return px[3] ? [px[0], px[1], px[2]] : null; };
-    // ... once two frames drawn after the change, one after the other, show the same (the first after a change can
-    // still be the one before it; a frame the page did not draw is no frame)
-    const info = T.renderer.info.render;
-    const settled = async () => {
-      let last = null, drawn = info.frame;
-      for (let k = 0; k < 80; k++) {
-        await frames(2, 30);
+    // ... once RUN frames drawn one after the other show it within 3 a channel, the first drawn after the change not
+    // counted (it can still be the one before it; a frame the page did not draw is no frame; on a loaded machine one
+    // paint's roof read once as the ground beside the bus, [29, 45, 55] for a silver): the pixel the page keeps showing.
+    // Every frame drawn is read, with no waits between: 80 pixels read, and waits each made the gate take minutes
+    const info = T.renderer.info.render, RUN = 4;
+    const steady = async () => {
+      const seen = [];
+      let drawn = info.frame, skip = 1;
+      for (let k = 0; k < 600; k++) {
+        await frames(1, 0);
         if (info.frame === drawn) continue;
         drawn = info.frame;
         const now = read();
-        if (now && last && now.every((v, i) => v === last[i])) return now;
-        last = now ?? last;
+        if (!now || skip-- > 0) continue;
+        seen.push(now);
+        const last = seen.slice(-RUN);
+        if (last.length === RUN && last.every((p) => p.every((v, i) => Math.abs(v - last[0][i]) <= 3))) return now;
       }
-      return last;
-    };
-    // ... and again a few frames on (on a loaded machine one paint's roof read once as the ground beside the bus,
-    // [29, 45, 55] for a silver): the pixel the page keeps showing
-    const steady = async () => {
-      let a = await settled();
-      for (let k = 0; k < 8; k++) {
-        await frames(3, 100);
-        const b = await settled();
-        if (a && b && a.every((v, i) => Math.abs(v - b[i]) <= 3)) return b;
-        a = b;
-      }
-      return a;
+      return seen.at(-1) ?? null;
     };
     const paint = (c) => { body.setColorAt(0, new Col(c)); body.instanceColor.needsUpdate = true; };
     const out = { spot, sunUp: sun.y, one: Object.values(M.vehicles).concat(Object.values(M.open)).every((v) => v.body.material === body.material), views: {} };
@@ -115,9 +106,11 @@ try {
         if (c?.complete && c?.settled && window.__streamer?.idle && !T.daylight.job) break;
         await frames(1, 0);
       }
+      console.log(`@${name} ${d}: the city in (${info.frame} drawn)`);
       const px = { magenta: await steady() };
       for (const c of PAINTS) { paint(c); px[c] = await steady(); }
       out.views[`${name} ${d}`] = px;
+      console.log(`@${name} ${d}: read (${info.frame} drawn)`);
     }
     return out;
   }, [C, PAINTS, NEAR, FAR]);
@@ -148,6 +141,5 @@ try {
   check('no page errors', errors.length === 0, errors);
 } finally {
   await browser.close();
-  await server.close();
 }
 process.exit(results.every(Boolean) ? 0 : 1);

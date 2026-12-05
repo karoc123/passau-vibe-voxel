@@ -13,6 +13,7 @@
 // turning in front of it; a car of the traffic driving across), the page's corrections stay small.
 // usage (in web/): node tools/predict.mjs [--log]; prints PASS lines, or FAIL and exit 1
 import { imp } from './lib.mjs';
+console.log('PLAN 32');
 
 const { makeWorld } = await imp('checks/world.ts');
 const { TileCache } = await imp('src/core/tile-cache.ts');

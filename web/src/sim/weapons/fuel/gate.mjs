@@ -4,6 +4,7 @@
 // besides) is taken up in its reload; others see the pour.
 // usage (in web/): node src/sim/weapons/fuel/gate.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from '../../../../tools/lib.mjs';
+console.log('PLAN 3');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');

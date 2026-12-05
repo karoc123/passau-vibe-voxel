@@ -12,6 +12,7 @@
 // helicopter let down onto each kind of the river's vessels stands on its deck, carried along.
 // usage (in web/): node tools/craft-solids.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
+console.log('PLAN 24');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { STEP } = await imp('src/sim/road-net.ts');

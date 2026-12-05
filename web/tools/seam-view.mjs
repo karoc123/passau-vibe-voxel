@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Where two tiles meet over level ground, the seam must not show. Each tile draws its faces out through its border
 // even into the next tile's solid (the next tile may not be shown yet), their top edge 1/64 m under the tops that meet
-// there (mesher.worker.ts INNER): hidden, as long as nothing draws them before those tops. In the page (its own vite
+// there (mesher.worker.ts INNER): hidden, as long as nothing draws them before those tops. In the page (the kept vite
 // dev server, headless Chrome, a tiny real scene: four tiles with their foliage meeting on a meadow, the lowest
 // graphics preset), the tiles are drawn once more, each mesh with its own material's depth test and depth offset but
 // coloured by what the face is, from eyes a few centimetres either side of the seam looking along it (a face in the
@@ -10,15 +10,11 @@
 // it, along the stretch where the ground is level across the seam. (Where the two tiles' tops leave a pixel between
 // them -- their edges along the seam are cut at different places -- the face under it shows, as it is there to.)
 // (Real data: after a rebuild that moves the meadow, the scene check fails and another seam is to be picked.)
-// usage (in web/): node tools/seam-view.mjs [--port 5268]
-import { createRequire } from 'node:module';
-import path from 'node:path';
-import { createServer } from 'vite';
-import { web } from './data-dir.mjs';
+// usage (in web/): node tools/seam-view.mjs
+import { dataDir } from './data-dir.mjs';
+import { pageServer } from './page-gate.mjs';
+console.log('PLAN 9');
 
-const require = createRequire(path.join(web, 'package.json'));
-const { chromium } = require('playwright-core');
-const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 // the seam between the tiles 40_12 and 40_13 (?cam= in the project grid; world metres: the plane z = SEAM, the meadow's
 // top at TOP, level on both sides from x = LEVEL[0] to LEVEL[1]), where the line was seen
 const Q = 'cam=-1023.7,104.3,-384,-1021.4,103,-383.5&crop=64&ui=0&autores=0&weather=clear&date=7-15&hour=13&taa=0'
@@ -31,10 +27,7 @@ const VIEWS = [
   { name: 'from above, the north', eye: [5135, TOP + 37, SEAM - 25], at: [5135, TOP, SEAM] },
 ];
 
-const server = await createServer({ root: web, logLevel: 'error', server: { host: '127.0.0.1', port: +opt('--port', 5268) } });
-await server.listen();
-const url = server.resolvedUrls.local[0];
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
+const { url, browser } = await pageServer(dataDir);
 const results = [];
 const check = (name, pass, detail) => { results.push(pass); console.log(`${pass ? 'PASS' : 'FAIL'} ${name}: ${JSON.stringify(detail)}`); };
 try {
@@ -88,6 +81,5 @@ try {
   if (errors.length) check('page_errors', false, errors.slice(0, 5));
 } finally {
   await browser.close();
-  await server.close();
 }
 process.exit(results.length && results.every(Boolean) ? 0 : 1);

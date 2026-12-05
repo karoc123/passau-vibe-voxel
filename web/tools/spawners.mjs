@@ -11,6 +11,7 @@
 import zlib from 'node:zlib';
 import { cpuMs, imp, sessionLink, synthData } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
+console.log('PLAN 15');
 
 const { nodeHost, readHostData } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');

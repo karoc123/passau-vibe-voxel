@@ -17,6 +17,7 @@ import zlib from 'node:zlib';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dataDir as dir } from './data-dir.mjs';
+console.log('PLAN 1');
 
 const NODES = ['47_36', '61_7', '61_8', '25_19', '40_37'];
 const AZ = 8, ELS = [6, 15, 30], L = 6;

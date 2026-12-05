@@ -9,6 +9,7 @@ import { imp } from './lib.mjs';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+console.log('PLAN 16');
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const m = await imp('checks/collision-checks.ts');

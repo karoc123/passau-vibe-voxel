@@ -12,6 +12,7 @@
 // usage (in web/): node tools/hook.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink } from './lib.mjs';
+console.log('PLAN 30');
 
 const { makeWorld } = await imp('checks/world.ts');
 const { worldOf } = await imp('checks/collision-checks.ts');

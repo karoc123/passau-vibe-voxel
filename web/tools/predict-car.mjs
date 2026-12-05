@@ -9,6 +9,7 @@
 // every wait is for a state, so it runs alike on a busy machine.
 // usage (in web/): node tools/predict-car.mjs [--log]; prints PASS lines, or FAIL and exit 1
 import { imp, synthData } from './lib.mjs';
+console.log('PLAN 7');
 
 const { nodeHost, nodeTileCache } = await imp('src/host/node.ts');
 const { MirrorSimClient } = await imp('src/client/sim-client.ts');

@@ -7,6 +7,7 @@
 // player on foot loaded; a node read only when a ray first meets it let that shot through).
 // usage (in web/): node src/sim/weapons/mg/gate.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData, wallTick } from '../../../../tools/lib.mjs';
+console.log('PLAN 17');
 
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');

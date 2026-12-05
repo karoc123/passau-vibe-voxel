@@ -4,6 +4,7 @@
 // falling on the page; a spawner's guard beside a walker is hurt by its blows. A person shot by a player is hurt and runs.
 // usage (in web/): node tools/bystanders.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
+console.log('PLAN 5');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');

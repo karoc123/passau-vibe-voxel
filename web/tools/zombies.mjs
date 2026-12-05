@@ -14,6 +14,7 @@
 // of them cost the host under a few ms a tick.
 // usage (in web/): node tools/zombies.mjs; prints PASS lines, or FAIL and exit 1
 import { cpuMs, imp, sessionLink, synthData } from './lib.mjs';
+console.log('PLAN 24');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');

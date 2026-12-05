@@ -10,6 +10,7 @@
 // usage (in web/): node src/sim/weapons/gate.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink } from '../../../tools/lib.mjs';
+console.log('PLAN 19');
 
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');

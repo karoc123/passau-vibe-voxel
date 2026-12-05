@@ -20,6 +20,7 @@
 import crypto from 'node:crypto';
 import { DATA, hasData, load } from './real-city.mjs';
 import { sessionLink } from './lib.mjs';
+console.log('PLAN 1');
 
 if (!hasData()) { console.log(`SKIP host-smoke: no ${DATA}meta.json / traffic.json`); process.exit(0); }
 const verbose = process.argv.includes('-v');

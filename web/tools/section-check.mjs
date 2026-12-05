@@ -26,6 +26,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { imp } from './lib.mjs';
 import { dataDir } from './data-dir.mjs';
+console.log('PLAN 1');
 
 const dir = dataDir, verbose = process.argv.includes('-v');
 globalThis.self ??= globalThis; // (the worker module sets self.onmessage when loaded)

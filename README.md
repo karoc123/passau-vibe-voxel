@@ -107,9 +107,9 @@ region rebuilt there needs no copy; `tools/wt.sh vite-own PORT` serves the workt
 - **`node tools/beside.mjs CAM`** (`?cam=` or any page query): this worktree's `src` and `web/public` beside the
   main checkout's, same view, one PNG in `data/cache/beside/` with the share of pixels that differ; `--branch DIR`,
   `--base DIR`. ~15 s (35 s cold).
-- bench, preview and beside share a headless Chrome and one dev-mode vite per checkout, kept running by
-  `tools/keeper.mjs` (started on first use, gone after 30 idle minutes; `node tools/keeper.mjs status|stop`; stop it
-  after editing the keeper itself).
+- bench, preview, beside and the browser gates share headless Chromes and one dev-mode vite per checkout, kept
+  running by `tools/keeper.mjs` (started on first use, gone after 30 idle minutes; `node tools/keeper.mjs
+  status|stop`; stop it after editing the keeper itself).
 - **`uv run python scripts/look.py building|street ID`**: the orthophoto, surface model and LoD2 round one object,
   and what its parameters come from (before writing an override).
 

@@ -15,6 +15,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { imp } from './lib.mjs';
 import { dataDir as dir } from './data-dir.mjs';
+console.log('PLAN 1');
 
 globalThis.self ??= globalThis;
 const mesher = await imp('src/mesher.worker.ts'), req = await imp('src/tile-request.ts');

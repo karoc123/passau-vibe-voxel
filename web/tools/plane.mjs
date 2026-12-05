@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import { imp, serveTiles } from './lib.mjs';
 import { web } from './data-dir.mjs';
+console.log('PLAN 43');
 
 const PF = await imp('src/sim/craft/plane-flight.ts');
 const PC = await imp('checks/plane-checks.ts');

@@ -2,6 +2,7 @@
 // out: the dev server and the browser gates take a stylesheet the minifier refuses (a stray brace), the deploy not.
 // usage (in web/): node tools/build.mjs; prints PASS, or FAIL with the error and exit 1
 import { build } from 'vite';
+console.log('PLAN 1');
 
 try {
   await build({ logLevel: 'silent', publicDir: false, build: { write: false } });

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Does the tile streaming keep up with a plane? In the page (its own vite dev server, headless Chrome): the floatplane
+// Does the tile streaming keep up with a plane? In the page (the kept vite dev server and headless Chrome): the floatplane
 // (or the jet) put in the air west of the city at its top speed, flown straight east low over it (a crude autopilot
 // holding it ALT m over the highest ground ahead) for SECS s; every frame, along its path from 128 m behind to 1.5 km
 // ahead, the level of what is drawn at each point (1, 2, 4, 8 m; 0: no tile, the far ground), and the stream's queue.
-// usage (in web/): node tools/fly-stream.mjs [--port 5262] [--phone] [--jet] [--secs 60] [--json out.json]
+// usage (in web/): node tools/fly-stream.mjs [--phone] [--jet] [--secs 60] [--json out.json]
 //   --phone: a phone's screen (the 2 M triangle budget) and the CPU throttled 4x
 // The gate (fly-stream, --phone --secs 30) guards what a player notices: before, a phone froze for 0.2 to 0.4 s every
 // few seconds at speed (a coarse node's tiles' occluders all built in one update); then a frame over 50 ms about every
@@ -12,14 +12,11 @@
 // Frames over 50 ms the stream did not cause (the town's life, the throttled CPU shared with the host) are left out:
 // they vary with the machine's load. The street life's own work per frame was ~7 ms of a ~16 ms frame (the far
 // traffic posed all round, behind the camera too).
-import { createRequire } from 'node:module';
 import fs from 'node:fs';
-import path from 'node:path';
-import { createServer } from 'vite';
-import { web } from './data-dir.mjs';
+import { dataDir } from './data-dir.mjs';
+import { pageServer } from './page-gate.mjs';
+console.log('PLAN 8');
 
-const require = createRequire(path.join(web, 'package.json'));
-const { chromium } = require('playwright-core');
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const PHONE = args.includes('--phone'), JET = args.includes('--jet'), SECS = +opt('--secs', 60), ALT = +opt('--alt', 50);
 const SPEED = JET ? 125 : 68;
@@ -28,10 +25,7 @@ const START = { x: +opt('--x', JET ? 1500 : 4400), z: +opt('--z', 2750) };
 const grid = (x, y, z) => `${x - 6144},${y},${z - 2048}`;
 const Q = `play&cam=${grid(START.x - 60, 120, START.z)},${grid(START.x + 200, 40, START.z)}&ui=0&autores=0&weather=clear&date=7-15&hour=13&seed=7`;
 
-const server = await createServer({ root: web, logLevel: 'error', server: { host: '127.0.0.1', port: +opt('--port', 5262) } });
-await server.listen();
-const url = server.resolvedUrls.local[0];
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
+const { url, browser } = await pageServer(dataDir);
 let out, pageErrors = 0;
 try {
   const ctx = await browser.newContext(PHONE
@@ -124,7 +118,6 @@ try {
   pageErrors = errors.length;
 } finally {
   await browser.close();
-  await server.close();
 }
 if (opt('--json')) fs.writeFileSync(opt('--json'), JSON.stringify(out));
 

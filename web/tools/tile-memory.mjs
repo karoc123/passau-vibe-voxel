@@ -11,6 +11,7 @@ import v8 from 'node:v8';
 import vm from 'node:vm';
 import { DATA, hasData, load } from './real-city.mjs';
 import { sessionLink } from './lib.mjs';
+console.log('PLAN 1');
 
 if (!hasData()) { console.log(`SKIP tile-memory: no ${DATA}meta.json / traffic.json`); process.exit(0); }
 v8.setFlagsFromString('--expose-gc');

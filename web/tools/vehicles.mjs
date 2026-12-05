@@ -32,6 +32,7 @@
 // usage (in web/): node tools/vehicles.mjs [-v] [type ...]; one line a check, exit code 1 if one fails
 import { load } from './real-city.mjs';
 import { imp } from './lib.mjs';
+console.log('PLAN 83');
 
 const args = process.argv.slice(2), verbose = args.includes('-v');
 const sc = await imp('checks/scenarios.ts');

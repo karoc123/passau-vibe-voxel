@@ -7,6 +7,7 @@
 // tick, and the cars hit on the way.
 // usage (in web/): node tools/drive-bytes.mjs [-v]; prints PASS with the numbers, or FAIL
 import { DATA, hasData, load } from './real-city.mjs';
+console.log('PLAN 1');
 
 if (!hasData()) { console.log(`SKIP drive-bytes: no ${DATA}meta.json / traffic.json`); process.exit(0); }
 const verbose = process.argv.includes('-v');

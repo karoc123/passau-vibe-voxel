@@ -15,6 +15,7 @@
 // usage (in web/): node tools/lookout.mjs; prints PASS lines, or FAIL and exit 1
 import { cpuMs, imp, sessionLink, synthData } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
+console.log('PLAN 18');
 
 const { nodeHost, readHostData } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');

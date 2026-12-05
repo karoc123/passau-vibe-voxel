@@ -13,6 +13,7 @@
 // late joiner's live edits.
 // usage (in web/): node src/sim/weapons/launcher/gate.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from '../../../../tools/lib.mjs';
+console.log('PLAN 30');
 
 const { nodeHost, nodeTileCache, worldEdits } = await imp('src/host/node.ts');
 const { LiveEdits } = await imp('src/core/live-edits.ts');

@@ -13,6 +13,7 @@
 // usage (in web/): node tools/load.mjs [--players 16] [--seconds 10] [--runs 3] [--warm 5] [-v]; prints PASS with the
 // numbers, or FAIL and what failed
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+console.log('PLAN 1');
 
 if (!isMainThread) {
   const { WebSocket } = await import('ws');

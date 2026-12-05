@@ -6,6 +6,7 @@
 // gives them up for the host's bound, the others keep theirs.
 // usage (in web/): node tools/parked.mjs [-v]; prints PASS lines, or FAIL and exit 1
 import { imp } from './lib.mjs';
+console.log('PLAN 6');
 
 const { Traffic } = await imp('src/sim/traffic.ts');
 const { CAR_POP_R } = await imp('src/sim/road-net.ts');

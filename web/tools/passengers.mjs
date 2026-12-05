@@ -24,6 +24,7 @@
 // usage (in web/): node tools/passengers.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink, synthData } from './lib.mjs';
+console.log('PLAN 75');
 
 // (Boarding listens for its key on the window: none here)
 globalThis.addEventListener ??= () => {};

@@ -5,6 +5,7 @@
 // usage (in web/): node src/sim/weapons/flare/gate.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink, synthData } from '../../../../tools/lib.mjs';
+console.log('PLAN 4');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');

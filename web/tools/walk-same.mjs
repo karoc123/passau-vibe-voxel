@@ -12,6 +12,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { imp } from './lib.mjs';
 import { web } from './data-dir.mjs';
+console.log('PLAN 5');
 
 const { makeWorld } = await imp('checks/world.ts');
 const { worldOf } = await imp('checks/collision-checks.ts');

@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import { DATA, load } from './real-city.mjs';
 import { sessionLink } from './lib.mjs';
+console.log('PLAN 1');
 
 const verbose = process.argv.includes('-v');
 const FPS = 30, SECONDS = 50, AHEAD = 900, NEAR = 2, FAR = 1500, HOUR = 8;

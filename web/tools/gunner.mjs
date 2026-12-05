@@ -10,6 +10,7 @@
 // round, held within the gun's swing) is the turret's aim on another page, on their own at once.
 // usage (in web/): node tools/gunner.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
+console.log('PLAN 20');
 
 // (Boarding listens for its keys on the window: none here)
 globalThis.addEventListener ??= () => {};

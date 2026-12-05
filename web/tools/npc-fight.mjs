@@ -11,6 +11,7 @@
 // usage (in web/): node tools/npc-fight.mjs; prints PASS lines, or FAIL and exit 1
 import zlib from 'node:zlib';
 import { cpuMs, imp, sessionLink, synthData } from './lib.mjs';
+console.log('PLAN 24');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');

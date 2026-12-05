@@ -19,6 +19,7 @@ import { dataDir } from './data-dir.mjs';
 
 const [mode, out] = process.argv.slice(2);
 if (!['write', 'check'].includes(mode) || !out) { console.log('usage: node tools/mesh-golden.mjs write|check <file>'); process.exit(2); }
+if (mode === 'check') console.log('PLAN 1');
 const dir = dataDir;
 globalThis.self ??= globalThis; // (the worker module sets self.onmessage when loaded)
 const mesher = await imp('src/mesher.worker.ts'), req = await imp('src/tile-request.ts');
