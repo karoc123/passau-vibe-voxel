@@ -1,0 +1,228 @@
+# One world: the base data, a log of edits, and views derived from them
+
+Replaces `world-state.md` (its causes stand, its fix was patching). Checked against the code on 2026-12-05. Numbers
+marked *measured* were taken that day on the WSL box while a map rebuild ran (load 28 on 20 cores): upper bounds.
+
+## What is true today
+
+The voxels already have one owner and a log. An edit is a `WorldOp`; the host applies it per level-1 node
+(`core/world-edits.ts` `applyNow`, `editNode`), keeps each node's ops in order (`core/live-edits.ts` `LiveNode.ops`),
+and sends a session the ops of the nodes near it by index (`sim/server/sim-server.ts` `EditFeed`, `EditNote.from`).
+The page replays them over its own files with the same code (`client/sim-client.ts` `applyEdit`). A recomputation from
+scratch exists too (`core/layers.ts` `effectiveColumns`), used by one gate only. So point 1 of the direction is half
+built. ADR 0009 still says "edits cross as columns": the code sends ops.
+
+What is missing is that only some readers go through that state. Each reader has its own door to the data:
+
+| reader | reads | hears of an edit |
+|---|---|---|
+| 1 m mesh (`stream.ts` `onLive`, `mesher.worker.ts`) | the node file by URL, or columns handed over once edited | `liveEdits.listen`, five flags per tile (`edited`, `shows`, `again`, `stale`, `secHot`) |
+| 2, 4, 8 m meshes (`city.ts` pick, `tile-request.ts`) | `tiles/2,4,8` by URL | never (ADR 0001) |
+| the page's walk (`stream.ts` `World`) | the finest tile loaded, coarse ones too | through the 1 m tile |
+| host queries (`core/tile-world.ts`) | a `TileCache` of its own kind | `version++` |
+| car physics (`physics/rapier/terrain.ts`) | a `TileCache`, its own if none is given | `listen`, by region |
+| NPC ways (`sim/way.ts`, `npcs.ts`) | the host's voxels | `WorldSim.edited(box)`: stale |
+| agents (`sim/traffic.ts`) | heights baked into `traffic.json`; the voxels only inside `EditBoxes` | `edited(box)` |
+| trains (`sim/coaches.ts`) | `traffic.json` and the clock | never |
+| far cars (`sim/flow.ts`, `sim-client.ts` `farCars`) | `traffic.json` and the clock | never |
+
+`decodeTile` is called in two modules, a `TileCache` is built in four, tile URLs are made in `stream.ts` as well. There are three change
+feeds (`liveEdits.listen`, `WorldSim.edited`, `ColumnSource.version`) and no reader is checked against another.
+
+Sizes (*measured*): a crater is 14 B as `encodeOps`, about 65 B as the JSON the socket sends today; 1000 craters 6.6 kB
+binary. A 30 x 8 m deck as a spans op: 62 B. Replaying over a real node: 0.3-0.5 ms an op one by one, 200 craters in
+one pass 7-11 ms; reading and decoding a node's two files 3-5 ms. A node held costs up to 650 kB (`tile-memory`). The
+map has 2571 level-1 nodes, 492 lane-km of road (4427 flow cars at full density), 4 tracks with 11 services.
+
+## Target
+
+### The state
+
+- **Base:** one pipeline build (ADR 0001 L0): the level-1 tiles and their foliage, the ways (`traffic.json`: roads,
+  footways, tracks), boats, stands. The `tiles/2,4,8` files stop being a source: they are the pipeline's cache of a
+  derived view (below).
+- **Log:** one ordered list for the whole world, each entry with a sequence number and the host's tick. Three kinds:
+  a voxel op (as today, pieces cut free included); a node reset (the keeper's drop, today a null note); a fact the
+  host decided that cannot be recomputed, because it depends on when something was where (first user: a train wrecked,
+  below). Only the host appends. Every session gets the whole log, on connect as one binary block, then entry by entry.
+- Nothing else is state of the world's shape. Agents, bodies, seats stay the sim's state as they are.
+
+### The world model (`src/world/`, no three.js, no DOM; runs on the host, the page and in the mesher workers)
+
+```
+world.log                       the entries; append (host) or take (client, from the wire)
+world.columns(s, tx, ty)        a node's columns at level 1, 2, 4 or 8: base with the log applied; undefined: not in
+world.hold(points, r) / release which level-1 nodes a reader needs in (as core/tile-world.ts hold today)
+world.query                     today's World (solid, support, blocked, raycast, water), always over level 1
+world.ways                      the ways with what the voxels say of them (below)
+world.attach(view)              the only way to hear of a change: { seq, box in map metres with heights, nodes }
+world.seq(tx, ty)               the last entry that touched a node
+```
+
+Level-1 columns are not kept map-wide. The log is. A node is made (files + its ops in one pass) when a reader holds
+it, and let go after: the page keeps about 40 as today, the host those near players and under its edits.
+
+### The views
+
+A view is registered with `attach` and has three things: `update(change)`, a build from scratch, and a digest. The
+registry is what the guard walks, so a view cannot exist outside the guard.
+
+| view | derived from | recomputes on a change |
+|---|---|---|
+| columns 1 m | files, the node's ops | the node, in one pass (`editNodeOps`) |
+| columns 2, 4, 8 m | the level's file; in cells whose 1 m voxels differ from the base, a downsample of the 1 m columns | the cells under the box |
+| meshes, every level | `world.columns`; a mesh job names the node and the log position, the worker builds the columns with the same module | 1 m: the sections under the box (ADR 0003); coarse: the node, in a worker |
+| collision, walk, crafts, bodies' terrain | `world.query`, level 1 | the chunks under the box (as `terrain.ts invalidate`) |
+| NPC grid | `world.query` | stale under the box (as today) |
+| ways | base paths; inside changed boxes the walk's own rule per metre: carried (support within 1 m under the path), blocked (solid in the headroom) | the ways whose corridor crosses the box (`core/cell-hash.ts`) |
+| agents (host) | `world.ways`: over a gap a car is a body and falls, a person falls; a blocked stretch is a thing in the way (the passing and turning round that exist); nothing spawns on a broken stretch | reads the view |
+| far cars (page; the host for spawning) | roads, clock, `world.ways`: a flow car is on a road only before its first break | reads the view |
+| trains (host and page) | timetable, clock, the log's wreck facts | reads the log |
+
+Each mesh shown carries the log position it was built at. The streamer compares it with `world.seq` and asks again:
+that one rule replaces the five flags, and "the tile shows what the walk reads" becomes an assertion.
+
+### Host and client
+
+The host owns the log, everything with a memory (agents, bodies, wrecks) and the healing policy. The client owns
+nothing of the world; it mirrors the log and derives every view it needs itself: its meshes at every level, its
+walker's and its predicted car's collision, the far cars, the trains' picture. Solo play is the same with the host in
+the worker. Host and page agree because both run `src/world/` over the same build (hello checks it) and the same log.
+
+### Network cost
+
+- Steady: one entry per op instead of one note per node touched (a crater on a corner is sent four times today). 16
+  players at two craters a second: 32 entries, about 2 kB/s to each client as JSON, 0.5 kB/s binary.
+- Connect: the whole log as `encodeOps` bytes: 10 000 craters are about 65 kB, far less gzipped.
+- Files: a page loads the two level-1 files (33 kB mean, 120 kB at most) of an edited node only when a view of its
+  needs it: the node is within the view distance, or an op's box crosses a road it draws flow on. Nearest first.
+
+### Budgets (each a number a gate holds)
+
+- Host tick: `load`'s p95 and p99 as today; the ways view under 0.2 ms an op.
+- Page: an op applied within the frame it arrives (`volley`'s numbers); at most two far nodes made a frame; a coarse
+  node meshed again within a second of its edit; no more level-1 nodes held than today.
+- Join: a late joiner within 300 m of 1000 craters walks on the right voxels before it is given its body.
+- Wire: `drive-bytes` and `load` bytes per player not above today's with nobody firing.
+
+## Where the direction is wrong or too costly
+
+1. **"Only state: base plus log" needs a third kind of entry.** A train's wreck depends on which train was where at
+   which tick. Recomputing that needs the world's state after every single op. It is a fact the host decides and logs.
+   The rule: an entry is anything that cannot be recomputed from the base and the entries before it.
+2. **"No system reads the files" must hold per module, not per thread.** The mesher workers decode tiles off the main
+   thread and must keep doing so (`fly-stream`'s frame budget). So the worker imports `src/world/` and builds columns
+   there. `core-deps` enforces: `decodeTile`, `TileCache`, the tile and ways URLs are imported inside `src/world/`
+   only. Data that is look and not world (windows, climate, labels, lamps, far ground) stays outside the rule, listed.
+3. **"The voxels carry it", but only where the log touched.** A train or far car that reads the voxels under it
+   everywhere makes the host hold tiles under every train and road: the city's size in the tick, against ADR 0041.
+   Outside changed boxes the base is the answer, and the base is checked once, at build time, by the same function
+   (`road-headroom` becomes that check). Inside them the ways view asks the voxels. Same result, cost by edits.
+4. **Far traffic as "the same simulation, coarser" is not affordable and not needed.** 4427 cars map-wide against a
+   budget of 700 a player; every client would have to be sent them (a pilot sees kilometres), or run the same sim
+   bit for bit, which ADR 0041 rules out. The systematic answer is the one used for meshes: far traffic is a view,
+   not a simulation. It has no state, so there is nothing for a host to decide; it is a function of replicated inputs
+   and so the same on every page. What was missing is that it reads the world (the ways view) and that near and far
+   never both own a road: the host states the active cells per session, promotes every flow car of a cell it takes,
+   and the page draws flow on exactly the other roads. Under load the host takes fewer cells, never thins inside one.
+5. **Coarse levels cannot be recomputed whole on the client.** The pipeline's downsample is not a plain reduction
+   (wall colours per block, decks kept over open air through a cascade, roof planes: `scripts/tiles.py`). A second
+   implementation in TypeScript would drift. So a coarse node is its file, patched only in the cells whose 1 m voxels
+   differ from the base, by a small rule relative to the base (most of a cell's solid voxels gone: air; voxels added:
+   solid in their colour). Unedited, the patch is empty and the file shows unchanged.
+6. **The map-wide log is cheap; map-wide columns are not.** 300 edited nodes held are 195 MB. Hence: log everywhere,
+   columns by need, derived results (coarse patches, way verdicts) kept small after the node is let go.
+
+## Testing
+
+Where the time goes today (seconds recorded in `gates.mjs`, each gate alone): the fast set is 77 gates, 1021 s of
+work. Eight of them drive headless Chrome and take 537 s (ride-along 150, paint 90, layout-touch 80, maps 70,
+layout-desktop 56, menu 55, wall-view 30, seam-view 6). At most two browsers run at once, so they alone last 269 s;
+`load` runs alone after them, 75 s. The other 68 gates are 409 s of work and finish inside that window on the six
+free lanes. So the "six minutes" are eight browser gates plus `load`, and none of the eight guards the world's state.
+Each browser gate starts a Chrome and a vite dev server of its own with a cold cache. A change under `src/core/`
+selects every gate, so every step of this work would pay the six minutes for checks of menus and paint.
+
+What the architecture changes:
+
+- **The guard over the class, `world-oracle`** (Node, a synthetic world of `checks/world.ts` with a road bridge, a
+  footbridge, a track under them, a house, a river; target under 10 s). Seeded random entries (craters, blocks,
+  pieces cut and put down, resets) at random places, weighted to node corners, level-8 block edges and ways. After
+  each batch, for every registered view: the digest of the updated view equals the digest of one built from scratch.
+  Then three checks between views, the "two answers" class: `query.support` equals the collision chunk's height and
+  the 1 m mesh's top at random points; a coarse cell is air only where the patch rule says so of the 1 m columns;
+  a way is carried exactly where the walk stands. Then replication: a second model fed the log through the wire's
+  encoding, cut at random places, joined at a random position, nodes made and let go at random, ends with the same
+  digests. A new view fails registration until it has a scratch build and a digest. In the full set the same on a few
+  real nodes.
+- **Views are pure modules.** Columns, coarse patches, ways, flow, trains, collision chunks and the mesher all run in
+  Node today (the mesher in `tris.mjs`, `section-check`, `mesh-golden`). Only `stream.ts` and `city.ts` need a GPU,
+  and after step 3 they decide nothing: one assertion in `seam-view` (every shown mesh is at its node's log position)
+  covers them.
+- **Retired into `world-oracle`:** `layers`, `world-smoke`, `section-check` (70 s, full set), `flow`, the replication
+  half of `tile-memory`, the late-joiner checks of `collapse` and the launcher gate. `edit-roundtrip`'s foliage cases
+  move in as fixed cases. `road-headroom` stays as the build-time check, calling the ways view. `fall`, `collapse`,
+  `volley`, `mesh-golden` stay: they assert behaviour or cost, not agreement.
+- **The runner** (step 0, not architecture, but where the minutes are): the browser gates share one Chrome and one
+  warm vite through `tools/keeper.mjs`; layout-touch, layout-desktop, menu and maps become one session per input
+  kind; a change under `src/core/` or `src/world/` selects every Node gate and one browser gate, not all eight;
+  `load` runs when the host, the wire or the tick changed. Expected for a world-model change: about 70 s, set by
+  `pilot` (60 s). The real seconds of each run are written to a file, so the next consolidation starts from numbers.
+
+## Steps (one agent each, in order; the game may be broken from 2 to 5)
+
+0. **Runner.** As above. Done when: a `--changed` run for a file of `src/core/` is under 90 s; the browser gates
+   together under half of 537 s; seconds per gate written by every run.
+1. **The model and the guard.** `src/world/` with the log, `columns` at level 1, `hold`, `query`, `attach`; today's
+   `TileCache`, `LiveEdits`, `tileWorld`, `world-edits` move behind it. Collision terrain, host queries and the NPC
+   grid attach as views. `world-oracle` with those views. The import rule in `core-deps`, with a baseline of today's
+   offenders that may only shrink (`stream.ts`, `mesher.worker.ts`, `viewer-tiles.ts`). Done when: `world-oracle` is
+   green for these views and prints the readers not yet attached; the old gates still pass.
+2. **The log on the wire.** One sequence for the world, a tick per entry, sent to every session, binary on connect;
+   the keeper's drop is a reset entry; the client makes nodes by need. Done when: the replication part of
+   `world-oracle` is green; `load` and `drive-bytes` hold their bytes; `EditFeed`'s nearness rule is gone.
+3. **Meshes through the model.** A mesh job names node, level and log position; the worker builds columns with
+   `src/world/`; every mesh carries its position; the page's walk reads level 1 only. The tile's edit flags go. Done
+   when: the mesh view is green in `world-oracle` (sections equal the whole node); `mesh-golden` is unchanged for
+   unedited nodes; `volley` and `fly-stream` hold; the baseline of step 1 is empty.
+4. **Coarse levels.** The patch rule, the coarse nodes meshed again from patched columns. Done when: the three
+   coarse views are green; with `playtest.mjs` a span blown at the Haitzinger Brücke is gone for a page 600 m away
+   and for one that joins afterwards (a shot each); held nodes on the page not above today's.
+5. **Ways.** The ways view on host and page; agents read it; `traffic.ts` stops asking the ground inside
+   `EditBoxes`; `road-headroom` calls the view. Done when: the ways view is green; host and page agree on every
+   stretch in the replication check; `fall` is green; no agent is over a gap for a second without falling.
+6. **Far cars.** Flow reads the ways; the host states its active cells and promotes whole cells. Done when: the flow
+   view is green; over a random walk of two foci every flow car of a cell taken is an agent within 2 m, and every road
+   is drawn by exactly one of the two, checked on the real roads.
+7. **Trains.** The host checks each train's front against the ways view and logs a wreck; the timetable on host and
+   page leaves out wrecked runs and puts their coaches where they fell. Done when: on the synthetic world a train
+   meets a blown span and debris on the rails, its coaches end below or before it, alike on the host and two pages;
+   no coach's middle is inside a solid voxel in an hour of timetable.
+8. **Tidy.** Retire the gates named above; a new ADR for this; amend 0001 (levels show edits), 0009 (edits cross as
+   a log), 0041 (trains have wrecks; far traffic reads the world); delete this plan and `world-state.md`. Done when:
+   the fast set's time and gate count are in the commit message, both lower than today's.
+
+## Risks
+
+- **`stream.ts`** (773 lines: foliage covers, sections, lost contexts) is the hardest rewrite; step 3 may need two
+  agents in a row. The oracle cannot see the GPU side: shots before and after.
+- **Host and page computing different columns** from the same ops. Integer voxel maths and one code path make it
+  unlikely; the replication check and a digest per node in the debug hooks are the net.
+- **A node with thousands of ops** replays slowly (about 0.05 ms an op in one pass, 0.4 one by one). If `volley`
+  shows it, the log gets a fourth kind of entry, a node's columns as a snapshot. Not built before it is measured.
+- **The coarse patch's look:** a thin deck in an 8 m cell, the seam between patched and pipeline cells. Tuned by
+  shots; the guard holds whatever the rule is.
+- **The phone:** the join backlog and coarse remeshing under fire. Budgets above; `volley` and `fly-stream` judge.
+- **Wrecks without end** at a gap on a busy road: bounded by the caps on bodies and wrecks that exist.
+- **The traffic sim is frozen** (todo.md). Steps 5 and 6 change what it reads and where it spawns, not how it drives.
+
+## Owner's answers (2026-12-05)
+
+1. Far traffic: open, asked again (stays a picture that ends at a broken road, or goes).
+2. Trains keep coming on their timetable and fall into the gap each time, like the cars. At the wreck limit the
+   oldest wreck goes, never one within a player's view distance.
+3. Cars drive into a gap and fall. No braking, not later either.
+4. Healing as recommended: edits stay until the host restarts; at the memory cap only the longest untouched node
+   group goes back, never one in view.
+5. Steps 5 and 6 may change what the traffic sim reads and where it spawns; the driving model stays.
+6. One agent at a time from step 0 on; other work waits while the architecture is built.
