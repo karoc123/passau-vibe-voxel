@@ -21,7 +21,8 @@ KERB, STEPS, DECK = "#cfc7b8", "#a8a296", "#a7a49d"  # a kerb (paved), a flight 
 # the ground classes (data/ground.npz cls, uint8; 0: none of these). 1-6 are materials.ts GROUND's numbers
 (CLS_NONE, CLS_SETT, CLS_SLAB, CLS_ASPHALT, CLS_ROADSETT, CLS_GRAVEL, CLS_CONCRETE, CLS_BALLAST, CLS_KERB, CLS_MARK,
  CLS_STEPS, CLS_DECK) = range(12)
-# paved: what is walked and driven on, capped on a slope (caps.py) -- not the railway's ballast, not steps
+# paved: what is walked and driven on, capped on a slope (caps.py) -- not steps, nor the railway's ballast (capped
+# only where ground.grade made a track's bed)
 CLS_PAVED = (CLS_SETT, CLS_SLAB, CLS_ASPHALT, CLS_ROADSETT, CLS_GRAVEL, CLS_CONCRETE, CLS_KERB, CLS_MARK)
 # a carriageway's face: asphalt, a road's setts, the markings on them (web/src/voxelMaterial.ts `road`: the page keeps
 # these even through the seasons, no patches of snow or leaves)

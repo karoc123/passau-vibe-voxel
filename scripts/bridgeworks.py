@@ -485,15 +485,18 @@ def suspension(S, bridge_ways, specs, pier, tower_colours, cable_colours, rail_s
     """A suspension bridge (structure suspension): two towers on the deck's edges, a portal over the deck between
     them where they stand 7 m or more over it, a cable on each edge from tower top to tower top hanging to CABLE_LOW
     voxels over the deck at its lowest (the parabola through the two tops), back stays from the outer towers down to
-    their anchors (ANCHOR_RUN), a hanger every HANGER_EVERY m from the railing up to the cable. One per bridge outline
-    (on the way its override gives towers, else on its longest: the deck's whole width), else per way. The towers: the override's `towers` (metres from the
-    way's first node) and `tower_height` (m over the deck), else on its outermost piers, else at the river's banks,
+    their anchors (ANCHOR_RUN; on the ground, the deck or something built where the stay first meets it, on the
+    abutment where the ground past the deck rises over its end), a hanger every HANGER_EVERY m from the railing up to
+    the cable. One per bridge outline (on the way its override gives towers, else on its longest: the deck's whole
+    width), else per way. The towers: the override's `towers` (metres from the way's first node) and `tower_height` (m over the deck), else on its outermost piers, else at the river's banks,
     span / 9 m high"""
     g, vol = S.g, S.vol
     seen = set()
     order = sorted(range(len(bridge_ways)), key=lambda i: ("towers" not in specs[i]["own"], -bridge_ways[i][2].length,
                                                           bridge_ways[i][0]))
     n_b = n_vox = 0
+    leaf = S.leaf_ids()
+    anchors = []  # (m along the way, voxels over the deck's end) per back stay
     for i in order:
         sp = specs[i]
         if sp["structure"] not in ("suspension", "simple-suspension"):
@@ -528,6 +531,30 @@ def suspension(S, bridge_ways, specs, pier, tower_colours, cable_colours, rail_s
 
         tc, cc_ = tower_colours[i], cable_colours[i]
         rail_h = rail_style[i][0]
+
+        def solid(z, rc):
+            v = int(vol[z][rc])
+            return v != 0 and v != S.C["water"] and v not in leaf and v != tc and v != cc_
+
+        def rests(s, z, a):
+            """the voxel z at (s, a) on the ground or on something built, under it or a cell in (the railing, the
+            deck's edge: a stay runs a metre past it): its z, else None"""
+            for da in (0.0, -math.copysign(1.0, a)):
+                (x, y), _, (nx, ny) = S.frame(ln, s)
+                rc = S.at(x + nx * (a + da), y + ny * (a + da))
+                if rc is not None and (z <= g[rc] or 0 < z <= vol.shape[0] and solid(z - 1, rc)):
+                    return max(z, int(g[rc]))
+            return None
+
+        def landing(s_t, z_t, s_a, z_a, a):
+            """where the stay from the tower top (s_t, z_t) towards (s_a, z_a) first rests on something: (s, z)"""
+            m = int(math.ceil(abs(s_a - s_t) * 2)) + 1
+            for f in np.linspace(0, 1, m)[1:]:
+                s = s_t + (s_a - s_t) * f
+                z = rests(s, int(round(z_t + (z_a - z_t) * f)), a)
+                if z is not None:
+                    return s, z
+            return s_a, z_a
         tops = [ref_at(s) + int(round(h)) for s, h in zip(towers, hs)]
         for s, h, zt in zip(towers, hs, tops):  # the towers: legs down to the ground or the bed, a portal
             ref = ref_at(s)
@@ -537,10 +564,10 @@ def suspension(S, bridge_ways, specs, pier, tower_colours, cable_colours, rail_s
                 if rc is None:
                     continue
                 z0 = ref - 3
-                while z0 > 0 and (vol[z0 - 1][rc] == 0 or vol[z0 - 1][rc] == S.C["water"]) and z0 - 1 >= g[rc]:
+                while z0 > 0 and z0 - 1 >= g[rc] and not solid(z0 - 1, rc):
                     z0 -= 1
-                for z in range(z0, zt + 1):
-                    if vol[z][rc] == 0 or vol[z][rc] == S.C["water"] or z >= ref - 2:
+                for z in range(z0, zt + 1):  # (through a crown too: a leg stands on the ground, not on leaves)
+                    if not solid(z, rc) or z >= ref - 2:
                         vol[z][rc] = tc
                         n_vox += 1
             if h >= 7:
@@ -572,15 +599,27 @@ def suspension(S, bridge_ways, specs, pier, tower_colours, cable_colours, rail_s
                 (x, y), _, (nx, ny) = S.frame(ln, s_a)
                 rc = S.at(x + nx * a, y + ny * a)
                 on_deck = 0 <= s_a <= ln.length and secs[int(min(max(round(s_a), 0), n - 1))] is not None
-                z_a = ref_at(s_a) + rail_h - 1 if on_deck else int(g[rc]) if rc else ref_at(s_a)
+                z_end = ref_at(end)  # (the first free voxel over the deck: the stay rests on the railing or the slab)
+                if on_deck:
+                    z_a = ref_at(s_a)
+                elif rc is None or g[rc] > z_end:
+                    # ground past the deck higher than its end (a hillside: the Luitpoldbrücke's under the Veste
+                    # Oberhaus): the stay ends on the abutment, not up the slope where it would hang from the hill
+                    s_a, z_a, on_deck = end, z_end, True
+                else:
+                    z_a = int(g[rc])
+                s_a, z_a = landing(s_t, z_t, s_a, z_a, a)
+                # every back stay rests on the ground, the deck or something built: none ends in the air
+                assert rests(s_a, z_a, a) is not None, (oid, s_a, a, z_a)
                 n_vox += S.member(ln, [(s_t, a, z_t), (s_a, a, z_a)], cc_, over=(tc,))
+                anchors.append((round(s_a, 1), z_a - ref_at(end)))
                 for hanger in np.arange(s_t + sgn * HANGER_EVERY, s_a, sgn * HANGER_EVERY) if on_deck else []:
                     zc = int(round(z_t + (z_a - z_t) * (hanger - s_t) / (s_a - s_t)))
                     zr = ref_at(hanger) + rail_h
                     if zc - 1 > zr:
                         n_vox += S.member(ln, [(hanger, a, zr), (hanger, a, zc - 1)], cc_, over=(rail_style[i][1],))
         n_b += 1
-    S.note(f"suspension bridges: {n_b}, {n_vox} voxels")
+    S.note(f"suspension bridges: {n_b}, {n_vox} voxels, back stays anchored at {anchors}")
 
 
 def build(vol, g, deck, deck_h, deck_lay, bmask, water, osm, bridge_ways, pal, C, burn, on_bridge, corridor_clear,

@@ -1,36 +1,32 @@
 #!/usr/bin/env node
 // A set piece as it builds now, beside its photographs: for the agent building it by hand, in seconds.
 //
-//   node tools/preview.mjs NAME [--fresh] [--no-build] [--port 5195] [--size 640x420] [--out DIR]
+//   node tools/preview.mjs NAME [--fresh] [--size 640x420] [--out DIR]
 //
 // NAME: a set piece (scripts/passau.py SET_PIECES: stpaul, dom, oberhaus, mariahilf, ...). scripts/preview.py builds
-// it again alone over the volume as the set pieces find it (cached; --fresh takes that again, ~20 s: after a change
-// to anything before the set pieces) and hands its level-1 columns over; this page takes them in place of the shipped
+// it again alone over the volume as the set pieces find it (cached; --fresh takes that again, about a minute: after a
+// change to anything before the set pieces) and hands its level-1 columns over; this page takes them in place of the shipped
 // nodes' (the world's live edits, core/live-edits.ts) and shoots the piece from the north, east, south and west, from
 // above at the bearing of its photographs, and at eye height from the street (scripts/preview_photos.json: the views
 // and the Commons files per piece). The photographs come from Wikimedia Commons once (data/cache/photos/, never
 // committed) with their author and licence. Writes DIR (default data/cache/preview/NAME/): sheet.png (each render
 // beside its photographs, the credits under them: open it with Read), the renders as <view>.png, credits.txt.
-// What the set piece's build noted, and colours the shipped palette lacks, are printed.
-import { createRequire } from 'node:module';
-import { spawn, execFileSync } from 'node:child_process';
+// What the set piece's build noted, and colours the shipped palette lacks, are printed. The page is served and shot by
+// the kept vite and Chrome (tools/keeper.mjs, as tools/bench.mjs; also `node tools/bench.mjs set:NAME`).
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { holdStill, keeper, settled } from './keeper.mjs';
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = path.dirname(WEB);
-const require = createRequire(path.join(WEB, 'package.json'));
-const VITE = path.join(WEB, 'node_modules/.bin/vite');
-const { chromium } = require('playwright-core');
 
-const HELP = 'usage: node tools/preview.mjs NAME [--fresh] [--no-build] [--port 5195] [--size 640x420] [--out DIR]';
-const opt = { name: null, fresh: false, build: true, port: 5195, size: '640x420', out: null };
+const HELP = 'usage: node tools/preview.mjs NAME [--fresh] [--size 640x420] [--out DIR]';
+const opt = { name: null, fresh: false, size: '640x420', out: null };
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i], v = () => process.argv[++i];
   if (a === '--fresh') opt.fresh = true;
-  else if (a === '--no-build') opt.build = false;
-  else if (a === '--port') opt.port = +v();
   else if (a === '--size') opt.size = v();
   else if (a === '--out') opt.out = v();
   else if (a === '-h' || a === '--help') { console.log(HELP); process.exit(0); }
@@ -38,7 +34,6 @@ for (let i = 2; i < process.argv.length; i++) {
   else { console.error('unknown argument', a, '\n' + HELP); process.exit(2); }
 }
 if (!opt.name) { console.error(HELP); process.exit(2); }
-if (opt.port === 5173 || opt.port === 5300) { console.error('5173 and 5300 are the owner\'s'); process.exit(2); }
 const OUT = path.resolve(opt.out ?? path.join(ROOT, 'data/cache/preview', opt.name));
 const PHOTOS = path.join(ROOT, 'data/cache/photos');
 fs.mkdirSync(OUT, { recursive: true });
@@ -79,25 +74,6 @@ const photos = Promise.all(spec.photos.map(async (p) => {
   try { return { ...p, ...(await photo(p.file)) }; } catch (e) { console.warn(`photo ${p.file}: ${e.message}`); return null; }
 }));
 
-// --- the server (as tools/shoot.mjs) ---------------------------------------------------------------------------------
-let server = null;
-async function serve() {
-  if (opt.build || !fs.existsSync(path.join(WEB, 'dist/index.html'))) execFileSync(VITE, ['build', '--logLevel', 'error'], { cwd: WEB, stdio: ['ignore', 'ignore', 'inherit'] });
-  const url = `http://127.0.0.1:${opt.port}/`;
-  server = spawn(VITE, ['preview', '--port', String(opt.port), '--strictPort', '--host', '127.0.0.1'], { cwd: WEB, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-  let log = '';
-  server.stdout.on('data', (d) => { log += d; });
-  server.stderr.on('data', (d) => { log += d; });
-  for (let i = 0; i < 100; i++) {
-    if (server.exitCode !== null) throw new Error('vite preview exited:\n' + log);
-    try { if ((await fetch(url)).ok) return url; } catch { /* not yet */ }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error(`vite preview did not answer on ${url}\n${log}`);
-}
-function stop() { if (server && server.exitCode === null) { try { process.kill(-server.pid, 'SIGTERM'); } catch { /* gone */ } } }
-process.on('SIGINT', () => { stop(); process.exit(130); });
-
 // --- the views -----------------------------------------------------------------------------------------------------
 // [name, camera, target] in the viewer's metres (x: map column, y: height, z: map row; north is -z)
 function views(cols, fov, aspect) {
@@ -123,10 +99,10 @@ function views(cols, fov, aspect) {
 
 let browser = null;
 try {
-  const cols = await columns();
+  const k = await keeper();
+  const [cols, url] = await Promise.all([columns(), k.vite()]);
+  browser = await k.browser();
   console.log(`columns in ${secs()} s`);
-  const url = await serve();
-  browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
   const [w, h] = opt.size.split('x').map(Number);
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
   const errors = [];
@@ -140,15 +116,11 @@ try {
   const q = new URLSearchParams({ play: '', ui: '0', autores: '0', weather: 'clear', date: '7-15', hour: '13',
     cam: [...proj(p0), ...proj(t0_)].map((v) => v.toFixed(1)).join(','), crop: [c0 - m + ox, r0 - m + oz, c1 + m + ox, r1 + m + oz].join(',') });
   await page.goto(`${url}?${q}`, { waitUntil: 'commit' });
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 300000 });
-  const settle = () => page.waitForFunction(() => { const c = window.__three.city(); return c?.complete && c?.settled && window.__streamer?.idle; }, null, { timeout: 300000, polling: 100 });
+  const settle = () => settled(page);
   await settle();
+  await holdStill(page);
   await page.evaluate(() => {
-    const T = window.__three, u = T.daylight.uniforms.uTime;
-    Object.defineProperty(u, 'value', { get: () => 100, set() {} });
-    T.daylight.clouds.tick(100); T.daylight.clouds.tick = () => {};
-    if (window.__life) { window.__life.group.visible = false; window.__life.update = () => {}; }
-    if (window.__sim) window.__sim.update = () => {};
+    const T = window.__three;
     // (the map's camera kept over what is under it, never looking up, landing near the street: not for the eye's view)
     T.nav.clamp = () => {}; T.controls.maxPolarAngle = Math.PI; T.controls.minDistance = 0;
   });
@@ -161,7 +133,7 @@ try {
   }, cols.nodes);
   await settle();
   console.log(`page ready in ${secs()} s`);
-  const shots = {};
+  const shots = {}, took = [];
   for (const [name, pos, target, fov] of vs) {
     await page.evaluate(([pos, target, fov]) => {
       const T = window.__three;
@@ -175,9 +147,10 @@ try {
     const png = await page.screenshot();
     fs.writeFileSync(path.join(OUT, `${name}.png`), png);
     shots[name] = png.toString('base64');
+    took.push(`${name} ${secs()}`);
   }
   const lod = await page.evaluate(() => window.__three.city()?.lod?.shownBy ?? null).catch(() => null);
-  console.log(`views in ${secs()} s (nodes shown per level ${JSON.stringify(lod)})`);
+  console.log(`views in ${secs()} s (each done at: ${took.join(', ')}; nodes shown per level ${JSON.stringify(lod)})`);
 
   // --- the sheet: each view's render, its photographs beside it, their credits under them ----------------------------
   const ph = (await photos).filter(Boolean);
@@ -215,5 +188,4 @@ try {
   console.log(`${path.join(OUT, 'sheet.png')} in ${secs()} s (renders ${vs.map(([n]) => n).join(', ')}; credits.txt)`);
 } finally {
   if (browser) await browser.close();
-  stop();
 }

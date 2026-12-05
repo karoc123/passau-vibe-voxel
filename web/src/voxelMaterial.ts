@@ -557,8 +557,12 @@ const SURFACE = `
         gRough = 0.08; gMetal = 0.1;
         vec2 zone = vec2(floor(u / 6.0) + wpos * 13.7 + wN.x * 2.3, floor(lvl / 4.0) + wN.z * 4.1);
         gEmissive = glassSky(wN);
-        if (shopLvl && lvl < 4.0) gEmissive += vec3(1.0, 0.86, 0.66) * 1.3 * uNight * step(hash12(vec2(floor(u / 6.0), wpos * 5.1)), 0.15 + 0.85 * uShop);
-        else gEmissive += windowLight(cell, zone, floor(lvl / 4.0)) * 1.2 * uNight;
+        // lit shopfronts and offices are a building's (vBid): glass in no building's footprint is a parked car's cabin
+        // or a site cabin's window, and lit as a shopfront it glowed white over every car park at night
+        if (vBid > 0.5) {
+          if (shopLvl && lvl < 4.0) gEmissive += vec3(1.0, 0.86, 0.66) * 1.3 * uNight * step(hash12(vec2(floor(u / 6.0), wpos * 5.1)), 0.15 + 0.85 * uShop);
+          else gEmissive += windowLight(cell, zone, floor(lvl / 4.0)) * 1.2 * uNight;
+        }
       }
     } else { gRough = 0.3; gMetal = 0.4; }
   } else if (m == ${MAT.CLASSIC}) {
@@ -639,8 +643,9 @@ const SURFACE = `
   } else if (m == ${MAT.SOIL}) {
     col = base * (mod(cell.y, 5.0) < 1.0 ? 0.82 : 1.0) * (0.9 + 0.2 * h); gRough = 1.0;
   } else if (m == ${MAT.CAR}) {
+    // the voxels' cars are parked ones frozen from the survey (voxelize.py), dark at night: a blob of cells has no
+    // front or back to put lights on, and lit per cell it read as red and white glints over every car park
     gRough = 0.25; gMetal = 0.3;
-    if (uNight > 0.0 && vert && lvl < 1.0) gEmissive = mix(vec3(1.0, 0.12, 0.08), vec3(1.0, 0.95, 0.85), step(0.5, h)) * 1.4 * uNight * step(0.55, fract(h * 7.0));
   } else if (m == ${MAT.BRONZE}) {
     if (vert) {
       if (mod(lvl, 4.0) < 0.5) { col = vec3(0.025, 0.024, 0.022); gRough = 0.5; }
