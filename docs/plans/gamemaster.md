@@ -17,11 +17,12 @@ Every number sits in its tuning file: tuning happens there and nowhere else.
 
 - The free world is the waiting area. The lobby lists players with a ready tick, mission and difficulty. Anyone may
   change mission or difficulty; a change clears every tick. Solo works.
-- All ready: 10 s countdown (a new join or a change resets it), then the drop. The team drops together at one of
-  a few fixed points 2–4 km out, rolled per round (the points will be reworked later). A late joiner drops near
+- All ready: 10 s countdown (a new join or a change resets it), then the drop. The team drops scattered, each
+  player at a point of their own within about 1 km, and must find each other (owner Q77). A late joiner drops near
   the team.
 - Recovery: a downed player crawls, a teammate revives with `E`; past the window the player drops in again
-  without equipment. Everyone downed at once loses the round.
+  without equipment; what they carried lies scattered where they fell (owner Q80). Everyone downed at once loses
+  the round.
 - Win: every connected player inside the extraction zone. Loss: the clock runs out, everyone is down, or both
   fire engines are lost. A result screen follows, then the world resets (destruction included).
 - Shown to the player: a quest tracker on the right (WoW-like), a map marker and the clock. No radio, no briefing.
@@ -54,6 +55,19 @@ recipe sums to the target. The lobby's level shifts the target.
 4. **Recipes and difficulty**: toolbox per round, target score, the lobby's level.
 
 ## Toolbox for later missions
+
+Owner's examples of what the toolbox should carry one day (2026-12-05; not to build, a measure for the vocabulary):
+- **The fragile parcel:** a load harmed by hard bumps, high g or blasts nearby; the driver must be quick and gentle,
+  the partner clears the way ahead from a distance (rams traffic, stops enemies, clears blocks) without blasting
+  near the load.
+- **Active triangulation:** a target's signal (a black box, a fleeing vehicle) is located only where two players'
+  bearing cones cross, e.g. one circling high in a plane, one driving the streets; a moving target makes both move.
+- **Rolling pit stop:** the main vehicle leaks or burns fuel fast and must not stop; the partner gathers cans or
+  drives a tanker and passes fuel within a radius while both drive, under fire.
+- **The escape corridor:** the partner blocks chokepoints (junctions, bridges, narrow streets) behind or beside the
+  transport with fire, wrecks or a building brought down in time, so pursuers are cut off.
+- **Synchronous strike:** two far targets (masts, generators, a building's supports) destroyed or switched within a
+  few seconds of each other, one player on the ground, one landing on a roof.
 
 Objectives: intercept a moving vehicle, destroy a building (prepared ruin), operate transmitters, escort a person,
 recover drifting cargo on the river. Events: air strikes, loot drops, poison clouds, bosses. Events should be
