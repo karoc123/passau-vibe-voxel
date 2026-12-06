@@ -9,7 +9,8 @@
 #   tunnels     scripts/tunnels.py --test: the synthetic checks of the passages under a junction's deck
 #   roofs       scripts/roofs.py --test: the synthetic checks of where a roof is LoD2's (a step between two roofs)
 #   sites       scripts/sites.py --test: the synthetic checks of the building sites' props (where they stand, what a
-#               site's size gets) and that the crane is climbed from the ground to its jib's tip
+#               site's size gets), that the crane is climbed from the ground to its jib's tip and that its mast keeps
+#               its paint at every distance level (tiles.py downsample, block_colour)
 #   lanes       scripts/traffic.py --lane-check: the lane spacing the same in traffic.py and web/src/sim/road-net.ts
 #   traffic     scripts/traffic.py --test: the synthetic check of a deck's lanes kept as mapped over a road under it
 #   water       scripts/water_steps.py: no step in the water's top across open water, over the whole map (needs the

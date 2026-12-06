@@ -28,7 +28,7 @@ import sys
 import numpy as np
 from scipy import ndimage
 
-from constants import M_CLOCK, M_CONCRETE, M_GLASS, M_METAL, M_SOLID
+from constants import M_CLOCK, M_CONCRETE, M_GLASS, M_METAL, M_SIGN, M_SOLID
 
 SMALL, CRANE, LARGE, HUGE = 1000, 2500, 8000, 40000  # m2 of the site's outline
 PILE_PER, MAX_PILES = 8000, 4
@@ -38,9 +38,12 @@ BUILDING_GAP = 3  # m round an OSM building
 LAP = 12  # treads a turn of the crane's stair
 JIB_MIN, JIB_MAX = 16, 50
 
-# every colour is one the palette had (scripts/palette.json)
+# every colour is one the palette had (scripts/palette.json), but the signal lights'. The treads wear the crane's paint a
+# shade darker: grey, they were half the mast's blocks at 2 m, a dark helix that read brown from afar. The signal lights
+# are a sign's material, lit in their own colour at night; the crane's paint is plain metal, not lit
 COLOURS = dict(
-    crane=((232, 176, 60), M_METAL), tread=((84, 88, 92), M_METAL), pad=((168, 164, 156), M_CONCRETE),
+    crane=((232, 176, 60), M_METAL), tread=((200, 160, 72), M_METAL), pad=((168, 164, 156), M_CONCRETE),
+    signal=((236, 40, 36), M_SIGN),
     weight=((152, 148, 140), M_CONCRETE), cab=((168, 196, 208), M_CLOCK), cable=((56, 60, 64), M_METAL),
     track=((56, 60, 64), M_METAL), glass=((60, 72, 88), M_GLASS), box1=((72, 112, 80), M_METAL),
     box2=((236, 236, 232), M_METAL), door=((56, 64, 64), M_METAL), sand=((220, 200, 124), M_SOLID),
@@ -54,7 +57,8 @@ FILL = "gravel"  # under a prop's footprint up to its base, where the ground lie
 def crane_voxels(H, J):
     """the tower crane: a concrete pad (8 x 8, u, v -1..6), the mast's core (u, v 2..3) H + 5 high over it, the
     stair's treads round the core in the 6 x 6 (u, v 0..5) at dy 1..H, the jib (u 6..5+J, v 2..3) and the counter-jib
-    at dy H + 1, the counterweight under its end, the cab beside the jib's root, the hook's cable; H a multiple of LAP"""
+    at dy H + 1, the counterweight under its end, the cab beside the jib's root, the hook's cable, a red signal light on the
+    mast's head and on the jib's tip; H a multiple of LAP"""
     assert H % LAP == 0
     out = [(u, v, 0, "pad") for u in range(-1, 7) for v in range(-1, 7)]
     for dy in range(1, H + 6):
@@ -74,6 +78,8 @@ def crane_voxels(H, J):
     out += [(u, v, top + 2, "crane") for u in (4, 5) for v in (4, 5)]
     hook = 6 + int(round(0.65 * J))
     out += [(hook, 2, dy, "cable") for dy in range(top - 8, top)] + [(hook, 2, top - 9, "crane")]
+    # (the jib's light on its tip's far cell: the near one is walked to)
+    out += [(2, 2, H + 6, "signal"), (5 + J, 3, top + 1, "signal")]
     return out
 
 
@@ -431,6 +437,37 @@ def _test():
             for h_ in range(4):
                 t = _turn(vox, h_, 0, 0)
                 check(f"crane H {H} jib {J} heading {h_}: turned whole", len({v[:3] for v in t}) == len({v[:3] for v in vox}))
+    # from afar (the distance levels, tiles.py downsample) the crane keeps its paint: every block of the mast that
+    # holds its core, at every offset to the blocks and every heading, in the crane's paint; at 2 m, where a block can
+    # hold more of the treads than of the core, in the treads' too, and they a shade of the paint (no darker than 3/4
+    # of it, its hue)
+    import colorsys
+    import tiles
+    hsv = {k: colorsys.rgb_to_hsv(*(c / 255 for c in COLOURS[k][0])) for k in ("crane", "tread")}
+    check("the treads a shade of the crane's paint", abs(hsv["tread"][0] - hsv["crane"][0]) * 360 < 8
+          and hsv["tread"][2] >= 0.75 * hsv["crane"][2] and hsv["tread"][1] >= 0.75 * hsv["crane"][1])
+    ids = {k: i + 1 for i, k in enumerate(COLOURS)}
+    H, J = 36, 30
+    for s in tiles.LOD_LEVELS:
+        bad = set()
+        for ox in range(s):
+            for oz in range(s):
+                for h_ in range(4):
+                    t = _turn(crane_voxels(H, J), h_, 0, 0)
+                    mx, mz = min(v[0] for v in t), min(v[1] for v in t)
+                    vol = np.zeros((H + 2 * s + 8, max(v[1] for v in t) - mz + 2 * s, max(v[0] for v in t) - mx + 2 * s),
+                                   np.uint16)
+                    vol[0] = ids["gravel"]
+                    for x, z, dy, col in t:
+                        vol[1 + dy, z - mz + oz, x - mx + ox] = ids[col]
+                    core = {(x - mx + ox, z - mz + oz) for x, z, dy, col in t if dy == 1 and col == "crane"}
+                    lv = tiles.downsample(vol, s)
+                    for k in range(-(-3 // s), (H + 1) // s):  # (the blocks wholly over the pad, under the jib)
+                        for x, z in core:
+                            c = lv[k, z // s, x // s]
+                            if c not in (0, ids["crane"]) and not (s == 2 and c == ids["tread"]):
+                                bad.add((ox, oz, h_, list(ids)[c - 1]))
+        check(f"crane at {s} m: its mast in its paint {sorted(bad)[:4]}", not bad)
     # every tread a step from one beside it, no two cells side by side more than a step apart
     for u in range(6):
         for v in range(6):

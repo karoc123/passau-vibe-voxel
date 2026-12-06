@@ -10,11 +10,13 @@
 //           name: a yellow bus was olive green from the street); a paint of some colour within HUE degrees of the
 //           hue its roof shows
 // And every vehicle type's paint, closed and opened, is that one material.
+// And the city's painted metal keeps dark at night: the scene's every voxel made metal in one paint, at night, for each metal paint of the palette and one of every hue; at night its pixel's value over its own at most
+// NIGHT_K times the white's (a crane's yellow shone of itself, voxelMaterial.ts: glow is the material's, not a colour's)
 // usage (in web/): node tools/paint.mjs [-v]; prints PASS lines, or FAIL and exit 1
 import { dataDir } from './data-dir.mjs';
 import { pageServer } from './page-gate.mjs';
 import { imp } from './lib.mjs';
-console.log('PLAN 6');
+console.log('PLAN 7');
 
 const args = process.argv.slice(2);
 const verbose = args.includes('-v');
@@ -23,6 +25,10 @@ const NEAR = 10, FAR = 160, SAME = 24, SHADE = 0.4, HUE = 14;
 const LIGHT = 0.75, COLOUR = 0.3;
 const { CAR_COLOURS, BUS_COLOUR } = await imp('src/sim/flow.ts');
 const { VEHICLES } = await imp('src/sim/vehicles.ts');
+const { MAT } = await imp('src/core/materials.ts');
+// the night's metal: its hour, a paint of every hue (saturated, light), the share over white's allowed
+const HOUR_NIGHT = 23, NIGHT_K = 1.3;
+const NIGHT_HUES = [[230, 40, 36], [236, 120, 30], [232, 200, 40], [60, 200, 70], [40, 180, 200], [50, 90, 220], [200, 50, 200]];
 const PAINTS = [...new Set([BUS_COLOUR, ...CAR_COLOURS, ...Object.values(VEHICLES).map((v) => v.paint).filter(Boolean)])];
 // the scene (?cam= in the project grid) and, in world metres, where to look for an open spot
 const Q = 'play&cam=2006,22,687,2060,23,696&crop=192&ui=0&autores=0&weather=clear&date=7-15&hour=13&taa=0&res=0.5';
@@ -115,6 +121,47 @@ try {
     return out;
   }, [C, PAINTS, NEAR, FAR]);
 
+  // The city's painted metal at night: every voxel of the scene made metal in one paint (the palette's every entry
+  // turned to it), the pixel at HOUR_NIGHT of the ground at the open spot, for each metal paint of the palette and a paint of
+  // every hue. Lit as the night lights it, its pixel's value over its own the white's share at most (within NIGHT_K): a
+  // paint that shines of itself is far over it (the cranes' yellow lit up the night)
+  const metal = await page.evaluate(async ([METAL, HUES, HOURS, spot]) => {
+    const T = window.__three, L = window.__life, M = L.M, cam = T.camera, info = T.renderer.info.render, gl = T.renderer.getContext();
+    for (const k of ['body', 'dark', 'head', 'tail']) M.vehicles.bus[k].count = 0;
+    const frames = (n, ms) => new Promise((done) => { const t0 = performance.now(); const tick = () => (--n <= 0 && performance.now() - t0 > ms ? done() : requestAnimationFrame(tick)); requestAnimationFrame(tick); });
+    const read = () => { const px = new Uint8Array(4); gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return px[3] ? [px[0], px[1], px[2]] : null; };
+    const steady = async () => {
+      const seen = [];
+      let drawn = info.frame, skip = 1;
+      for (let k = 0; k < 600; k++) {
+        await frames(1, 0);
+        if (info.frame === drawn) continue;
+        drawn = info.frame;
+        const now = read();
+        if (!now || skip-- > 0) continue;
+        seen.push(now);
+        const last = seen.slice(-4);
+        if (last.length === 4 && last.every((p) => p.every((v, i) => Math.abs(v - last[0][i]) <= 3))) return now;
+      }
+      return seen.at(-1) ?? null;
+    };
+    const tex = T.daylight.uniforms.uPalette.value, data = tex.image.data, n = data.length / 4;
+    const paints = [];
+    for (let i = 1; i < n; i++) if ((data[i * 4 + 3] & 31) === METAL) paints.push(String([data[i * 4], data[i * 4 + 1], data[i * 4 + 2]]));
+    paints.push(...[[236, 236, 232], ...HUES].map(String));
+    const P = new cam.position.constructor(spot.x, spot.y, spot.z);
+    T.controls.target.copy(P); cam.position.copy(P).add(new P.constructor(4, 9, 3)); cam.zoom = 1; cam.updateProjectionMatrix(); cam.lookAt(P);
+    const paint = (c) => { const v = c.split(',').map(Number); for (let i = 1; i < n; i++) data.set([...v, METAL], i * 4); tex.needsUpdate = true; };
+    const out = {};
+    for (const hour of HOURS) {
+      T.setHour(hour);
+      await frames(4, 700);
+      for (let k = 0; k < 1500 && T.daylight.job; k++) await frames(1, 0);
+      for (const c of new Set(paints)) { paint(c); out[`${hour} ${c}`] = await steady(); }
+    }
+    return { paints: [...new Set(paints)].map((c) => c.split(',').map(Number)), out };
+  }, [MAT.METAL, NIGHT_HUES, [HOUR_NIGHT], got.spot]);
+
   const hsv = ([r, g, b]) => {
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
     const h = d === 0 ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
@@ -138,6 +185,15 @@ try {
   }
   check(`far: ${PAINTS.length} paints drawn from ${FAR} m as from ${NEAR} m, the roof and the shaded side`, far.length === 0, far);
   check(`shade: a light paint's side out of the sun at ${SHADE} of the paint's value or more, a coloured one's in its hue`, shade.length === 0, shade);
+  // a pixel's value over the paint's own
+  const share = (px, c) => Math.max(...px) / Math.max(...c);
+  const white = metal.out[`${HOUR_NIGHT} 236,236,232`], wShare = share(white, [236, 236, 232]), glow = [];
+  for (const c of metal.paints) {
+    const night = metal.out[`${HOUR_NIGHT} ${c}`], s = share(night, c);
+    if (verbose) console.log(`  metal ${c}: night ${night} (${s.toFixed(2)} of its value; white ${wShare.toFixed(2)})`);
+    if (s > wShare * NIGHT_K + 0.02) glow.push({ paint: c, night, share: +s.toFixed(2) });
+  }
+  check(`night: ${metal.paints.length} metal paints lit only as the night lights them (at most ${NIGHT_K} x white's share)`, glow.length === 0, { white: +wShare.toFixed(2), glow });
   check('no page errors', errors.length === 0, errors);
 } finally {
   await browser.close();

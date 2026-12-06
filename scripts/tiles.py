@@ -27,8 +27,8 @@ mesh, and they come in with the city instead of after it).
 
 Levels 2, 4 and 8 are downsampled from the volume with its rooms filled again (each voxel with the palette entry that
 stood there before the room was carved, interiors.py): from afar a building with rooms is the solid one it was.
-A cell is solid when at least a quarter of its block is; its colour is the topmost voxel in the
-block, so roofs stay roofs and the street stays paving when seen from above. Clock faces colour their whole block.
+A cell is solid when at least a quarter of its block is; its colour is one seen from above (block_colour), so roofs
+stay roofs and the street stays paving. Clock faces colour their whole block.
 Levels 4 and 8 also keep a deck over open air that the level below has (downsample's finer).
 """
 import time
@@ -65,14 +65,7 @@ def downsample(vol, s, face_ids=(), wall_ids=None, finer=None):
         hb, db, wb = sub.shape[0] // s, sub.shape[1] // s, sub.shape[2] // s
         blk = sub.reshape(hb, s, db, s, wb, s)
         occ = (blk != 0).sum((1, 3, 5), dtype=np.int32)
-        # colour: the topmost non-empty voxel in the block (scan the s layers from the top)
-        col = np.zeros((hb, db, wb), np.uint16)
-        for dz in range(s - 1, -1, -1):
-            layer = blk[:, dz]  # (hb, db, s, wb, s)
-            for dy in range(s):
-                for dx in range(s):
-                    v = layer[:, :, dy, :, dx]
-                    col = np.where((col == 0) & (v != 0), v, col)
+        col = block_colour(blk)
         if finer is not None:
             # A deck over open air (a footbridge, a gangway; a bridge over a road) is a quarter or less of the 4 m
             # blocks it lies in, but solid at 2 m: it stood there until the switch to 4 m, and there went. The 4 m
@@ -99,6 +92,42 @@ def downsample(vol, s, face_ids=(), wall_ids=None, finer=None):
     if wall_ids is not None and len(wall_ids):
         side_walls(out, vol, s, wall_ids)
     return out
+
+
+def block_colour(blk):
+    """blk (hb, s, db, s, wb, s): each block's colour, 0 for none. The colours seen of it from above are its columns'
+    topmost voxels; of those, the one with the most voxels in the block (ties: the one topping more columns, then the
+    higher palette entry). A roof or the street tops every column of its block and is its colour; a thin painted thing
+    keeps its paint where a part of another colour beside it tops a column or two: the topmost voxel alone made the
+    cranes' masts half the colour of their treads at 2 and 4 m"""
+    hb, s, db, _, wb, _ = blk.shape
+    # each of the block's s x s columns' topmost voxel
+    top = np.zeros((hb, db, s, wb, s), np.uint16)
+    for dz in range(s - 1, -1, -1):
+        top = np.where(top == 0, blk[:, dz], top)
+    top = top.transpose(0, 1, 3, 2, 4).reshape(hb, db, wb, s * s)
+    hi = top.max(3)
+    lo = np.where(top == 0, np.uint16(65535), top).min(3)
+    col = hi.copy()
+    mixed = np.nonzero((hi != 0) & (lo != hi))
+    if not len(mixed[0]):
+        return col
+    step = max(1, 2 ** 21 // s ** 3)
+    for a in range(0, len(mixed[0]), step):
+        i, j, k = (m[a:a + step] for m in mixed)
+        n = len(i)
+        t = top[i, j, k].astype(np.int64)  # (n, s*s)
+        b = blk[i, :, j, :, k, :].reshape(n, -1).astype(np.int64)  # (n, s^3)
+        row = np.arange(n, dtype=np.int64)[:, None] << 16
+        kb = np.sort((row + b)[b != 0])
+        kt, ct = np.unique((row + t)[t != 0], return_counts=True)
+        cb = np.searchsorted(kb, kt, "right") - np.searchsorted(kb, kt, "left")
+        score = cb * (s * s + 1) + ct
+        r = kt >> 16
+        o = np.lexsort((score, r))
+        last = np.r_[r[o][1:] != r[o][:-1], True]
+        col[i[r[o][last]], j[r[o][last]], k[r[o][last]]] = (kt[o][last] & 0xFFFF).astype(np.uint16)
+    return col
 
 
 def level_of(vol, s, face, wall_ids):
