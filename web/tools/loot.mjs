@@ -8,11 +8,13 @@
 // player's request (sim/supply-drop.ts, view/supply-drop-view.ts): its plane passes over the spot, its crate comes down
 // slowly under its canopy onto the floor there, smoke rises off it, its load lies beside it and a player takes it.
 // A walk along a hilly footway whose ground comes in late: what the page draws lies on the floor, all the host holds
-// near, at the rate set in one place (sim/loot.ts PER_100M).
+// near, at the rate set in one place (sim/loot.ts PER_100M). Weapons and rounds are not scarce (owner): along a long
+// footway a gun with rounds for it beside it lies a short walk from most spots, and round a place players fight (a
+// spawner) more lies about than elsewhere.
 // usage (in web/): node tools/loot.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink } from './lib.mjs';
-console.log('PLAN 20');
+console.log('PLAN 22');
 
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');
@@ -287,6 +289,27 @@ check(!!strong && bk?.held[0] === strong.item && bk.bandages === 2 && bk.rounds.
   check(!short.length, `it draws all the host holds within its reach at every step${short.length ? `: ${short.slice(0, 3).join('; ')}` : ''}`);
   const rate = (100 * drawn.size) / (X1 - X0);
   check(rate > 0.7 * PER_100M && rate < 1.4 * PER_100M, `walking it, the page meets ${rate.toFixed(2)} items per 100 m (the rate set: ${PER_100M})`);
+}
+
+// Weapons and rounds not scarce, on a sim of its own whose footway has a spawner's place at FX (its blocks looked at
+// by foci alone, no player near: no guard manned). From every 10 m of the footway away from the fight, the walk along
+// it to a gun lying with its rounds; every gun that fires lies with rounds for it within a metre.
+{
+  const { FIGHT_R } = await imp('src/sim/loot.ts');
+  const FX = 1100, fsim = new WorldSim(traffic(), { loot: 1, spawners: [{ name: 'fight', x: FX, z: Z, h: 0 }] });
+  for (let x = 0; x <= 1500; x += 50) fsim.loot.update(0, [{ x, z: Z }]);
+  const all = [...fsim.loot.near(700, Z, 1000)];
+  const guns = all.filter((s) => { const w = weaponById(s.item); return w?.kit === 'primary' && w.magazine?.carry; });
+  const alone = guns.filter((g) => !all.some((a) => a.item === `ammo:${g.item}` && Math.hypot(a.x - g.x, a.z - g.z) < 1));
+  const walks = [];
+  for (let x = 20; x < FX - FIGHT_R; x += 10) walks.push(Math.min(Infinity, ...guns.map((g) => Math.abs(g.x - x))));
+  walks.sort((a, b) => a - b);
+  const med = walks[walks.length >> 1], p90 = walks[Math.floor(walks.length * 0.9)];
+  check(guns.length > 0 && !alone.length && med <= 60 && p90 <= 150,
+    `a gun with its rounds lies a short walk along the footway: median ${med.toFixed(0)} m, p90 ${p90.toFixed(0)} m from ${walks.length} spots (${guns.length} guns over 1390 m)${alone.length ? `; ${alone.length} without rounds beside them: ${alone.map((g) => g.item).join(', ')}` : ''}`);
+  const per100 = (x0, x1) => (100 * all.filter((s) => s.x >= x0 && s.x < x1).length) / (x1 - x0);
+  const fight = per100(FX - FIGHT_R + 10, FX + FIGHT_R - 10), away = per100(10, FX - FIGHT_R - 10);
+  check(fight > 1.4 * away, `round the place players fight more lies about: ${fight.toFixed(2)} items per 100 m within ${FIGHT_R} m of it, ${away.toFixed(2)} away from it`);
 }
 
 if (fail.length) process.exit(1);
