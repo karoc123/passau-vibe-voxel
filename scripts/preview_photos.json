@@ -80,5 +80,13 @@
       {"file": "Passau, Veste Oberhaus, Blick zur Festung Niederhaus.jpg", "view": "top"},
       {"file": "Passau GO61 Veste Niederhaus Bergfried.JPG", "view": "ped"}
     ]
+  },
+  "salvator": {
+    "views": {"top": {"az": 140, "el": 12}},
+    "photos": [
+      {"file": "Passau St Salvator 1.jpg", "view": "e"},
+      {"file": "Ilzmündung mit Veste Niederhaus und Kirche St. Salvator.jpg", "view": "top"},
+      {"file": "Passau-Ilzstadt, St. Salvator (3).jpg", "view": "e"}
+    ]
   }
 }

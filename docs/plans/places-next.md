@@ -1,24 +1,10 @@
-# Places rebuilt by hand: the next two
+# Places rebuilt by hand: the next one
 
 Ranked against the Dom, from `tools/preview.mjs` renders of a box round each place (2026-12-06), set beside
 Commons photos. How it was ranked: how much a player sees the place from the rivers and from the Oberhaus, how far
 the render falls short, and whether a hand script like `stpaul.py` can fix it. Boxes are project cells.
 
-## 1. St. Salvator, Ilzstadt (box ~370..500, 2460..2600)
-
-The white Gothic church at the Ilz mouth under the Oberhaus rock, beside the Niederhaus: Passau's postcard view
-from the Danube. What the data builds:
-- a squat grey block with a rounded orange hip lump on top. The photos show a tall, steep gabled roof of red tiles,
-  higher than the walls, and a hipped apse;
-- grey walls where they should be white lime render;
-- no tall pointed Gothic windows, no ridge turret, no buttresses;
-- the yellow side wing is there, but it merges into the church.
-
-The box lies inside the Oberhaus box (veste.py). The script must leave the castle's cells alone.
-Photos: "Passau St Salvator 1.jpg" (Aconcagua, CC BY-SA 3.0), "Ilzmündung mit Veste Niederhaus und Kirche
-St. Salvator.jpg" (Rolf Kranz, CC BY-SA 4.0), "Passau-Ilzstadt, St. Salvator (3).jpg" (Cmcmcm1, CC BY-SA 4.0).
-
-## 2. St. Gertraud, Innstadt (box ~1045..1098, 1990..2050)
+## 1. St. Gertraud, Innstadt (box ~1045..1098, 1990..2050)
 
 The church with the tall spire on the Inn bank, across the river from the Schaiblingsturm. It is the Innstadt's mark
 seen from the Altstadt's Innkai. What the data builds:
