@@ -847,6 +847,9 @@ renderer.setAnimationLoop(frameLoop({
     renderer.info.reset();
     if (autoRes && !(gfx.isAuto('res') && gfx.isAuto('detail'))) autoRes.stop(); // the visitor set one of them
     if (autoRes?.done) autoRes = null;
+    // (the full map hides the world whole: drawn under it, a canvas the browser never shows paces no frame, so a slow
+    // GPU took a frame queue as long as the map was open, and the first frame after it froze the page 9-96 s)
+    if (fullmap?.isOpen) { busy = false; drawOverlays(now); return; }
     autoRes?.begin();
     const tr0 = performance.now();
     post.composer.render();
@@ -857,14 +860,7 @@ renderer.setAnimationLoop(frameLoop({
     if (daylight.redraws + daylight.patches !== redraws) busy = true;
     autoRes?.end(now, { ready: still() && !document.hidden, disturbed: busy });
     busy = false;
-    barRect ??= bar.rect;
-    const tu0 = performance.now();
-    minimap?.update(now, barRect.bottom);
-    fullmap?.update(now);
-    labels?.update(camera, world, barRect, [...help.rects, ...perf.rects, ...(minimap?.rects ?? [])]);
-    nameTags.update(camera, life?.group.visible ? otherPlayers() : [], world);
-    uiMs = performance.now() - tu0;
-    perf.frame(now, document.hidden, renderer.info.render.triangles);
+    drawOverlays(now);
   },
 }, t0, () => prefs.fps));
 hook('__menu', { menu, prefs, fps: () => perf.fps, tags: nameTags });
@@ -907,3 +903,15 @@ let busy = false, stillDue = false, redrawnAt = 0;
 // the picture final for what the camera sees: every tile chosen in and shown, nothing meshing, the shadow map drawn of
 // what is shown (a shot taken before, in a January sun's long shadows, was 20 of 255 darker or not)
 function still() { return !!city?.complete && city.settled && !!streamer?.idle && !stillDue && !daylight.shadowDue; }
+
+// the overlays placed by the frame drawn: the maps, the labels, the name tags
+function drawOverlays(now: number) {
+  barRect ??= bar.rect;
+  const tu0 = performance.now();
+  minimap?.update(now, barRect.bottom);
+  fullmap?.update(now);
+  labels?.update(camera, world, barRect, [...help.rects, ...perf.rects, ...(minimap?.rects ?? [])]);
+  nameTags.update(camera, life?.group.visible ? otherPlayers() : [], world);
+  uiMs = performance.now() - tu0;
+  perf.frame(now, document.hidden, renderer.info.render.triangles);
+}
