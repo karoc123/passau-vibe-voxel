@@ -23,6 +23,14 @@
       {"file": "Glockenturm, St. Michael.jpg", "view": "ped2"}
     ]
   },
+  "niedernburg": {
+    "views": {"top": {"az": 25, "el": 28}, "ped": [277]},
+    "photos": [
+      {"file": "Passau, die Klosterkirche zum Heiligen Kreuz.jpg", "view": "ped"},
+      {"file": "Kloster Niedernburg Passau 01.jpg", "view": "ped"},
+      {"file": "20230214 Kloster Niedernburg Passau.jpg", "view": "top"}
+    ]
+  },
   "bartholomaeus": {
     "views": {"top": {"az": 250, "el": 28}, "ped": [185, 235]},
     "photos": [
