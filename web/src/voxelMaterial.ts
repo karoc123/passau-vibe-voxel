@@ -643,7 +643,7 @@ const SURFACE = `
     col = base; gEmissive = vec3(1.0, 0.82, 0.55) * (0.15 + 3.2 * uNight);
   } else if (m == ${MAT.METAL}) {
     gRough = 0.4; gMetal = 0.5;
-    if (base.r > 0.3 && base.r > base.b * 2.0) gEmissive = base * 1.2 * uNight;
+    // glow is the material's (lamp, sign), never a colour's: painted metal stays paint at night
   } else if (m == ${MAT.SOIL}) {
     col = base * (mod(cell.y, 5.0) < 1.0 ? 0.82 : 1.0) * (0.9 + 0.2 * h); gRough = 1.0;
   } else if (m == ${MAT.BRONZE}) {
