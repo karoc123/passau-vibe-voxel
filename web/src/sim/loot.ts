@@ -6,6 +6,7 @@
 // taken or a while has passed. No three.js, no DOM (tools/core-deps.mjs).
 import { hash } from '../core/num';
 import type { PickupWire } from './contract/snapshot';
+import type { Kept, PutDown } from './kit';
 import { at } from './path';
 import type { PedEdge } from './types';
 import { CARRIED } from './weapons';
@@ -22,8 +23,9 @@ export interface LootWorld {
   floor(x: number, z: number, top: number): number | undefined;
 }
 
-// (y NaN: its floor not found yet; top: the height it is looked for under)
-interface Spot { id: number; x: number; y: number; z: number; top: number; item: Item; roll: number; due: number }
+// (y NaN: its floor not found yet; top: the height it is looked for under; kept: the rounds of a weapon a player put
+// down)
+interface Spot { id: number; x: number; y: number; z: number; top: number; item: Item; roll: number; due: number; kept?: Kept }
 
 /** what a player walking along a footway passes lying on it, per 100 m at density 1: the one place the loot's rate
  * is set (gate loot walks it) */
@@ -99,7 +101,7 @@ export class Loot {
   }
 
   /** what lies within r m of (x, z) on the map */
-  *near(x: number, z: number, r: number): Generator<{ id: number; item: Item; x: number; y: number; z: number }> {
+  *near(x: number, z: number, r: number): Generator<{ id: number; item: Item; x: number; y: number; z: number; kept?: Kept }> {
     const r2 = r * r;
     for (let bz = Math.floor((z - r) / BLOCK); bz <= Math.floor((z + r) / BLOCK); bz++)
       for (let bx = Math.floor((x - r) / BLOCK); bx <= Math.floor((x + r) / BLOCK); bx++)
@@ -110,7 +112,11 @@ export class Loot {
   /** what lies within r m of (x, z) as a page is sent it (cm) */
   wire(x: number, z: number, r: number): PickupWire[] {
     const out: PickupWire[] = [];
-    for (const s of this.near(x, z, r)) out.push([s.id, s.item, Math.round(s.x * 100), Math.round(s.y * 100), Math.round(s.z * 100)]);
+    for (const s of this.near(x, z, r)) {
+      const p: PickupWire = [s.id, s.item, Math.round(s.x * 100), Math.round(s.y * 100), Math.round(s.z * 100)];
+      if (s.kept) p.push([s.kept.left, s.kept.reserve]);
+      out.push(p);
+    }
     return out.sort((a, b) => a[0] - b[0]);
   }
 
@@ -121,9 +127,11 @@ export class Loot {
     for (const spots of this.blocks.values()) for (const s of spots) if (s.id === id) { s.due = this.clock + REFILL; this.emptied.push(s); return; }
   }
 
-  /** item put down at (x, y, z) by a player */
-  drop(item: Item, x: number, y: number, z: number) {
-    this.dropped.push({ id: this.nextId++, x, y, z, top: y, item, roll: 0, due: this.clock + DROPPED });
+  /** put down at (x, y, z): an item fresh (a supply crate's: a weapon with its magazine full) or a weapon out of a
+   * player's kit with the rounds it holds (sim/kit.ts take) */
+  drop(what: Item | PutDown, x: number, y: number, z: number) {
+    const [item, kept] = typeof what === 'string' ? [what, undefined] : [what.item, what.kept && { ...what.kept }];
+    this.dropped.push({ id: this.nextId++, x, y, z, top: y, item, roll: 0, due: this.clock + DROPPED, ...(kept && { kept }) });
   }
 
   // a spot holds its item at the density, unless emptied or its floor not found yet

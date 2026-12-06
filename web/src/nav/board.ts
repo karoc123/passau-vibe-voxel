@@ -75,7 +75,7 @@ export class Boarding {
       if (this.reviving) return `Reviving ${this.reviving.label}…`;
       if (this.downed) return `${E}${key ? 'hold to revive' : 'Hold to revive'} ${this.downed.label}`;
       const w = this.offered();
-      if (w) return `${E}${key ? 'take' : 'Take'} ${w.name}`;
+      if (w) return `${E}${key ? 'take' : 'Take'} ${w.weapon.name}${w.rounds ? ` · ${w.rounds.left}/${w.rounds.reserve}` : ''}`;
       if (this.transmitterHere()) return `${E}${key ? 'start' : 'Start'} the transmitter`;
       return t ? `${E}${gun ? (key ? 'take' : 'Take') + ' the' : along ? (key ? 'ride' : 'Ride') + ' along in' : (key ? 'get' : 'Get') + ' in'} ${t.label}` : this.pending ? 'Getting in…'
         : nav.canOpen ? (key ? 'X: open paraglider' : 'Open paraglider') : this.sending();
@@ -193,7 +193,7 @@ export class Boarding {
   // the weapon E takes: one offered nearer than what E would get into
   private offered() {
     const o = this.nav.arms.offer(this.nav.feet);
-    return o && o.dist <= (this.target?.dist ?? Infinity) ? o.weapon : null;
+    return o && o.dist <= (this.target?.dist ?? Infinity) ? o : null;
   }
 
   // the seat taken: the vehicle's shell takes over (Nav off foot without leaving the body: the host moved the player

@@ -62,7 +62,7 @@ import { seatKey } from './seat-reads';
 import { control, type WorldControls } from './controls';
 import type { SpawnerPlace } from './spawners';
 import { REACH, weaponById } from './weapons';
-import { INJURED, Kit } from './kit';
+import { INJURED, Kit, type Kept } from './kit';
 import { crateLoad, DROPPED, Loot } from './loot';
 import { ZoneWatch } from './zone';
 import { Fires, inFire } from './fires';
@@ -331,7 +331,7 @@ export class WorldSim {
       const P = this.players.get(player), w = weaponById(weapon);
       if (!P || !w?.kit) return false;
       const kit = this.kitOf(P);
-      kit.take(w);
+      kit.take(w, this.clock);
       kit.endless = true;
       return true;
     },
@@ -1103,7 +1103,7 @@ export class WorldSim {
     for (const [p, P] of this.players) {
       const f = P.walk?.pose;
       if (!f || P.seat?.role !== 'walker' || this.lives.down.has(p)) continue;
-      for (const s of [...this.loot.near(f.x, f.z, FIND)]) if (Math.abs(s.y - f.y) < 1.5 && this.kitOf(P).find(s.item)) this.loot.take(s.id);
+      for (const s of [...this.loot.near(f.x, f.z, FIND)]) if (Math.abs(s.y - f.y) < 1.5 && this.kitOf(P).find(s.item, this.clock, s.kept)) this.loot.take(s.id);
     }
   }
 
@@ -1112,20 +1112,20 @@ export class WorldSim {
   private swapLoot(p: PlayerId) {
     const P = this.players.get(p), f = P?.walk?.pose;
     if (!P || !f || P.seat?.role !== 'walker' || this.lives.down.has(p)) return;
-    let best: { id: number; item: string } | null = null, d = Infinity;
+    let best: { id: number; item: string; kept?: Kept } | null = null, d = Infinity;
     for (const s of this.loot.near(f.x, f.z, SWAP)) {
       const w = weaponById(s.item), e = Math.hypot(s.x - f.x, s.z - f.z);
       if (w?.kit && e < d && Math.abs(s.y - f.y) < 1.5) { best = s; d = e; }
     }
     const w = best && weaponById(best.item);
     if (!best || !w) return;
-    const was = this.kitOf(P).take(w), set = was && weaponById(was)?.sets ? this.charges.get(p) : undefined;
+    const was = this.kitOf(P).take(w, this.clock, best.kept), set = was && weaponById(was.item)?.sets ? this.charges.get(p) : undefined;
     this.loot.take(best.id);
     // (a charge set goes with its slot: taken off the wall and put down below it)
     if (set && was) {
       this.charges.delete(p);
       if (set.flying) this.flying = this.flying.filter((f) => f.id !== set.id);
-      this.due.push({ kind: 'projectileEnd', weapon: was, player: p, projectile: set.id, at: { ...set.at }, from: { ...set.at }, hit: null });
+      this.due.push({ kind: 'projectileEnd', weapon: was.item, player: p, projectile: set.id, at: { ...set.at }, from: { ...set.at }, hit: null });
       // (half a metre off the wall's face towards the player: on the floor before it, not on the wall)
       const k = 0.5 / Math.max(0.5, Math.hypot(f.x - set.at.x, f.z - set.at.z)), x = set.at.x + (f.x - set.at.x) * k, z = set.at.z + (f.z - set.at.z) * k;
       this.loot.drop(was, x, this.ground?.support(x, z, set.at.y + 0.5) ?? f.y, z);

@@ -95,15 +95,16 @@ export class Arms {
   reload() { this.sim?.send({ kind: 'reload', slot: this.slot }); }
 
   /** the nearest weapon lying within reach (pos: the player's feet on the map) that walking over it does not take,
-   * its slot holding another, and how far (m): E swaps them */
-  offer(pos: { x: number; z: number }): { weapon: Weapon; dist: number } | null {
+   * its slot holding another, and how far (m): E swaps them; rounds: those it holds, if it fires (a fresh one's
+   * magazine full) */
+  offer(pos: { x: number; z: number }): { weapon: Weapon; dist: number; rounds?: { left: number; reserve: number } } | null {
     const held = this.held;
-    let best: { weapon: Weapon; dist: number } | null = null;
-    for (const [, item, x, , z] of this.sim?.pickups() ?? []) {
+    let best: { weapon: Weapon; dist: number; rounds?: { left: number; reserve: number } } | null = null;
+    for (const [, item, x, , z, kept] of this.sim?.pickups() ?? []) {
       const w = weaponById(item), slot = w?.kit && KIT_SLOTS.indexOf(w.kit);
       if (!w || slot === undefined || slot < 0 || !held[slot] || held[slot] === w.id) continue;
-      const dist = Math.hypot(x / 100 - pos.x, z / 100 - pos.z);
-      if (dist < SWAP && dist < (best?.dist ?? Infinity)) best = { weapon: w, dist };
+      const dist = Math.hypot(x / 100 - pos.x, z / 100 - pos.z), M = w.magazine;
+      if (dist < SWAP && dist < (best?.dist ?? Infinity)) best = { weapon: w, dist, ...(M && { rounds: kept ? { left: kept[0], reserve: kept[1] } : { left: M.size, reserve: 0 } }) };
     }
     return best;
   }

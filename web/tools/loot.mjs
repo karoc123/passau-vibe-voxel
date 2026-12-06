@@ -3,7 +3,8 @@
 // same ones each time, a page near them is sent them and draws them (view/loot-view.ts), every kind lying flat and
 // still on its floor; at density 0 none; walked over, a bandage, a weapon for an empty slot and rounds for a weapon
 // held are taken (gone from the host and the page), a weapon whose slot holds another is left, offered, and G swaps
-// it, the old one put down there; a spot emptied fills again only once no player is near. A supply drop called by a
+// it, the old one put down there; a weapon put down keeps its rounds (every type: taken up again with the same rounds,
+// sent so to the page and a page joining late) and swapping two back and forth refills neither; a spot emptied fills again only once no player is near. A supply drop called by a
 // player's request (sim/supply-drop.ts, view/supply-drop-view.ts): its plane passes over the spot, its crate comes down
 // slowly under its canopy onto the floor there, smoke rises off it, its load lies beside it and a player takes it.
 // A walk along a hilly footway whose ground comes in late: what the page draws lies on the floor, all the host holds
@@ -11,7 +12,7 @@
 // usage (in web/): node tools/loot.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink } from './lib.mjs';
-console.log('PLAN 17');
+console.log('PLAN 20');
 
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');
@@ -179,6 +180,68 @@ tick(2);
 const bk = B.kit();
 check(!!strong && bk?.held[0] === strong.item && bk.bandages === 2 && bk.rounds.find(([id]) => id === strong.item)?.[2] > 0 &&
   !lying().some((s) => load.includes(s)), `walked over, the player takes the ${strong?.item}, its rounds and the bandages: none left lying`);
+
+// A weapon put down keeps its rounds, every weapon type: a player of its own takes it fresh (its magazine full) and
+// rounds for it, fires some (aimed up: friendly fire is on), swaps it for another of its slot and back (sim/kit.ts
+// take, the one place a weapon leaving a kit gets its state). Lying, the host, the page and a page joining late hold
+// the rounds it had; taken up again it has exactly those, and swapping the two back and forth refills neither.
+{
+  const { CARRIED } = await imp('src/sim/weapons/index.ts');
+  const { KIT_SLOTS } = await imp('src/sim/contract/snapshot.ts');
+  const WZ = Z - 40, kept = [], refilled = [];
+  const roundsOf = (c, id) => { const r = c.kit()?.rounds.find(([w]) => w === id); return r ? `${r[1]}/${r[2]}` : 'none'; };
+  const lyingAt = (x, id) => [...sim.loot.near(x, WZ, 0.5)].find((s) => s.item === id);
+  const sent = (c, s) => { const p = s && c.pickups().find(([id]) => id === s.id); return !p ? 'not sent' : p[5] ? p[5].join('/') : 'none'; };
+  const left = [];
+  CARRIED.forEach((w, i) => {
+    const x = 200 + 20 * i, C = add(`w${i}`, x, WZ), slot = KIT_SLOTS.indexOf(w.kit) + 1, M = w.magazine;
+    const other = CARRIED.find((o) => o.kit === w.kit && o.id !== w.id);
+    tick(2);
+    sim.loot.drop(w.id, x, 0, WZ);
+    if (M?.carry) sim.loot.drop(`ammo:${w.id}`, x, 0, WZ);
+    tick(4);
+    const shots = !M ? 0 : M.size >= 2 ? 2 : M.carry > 0 ? 1 : 0;
+    for (let k = 0; k < shots; k++) { C.send({ kind: 'fire', slot, h: 0, pitch: 1.3 }); tick(Math.ceil(1 / (w.rate * STEP)) + 2); }
+    // (a reload begun by the shot done first, so what the page reads is what is put down)
+    tick(Math.ceil(4 / STEP));
+    const had = roundsOf(C, w.id), ok = C.kit()?.held[slot - 1] === w.id && (!M || (had !== `${M.size}/0` || shots === 0));
+    sim.loot.drop(other.id, x + 0.5, 0, WZ);
+    tick(2);
+    C.send({ kind: 'take' });
+    tick(2);
+    const down = lyingAt(x, w.id), hostHolds = down?.kept ? `${down.kept.left}/${down.kept.reserve}` : 'none';
+    const pageSees = sent(C, down);
+    C.send({ kind: 'take' });
+    tick(2);
+    const back = roundsOf(C, w.id);
+    const fine = ok && C.kit()?.held[slot - 1] === w.id && hostHolds === (M ? had : 'none') && pageSees === hostHolds && back === had;
+    if (!fine) kept.push(`${w.id}: had ${had} (${shots} fired), lying ${hostHolds}, page ${pageSees}, back ${back}`);
+    // (back and forth twice more: the other was taken fresh, its magazine full; neither comes back with more)
+    const otherHad = other.magazine ? `${other.magazine.size}/0` : 'none';
+    const seen = [];
+    for (let k = 0; k < 2; k++) {
+      C.send({ kind: 'take' }); tick(2); seen.push(`${other.id} ${roundsOf(C, other.id)}`);
+      C.send({ kind: 'take' }); tick(2); seen.push(`${w.id} ${roundsOf(C, w.id)}`);
+    }
+    if (seen.some((s, k) => s !== (k % 2 ? `${w.id} ${had}` : `${other.id} ${otherHad}`))) refilled.push(`${w.id}<->${other.id}: ${seen.join(', ')}`);
+    // (put down once more, for the page joining late)
+    C.send({ kind: 'take' });
+    tick(2);
+    left.push({ x, id: w.id, had: M ? had : 'none' });
+  });
+  // a page joining now, looking at each spot from orbit (nothing taken): sent each weapon lying with its rounds
+  const link = sessionLink(server.connect('late')), L = new MirrorSimClient(new CloneLink(link), traffic(), null, hello(null)), wrong = [];
+  all.push({ c: L, link });
+  for (const { x, id, had } of left) {
+    L.send({ kind: 'view', view: { focus: { x, z: WZ } } });
+    tick(2);
+    const s = lyingAt(x, id), got = sent(L, s);
+    if (got !== had) wrong.push(`${id}: ${got}, had ${had}`);
+  }
+  check(!kept.length, `every weapon type (${CARRIED.length}) fired, put down and taken up again has the rounds it had (${left.filter((l) => l.had !== 'none').map((l) => `${l.id} ${l.had}`).join(', ')}), held by the host and sent to the page while it lies${kept.length ? `: ${kept.join('; ')}` : ''}`);
+  check(!refilled.length, `swapping two weapons back and forth refills neither${refilled.length ? `: ${refilled.join('; ')}` : ''}`);
+  check(!wrong.length, `a page joining late is sent each weapon lying with the rounds it had${wrong.length ? `: ${wrong.join('; ')}` : ''}`);
+}
 
 // A walk through a hilly town whose ground comes in late, as a page's host loads it (world/query.ts: a column not
 // yet in reads as height 0): a car passes along the footway first (its focus only, nothing held), then a player walks

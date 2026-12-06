@@ -81,8 +81,9 @@ export interface TimeOfDay { hour: number; day: number }
 export interface PlayerReads { id: PlayerId; seat: Seat | null; driver: DriverSnapshot | null; results: CommandResult[]; ack: Ack | null; kit?: KitWire }
 
 /** something lying about to be found (sim/loot.ts): its id, what it is (a weapon's id, 'ammo:' and a weapon's id,
- * 'bandage'), where (cm) */
-export type PickupWire = [id: number, item: string, x: number, y: number, z: number];
+ * 'bandage'), where (cm); a weapon a player put down: the rounds it holds, in its magazine and carried with it (none:
+ * one fresh, its magazine full) */
+export type PickupWire = [id: number, item: string, x: number, y: number, z: number, rounds?: [left: number, reserve: number]];
 
 /** a fire (sim/fires.ts): its id, where (dm), the life key of the wreck it burns on ("car:12"; none: on the ground) */
 export type FireWire = [id: number, x: number, y: number, z: number, on?: string];

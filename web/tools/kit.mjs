@@ -58,7 +58,7 @@ check(events(A, 'shot', t).length === 0 && events(A, 'swing', t).map((e) => e.we
 // the magazine and the reserve, on the sim's own kit: found rounds capped, a reload from them, then dry
 {
   const mg = weaponById('mg'), k = new Kit(), M = mg.magazine;
-  k.take(mg);
+  k.take(mg, 0);
   const took = k.ammo(mg, 40), capped = k.ammo(mg, 1000);
   let now = 0, shots = 0;
   const fire = (n) => { for (let i = 0; i < n; i++, now += 0.1) if (k.ready(mg, now)) { k.spend(mg, now); shots++; } };
@@ -71,7 +71,7 @@ check(events(A, 'shot', t).length === 0 && events(A, 'swing', t).map((e) => e.we
   const reloaded = k.wire(now).rounds[0];
   check(reloaded[1] === M.size && reloaded[2] === M.carry - M.size && reloaded[3] === undefined, `after ${M.reload} s the magazine is full from what is carried`);
   const k2 = new Kit();
-  k2.take(mg);
+  k2.take(mg, 0);
   k2.ammo(mg, 10);
   now = 0; shots = 0;
   const fire2 = (n) => { for (let i = 0; i < n; i++, now += 0.1) if (k2.ready(mg, now)) { k2.spend(mg, now); shots++; } };

@@ -8,6 +8,11 @@ import type { Weapon } from './weapons/weapon';
 // a weapon's rounds: in its magazine, carried besides, and when a reload under way is done (0: none)
 interface Rounds { left: number; reserve: number; readyAt: number }
 
+/** the rounds a weapon put down holds, in its magazine and carried with it: what it is taken up with again */
+export interface Kept { left: number; reserve: number }
+/** a weapon put down out of a kit: its id and, if it fires, its rounds (sim/loot.ts lays it down so) */
+export interface PutDown { item: WeaponId; kept?: Kept }
+
 /** the bandages one carries at most; what one gives back (points), how long it takes to put on (s), how far (m) its
  * player may shift meanwhile (a step, not a walk off) */
 export const BANDAGE = { most: 5, points: 40, seconds: 3, drift: 0.6 } as const;
@@ -32,15 +37,24 @@ export class Kit {
   /** the weapon in key n's slot (1..3), or null: none */
   weapon(n: number): Weapon | null { return weaponIn([this.held.primary, this.held.melee, this.held.utility], n); }
 
-  /** w into its slot, its magazine full; the weapon it replaces (null: none, or w itself) */
-  take(w: Weapon): WeaponId | null {
+  /** w into its slot at now (s of the sim's clock) with the rounds it was put down with (none: one found fresh, its
+   * magazine full); the weapon it replaces as it is put down (null: none). The one place a weapon leaving a kit is
+   * given its state: its rounds go with it (a reload under way undone, its rounds still carried), so taking it up
+   * again gives back no more than it held */
+  take(w: Weapon, now: number, kept?: Kept): PutDown | null {
     if (!w.kit) return null;
-    const was = this.held[w.kit];
+    const was = this.held[w.kit], out = was ? this.putDown(was, now) : null;
     this.held[w.kit] = w.id;
-    if (w.magazine && !this.rounds.has(w.id)) this.rounds.set(w.id, { left: w.magazine.size, reserve: 0, readyAt: 0 });
-    if (was === w.id || !was) return null;
-    this.rounds.delete(was);
-    return was;
+    if (w.magazine) this.rounds.set(w.id, { left: kept?.left ?? w.magazine.size, reserve: kept?.reserve ?? 0, readyAt: 0 });
+    return out;
+  }
+
+  // the weapon of id out of its slot, as it lies put down
+  private putDown(id: WeaponId, now: number): PutDown {
+    const w = weaponById(id), r = w && this.settle(w, now);
+    this.rounds.delete(id);
+    if (w?.kit) this.held[w.kit] = null;
+    return r ? { item: id, kept: { left: r.left, reserve: r.reserve } } : { item: id };
   }
 
   /** n rounds for w carried, up to what it carries; how many were taken (none for a weapon not held) */
@@ -77,10 +91,11 @@ export class Kit {
     return true;
   }
 
-  /** item found (sim/loot.ts Item): true, taken because it is of use (a weapon into its empty slot or rounds for the
-   * same one, rounds for a weapon held, a bandage short of the most); a weapon whose slot holds another is swapped
-   * for it only when asked (take) */
-  find(item: string): boolean {
+  /** item found at now (sim/loot.ts Item; kept: the rounds of a weapon put down): true, taken because it is of use (a
+   * weapon into its empty slot or rounds for the same one, rounds for a weapon held, a bandage short of the most); a
+   * weapon whose slot holds another is swapped for it only when asked (take). Walked over beside the same one held, a
+   * weapon put down gives the rounds it holds, one found fresh two magazines */
+  find(item: string, now: number, kept?: Kept): boolean {
     if (item === 'bandage') {
       if (this.bandages >= BANDAGE.most) return false;
       this.bandages++;
@@ -88,9 +103,9 @@ export class Kit {
     }
     const ammo = item.startsWith('ammo:'), w = weaponById(ammo ? item.slice(5) : item);
     if (!w?.kit) return false;
-    if (ammo || this.held[w.kit] === w.id) return this.held[w.kit] === w.id && !this.endless && this.ammo(w, found(w)) > 0;
+    if (ammo || this.held[w.kit] === w.id) return this.held[w.kit] === w.id && !this.endless && this.ammo(w, kept ? kept.left + kept.reserve : found(w)) > 0;
     if (this.held[w.kit]) return false;
-    this.take(w);
+    this.take(w, now, kept);
     return true;
   }
 
