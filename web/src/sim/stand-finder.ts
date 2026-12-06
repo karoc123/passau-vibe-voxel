@@ -101,9 +101,9 @@ const SEAPLANES = CRAFT_TYPES.filter(seaplane).map((t) => {
 
 // What a block holds at most, and how far apart (m, between spots) two stands are kept. One craft of a class a block
 // is a few in sight of a player; a squad of four finds a second speedboat in the next block along the river.
-const CAP: Record<string, number> = { boat: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, fireHelicopter: 1, paraglider: 1, jetpack: 1, car: 3, bicycle: 2 };
+const CAP: Record<string, number> = { boat: 1, fireBoat: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, fireHelicopter: 1, paraglider: 1, jetpack: 1, car: 3, bicycle: 2 };
 // (the planes an airfield puts on their wheels: their wings' half span and a margin)
-const ROOM: Record<string, number> = { boat: 6, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, car: 4, bicycle: 1.5,
+const ROOM: Record<string, number> = { boat: 6, fireBoat: 6, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, car: 4, bicycle: 1.5,
   gyroplane: 5, jet: 5, bomberPlane: 10 };
 // Each class's finder: the probes' spacing (m), and its numbers. The helicopter's room is the rotor's reach and a
 // margin; a hovercraft's its skirt's half length and a margin, with water within SHORE m; a speedboat within BANK m
@@ -120,7 +120,7 @@ const HELI_ROOM = 8, HELI_BIG = 14, HOVER_ROOM = 7, SHORE = 30, BANK = 20, RUN =
 const DROP_RUN = 120, DROP = 30, GLIDE = 0.25, EDGE = 24, BACK = 4, CAR_VERGE = 1.5 + 2.4, CAR_ROAD = 14, CAR_EVERY = 25;
 // an airfield's strip kept clear of every other stand (m): either side of it, and past its ends under the climb-out
 const STRIP_SIDE = 25, STRIP_ENDS = 150;
-const TALL = 30, BUILT = 25, FOOT_NEAR = 3, FOOT_FAR = 14, RIVER_NEAR = 60;
+const TALL = 30, BUILT = 25, FOOT_NEAR = 3, FOOT_FAR = 14, RIVER_NEAR = 60, FIRE_BOAT_EVERY = 3;
 const RIVER = 80, BIKE_EVERY = 8, BIKE_SHORE = 6, CLEAR = 24;
 
 /** what the finder reads besides the voxels: the traffic's roads, the river boats' landing stages (boats.json: a
@@ -233,6 +233,10 @@ export class StandFinder {
       boat(p, land);
     }
     pick('craft', 'boat', boats);
+    // a fire boat beside a landing stage (the speedboat's other side of it), else off a bank in every third block along
+    // the rivers: one in reach on the Inn and the Ilz too, not one beside every speedboat
+    const third = Math.round((x0 + z0) / (x1 - x0)) % FIRE_BOAT_EVERY === 0;
+    pick('craft', 'fireBoat', boats.filter((c) => c.score < 0 || third));
 
     // the seaplanes: the longest straight run of open water with room either side, each its own stand clear of the
     // others'

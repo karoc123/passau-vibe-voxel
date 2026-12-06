@@ -18,6 +18,13 @@ export function ballistic(from: Vec3, dir: Vec3, speed: number, seconds: number,
   return { kind: 'projectile', at: { ...from }, v: { x: dir.x * speed, y: dir.y * speed, z: dir.z * speed }, seconds, effect };
 }
 
+/** the pitch (rad) of the lower of the arcs a shot leaving at v m/s comes down d m off and dy m over where it left
+ * along; one out of its reach: 45 degrees, its farthest */
+export function lob(v: number, d: number, dy: number): number {
+  const v2 = v * v, root = v2 * v2 - GRAVITY * (GRAVITY * d * d + 2 * dy * v2);
+  return root < 0 ? Math.PI / 4 : Math.atan((v2 - Math.sqrt(root)) / (GRAVITY * d));
+}
+
 /** Sweep each tick's segment, including the last partial segment if it expires mid-tick; t: when it stopped (s into
  * its flight). One at rest stops only when its seconds are up. */
 export function stepProjectile(p: Projectile, world: ShotWorld, t0: number, t1: number): { at: Vec3; hit: Shot['hit']; t: number; head?: true } | null {

@@ -95,7 +95,7 @@ import type { DamageKind, Toughness } from './toughness';
 import type { Shape } from './shape';
 import { besideSolids, bodyClear, carried, carShape, COACH_SHAPE, craftSolids, headroom, lightSolids, meetShapes, meetSolids, onRoof, overlap, pushOut, roofSpot, roofUnder, solidAt, vesselShape, WALKER_R, WALKER_STEP, type Solid, type Walls } from './solids';
 import { WRECK_COL, type BoatPose } from './contract/agents';
-import { bounced, flight, stepProjectile } from './weapons/projectile';
+import { bounced, flight, lob, stepProjectile } from './weapons/projectile';
 import { aimDir, Heat, Trigger, type Body, type Projectile, type Shot, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
 
 /** the parts of an update, in order (WorldSim.lap) */
@@ -956,7 +956,8 @@ export class WorldSim {
     let { h, pitch } = cmd;
     if (t && Number.isFinite(t.x) && Number.isFinite(t.y) && Number.isFinite(t.z) && Math.hypot(t.x - from.x, t.z - from.z) > 1) {
       h = Math.atan2(t.x - from.x, t.z - from.z);
-      pitch = Math.atan2(t.y - from.y, Math.hypot(t.x - from.x, t.z - from.z));
+      const d = Math.hypot(t.x - from.x, t.z - from.z);
+      pitch = w.lobs ? lob(w.lobs, d, t.y - from.y) : Math.atan2(t.y - from.y, d);
     }
     const pv = m.nose && 'pitch' in base ? base.pitch : 0, k = inArc(m, base.h, h, pitch, pv);
     // (the gun is drawn turned where it fired, though no aim came first)

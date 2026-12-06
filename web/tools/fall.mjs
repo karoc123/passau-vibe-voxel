@@ -107,7 +107,7 @@ things.push(['a car of the traffic held up behind it', null, carY(queued)]);
 // a craft of every type that comes to lie on land (a boat floats: the water is not blown away), put down empty: the
 // planes with no wheels crash there and lie as wrecks, the paraglider lands, the others stand (on wheels too); and one
 // of each that stands on land asleep, as the stands put theirs (not stepped until touched)
-const types = CRAFT_TYPES.filter((t) => t !== 'boat' && t !== 'jetski');
+const types = CRAFT_TYPES.filter((t) => craftOf(t).family !== 'boat');
 const plane = (t) => craftOf(t).family === 'plane' && !craftOf(t).tuning.law.GEAR;
 const crashed = [];
 types.forEach((type, k) => {
