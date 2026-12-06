@@ -12,6 +12,10 @@ import { clamp } from './util';
 //   dist     metres   the view distance (Sichtweite): the city's tiles further from the camera than this (along the
 //            ground) are neither drawn nor loaded, the fog closes in before it, a coarse ground stands beyond it
 //            (city.ts, daylight.ts, farground.ts); 0: DIST_MAX, with the fog starting later
+//   trees    0|1      the trees drawn (voxelMaterial.ts uTrees): off they are left out of every tile level and the shadow
+//            map; they still stand where they are (a trunk still stops a car, a walker, a bullet)
+//   gloss    0|1      the sky's environment on everything (daylight.ts): off, no sheen and no sky in panes and water,
+//            its light given to the sky's hemisphere instead
 //   taa      0|1      temporal upscaling (taa.ts): the scene drawn at the resolution res if the URL or the visitor set
 //            it, else at TAA_RES, put together over the frames at the screen's; replaces SMAA. Off by default, and no
 //            preset changes it (nor does measuring: autores.ts does not run with it on)
@@ -20,14 +24,15 @@ import { clamp } from './util';
 // Unless the URL or the visitor set them, res and detail are chosen once at the first visit on a GPU (autores.ts) and
 // remembered with the GPU's name; they never change by themselves after that.
 export type Lod = 'auto' | 'off' | 'far' | 'far4' | 'far8';
-export interface Gfx { res: number; detail: number; shadow: number; ao: boolean; bloom: boolean; tilt: boolean; refl: boolean; grade: number; lod: Lod; lodpx: number; prepass: boolean; occl: boolean; dist: number; taa: boolean; look: boolean }
-export type Preset = 'low' | 'medium' | 'high';
+export interface Gfx { res: number; detail: number; shadow: number; ao: boolean; bloom: boolean; tilt: boolean; refl: boolean; grade: number; lod: Lod; lodpx: number; prepass: boolean; occl: boolean; dist: number; trees: boolean; gloss: boolean; taa: boolean; look: boolean }
+export type Preset = 'ultra' | 'low' | 'medium' | 'high';
 
 export const SHADOWS = [0, 1024, 2048, 4096];
 // the internal resolution with the TAA, unless the resolution is set: two thirds (in pixels 0.45 of the screen's)
 const TAA_RES = 0.67;
-// the view distance's range (metres; DIST_MAX on the slider, stored as 0, is the most: main.ts viewCut)
-export const DIST_MIN = 600, DIST_MAX = 5000;
+// the view distance's range (metres; DIST_MAX on the slider, stored as 0, is the most: main.ts viewCut). The least is
+// Ultra Low's: nobody gets lower than its 400 m, which still saved a tenth of the frame against 600 m on CPU rendering
+export const DIST_MIN = 400, DIST_MAX = 5000;
 const KEY = 'passau.gfx', AUTO_KEY = 'passau.gfx.auto';
 // raised when the measuring changes enough that remembered results should be measured again (2: the detail too)
 const AUTO_VERSION = 2;
@@ -63,9 +68,13 @@ const LOW_DIST = 1500, MEDIUM_DIST = 2500;
 
 // High is what the viewer did before there were settings (phones: 2048 shadows, no tilt-shift)
 function presets(phone: boolean, wide: boolean, prepass = false): Record<Preset, Gfx> {
-  const high: Gfx = { res: 1, detail: 1, shadow: phone ? 2048 : 4096, ao: true, bloom: true, tilt: wide && !phone, refl: true, grade: 1, lod: 'auto', lodpx: 1.2, prepass, occl: true, dist: 0, taa: false, look: false };
+  const high: Gfx = { res: 1, detail: 1, shadow: phone ? 2048 : 4096, ao: true, bloom: true, tilt: wide && !phone, refl: true, grade: 1, lod: 'auto', lodpx: 1.2, prepass, occl: true, dist: 0, trees: true, gloss: true, taa: false, look: false };
+  const low: Gfx = { ...high, res: 0.6, detail: 0.5, shadow: 1024, ao: false, bloom: false, tilt: false, refl: false, lodpx: 2.2, dist: LOW_DIST };
   return {
-    low: { ...high, res: 0.6, detail: 0.5, shadow: 1024, ao: false, bloom: false, tilt: false, refl: false, lodpx: 2.2, dist: LOW_DIST },
+    // what a very weak laptop can still play with: Low without what cost most there and only looks (ADR 0053); the
+    // cars, the people, the loot, the enemies, the players all stay
+    ultra: { ...low, shadow: 0, trees: false, gloss: false, dist: DIST_MIN },
+    low,
     medium: { ...high, res: 0.8, detail: 0.75, shadow: 2048, tilt: false, lodpx: 1.6, dist: MEDIUM_DIST },
     high,
   };
@@ -79,7 +88,7 @@ function fromQuery(q: URLSearchParams): Partial<Gfx> {
   const g: Partial<Gfx> = {
     res: num(q.get('res'), 0.5, 1), detail: num(q.get('detail'), 0, 1), grade: num(q.get('grade'), 0, 2), lodpx: num(q.get('lodpx'), 0.5, 4),
     shadow: shadow === undefined ? undefined : SHADOWS.reduce((a, b) => (Math.abs(b - shadow) < Math.abs(a - shadow) ? b : a)),
-    ao: bool(q.get('ao')), bloom: bool(q.get('bloom')), tilt: bool(q.get('tilt')), refl: bool(q.get('refl')), prepass: bool(q.get('prepass')), occl: bool(q.get('occl')), taa: bool(q.get('taa')),
+    ao: bool(q.get('ao')), bloom: bool(q.get('bloom')), tilt: bool(q.get('tilt')), refl: bool(q.get('refl')), prepass: bool(q.get('prepass')), occl: bool(q.get('occl')), trees: bool(q.get('trees')), gloss: bool(q.get('gloss')), taa: bool(q.get('taa')),
     lod: lod === null ? undefined : lod === '0' ? 'off' : lod === '2' ? 'far' : lod === '4' ? 'far4' : lod === '8' ? 'far8' : 'auto',
     // (0, or anything past the slider's end: the whole map)
     dist: dist === undefined ? undefined : dist <= 0 || dist >= DIST_MAX ? 0 : Math.max(DIST_MIN, Math.round(dist)),
@@ -104,6 +113,8 @@ function toQuery(g: Gfx, d: Gfx, q: URLSearchParams) {
   put('prepass', g.prepass !== d.prepass, g.prepass ? '1' : '0');
   put('occl', g.occl !== d.occl, g.occl ? '1' : '0');
   put('dist', g.dist !== d.dist, String(g.dist));
+  put('trees', g.trees !== d.trees, g.trees ? '1' : '0');
+  put('gloss', g.gloss !== d.gloss, g.gloss ? '1' : '0');
   put('taa', g.taa !== d.taa, g.taa ? '1' : '0');
   put('look', g.look !== d.look, g.look ? 'd' : '0');
 }

@@ -2,7 +2,7 @@ import { DIST_MAX, DIST_MIN, type Gfx, type Preset, SHADOWS, type Settings } fro
 import { el } from '../util';
 import { choices, Slider, type SliderSpec } from './controls';
 
-const PRESET: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High' };
+const PRESET: Record<string, string> = { ultra: 'Ultra Low', low: 'Low', medium: 'Medium', high: 'High' };
 
 /** The menu's Graphics: the quality presets, and under "Advanced" each setting on its own (settings.ts). Every control
  * applies at once (onChange) and is kept by the settings. mark: where the preset's name is shown (the section's head). */
@@ -60,7 +60,7 @@ export class Graphics {
     // (the triangles drawn: about the whole map at 8 m at 0, all of it at 1 m at 1; main.ts budget)
     slide('detail', { min: 0, max: 1, step: 0.05, show: (v) => `Detail ${v >= 1 ? 'all at 1 m' : `${Math.round(v * 100)} %`}` });
     // the view distance: the slider's end is the whole map (0)
-    const dist = new Slider(adv, { min: DIST_MIN, max: DIST_MAX, step: 100, near: 50, log: true, marks: { low: s.presets.low.dist, medium: s.presets.medium.dist },
+    const dist = new Slider(adv, { min: DIST_MIN, max: DIST_MAX, step: 100, near: 50, log: true, marks: { 'ultra low': s.presets.ultra.dist, low: s.presets.low.dist, medium: s.presets.medium.dist },
       show: (v) => `View distance ${v >= DIST_MAX ? 'max (5 km)' : `${(v / 1000).toFixed(1)} km`}`, onInput: (v) => this.change({ dist: v >= DIST_MAX ? 0 : v }) });
     dist.input.name = 'dist';
     this.sync.push(() => { if (document.activeElement !== dist.input) dist.set(s.now.dist || DIST_MAX); });
@@ -69,6 +69,8 @@ export class Graphics {
     pick('bloom', 'Bloom', onOff);
     pick('tilt', 'Tilt-shift blur', onOff);
     pick('refl', 'Reflections', onOff);
+    pick('gloss', 'Sheen and sky in glass', onOff);
+    pick('trees', 'Trees', onOff);
     slide('grade', { min: 0, max: 2, step: 0.1, marks: { default: 1, off: 0 }, show: (v) => `Film grade ${v.toFixed(1)}` });
     pick('lod', 'Far tiles at 2, 4 and 8 m', [['auto', 'auto'], ['off', 'never'], ['far', '2 m'], ['far4', '4 m'], ['far8', '8 m']]);
     const px = slide('lodpx', { min: 0.6, max: 3, step: 0.1, marks: { default: 1.2 }, show: (v) => `Coarser below ${v.toFixed(1)} px` });

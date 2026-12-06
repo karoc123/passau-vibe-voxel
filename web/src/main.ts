@@ -279,10 +279,18 @@ let autoRes: AutoRes | null = null;
 if (gfx.toMeasure && !gfx.now.taa && (autoQ === '1' || (autoQ !== '0' && !navigator.webdriver))) {
   const start = { res: gfx.now.res, detail: gfx.now.detail };
   gfx.setAuto(start, true);
-  autoRes = new AutoRes(renderer, camera, start, (m, final) => {
+  autoRes = new AutoRes(renderer, camera, start, (m, final, slow) => {
     const was = { ...gfx.now };
     gfx.setAuto(m, !final);
-    const c = Object.fromEntries(AUTO_KEYS.filter((k) => gfx.now[k] !== was[k]).map((k) => [k, gfx.now[k]]));
+    const c: Partial<Gfx> = Object.fromEntries(AUTO_KEYS.filter((k) => gfx.now[k] !== was[k]).map((k) => [k, gfx.now[k]]));
+    // still far too slow at the least resolution and detail: Ultra Low, kept as if the visitor had picked it (res and
+    // detail stay as measured, the TAA and the look as they are), and said
+    if (slow) {
+      const { res: _r, detail: _d, taa: _t, look: _l, ...ultra } = gfx.presets.ultra;
+      gfx.set(ultra);
+      Object.assign(c, ultra);
+      toast('Grafik auf Ultra Low gestellt (im Menü änderbar)');
+    }
     if (Object.keys(c).length) applyGfx(c);
     gfxPanel.show();
   });
@@ -423,6 +431,9 @@ function applyGfx(c: Partial<Gfx>) {
   if ('prepass' in c && prepass) prepass.enabled = g.prepass;
   if ('occl' in c) city?.setOcclusion(g.occl);
   if ('dist' in c) stillDue = true; // (the view distance: the loop, viewCut)
+  // (the trees: the shadow map drawn again by stillChanged's key)
+  if ('trees' in c && uniforms) uniforms.uTrees.value = g.trees ? 1 : 0;
+  if ('gloss' in c) { daylight.gloss = g.gloss; daylight.apply(daylight.hour); }
   busy = true;
 }
 
@@ -467,6 +478,7 @@ async function boot() {
   views = meta.views;
   applyGfx(gfx.now);
   uniforms = makeUniforms(meta);
+  uniforms.uTrees.value = gfx.now.trees ? 1 : 0;
   const foliage = loadFoliage(uniforms), windows = loadWindows(uniforms);
   foliage.then(({ city }) => dayWeather.setDays({ 'leaves out': city.leaf, 'trees in colour': city.colour, 'leaves down': city.fall }))
     .catch((e) => console.warn('foliage', e));
@@ -911,7 +923,7 @@ function stillChanged() {
   if (n !== casting.size) for (const [m, g] of casting) if (!m.visible || m.parent !== streamer.group) { add(g); casting.delete(m); }
   daylight.changed(boxes);
   // (and once the city is complete: its foliage, which the leaves' shadows depend on, came with the last tiles)
-  const U = uniforms, key = `${U.uStage.value},${U.uBldOn.value.version},${U.uFolOn.value},${U.uDay.value},${city?.complete}`;
+  const U = uniforms, key = `${U.uStage.value},${U.uBldOn.value.version},${U.uFolOn.value},${U.uDay.value},${U.uTrees.value},${city?.complete}`;
   if (key === stillKey) return false;
   stillKey = key;
   return true;
