@@ -6,6 +6,7 @@ import type { PlaneEvent, PlaneFlightState, PlaneState } from '../contract/craft
 import type { PlaneInput } from '../contract/inputs';
 import type { Sweep } from './sweep';
 import { waterTop, type WaterColumns } from '../river';
+import { Thermals, type SunColumns } from '../thermals';
 
 // The small floatplane's flight (plane.ts draws it and reads the input; web/tools/plane.mjs checks it headless). No DOM,
 // no scene, no three.js (plain { x, y, z }: core/vec.ts; tools/core-deps.mjs): input in, pose out, the world reached through PlaneWorld (the collision's sweep and surface, the rivers'
@@ -33,7 +34,25 @@ interface GroundGear {
   step: number;
   sink: number;
   bank: number;
+  // m: it rides a rough field's 1 m terraces (a glider's landing out): its skid on the highest ground under its body
+  // within its step, its wingtips skidding over ground this much higher than they hang; absent, the ground under its
+  // wheels alone carries it and the ground stops its wings where they meet it
+  rough?: number;
 }
+// A glider's winch at its stand: hooked on at rest within near m of where it was put down, the lever pushed past half;
+// it pulls (at most pull m/s^2) to hold speed m/s, the nose (hands off) up to climb rad, easing level over the last
+// EASE m under height; let go there, after time s, or with the lever back under a fifth
+interface Winch {
+  pull: number;
+  speed: number;
+  height: number;
+  time: number;
+  near: number;
+  climb: number;
+}
+const EASE = 80;
+// (rad of path a m/s off TRIM_SPEED)
+const TRIM_GAIN = 0.02;
 
 export const PLANE = frozen({
   STEP: 1 / 60, // s, the fixed step
@@ -119,6 +138,11 @@ export const PLANE = frozen({
   // inverted flight), hands off the path and the bank hold (the wings level themselves only within BANK_TRIM of level)
   AEROBATIC: false,
   BANK_TRIM: 0,
+  // a glider: rides the air's rise and sink (sim/thermals.ts) and is winched up from its stand
+  SOARS: false,
+  WINCH: null as Winch | null,
+  // hands off, the path settles where the speed is this (m/s; an engine's none to hold it level), else level
+  TRIM_SPEED: 0,
 });
 export type PlaneConfig = typeof PLANE;
 
@@ -138,6 +162,8 @@ export interface PlaneWorld {
   // is all of [x0, x1) x [z0, z1) built (core/built.ts all: a block not built is walled as the map's edge)? absent: the
   // whole rectangle is
   built?(x0: number, z0: number, x1: number, z1: number): boolean;
+  // the air's vertical speed (m/s, + up) at a point: a glider's (SOARS) thermals; absent: still air
+  air?(x: number, y: number, z: number): number;
 }
 
 // (where it is, PlaneState, and what it tells its pilot, PlaneEvent: contract/crafts.ts)
@@ -146,6 +172,7 @@ type Safe = Required<PlanePose>;
 
 // the wings' cubes, as shares of the way out to the tip (no voxel's room between them and the fuselage's)
 const WING_AT = [0.4, 0.7, 1];
+const CORNERS = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
 // the wings' sweeps' scratch (not the plane's state: nothing of it outlives a sweep): the nose, the cockpit's up, the
 // left wing (+x as drawn), a cube's place
 const WF = vec3(), WU = vec3(), WL = vec3(), WQ = vec3();
@@ -176,6 +203,10 @@ export class PlaneFlight {
   /** crashed: the speed (m/s) the wreck drops at, and whether it has come to lie on what was under it */
   drop = 0;
   lying = false;
+  /** the winch's pull left (s, 0: not on it), the height it was hooked on at; the air's rise last step (m/s) */
+  tow = 0;
+  towY = 0;
+  air = 0;
   private readonly clock: FixedStep;
   private readonly safe: SafeTrail<Safe>;
   private start: Safe = { x: 0, y: 0, z: 0, heading: 0, speed: 0, water: false, ground: false };
@@ -193,9 +224,9 @@ export class PlaneFlight {
   /** its state on the wire (contract/crafts.ts); not: the safe trail and the start (T), the clock (the steps), the
    * steps' scratch */
   save(): PlaneFlightState {
-    const { heading, gamma, bank, pitchRate, roll, aoa, v, engine, state, load, stalled, atEdge, waiting, t, jumps, drop, lying } = this;
+    const { heading, gamma, bank, pitchRate, roll, aoa, v, engine, state, load, stalled, atEdge, waiting, t, jumps, drop, lying, tow, towY, air } = this;
     return { p: { ...this.p }, heading, gamma, bank, pitchRate, roll, aoa, v, engine, state, load, stalled, atEdge, waiting, t, jumps,
-      fw: { ...this.fw }, lu: { ...this.lu }, drop, lying };
+      fw: { ...this.fw }, lu: { ...this.lu }, drop, lying, tow, towY, air };
   }
 
   restore(s: PlaneFlightState) {
@@ -205,6 +236,7 @@ export class PlaneFlight {
     this.atEdge = s.atEdge; this.waiting = s.waiting; this.t = s.t; this.jumps = s.jumps;
     copy(this.fw, s.fw); copy(this.lu, s.lu);
     this.drop = s.drop; this.lying = s.lying;
+    this.tow = s.tow; this.towY = s.towY; this.air = s.air;
   }
 
   reset(pose: PlanePose) {
@@ -227,6 +259,7 @@ export class PlaneFlight {
     this.state = s.ground ? 'ground' : s.water ? 'water' : 'air';
     this.drop = 0;
     this.lying = false;
+    this.tow = this.air = 0;
     this.stalled = this.atEdge = false;
     this.load = 1;
     this.aoa = s.ground ? 0 : this.alphaWant();
@@ -289,12 +322,12 @@ export class PlaneFlight {
       if (!this.waiting) this.t += dt;
       return !this.waiting;
     }
-    const snapshot = [this.p.x, this.p.y, this.p.z, this.heading, this.gamma, this.bank, this.v, this.engine, this.pitchRate, this.roll];
+    const snapshot = [this.p.x, this.p.y, this.p.z, this.heading, this.gamma, this.bank, this.v, this.engine, this.pitchRate, this.roll, this.tow];
     this.engine += (clamp(input.throttle, 0, 1) - this.engine) * (1 - Math.exp(-c.SPOOL * dt));
     const ok = this.state === 'air' ? this.fly(input, dt, w) : this.state === 'water' ? this.float(input, dt, w) : this.rollOnGround(input, dt, w);
     this.waiting = !ok;
     if (!ok) {
-      [this.p.x, this.p.y, this.p.z, this.heading, this.gamma, this.bank, this.v, this.engine, this.pitchRate, this.roll] = snapshot;
+      [this.p.x, this.p.y, this.p.z, this.heading, this.gamma, this.bank, this.v, this.engine, this.pitchRate, this.roll, this.tow] = snapshot;
       return false;
     }
     const da = c.ALPHA_RATE * dt;
@@ -311,13 +344,17 @@ export class PlaneFlight {
     const n = c.AEROBATIC ? this.aerobatic(input, dt, lift, nMax) : this.banked(input, dt, lift, nMax);
     // speed: thrust (fading under the ceiling) against drag and the slope
     const ceil = w.H + c.CEILING;
-    const thrust = this.engine * c.THRUST * clamp((ceil - this.p.y) / c.CEILING_FADE, 0, 1);
     const drag = c.CD0 * v * v + c.KI * (n * g) ** 2 / (v * v);
+    const thrust = this.engine * c.THRUST * clamp((ceil - this.p.y) / c.CEILING_FADE, 0, 1) + this.pull(drag + g * Math.sin(this.gamma));
     this.v = clamp(v + (thrust - drag - g * Math.sin(this.gamma)) * dt, c.V_MIN, c.V_MAX);
-    // the move: inside the map's walls and under the ceiling, onto the water, through the collision
-    const d = scale(this.velocity(this.d), dt);
+    // the move: with the air (rising, sinking), inside the map's walls and under the ceiling, onto the water, through
+    // the collision
+    const d = scale(this.velocity(this.d), dt), p = this.p;
+    this.air = c.SOARS && w.air ? w.air(p.x, p.y, p.z) : 0;
+    d.y += this.air * dt;
+    this.towed(input, dt);
     this.edge(d, ceil, w);
-    const p = this.p, ny = p.y + d.y;
+    const ny = p.y + d.y;
     let touch = false, wheels = false;
     if (ny - c.FLOAT_H < w.H + 2) {
       const wl = w.water(p.x + d.x, p.z + d.z);
@@ -327,7 +364,8 @@ export class PlaneFlight {
     if (!touch && c.GEAR && d.y <= 0 && ny - c.GEAR.height <= w.H) {
       const floor = groundHeight(w, p.x + d.x, p.z + d.z);
       if (floor === null) return false;
-      if (floor !== undefined && ny - c.GEAR.height <= floor && ny >= floor &&
+      // (onto a terrace up to its step higher, too: the gear takes it as it would rolling)
+      if (floor !== undefined && ny - c.GEAR.height <= floor && ny >= floor + c.GEAR.height - Math.max(c.GEAR.height, c.GEAR.step) &&
           Math.abs(this.bank) <= c.GEAR.bank && -this.v * Math.sin(this.gamma) <= c.GEAR.sink) {
         d.y = floor + c.GEAR.height - p.y;
         wheels = true;
@@ -336,17 +374,12 @@ export class PlaneFlight {
     // The belly has already cleared part of any wheel step, so only allow the remaining rise.
     const gear = c.GEAR, lifting = gear && ny > p.y && p.y - c.RADIUS <= w.H;
     const fuselage = lifting ? w.wheelSweep?.(p, d, Math.max(0, gear.step - (gear.height - c.RADIUS))) : undefined;
-    const s = this.sweepWings(fuselage ?? w.sweep(p, d), d, w);
+    const s = this.sweepWings(fuselage ?? w.sweep(p, d), d, w, gear?.rough);
     if (s === 'loading') return false;
     if (!s.hit) {
       add(p, d);
       if (touch) this.touchdown();
-      else if (wheels) {
-        this.state = 'ground';
-        this.gamma = this.pitchRate = this.roll = 0;
-        this.stalled = false;
-        this.events.push({ type: 'groundTouchdown' });
-      }
+      else if (wheels) this.onWheels();
       return true;
     }
     const len = length(d);
@@ -354,6 +387,12 @@ export class PlaneFlight {
     if (s.hit === 'city edge') return true;
     if (s.hit === 'ceiling') { this.gamma = Math.min(this.gamma, 0); this.syncFrame(); return true; }
     const sink = -v * Math.sin(this.gamma);
+    if (gear?.rough && s.hit === 'terrain' && sink <= gear.sink && Math.abs(this.bank) <= gear.bank) {
+      // gently onto a rough field, the skid just over the ground or a terrace's edge met first: down, the roll
+      // takes the edge as it takes any within its step
+      const floor = groundHeight(w, p.x, p.z);
+      if (floor !== undefined && floor !== null && p.y - gear.height - floor <= gear.step) { this.onWheels(); return true; }
+    }
     if (s.axis === 2 && sink < c.SKIM_SINK && v >= c.V_STALL) {
       this.gamma = Math.max(this.gamma, c.SKIM_PITCH);
       this.syncFrame();
@@ -367,12 +406,13 @@ export class PlaneFlight {
 
   // the fuselage's sweep s, or the first of the wings' cubes' along d that meets something sooner (the map's edge and
   // the ceiling are the fuselage's: the wings stay well inside them)
-  private sweepWings(s: Sweep, d: Vec3, w: PlaneWorld): Sweep {
+  private sweepWings(s: Sweep, d: Vec3, w: PlaneWorld, tips = 0): Sweep {
     if (s === 'loading') return s;
     const c = this.cfg, p = this.p, f = this.attitude(WF, WU), l = cross(WL, WU, f);
     for (const side of [-1, 1]) for (const k of WING_AT) {
       const q = addScaled(addScaled(addScaled(copy(WQ, p), l, side * k * c.WING_X), WU, c.WING_Y), f, c.WING_Z);
-      const t = w.sweep(q, d, c.WING_R);
+      let t = w.sweep(q, d, c.WING_R);
+      if (tips && t !== 'loading' && t.hit === 'terrain') { q.y += tips; t = w.sweep(q, d, c.WING_R); }
       if (t === 'loading') return t;
       if (t.hit && t.hit !== 'city edge' && t.hit !== 'ceiling' && (!s.hit || t.fraction < s.fraction)) s = t;
     }
@@ -401,7 +441,7 @@ export class PlaneFlight {
     // pitch: the path's turn rate the stick asks (the elevator following it), as a load factor (wings' lift tilted by
     // the bank), bounded by speed
     const pitch = clamp(input.pitch, -1, 1);
-    const qWant = pitch ? pitch * c.PITCH_RATE : clamp(-this.gamma * c.PITCH_LEVEL, -c.PITCH_LEVEL_RATE, c.PITCH_LEVEL_RATE);
+    const qWant = pitch ? pitch * c.PITCH_RATE : clamp((this.handsOff() - this.gamma) * c.PITCH_LEVEL, -c.PITCH_LEVEL_RATE, c.PITCH_LEVEL_RATE);
     this.pitchRate += clamp((qWant - this.pitchRate) * c.PITCH_FOLLOW, -c.PITCH_ACCEL, c.PITCH_ACCEL) * dt;
     const q = this.pitchRate;
     const cb = Math.max(0.2, Math.cos(this.bank)), cg = Math.cos(this.gamma);
@@ -497,21 +537,58 @@ export class PlaneFlight {
       return true;
     }
     this.heading -= clamp(input.turn, -1, 1) * c.TAXI_TURN * Math.min(v / 3, 1, 10 / Math.max(v, 1)) * dt;
-    const brake = gear.brake * clamp(-input.pitch, 0, 1), drag = gear.rollingDrag + c.CD0 * v * v + brake;
-    this.v = Math.max(0, v + (this.engine * c.THRUST - drag) * dt);
+    this.hook(input);
+    const brake = this.tow ? 0 : gear.brake * clamp(-input.pitch, 0, 1), drag = gear.rollingDrag + c.CD0 * v * v + brake;
+    this.v = Math.max(0, v + (this.engine * c.THRUST + this.pull(drag) - drag) * dt);
+    this.towed(input, dt);
     this.bank *= Math.exp(-7 * dt);
     this.load = 1;
     const d = scale(set(this.d, Math.sin(this.heading), 0, Math.cos(this.heading)), this.v * dt);
     this.edge(d, Infinity, w);
-    const floor = wheelSurface(w, p.x + d.x, p.z + d.z, p.y - gear.height + gear.step);
+    const ceiling = p.y - gear.height + gear.step;
+    let floor = wheelSurface(w, p.x + d.x, p.z + d.z, ceiling);
     if (floor === null) return false;
     if (floor === undefined || Math.abs(floor + gear.height - p.y) > gear.step) { this.bump('ground'); return true; }
+    if (gear.rough) {
+      // on a rough field the skid rides the highest ground under the fuselage's box within its step: a terrace's edge
+      // under its nose, its tail or its side is climbed or stayed on, not run into
+      // (as far out as the box or the wings' roots reach ahead: a bank ahead is met here first, as a wall)
+      const r = Math.max(c.RADIUS, c.WING_Z + c.WING_R) + 0.05;
+      for (const [a, b] of CORNERS) {
+        const q = wheelSurface(w, p.x + d.x + a * r, p.z + d.z + b * r, ceiling);
+        if (q === null) return false;
+        if (q === undefined) continue;
+        if (q > ceiling) { this.bump('terrain'); return true; }
+        if (q > floor) floor = q;
+      }
+    }
     d.y = floor + gear.height - p.y;
-    const s = this.sweepWings(w.wheelSweep?.(p, d) ?? w.sweep(p, d), d, w);
+    // (on a rough field up before along, down after it: the box's corner would meet the terrace's edge on the way; the
+    // ground under the box is the floor, so only what hangs over it can stop the rise)
+    const rise = gear.rough ? d.y : 0;
+    if (rise) d.y = 0;
+    if (rise > 0) {
+      const s = w.sweep(p, { x: 0, y: rise, z: 0 });
+      if (s === 'loading') return false;
+      if (s.hit && s.hit !== 'terrain') { this.bump(s.hit); return true; }
+      p.y += rise;
+    }
+    const body = w.wheelSweep?.(p, d) ?? w.sweep(p, d), s = this.sweepWings(body, d, w, gear.rough);
     if (s === 'loading') return false;
-    if (s.hit && s.hit !== 'city edge') { this.bump(s.hit); return true; }
+    if (s.hit && s.hit !== 'city edge') {
+      // (a wingtip caught on a rough field's rising ground slews it round to a stop: no wreck; the body's box on a
+      // terrace's raw edge under the ground it rides, too: any higher ground under it was a wall, met above)
+      this.bump(s.hit, !!gear.rough && s.hit === 'terrain');
+      return true;
+    }
     add(p, d);
-    if (this.v >= c.V_TAKEOFF && input.pitch > 0.2) {
+    if (rise < 0) {
+      // (as far down as the voxels under the box let it: a ramp's raw step can hold it up a little)
+      const s = w.sweep(p, { x: 0, y: rise, z: 0 });
+      if (s === 'loading') return false;
+      p.y += s.hit ? rise * Math.max(0, s.fraction - 0.002 / -rise) : rise;
+    }
+    if (this.v >= c.V_TAKEOFF && (input.pitch > 0.2 || this.tow)) {
       this.state = 'air';
       this.gamma = 5 * D;
       this.events.push({ type: 'takeoff' });
@@ -519,8 +596,53 @@ export class PlaneFlight {
     return true;
   }
 
-  private bump(what: string) {
-    if (this.v > this.cfg.BUMP_SPEED) { this.crash(what); return; }
+  // the winch hooked on: at rest on the ground near its stand, the lever pushed up
+  private hook(input: PlaneInput) {
+    const k = this.cfg.WINCH, s = this.start;
+    if (!k || this.tow || !s.ground || this.v > 0.5 || input.throttle <= 0.5) return;
+    if (Math.hypot(this.p.x - s.x, this.p.z - s.z) > k.near) return;
+    this.tow = k.time;
+    this.towY = this.p.y;
+    this.events.push({ type: 'winch' });
+  }
+
+  // the winch's pull (m/s^2) holding its speed against what slows it (resist), none off it
+  private pull(resist: number) {
+    const k = this.cfg.WINCH;
+    return k && this.tow ? clamp(4 * (k.speed - this.v) + resist, 0, k.pull) : 0;
+  }
+
+  // the winch's time: let go at its height, at its end or with the lever back
+  private towed(input: PlaneInput, dt: number) {
+    const k = this.cfg.WINCH;
+    if (!k || !this.tow) return;
+    this.tow = Math.max(0, this.tow - dt);
+    if (!this.tow || this.p.y - this.towY >= k.height || input.throttle < 0.2) this.letGo();
+  }
+
+  private letGo() {
+    if (!this.tow) return;
+    this.tow = 0;
+    this.events.push({ type: 'release' });
+  }
+
+  // the path hands off: on the winch steep, easing level near its height; unpowered, down by as much as holds
+  // TRIM_SPEED (faster: the nose up); else level
+  private handsOff() {
+    const c = this.cfg, k = c.WINCH;
+    if (k && this.tow) return k.climb * clamp((k.height - (this.p.y - this.towY)) / EASE, 0, 1);
+    return c.TRIM_SPEED ? clamp((this.v - c.TRIM_SPEED) * TRIM_GAIN - c.CD0 * 2 * c.TRIM_SPEED ** 2 / c.G, -0.3, 0.2) : 0;
+  }
+
+  private onWheels() {
+    this.state = 'ground';
+    this.gamma = this.pitchRate = this.roll = 0;
+    this.stalled = false;
+    this.events.push({ type: 'groundTouchdown' });
+  }
+
+  private bump(what: string, soft = false) {
+    if (!soft && this.v > this.cfg.BUMP_SPEED) { this.crash(what); return; }
     if (this.v > 0.5) this.events.push({ type: 'bump' });
     this.v = 0;
   }
@@ -551,6 +673,7 @@ export class PlaneFlight {
 
   private crash(what: string) {
     this.events.push({ type: 'crash', what, kmh: Math.round(this.v * 3.6) });
+    this.tow = 0;
     this.state = 'crashed';
     this.drop = 0;
     this.lying = false;
@@ -688,8 +811,12 @@ export interface CollisionLike extends WaterColumns {
   sweep(p: Vec3, d: Vec3, r?: number): Sweep;
   wheelSweep?(p: Vec3, d: Vec3, capRise?: number): Sweep;
   surface(x: number, z: number): { ground: number; top: number } | null;
+  // the voxels' top and what its ids are (the thermals': VoxelCollision)
+  topPal?(x: number, z: number): number | null;
+  palette?: SunColumns['palette'];
 }
 export function collisionWorld(c: CollisionLike, H: number): PlaneWorld {
+  const air = c.topPal && c.palette ? new Thermals(c as SunColumns) : null;
   return {
     W: c.width, D: c.depth, H,
     sweep: (p, d, r) => c.sweep(p, d, r),
@@ -698,5 +825,6 @@ export function collisionWorld(c: CollisionLike, H: number): PlaneWorld {
     ...(c.solidTop ? { support: (x: number, z: number, under: number) => c.solidTop!(x, z, under) } : {}),
     water: (x, z) => waterTop(c, x, z),
     ...(c.built ? { built: (x0: number, z0: number, x1: number, z1: number) => c.built!.all(x0, z0, x1, z1) } : {}),
+    ...(air ? { air: (x: number, y: number, z: number) => air.rise(x, y, z) } : {}),
   };
 }

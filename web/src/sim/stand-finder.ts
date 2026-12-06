@@ -150,7 +150,7 @@ const CAP: Record<string, number> = { boat: 1, fireBoat: 1, zille: 1, kayak: 1, 
 // (the planes an airfield puts on their wheels: their wings' half span and a margin; the wingsuit a craft's reach, the
 // room a stand is stocked only with no other craft in: a roof's jump right beside the canopy's would leave that empty)
 const ROOM: Record<string, number> = { boat: 6, fireBoat: 6, zille: 8, kayak: 3, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, wingsuit: 8, skateboard: 3, car: 4, bicycle: 1.5, quad: 2.5,
-  gyroplane: 5, jet: 5, bomberPlane: 10 };
+  gyroplane: 5, jet: 5, bomberPlane: 10, glider: 8 };
 // Each class's finder: the probes' spacing (m), and its numbers. The helicopter's room is the rotor's reach and a
 // margin; a hovercraft's its skirt's half length and a margin, with water within SHORE m; a speedboat within BANK m
 // of land; a floatplane's run (m) and room either side; a paraglider's drop: the ground under a 1 in 4 glide over
@@ -169,6 +169,8 @@ const HELI_ROOM = 8, HELI_BIG = 14, HOVER_ROOM = 7, SHORE = 30, BANK = 20, RUN =
 const DROP_RUN = 120, DROP = 30, GLIDE = 0.25, EDGE = 24, BACK = 4, CAR_VERGE = 1.5 + 2.4, CAR_ROAD = 14, CAR_EVERY = 25;
 // an airfield's strip kept clear of every other stand (m): either side of it, and past its ends under the climb-out
 const STRIP_SIDE = 25, STRIP_ENDS = 150;
+// a glider's stand at a grass strip: this far in from its far end and off its middle (m)
+const GLIDER_IN = 30, GLIDER_SIDE = 5;
 const TALL = 30, BUILT = 25, FOOT_NEAR = 3, FOOT_FAR = 14, RIVER_NEAR = 60, FIRE_BOAT_EVERY = 3;
 // (m along a landing stage from its middle; the bank's spots tried, best first)
 const ZILLE_EVERY = 2, ZILLE_BERTH = 55, ZILLE_TRIES = 12, ZILLE = craftOf('zille').tuning.law;
@@ -255,6 +257,16 @@ export class StandFinder {
       const type = p.t as CraftType, gear = gearHeight(type), q = C.at(p.x, p.z);
       if (gear === null || seaplane(type) || !q) continue;
       out.push({ kind: 'craft', type, spot: { x: p.x, y: q.top + gear, z: p.z, h: p.h, ground: true } });
+    }
+    // a glider at each grass strip: GLIDER_IN m short of its far end, GLIDER_SIDE m off its middle, facing back along
+    // it, so that the winch pulls it up over the whole strip (the take-off end is the listed plane's: at Schalding no
+    // room beside the bomber)
+    const gliderGear = gearHeight('glider')!;
+    for (const f of W.airfields ?? []) {
+      if (f.kind !== 'grass') continue;
+      const dx = f.end[0] - f.start[0], dz = f.end[1] - f.start[1], len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len;
+      const x = f.end[0] - ux * GLIDER_IN - uz * GLIDER_SIDE, z = f.end[1] - uz * GLIDER_IN + ux * GLIDER_SIDE, q = C.at(x, z);
+      if (q) out.push({ kind: 'craft', type: 'glider', spot: { x, y: q.top + gliderGear, z, h: Math.atan2(-dx, -dz), ground: true } });
     }
 
     // speedboats: on open water off a bank, along it; beside a landing stage first; with open water ahead (along the
