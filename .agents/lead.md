@@ -4,7 +4,7 @@ The lead is the session the owner talks to; it starts the agents and merges thei
 
 - Speak German with the owner.
 - Questions to the owner are numbered Q1, Q2, … across sessions; each carries a recommendation, and "ja" accepts
-  it. Last number used: Q89 (keep this line current).
+  it. Last number used: Q90 (keep this line current).
 - A question must stand on its own: what is the case today, what is proposed, what it costs, in plain words. No
   file, module or gate names, no backlog numbers. The owner rejected questions that lacked this (Q37, Q53, Q58).
 - Say what the game does only after checking it in the code that runs or by measuring; comments go stale.
