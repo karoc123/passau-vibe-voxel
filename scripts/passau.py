@@ -16,6 +16,7 @@ import mariahilf
 import michael
 import niedernburg
 import rathaus
+import salvator
 import station
 import stpaul
 import veste
@@ -27,7 +28,7 @@ SET_PIECES = dict(dom=(675, 815, 1880, 2085), niederhaus=veste.CASTLES["niederha
                   **{k: d["box"] for k, d in station.PLACES.items()}, **{k: d["box"] for k, d in campus.PLACES.items()},
                   mariahilf=mariahilf.BOX, stpaul=stpaul.BOX, michael=michael.BOX,
                   rathaus=rathaus.BOX, bartholomaeus=bartholomaeus.BOX,
-                  niedernburg=niedernburg.BOX)
+                  niedernburg=niedernburg.BOX, salvator=salvator.BOX)
 
 
 # the mapped streets and paths on the ground (and through a building), as a Project view of a bool raster: the set
@@ -862,11 +863,19 @@ def build(vol, g, pal, note, osm=None):
         _WALK[0][0].add(mariahilf.STEPS)
         _WALK[0][1][r0:r1, c0:c1] = np.maximum(_WALK[0][1][r0:r1, c0:c1], level)
     for k, mod in (("stpaul", stpaul), ("michael", michael), ("rathaus", rathaus),
-                   ("bartholomaeus", bartholomaeus), ("niedernburg", niedernburg)):
+                   ("bartholomaeus", bartholomaeus), ("niedernburg", niedernburg),
+                   ("salvator", salvator)):
         if here(k) and osm is not None:
             r0, r1, c0, c1 = mod.BOX
             ways = _WAYS[0][r0:r1, c0:c1] if _WAYS[0] is not None else np.zeros((r1 - r0, c1 - c0), bool)
+            # (boxes overlap: St. Salvator's lies in the Oberhaus' and beside the Niederhaus'. A church built later
+            # leaves every column an earlier set piece built as it was)
+            taken = _HAND[0][r0:r1, c0:c1].copy()
+            before = vol[:, r0:r1, c0:c1][:, taken].copy()
             built, planes = mod.build(vol, g, pal, osm, _lod2_abs(mod.BOX), ways, note)
+            assert np.array_equal(vol[:, r0:r1, c0:c1][:, taken], before), \
+                f"{k}: changed {int((vol[:, r0:r1, c0:c1][:, taken] != before).any(axis=0).sum())} columns an " \
+                f"earlier set piece built"
             _HAND[0][r0:r1, c0:c1] |= built
             _PLANES[0][:, r0:r1, c0:c1] = np.where(np.isfinite(planes), planes, _PLANES[0][:, r0:r1, c0:c1])
     if here("poststeg"):
