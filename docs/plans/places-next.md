@@ -1,22 +1,8 @@
-# Places rebuilt by hand: the next one
+# Places rebuilt by hand: candidates left
 
 Ranked against the Dom, from `tools/preview.mjs` renders of a box round each place (2026-12-06), set beside
 Commons photos. How it was ranked: how much a player sees the place from the rivers and from the Oberhaus, how far
 the render falls short, and whether a hand script like `stpaul.py` can fix it. Boxes are project cells.
-
-## 1. St. Gertraud, Innstadt (box ~1045..1098, 1990..2050)
-
-The church with the tall spire on the Inn bank, across the river from the Schaiblingsturm. It is the Innstadt's mark
-seen from the Altstadt's Innkai. What the data builds:
-- the spire is a black pyramid stepped in coarse blocks. The photos show a slim, steep dark spire over a belfry
-  stage with louvred arches and clocks;
-- the walls are plain grey-white. The photos show white walls framed in rose: pilasters, cornices, and the tower's
-  corners, as on St. Paul;
-- no round-arched windows, oval windows or west door in the front;
-- the nave's roof rises in steps instead of one gabled slope.
-
-Photos: "Passau, die Kirche St. Gertraud.jpg" (Dguendel, CC BY 3.0), "St. Gertraud und Mariahilf.jpg" (Aconcagua,
-CC BY-SA 3.0), "Passau, Inn, Schaiblingsturm und Kirche St. Gertraud.jpg" (Dguendel, CC BY 3.0).
 
 ## The rest, and why they ranked lower
 
