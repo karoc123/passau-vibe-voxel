@@ -202,26 +202,80 @@ for (const [name, ways] of Object.entries(UNDER)) {
     if (Math.abs(h - W.groundAt(x, r)) > 0.05 && (d === null || Math.abs(h - d) > 0.05)) off_++;
   }
   check(bars.length > 1000 && off_ === 0, `the tracks' rails: ${bars.length} pieces, each with its top ${RAIL_H} m over the ground or the deck under it${off_ ? ` -- ${off_} not` : ''}`);
-  // the tracks on a bridge (lines.json deck), every 5 m where a deck stands 2 m or more over the ground: a rail within
-  // 1 m on it, over the ground by 1 m and more (beside the centreline the deck's top may be a voxel higher or lower)
-  let onDeck = 0;
-  const below = [], bridgeCells = new Set();
-  for (const q of read('lines.json').lines) {
-    if (q[0] !== 2) continue;
+  // the tracks on a bridge (lines.json deck) and on past its ends within ABUT_M m (the deck runs on over the
+  // abutments, past the bridge way), every metre on the built map, however low the deck over its ground: a rail within
+  // 1 m, laid on top -- no surface within RAIL_ROOM m over its foot (not inside the deck's top voxel, not under the
+  // slab) -- and, where a train's track passes (within ON_TRACK m), at the track's level (within BRIDGE_OFF m: the
+  // coaches stand on the rails). The rails had lain under the slab of a deck 1 m over its embankment at Hacklstein
+  // (4158, 2803 on the map), and a metre under the ballast on every rail deck, 750 m in all (a deck's ballast a run of
+  // its own on the slab, which World.deckTop took for the deck's top), and the train half a metre over the rails where
+  // its voxel level stepped up a metre early. BRIDGE_OFF, not LEVEL_OFF: where a deck's level meets a bed made 0.3-0.4
+  // m lower, the caps the rails lie on smooth the step over metres (scripts/caps.py N_SMOOTH), the train takes it in
+  // one (up to 0.45 m apart where the cap also dips under its voxel's top, Ilztalbahn 5227, 125; the coaches follow
+  // the path, not the caps). STEP_AHEAD: where the bed itself steps a whole metre (a deck's level against a bed graded
+  // a metre higher, Ilztalbahn 5224, 109), the train rises up to a metre before the step (traffic.py fit, so its body
+  // does not cut into it): the rail at its level that close counts. BURIED: the cap's slope across, from the rail to
+  // the line 1 m off it
+  const ABUT_M = 15, RAIL_ROOM = 1.2, BURIED = 0.3, BRIDGE_OFF = 0.45, STEP_AHEAD = 1.5;
+  const tracks = unpackTraffic(JSON.parse(fs.readFileSync(`${DATA}traffic.json`, 'utf8'))).trains ?? [];
+  const trainAt = new Map(), T = { x: 0, y: 0, z: 0 };
+  for (const t of tracks) {
+    const e = prepPath({ p: t.p.map((q) => [q[0], q[1], q[2]]) });
+    for (let d = 0; d <= e.L; d += 0.5) {
+      at(e, d, 0, T);
+      const k = rc(T.x, T.y);
+      (trainAt.get(k) ?? trainAt.set(k, []).get(k)).push([T.x, T.y, T.z]);
+    }
+  }
+  // the train's level nearest (x, r) within ON_TRACK m, null none
+  const trainLevel = (x, r) => {
+    let best = null, bd = ON_TRACK;
+    for (let dx = -1; dx <= 1; dx++) for (let dr = -1; dr <= 1; dr++) for (const p of trainAt.get(rc(x, r) + dx * 65536 + dr) ?? []) {
+      const e = Math.hypot(p[0] - x, p[1] - r);
+      if (e <= bd) { bd = e; best = p[2]; }
+    }
+    return best;
+  };
+  // a line's metres [x, r]
+  const metresOf = (q) => {
+    const out = [];
     let x = q[1] / 100, r = q[2] / 100;
     for (let j = 3; j + 1 < q.length; j += 2) {
       const dx = q[j] / 100, dr = q[j + 1] / 100, L = Math.hypot(dx, dr);
-      for (let s = 0; s < L; s += 1) bridgeCells.add(rc(x + dx * s / L, r + dr * s / L));
-      for (let s = 0; s < L; s += 5) {
-        const px = x + dx * s / L, pr = r + dr * s / L, d = W.hasColumn(px, pr) ? W.deckTop(px, pr) : null;
-        if (d === null || d - W.groundAt(px, pr) < 2) continue;
-        const near = railAt(px, pr, 1);
-        if (near && near[1] > W.groundAt(px, pr) + 1) onDeck++; else below.push(`${px.toFixed(0)},${pr.toFixed(0)}`);
-      }
+      for (let s = 0; s < L; s += 1) out.push([x + dx * s / L, r + dr * s / L]);
       x += dx; r += dr;
     }
+    return out;
+  };
+  const bridgeCells = new Set(), allLines = read('lines.json').lines;
+  for (const q of allLines) if (q[0] === 2) for (const [x, r] of metresOf(q)) bridgeCells.add(rc(x, r));
+  const nearBridge = (x, r) => {
+    const n = Math.ceil(ABUT_M / 4);
+    for (let dx = -n; dx <= n; dx++) for (let dr = -n; dr <= n; dr++) if (bridgeCells.has(rc(x, r) + dx * 65536 + dr)) return true;
+    return false;
+  };
+  let onDeck = 0, leveled = 0;
+  const bad = { 'no rail': [], buried: [], 'off the train': [] };
+  for (const q of allLines) {
+    if (q[0] !== 2 && q[0] !== 0) continue;
+    for (const [px, pr] of metresOf(q)) {
+      if (!W.hasColumn(px, pr) || (q[0] === 0 && !nearBridge(px, pr))) continue;
+      onDeck++;
+      const near = railAt(px, pr, 1), at_ = `${px.toFixed(0)},${pr.toFixed(0)}`;
+      if (!near) { bad['no rail'].push(at_); continue; }
+      const g = near[1], s = W.support(px, pr, g + RAIL_ROOM);
+      if (s > g + BURIED) { bad.buried.push(`${at_} (${(s - g).toFixed(1)} m)`); continue; }
+      const y = trainLevel(px, pr);
+      if (y === null) continue;
+      leveled++;
+      if (Math.abs(g - y) > BRIDGE_OFF && !railAt(px, pr, STEP_AHEAD, (h) => Math.abs(h - y) <= BRIDGE_OFF)) bad['off the train'].push(`${at_} (${(g - y).toFixed(2)} m)`);
+    }
   }
-  check(onDeck > 20 && !below.length, `tracks on bridges: ${onDeck} points every 5 m, their rails on the deck, not the ground under it${below.length ? ` -- ${below.length} not, at ${below.slice(0, 6).join('; ')}` : ''}`);
+  const nBad = Object.values(bad).reduce((t, a) => t + a.length, 0);
+  if (verbose) for (const [k, a] of Object.entries(bad)) for (const o of a) console.log(`  bridge's track, ${k}: ${o}`);
+  check(onDeck > 500 && leveled > 300 && !nBad, `tracks on bridges: ${onDeck} m (and ${ABUT_M} m on past their ends), every metre's rail on top of the deck or ground `
+    + `(nothing within ${RAIL_ROOM} m over its foot), ${leveled} m of them under a train, at its level (within ${BRIDGE_OFF} m)`
+    + (nBad ? ` -- ${Object.entries(bad).filter(([, a]) => a.length).map(([k, a]) => `${a.length} m ${k}, at ${a.slice(0, 4).join('; ')}`).join('; ')}` : ''));
   // every metre of a track on a bridge, not the 5 m samples above: on a deck the viewer sees (World.deckTop), or on its
   // ground with no slab DECK_OVER m or more over the rails laid there -- a deck too low over the ground for the viewer to
   // see it, the train running on it over its rails (scripts/voxelize.py DECK_ROOM makes such a deck ground)
@@ -313,7 +367,6 @@ for (const [name, ways] of Object.entries(UNDER)) {
     check(barTris > 0 && barTris <= BAR_TRIS, `the barriers: ${barTris} triangles over the whole map (at most ${BAR_TRIS})`);
   }
   check(stationDraws === 1 && stationTris > 0 && stationTris <= STATION_TRIS, `the station's node (${Math.floor(stx / N)}_${Math.floor(sty / N)}): its tracks and streets ${stationTris} triangles in ${stationDraws} draw call`);
-  const tracks = unpackTraffic(JSON.parse(fs.readFileSync(`${DATA}traffic.json`, 'utf8'))).trains ?? [];
   // the rail's palette ids (scripts/voxelize.py C["rail"]: #55575d, metal, on the palette's 4-step colours)
   const rail = new Set(readMeta().palette.flatMap((e, i) => (e[3] === 6 && Math.abs(e[0] - 0x55) <= 4 && Math.abs(e[1] - 0x57) <= 4 && Math.abs(e[2] - 0x5d) <= 4 ? [i] : [])));
   const idAt = (x, r, z) => {

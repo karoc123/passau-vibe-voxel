@@ -583,7 +583,7 @@ def main(argv):
     csolid[[i for i, e in enumerate(palette) if e[3] not in (M_WATER, M_GRASS)]] = True
     csolid[0] = False
     tin = dict(g=g, nd_mean=R("deck_near", np.float32), surf=qa, water=R("twater", bool), solid=solid, csolid=csolid,
-               made=R("rsrc", np.float32, fill=np.nan))
+               made=R(("rsrc", "deck"), np.float32, fill=np.nan, fn=lambda m_, d_: np.where(np.isfinite(m_), m_, d_)))
     if os.environ.get("TRAFFICDUMP"):  # what traffic.py takes, to rebuild traffic.json alone (uv run python scripts/traffic.py;
         import pickle                  # the rasters put together: map-sized)
         whole = lambda a: a.box(0, D_, 0, W_) if isinstance(a, mapstore.MapRaster) else a  # noqa: E731
