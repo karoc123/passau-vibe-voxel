@@ -863,6 +863,7 @@ renderer.setAnimationLoop(frameLoop({
     drawOverlays(now);
   },
 }, t0, () => prefs.fps));
+hook('__incoming', incomingHud);
 hook('__menu', { menu, prefs, fps: () => perf.fps, tags: nameTags });
 
 hook('__three', { THREE, camera, controls, nav, bar, scene, renderer, flyTo: goTo.flyTo, setHour: dayWeather.setHour, setDay: dayWeather.setDay, setWeather: dayWeather.setWeather, map, daylight, post, budget,

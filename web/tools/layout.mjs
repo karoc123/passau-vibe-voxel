@@ -7,6 +7,7 @@
 //   - the hovercraft and the military helicopter are got into as a player does, by ☰ and the menu's entry;
 //   - a real tap (a click with the mouse) on ☰ opens the menu, whose own controls are checked the same way in each
 //     of its tabs, none of which runs on for screens, and one on Resume closes it;
+//   - on foot a hit from ahead, behind, the right or the left shows its arc at that edge's middle, seen over the HUD;
 //   - in play the player's own health is a bar to be seen, at a tank its fuel too; the menu offers Back to a safe
 //     spot at the controls of what has one, and nowhere else;
 //   - on the touch page every control of play is at least 44 px either way; a tap on the weapon's name takes the
@@ -138,6 +139,35 @@ const MEASURE = ({ CONTROLS, DISPLAYS, TOUCH_BUTTONS, scope, thumb }) => {
   const reset = [...document.querySelectorAll('#menu .menu-entry')].some((e) => e.textContent === 'Back to a safe spot' && shown(e));
   return { issues, touch, health, reset, n: items.filter((i) => i.control).length, menuButton: at('#menu-button'), resume: at('#menu .menu-entry'),
     help: help('#help'), menuHelp: help('#menu .menu-help') };
+};
+// hits from ahead, behind, the right and the left (ui/incoming.ts, fed as client/incoming.ts reads them): each one's
+// arc hugs that edge of the screen (inside the safe area) at its middle, seen there over whatever lies at the edge
+const EDGE_ARCS = async () => {
+  const H = window.__incoming, c = window.__three.camera, d = new window.__three.THREE.Vector3();
+  const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const box = document.querySelector('#incoming').getBoundingClientRect(), issues = [], run = Math.round(performance.now());
+  for (const [side, ahead, right] of [['ahead', 1, 0], ['behind', -1, 0], ['right', 0, 1], ['left', 0, -1]]) {
+    c.getWorldDirection(d);
+    const f = Math.hypot(d.x, d.z), fx = d.x / f, fz = d.z / f, p = c.position;
+    // (the view's right on the map is (-fz, fx): x grows to the left of one looking along +z)
+    const x = fx * ahead - fz * right, z = fz * ahead + fx * right;
+    const by = `edge-${side}-${run}`;
+    H.add({ by, from: { x: p.x + 40 * x, y: p.y, z: p.z + 40 * z }, hit: true }, performance.now());
+    await frame();
+    const e = document.querySelector(`#incoming i[data-by="${by}"]`);
+    if (!e || +getComputedStyle(e).opacity < 0.5) { issues.push(`a hit from ${side} shows no arc`); continue; }
+    const r = e.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+    const mx = (box.left + box.right) / 2, my = (box.top + box.bottom) / 2, k = 12;
+    // its outer side's middle, and a point within its stroke there
+    const [gap, along, inX, inY] = { ahead: [r.top - box.top, cx - mx, cx, r.top + 6], behind: [box.bottom - r.bottom, cx - mx, cx, r.bottom - 6],
+      right: [box.right - r.right, cy - my, r.right - 6, cy], left: [r.left - box.left, cy - my, r.left + 6, cy] }[side];
+    e.style.pointerEvents = 'auto';
+    const top = document.elementFromPoint(inX, inY);
+    e.style.pointerEvents = '';
+    if (gap < -1 || gap > k || Math.abs(along) > 8 || top !== e)
+      issues.push(`a hit from ${side}: its arc ${Math.round(gap)} px from that edge, ${Math.round(along)} px off its middle, ${top === e ? 'seen' : `under ${top?.id || top?.className || top?.tagName}`} (${Math.round(r.left)},${Math.round(r.top)} .. ${Math.round(r.right)},${Math.round(r.bottom)})`);
+  }
+  return issues;
 };
 const frames = (P, n = 3) => P.evaluate((n) => new Promise((done) => { const f = () => (--n > 0 ? requestAnimationFrame(f) : done()); requestAnimationFrame(f); }), n);
 
@@ -399,7 +429,7 @@ const SITUATIONS = [
   { name: 'the full map', scope: '#fullmap, #waypoint-chip', into: async (P) => { await toMap(P); await P.evaluate(() => window.__map.full.open()); return T(P, () => window.__map.full.isOpen); },
     touch: null, out: (P) => P.evaluate(() => window.__map.full.toggle()) },
   { name: 'on foot', into: async (P) => { await toMap(P); await P.evaluate(() => void window.__three.nav.toggleWalk(false)); return afoot(P); }, thumb: async (P) => (await mapsOpen(P)) ?? hooksFire(P),
-    touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button'], menu: true, help: ['walk', ...FOOT_HELP] },
+    touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button'], menu: true, hits: true, help: ['walk', ...FOOT_HELP] },
   { name: 'on foot with the revolver', into: weaponOnFoot('revolver', 1, '^1 Revolver.*6/∞'), thumb: revolverReloads,
     touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button'], help: ['walk', ...FOOT_HELP] },
   { name: 'on foot with the katana', into: weaponOnFoot('katana', 2, '^2 Katana'), thumb: katanaSwings,
@@ -522,6 +552,7 @@ async function play(kind, P, group, last) {
       for (const t0 = performance.now(); ((want && !same(want, m.touch)) || !helpOk(m)) && performance.now() - t0 < 10000; ) { await frames(P, 4); m = await measure(S.scope); }
       log(`${kind} ${S.name} at ${size}: ${m.n} controls, touch buttons ${m.touch.join(' ') || 'none'}, health ${JSON.stringify(m.health)}, help ${JSON.stringify(m.help)}`);
       bad.push(...m.issues.map((i) => `${size}: ${i}`));
+      if (S.hits) bad.push(...(await P.evaluate(EDGE_ARCS)).map((i) => `${size}: ${i}`));
       // the health's bars: the player's own in play, the tank's where there is one, each big enough to read and
       // behind the icon of what it is of
       if (!S.scope) {
