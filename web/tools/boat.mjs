@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { load, DATA, hasData, readMeta, rawTile } from './real-city.mjs';
 import { imp } from './lib.mjs';
-console.log('PLAN 24');
+console.log('PLAN 26');
 
 const m = await imp('checks/boat-checks.ts');
 const out = await m.runBoatChecks();

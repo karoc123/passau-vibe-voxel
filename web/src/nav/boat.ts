@@ -30,7 +30,9 @@ const KEYS: ReadonlySet<string> = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Arro
 const STEER_CURVE = 1.7; // the touch stick's steering: |x|^STEER_CURVE (as the car's)
 const SPAWN_REACH = 48; // m round the river point nearest the focus searched for a spot the hull fits
 const GIVE_UP_MS = 8000;
-const BACK = 9.5, UP = 3.4, AHEAD = 8; // the chase camera: behind and over the boat, looking at a point ahead of it
+// the chase camera: behind and over the boat (at least BACK, a long hull's stern as far clear as a speedboat's),
+// looking at a point ahead of it
+const BACK = 9.5, BACK_PAST_STERN = 6.3, UP = 3.4, AHEAD = 8;
 const INTRO_MS = 900;
 
 type Phase = 'off' | 'finding' | 'on';
@@ -231,7 +233,8 @@ export class BoatMode implements PlayerCraft {
     this.camY += (m.y - this.camY) * follow(3, dt);
     const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw), base = this.camY;
     const eye = new THREE.Vector3(d.x, base + 1.6, d.z);
-    const off = new THREE.Vector3(-fx * BACK, UP - 1.6, -fz * BACK);
+    const back = Math.max(BACK, m.cfg.length / 2 + BACK_PAST_STERN);
+    const off = new THREE.Vector3(-fx * back, UP - 1.6, -fz * back);
     const pos = this.pos.copy(eye).addScaledVector(off, clearShare(this.link.col!.sweep(eye, off), off, 0.25, 0.4));
     if (now < this.shakeUntil) shake(pos, this.shakeA * (this.shakeUntil - now) / 450, now);
     const at = new THREE.Vector3(d.x + Math.sin(d.h) * AHEAD, base + 1.2, d.z + Math.cos(d.h) * AHEAD);

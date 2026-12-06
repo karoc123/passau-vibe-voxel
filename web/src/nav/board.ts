@@ -42,6 +42,8 @@ const REVIVE_REACH = HEALTH.revive.reach - 0.5, START_TRANSMITTER = START_REACH 
 const NOT_BOARDED = 'paraglider';
 // what is worn, not sat in (put on and taken off; a suit in the air opens the paraglider), by its type
 const worn = (type: string | undefined) => (CRAFT_TYPES as readonly string[]).includes(type ?? '') ? craftOf(type as CraftType).worn : undefined;
+/** what a craft is called on the buttons and in the status line, the same for every type: its shown name */
+export const craftLabel = (type: CraftType) => craftShow(type).name.toLowerCase();
 /** the keys: E for what is within reach, X the paraglider opened */
 export type BoardKey = 'KeyE' | 'KeyX';
 
@@ -281,7 +283,7 @@ export class Boarding {
     if (!r.ok || !from) { if (!r.ok) this.say('No other seat is free'); return; }
     if (r.role === was.role || (e.kind !== 'car' && e.kind !== 'craft')) return;
     const c = e.kind === 'craft' ? nav.sim?.crafts().find((q) => q.id === e.id) : null;
-    if (r.role === 'passenger') this.passenger()?.ride({ kind: e.kind, id: e.id }, c?.type ?? 'car', c?.type ?? nav.ride?.label ?? 'car', from);
+    if (r.role === 'passenger') this.passenger()?.ride({ kind: e.kind, id: e.id }, c?.type ?? 'car', c ? craftLabel(c.type) : nav.ride?.label ?? 'car', from);
     else if (c) this.shells().find((s) => s.boards?.includes(c.type))?.board?.(c, from);
     else this.shells().find((s) => s.id === 'drive')?.enter();
   }
@@ -316,7 +318,7 @@ export class Boarding {
       if (c.type === NOT_BOARDED && (c.pilot !== null || (c.core as { ended?: boolean }).ended)) continue;
       // (one another flies: beside them; one with no controls, the gun's: at it)
       if (along ? !this.passenger() || !free('craft', c.id, seats) : c.pilot !== null || !this.shells().some((s) => s.boards?.includes(c.type))) continue;
-      consider(craftBox(c.type, p), { ref: { kind: 'craft', id: c.id }, role: along ? 'passenger' : 'pilot', label: seats[0].role === 'passenger' ? craftShow(c.type).name.toLowerCase() : c.type, craft: c });
+      consider(craftBox(c.type, p), { ref: { kind: 'craft', id: c.id }, role: along ? 'passenger' : 'pilot', label: craftLabel(c.type), craft: c });
     }
     return best;
   }

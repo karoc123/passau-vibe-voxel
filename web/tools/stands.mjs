@@ -1,6 +1,6 @@
 // Placed vehicles (sim/stands.ts), through the real host (host/node.ts nodeHost, a client per player over a CloneLink).
 // On a synthetic world (a flat field, a river with banks, a cliff over it, a rough far end with no room for anything),
-// its stands found by the host itself (no stands.json): a player on foot finds a helicopter, speedboat, fire boat, hovercraft, floatplane, combat plane, paraglider and wingsuit stocked near them, each sent
+// its stands found by the host itself (no stands.json): a player on foot finds a helicopter, speedboat, fire boat, Zille, hovercraft, floatplane, combat plane, paraglider and wingsuit stocked near them, each sent
 // once and then not again while it stands; a player 1.35 km off is sent none, and none is stocked near them. The
 // helicopter is boarded, flown off and left: it stays, and its stand refills out of the player's sight; a second
 // player rides along in the speedboat beside its pilot, a third finds its seat taken; the paraglider's pilot is
@@ -78,10 +78,10 @@ const drawnAt = (view) => view.group.children.flatMap((m) => Array.from({ length
   return new THREE.Vector3().setFromMatrixPosition(t);
 }));
 // the craft types a stand stocks, and each one's input to be off (full ahead, climbing)
-const STAND_CRAFTS = ['helicopter', 'fireHelicopter', 'boat', 'fireBoat', 'hovercraft', 'floatplane', 'fighter', 'paraglider', 'wingsuit'];
+const STAND_CRAFTS = ['helicopter', 'fireHelicopter', 'boat', 'fireBoat', 'zille', 'hovercraft', 'floatplane', 'fighter', 'paraglider', 'wingsuit'];
 const GO = { helicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, fireHelicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, hovercraft: { turn: 0, drive: 1, lift: 0, side: 0 }, paraglider: { turn: 0, drive: 0, lift: 0, side: 0 },
   wingsuit: { turn: 0, drive: 1, lift: 0, side: 0 },
-  boat: { throttle: 1, steer: 0, drift: false }, fireBoat: { throttle: 1, steer: 0, drift: false }, floatplane: { turn: 0, pitch: 0, throttle: 1 }, fighter: { turn: 0, pitch: 0, throttle: 1 } };
+  boat: { throttle: 1, steer: 0, drift: false }, fireBoat: { throttle: 1, steer: 0, drift: false }, zille: { throttle: 1, steer: 0, drift: false }, floatplane: { turn: 0, pitch: 0, throttle: 1 }, fighter: { turn: 0, pitch: 0, throttle: 1 } };
 
 {
   const G = 6, rough = (x) => x >= 768, river = (x, z) => !rough(x) && z >= 200 && z < 290, cliff = (x, z) => x >= 400 && x < 520 && z >= 300;

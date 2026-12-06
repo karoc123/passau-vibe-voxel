@@ -68,6 +68,10 @@ Choose **Fire boat** for the speedboat in fire service red, up to 54 km/h. C mov
 second player takes that seat): aim at a fire on a bank and fire; the water goes up in an arc and comes down where
 you aim, out to about 80 m, and three seconds of it put a fire out. It knocks enemies on foot back, unharmed.
 
+Choose **Zille** for the long wooden river boat with an outboard, up to 31 km/h: room for a pilot and eight
+passengers (C goes round the seats; more players stand on its floorboards and ride along). It keeps its line, turns
+wide, slides sideways when drifted and turns on the spot at rest. Zillen stand at the landing stages and on the banks.
+
 ## Plane
 
 Choose **Plane** among the menu's **Vehicles** (from the map view) to fly a small floatplane from where the camera is, or **Plane on
