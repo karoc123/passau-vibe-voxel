@@ -287,8 +287,8 @@ def _test():
         a, b, c = Path(tmp) / "solid", Path(tmp) / "room", Path(tmp) / "lod"
         for d in (a, b, c):
             tiles.remove_stale(d, tiles.manifest(D, W), note, split=True)  # (the levels' folders)
-        tiles.export_window(city(), g, pl, (0, D, 0, W), win, a)
-        tiles.export_window(vol, g, pl, (0, D, 0, W), win, b, rooms=sp)
+        tiles.export_window(city(), g, pl, (0, D, 0, W), win, a, water_ids=())
+        tiles.export_window(vol, g, pl, (0, D, 0, W), win, b, rooms=sp, water_ids=())
         if not np.array_equal(vol[11:30, 140, 140], np.full(19, PIER)) or vol[30:37, 140, 140].any():
             bad.append("export_window: the volume not as it was after the export")
         for s in (2, 4, 8):
@@ -297,7 +297,7 @@ def _test():
                     bad.append(f"level {s} node {f.name}: not the solid building's bytes")
         # (in 2 x 2 windows, each from its region alone: the same bytes)
         e = Path(tmp) / "windows"
-        tiles.export(vol, g, e, note, planes=pl, windows=window.split(D, W, 2, 2), rooms=sp)
+        tiles.export(vol, g, e, note, planes=pl, windows=window.split(D, W, 2, 2), rooms=sp, water_ids=())
         for f in sorted(b.glob("*/*.bin")):
             if f.read_bytes() != (e / f.parent.name / f.name).read_bytes():
                 bad.append(f"tiles.export in windows: {f.parent.name}/{f.name} not export_window's bytes")
@@ -334,7 +334,7 @@ def _test():
         v4, g4, p4, rooms4 = tiles_lod.region_volume(c, N, (0, D, 0, W))
         if not np.array_equal(v4[:vol.shape[0]], vol[:v4.shape[0]]) or not np.array_equal(rooms4, sp):
             bad.append("tiles_lod.region_volume: not the volume and rooms written")
-        tiles.export_window(v4, g4, p4, (0, D, 0, W), win, c, levels=(2, 4, 8), rooms=rooms4)
+        tiles.export_window(v4, g4, p4, (0, D, 0, W), win, c, levels=(2, 4, 8), rooms=rooms4, water_ids=())
         for s in (2, 4, 8):
             for f in sorted((a / str(s)).glob("*.bin")):
                 if tilefile.read(f, N) != tilefile.read(c / str(s) / f.name, N):

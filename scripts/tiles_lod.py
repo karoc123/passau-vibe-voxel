@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 
 import tilefile
-from constants import M_CLOCK
+from constants import M_CLOCK, M_WATER
 import tiles
 import window
 
@@ -111,6 +111,7 @@ def main():
     l1 = next(l for l in meta["tiles"]["levels"] if l["s"] == 1)
     face = {i for i, p in enumerate(meta["palette"]) if p[3] == M_CLOCK}
     walls = [i for i, p in enumerate(meta["palette"]) if p[3] in tiles.WALL_MATS]
+    water = {i for i, p in enumerate(meta["palette"]) if p[3] == M_WATER}
     check = "--check" in sys.argv
     tmp = Path("data/tiles_lod")
     dst = tmp if check else OUT / "tiles"
@@ -123,7 +124,7 @@ def main():
     for w in windows:
         region = w.region(tiles.HALO)
         vol, g, planes, rooms = region_volume(OUT / "tiles", N, region, boxes)
-        st = tiles.export_window(vol, g, planes, region, w, dst, face_ids=face, wall_ids=walls, levels=levels, rooms=rooms)
+        st = tiles.export_window(vol, g, planes, region, w, dst, face_ids=face, wall_ids=walls, levels=levels, rooms=rooms, water_ids=water)
         print(f"window {w}: volume {vol.shape}, nodes written:",
               {s: f"{v[0] / 2 ** 20:.1f} MB" for s, v in st.items()}, flush=True)
         del vol, g, planes, rooms

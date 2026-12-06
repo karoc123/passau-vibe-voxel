@@ -45,9 +45,10 @@ if (hasData() && fs.existsSync(`${DATA}flood.json`)) {
 } else console.log('skip  real data             (no public/data)');
 
 // The river traffic's water top (sim/boat-traffic.ts over core/world.ts World.waterColumn) along boats.json's routes
-// (every 4 m: the tour, the fairway's lanes and turns, the berths) from the nodes of each level alone, as the viewer's
-// streamer swaps them: the same top as from level 1 (a ship's height does not jump when its node is replaced); every
-// 64th point also as the player's crafts see it (VoxelCollision.waterColumn, sim/river.ts waterTop)
+// (every 4 m: the tour, the fairway's lanes and turns, the berths; and the river columns of the nodes round them) from
+// the nodes of each level alone, as the viewer's streamer swaps them: the same top as from level 1 (a ship's height
+// does not jump when its node is replaced); every 512th route point also as the player's crafts see it
+// (VoxelCollision.waterColumn, sim/river.ts waterTop)
 async function shipTops(c, meta, need) {
   const { World } = await load('core/world.ts'), TD = await load('core/tile-data.ts'), { waterTop } = await load('sim/river.ts');
   const N = meta.tiles.N, S = N + 2, nodes = new Map(), levels = meta.tiles.levels.map((l) => l.s);
@@ -72,21 +73,47 @@ async function shipTops(c, meta, need) {
     const a = p[k], e = p[k + 1] ?? a, n = Math.max(1, Math.ceil(Math.hypot(e[0] - a[0], e[1] - a[1]) / 4));
     for (let j = 0; j < n; j++) pts.push([a[0] + (e[0] - a[0]) * j / n, a[1] + (e[1] - a[1]) * j / n]);
   }
+  // and the river's columns in the 1 m nodes the routes cross and those beside them, the banks and berths
+  // included (every third, on diagonals: every place in a block of 2, 4 and 8 m): a coarse block on the shore once took
+  // the bank's ground and stood a metre over the river
+  const near = new Set();
+  for (const [x, z] of pts) {
+    const tx = Math.floor(x / N), ty = Math.floor(z / N);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) near.add(`${tx + dx}_${ty + dy}`);
+  }
+  const route = pts.length;
+  for (const t of near) {
+    const [tx, ty] = t.split('_').map(Number);
+    if (!columns(`1/${t}`)) continue;
+    for (let r = 0; r < N; r++) for (let q = r % 3; q < N; q += 3) pts.push([tx * N + q + 0.5, ty * N + r + 0.5]);
+  }
+  // a coarse column holds one ground, so where its block holds two surfaces at 1 m (a weir's step, a dam) it shows the
+  // highest (scripts/tiles.py coarse_ground); on the routes there is one
+  const w1 = worlds.find(([s]) => s === 1)[1];
+  const highest = (x, z, s) => {
+    const x0 = Math.floor(x / s) * s, z0 = Math.floor(z / s) * s;
+    let h = -1;
+    for (let r = 0; r < s; r++) for (let q = 0; q < s; q++) h = Math.max(h, w1.waterColumn(x0 + q + 0.5, z0 + r + 0.5)?.water ?? -1);
+    return h;
+  };
   const jump = Object.fromEntries(levels.map((s) => [s, 0]));
-  let n = 0, crafts = 0, craftOff = 0;
+  let n = 0, river = 0, steps = 0, crafts = 0, craftOff = 0;
   for (let k = 0; k < pts.length; k++) {
-    const [x, z] = pts[k], t1 = worlds.find(([s]) => s === 1)[1].waterColumn(x, z)?.water;
+    const [x, z] = pts[k], t1 = w1.waterColumn(x, z)?.water;
     if (t1 === undefined || t1 < 0) continue;
     n++;
+    if (k >= route) river++;
     for (const [s, w] of worlds) {
       const t = w.waterColumn(x, z)?.water;
-      if (t !== undefined && t >= 0) jump[s] = Math.max(jump[s], Math.abs(t - t1));
+      if (t === undefined || t < 0 || t === t1) continue;
+      if (k >= route && t === highest(x, z, s)) steps++;
+      else jump[s] = Math.max(jump[s], Math.abs(t - t1));
     }
-    if (k % 512 === 0) { await need(x, z); crafts++; if (waterTop(c, x, z) !== t1) craftOff++; }
+    if (k < route && k % 512 === 0) { await need(x, z); crafts++; if (waterTop(c, x, z) !== t1) craftOff++; }
   }
   const worst = Math.max(...Object.values(jump));
-  return { name: 'ship_top_levels', pass: n > 100 && worst === 0 && craftOff === 0,
-    detail: { points: n, ...Object.fromEntries(levels.map((s) => [`jump_L${s}`, jump[s]])), crafts, craftOff } };
+  return { name: 'ship_top_levels', pass: n - river > 100 && river > 5000 && worst === 0 && craftOff === 0,
+    detail: { points: n - river, river, steps, ...Object.fromEntries(levels.map((s) => [`jump_L${s}`, jump[s]])), crafts, craftOff } };
 }
 
 if (process.argv.includes('--json')) console.log(JSON.stringify(out, null, 1));

@@ -9,7 +9,8 @@ culling and AO at the node edge.
 
 Node file  tiles/{s}/{nx}_{ny}.bin: the container of scripts/tilefile.py (gzip, a small header and tagged sections):
   cnts    uint16[(N+2)^2]   runs per column (apron included, row-major, row = south)
-  grnd    uint8 [(N+2)^2]   ground level in metres (z of the first free voxel at level 1), for the facade shader
+  grnd    uint8 [(N+2)^2]   ground level in metres (z of the first free voxel at level 1); at 2, 4 and 8 m the block's
+                            corner column's, over water the river's surface (coarse_ground)
   runs    uint16[3 * sum]   (z0, len, palette) per run, z in cells of the level, bottom -> top
   plns    uint16[(N+2)^2]   levels 1, 2, 4 and 8 (not in 1f/): the roof plane of the column's top face, 0 for
                             none -- 1 + slope (2.5 degree steps) x 64 + downhill direction (64 steps), as
@@ -183,6 +184,24 @@ def side_walls(out, vol, s, wall_ids):
         out[z_[k], y_[k], x_[k]] = wm[k]
 
 
+def coarse_ground(vol, g, vs, s, water_ids):
+    """the ground metres of level s's columns (vs: vol downsampled): a block's corner column's; of a column holding
+    water, the river's surface at 1 m -- the highest ground of the block's columns whose top is water (where a block
+    holds two, at a dam, the upper pool's: its top water block is the upper pool's) -- which the mesher sinks the
+    water's top to and World.waterColumn reads. A block on the shore took the bank's ground at its corner and its water
+    stood a metre over the river: a ship's height jumped when its node was replaced"""
+    gs = g[::s, ::s]
+    if not len(water_ids):
+        return gs
+    wet = np.zeros(65536, bool)
+    wet[list(water_ids)] = True
+    H, D, W = vol.shape
+    top = np.take_along_axis(vol, np.clip(g.astype(np.intp) - 1, 0, H - 1)[None], 0)[0]
+    gp = np.pad(np.where(wet[top] & (g > 0), g, 0).astype(np.int32), ((0, (-D) % s), (0, (-W) % s)))
+    high = gp.reshape(gp.shape[0] // s, s, gp.shape[1] // s, s).max((1, 3))
+    return np.where(wet[vs].any(0) & (high > 0), high, gs).astype(g.dtype)
+
+
 def downsample_planes(planes, s):
     """the roof plane per s x s block of 1 m columns: the most common code among them, where at least half of them have
     one (0 elsewhere)"""
@@ -268,7 +287,7 @@ def manifest(D, W, levels=None):
 
 
 def export(vol, g, out, note, face_ids=(), fol_ids=(), grass_ids=(), bare_id=0, planes=None, wall_ids=None,
-           windows=None, levels=None, rooms=None):
+           windows=None, levels=None, rooms=None, *, water_ids):
     """vol (H, D, W) level-1 voxels, g (D, W) ground level, planes (D, W) roof plane codes or None -> node files;
     wall_ids: the palette entries of buildings' walls (the distance levels' colours, side_walls). windows: the cover
     of the map to work in (window.py; default one window, the whole map): each window's nodes come from its region of
@@ -283,7 +302,7 @@ def export(vol, g, out, note, face_ids=(), fol_ids=(), grass_ids=(), bare_id=0, 
         ra, rb, ca, cb = region = w.region(HALO)
         st = export_window(vol[:, ra:rb, ca:cb], g[ra:rb, ca:cb], None if planes is None else planes[ra:rb, ca:cb],
                            region, w, out, face_ids, fol_ids, grass_ids, bare_id, wall_ids, [lv["s"] for lv in levels],
-                           None if rooms is None else rooms - np.array([ra, ca, 0, 0, 0]))
+                           None if rooms is None else rooms - np.array([ra, ca, 0, 0, 0]), water_ids=water_ids)
         for s in st:
             stats[s] = [a + b for a, b in zip(stats[s], st[s])]
     for lv in levels:
@@ -347,7 +366,7 @@ def same_voxels(f, sec):
 
 
 def export_window(vol, g, planes, region, win, out, face_ids=(), fol_ids=(), grass_ids=(), bare_id=0, wall_ids=None,
-                  levels=None, rooms=None):
+                  levels=None, rooms=None, *, water_ids):
     """The node files (of the given levels) whose first column and row lie in the window's core (window.Window), from
     the window's region = (ra, rb, ca, cb), win.region(HALO) or more, of the level-1 volume (vol: (H, rb - ra, cb - ca)),
     the ground (g) and the roof plane codes (planes, or None). The same bytes as a whole-map export: a node at level s
@@ -392,7 +411,7 @@ def export_window(vol, g, planes, region, win, out, face_ids=(), fol_ids=(), gra
             del fin
             if s * 2 in CASCADE:
                 done[s] = vs
-            gs = g if s == 1 else g[::s, ::s]  # ground metres at the block's corner column (shader only)
+            gs = g if s == 1 else coarse_ground(vol, g, vs, s, water_ids)
             ps = downsample_planes(planes, s) if s == 1 or s in LOD_LEVELS else None
             Hs = vs.shape[0]
             t_ds = time.time() - t_lv
