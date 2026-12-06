@@ -30,6 +30,12 @@ import { EditBoxes } from './edit-boxes';
 import { BLOCKED as WAY_BLOCKED, GAP, type Ways } from './ways';
 
 const BOX_IN = 7, BOX_OUT = 9;
+// Where a car on road e is out of the junction behind it: BOX_OUT m on, but on a short road short of where it stands
+// waiting for the junction ahead (IDM's gap before that box's line). Standing in both boxes, cars on the two lanes of
+// a short road between two junctions each held the other's box and locked them for minutes (map 6400,2735).
+const boxOut = (e: Road) => Math.min(BOX_OUT, e.L - BOX_IN - IDM.s0 - 0.5);
+// a stop line this near a road's start is the junction behind's: a car stood at it would stand in that box
+const inBox = (e: Road) => !!e.sig && e.sig.s < boxOut(e) + IDM.s0;
 // a focus moved more than its circle's radius over this at once (or is new): its circle is filled anew at once, near
 // it too (not in sight of the other players)
 const JUMP_F = 0.5;
@@ -744,16 +750,17 @@ export class Traffic {
       const lo = (k & 1 ? z.elo : z.lo) + (k > 1 ? e.L : 0), hi = (k & 1 ? z.ehi : z.hi) + (k > 1 ? e.L : 0);
       if (car.s < lo + 0.5 && car.s - car.len < hi) stop(lo - 1 - car.s, 'turning', o);
     }
-    const sg = e.sig;
-    if (sg && car.s < sg.s + 0.3) {
-      const st = signalAt(this.ctrls[sg.ctrl], this.t, sg.axis), d = sg.s - car.s;
-      if (st === 'R' || (st === 'Y' && d > (car.v * car.v) / (2 * IDM.b) + 1)) stop(d, 'signal', null);
-    }
-    const nearJunction = nextRoad && car.boxNode !== e.b && e.L - car.s < BOX_IN + 15;
-    if (nearJunction && !assertive) { // only into the junction with room to clear it on the exit road
+    // (a stop line in the box behind, crossed into: obeyed at that box's line, below, or one controller's together)
+    const sg = e.sig, nearJunction = nextRoad && car.boxNode !== e.b && e.L - car.s < BOX_IN + 15;
+    const red = (s: NonNullable<Road['sig']>, d: number) => { const st = signalAt(this.ctrls[s.ctrl], this.t, s.axis); return st === 'R' || (st === 'Y' && d > (car.v * car.v) / (2 * IDM.b) + 1); };
+    if (sg && car.s < sg.s + 0.3 && !(car.boxTo === e.i && inBox(e)) && red(sg, sg.s - car.s)) stop(sg.s - car.s, 'signal', null);
+    if (nearJunction && inBox(nextRoad) && nextRoad.sig!.ctrl !== sg?.ctrl && red(nextRoad.sig!, e.L - BOX_IN - car.s)) stop(e.L - BOX_IN - car.s, 'signal', null);
+    // only into the junction with room to clear it on the exit road: past its box, behind where the one there is in 2 s
+    // (a queue crawling off a short road stops again with the next car in the box)
+    if (nearJunction) {
       let room = Infinity, rb: Car | null = null;
-      for (const o of nextRoad.lists[nextLane]) if (o.v < 2 && o.s - o.len < room) { room = o.s - o.len; rb = o; }
-      if (room < car.len + 2 && nextRoad.L > car.len + 4 && rb !== ig) stop(e.L - BOX_IN - car.s, 'no-room-exit', rb);
+      for (const o of nextRoad.lists[nextLane]) { const r = o.s - o.len + 2 * o.v; if (r < room) { room = r; rb = o; } }
+      if (room < Math.max(car.len + 2, boxOut(nextRoad) + IDM.s0 + 0.5) && nextRoad.L > car.len + 4 && rb !== ig) stop(e.L - BOX_IN - car.s, 'no-room-exit', rb);
     }
     // a player on foot in the way (ahead within its width, at its height): stopped for, assertive or not; one higher
     // than a low car's roof is on a roof (its own: driven on with the walker on top) or a bridge
@@ -1010,8 +1017,8 @@ export class Traffic {
       // (creeping up to something standing is still waiting for it: one let go after giving way gets past it at once)
       car.wait = car.v < 0.3 ? car.wait + dt : car.stand && car.v < 3 ? car.wait : 0;
       // stuck too long for a soft reason: push through for a few metres (never through something standing, nor out
-      // beside it)
-      if (car.ghost <= 0 && !car.pass && !car.stand && ((car.wait > 15 && SOFT.slice(0, 4).includes(car.why)) || (car.wait > 25 && SOFT.slice(4).includes(car.why)))) { car.ghost = 8; car.wait = 0; }
+      // beside it; nor into a junction with no room past it: the queue there moves on, a car pushed in locked the box)
+      if (car.ghost <= 0 && !car.pass && !car.stand && ((car.wait > 15 && SOFT.slice(0, 4).includes(car.why) && car.why !== 'no-room-exit') || (car.wait > 25 && SOFT.slice(4).includes(car.why)))) { car.ghost = 8; car.wait = 0; }
       if (car.ghost > 0) { car.ghost -= car.v * dt; if (car.v < 1.5 && gap > 3) car.v = 1.5; }
       car.s += car.v * dt;
       // past what it drove beside: back into its lane (before the end of its road or the road on, getPast); done once
@@ -1023,13 +1030,13 @@ export class Traffic {
         p.back = true;
       }
       if (car.shift && car.s - (car.len - 1.2) > car.shift[1] && (!p || p.back)) { car.shift = undefined; car.pass = undefined; }
-      if (car.next >= 0 && car.boxNode !== e.b && e.L - car.s < BOX_IN) { this.boxLeave(car); this.boxEnter(car, e, e.b); }
+      if (car.next >= 0 && car.boxNode !== e.b && e.L - car.s < Math.min(BOX_IN, e.L - (e.sig?.s ?? 0))) { this.boxLeave(car); this.boxEnter(car, e, e.b); }
       if (car.s > e.L) {
         const r = this.enterNext(car, e, s0);
         if (r === 'leg') { this.legs.push(car); car.ds = car.s + e.L - s0; car.dOff = 0; }
         if (r !== true) { removed.add(car); continue; }
       }
-      if (car.boxNode >= 0 && car.e !== car.boxFrom && car.s > BOX_OUT) this.boxLeave(car);
+      if (car.boxNode >= 0 && car.e !== car.boxFrom && car.s > boxOut(this.roads[car.e])) this.boxLeave(car);
       car.ds = car.e === e0 ? car.s - s0 : car.s + e.L - s0;
       car.dOff = car.e === e0 ? car.off - off0 : 0;
     }

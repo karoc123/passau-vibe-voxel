@@ -22,11 +22,12 @@
 // - both pages hold the same cars on the streets about 1 km from both, and near each no car pops (as above);
 // - trains: every page's coaches at a tick are the host's, no coach in a snapshot and the track breaks once (none),
 //   and a page reckoning AHEAD ticks with no snapshot draws them where the host has them then.
+// The evening rush on the real data, every car of the city an agent: no car in a junction's box over BOX_S s.
 // usage (in web/): node tools/movers.mjs [-v]; prints PASS lines, or FAIL and exit 1
 import fs from 'node:fs';
 import { imp, sessionLink, synthData } from './lib.mjs';
 import { DATA } from './real-city.mjs';
-console.log('PLAN 11');
+console.log('PLAN 12');
 
 const verbose = process.argv.includes('-v');
 const { nodeHost } = await imp('src/host/node.ts');
@@ -337,5 +338,39 @@ server.dispose?.();
     `coaches alike on 2 pages and the host over ${compared} page ticks (${coachesSeen} coaches), ${AHEAD} ticks ahead ${aheadOk ? 'alike' : 'not alike'}, ${sentTrains} snapshots with trains, ${sentRails} with the track breaks (once a page: none broken)`);
   check(!fail.some((s) => s.startsWith('tick ')), `no page's coaches off the host's (${fail.filter((s) => s.startsWith('tick ')).length})`);
   if (verbose) console.log(`  far streets: ${[...far].slice(0, 10).join(' ')}`);
+}
+
+// ---------------------------------------------------------------- the evening rush
+// Every car of the city an agent (one circle over the whole map) at half past five for RUSH_S s: no car stays in a
+// junction's box over BOX_S s. One standing in it holds the crossing traffic; at two signalled junctions 13-23 m apart
+// (map 6400,2735) the box was held for minutes (cars on the short roads between them in both boxes, a stop line just
+// past a junction, cars pushed in with no room on their way out). Such a lock builds by chance: 69-150 s by 240 s in
+// runs before the fix, the longest hold after it 30 s (seeds 3, 7, 11; 8 h and 18 h too). The viewer stands at that
+// junction, the cars born BIRTH_R from it as with a player there (from the map's middle that run held 60 s at most).
+{
+  const RUSH_S = 240, BOX_S = 45, HOUR = 17.5;
+  const { unpackTraffic } = await imp('src/sim/traffic-pack.ts');
+  const meta = JSON.parse(fs.readFileSync(`${DATA}meta.json`, 'utf8'));
+  const traffic = unpackTraffic(JSON.parse(fs.readFileSync(`${DATA}traffic.json`, 'utf8')));
+  const at = { x: 6400, z: 2735 }, r = Math.hypot(Math.max(at.x, meta.W - at.x), Math.max(at.z, meta.D - at.z)) + 50;
+  const b = nodeHost(DATA, { seed: 3, world: null, physics: { bodies: false }, activeR: r }, { meta, traffic, boats: null });
+  b.connect('rush').send({ kind: 'view', view: { focus: at, viewer: at } });
+  const H = b.sim.traffic, t0 = performance.now();
+  let worst = 0, who = '', seen = 0;
+  for (let f = 0; f < RUSH_S * 30; f++) {
+    b.sim.setTime(HOUR, 180);
+    b.update(1 / 30);
+    if (f % 30) continue;
+    for (const c of H.cars) {
+      if (c.boxNode < 0) continue;
+      seen++;
+      if (H.t - c.boxT > worst) {
+        const e = H.net.roads[c.boxFrom], p = e.p[e.p.length - 1];
+        worst = H.t - c.boxT; who = `car ${c.id} at map ${p[0].toFixed(0)},${p[1].toFixed(0)} (${c.why})`;
+      }
+    }
+  }
+  if (verbose) console.log(`  the rush: ${H.cars.length} agents, ${H.legs.length} legs, ${((performance.now() - t0) / (RUSH_S * 30)).toFixed(1)} ms a tick`);
+  check(seen > 10000 && worst <= BOX_S, `the evening rush (${HOUR} h, ${RUSH_S} s, every car an agent): no junction's box held over ${BOX_S} s (the longest ${worst.toFixed(1)} s${who ? `, ${who}` : ''}; ${seen} cars seen in a box)`);
 }
 process.exit(fail.length ? 1 : 0);
