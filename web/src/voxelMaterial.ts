@@ -38,6 +38,8 @@ export interface VoxelUniforms {
   uFolOn: U<number>;
   // 1 while every deciduous tree is in full leaf: wood's faces towards leaves are left out (BUILD_VERTEX)
   uWoodHid: U<number>;
+  // 0: the trees left out, leaves and wood, everywhere and in the shadow map (settings.ts trees; Ultra Low)
+  uTrees: U<number>;
   uFolDate: U<THREE.Vector4[]>;
   uFolCol: U<THREE.Color[]>;
   uGrass: U<THREE.Color[]>;
@@ -111,6 +113,7 @@ export function makeUniforms(meta: Meta): VoxelUniforms {
     ...floodlights(meta),
     ...cloudUniforms,
     uWoodHid: { value: 0 },
+    uTrees: { value: 1 },
   };
   U.uWoodHid = { get value() { return woodHidden(U); } };
   return U;
@@ -213,7 +216,7 @@ const NORMAL_FROM_IDX = `
 
 // While the city loads (city.ts): a building shows once uBldOn says so; until stage 2 the rest is folded under the
 // terrain, after it a hidden building lies flat as a ground-coloured footprint.
-const BUILD_PARS = `uniform float uStage; uniform sampler2D uBldOn; attribute float vbld; uniform float uWoodHid; uniform sampler2D uPalette;`;
+const BUILD_PARS = `uniform float uStage; uniform sampler2D uBldOn; attribute float vbld; uniform float uWoodHid; uniform float uTrees; uniform sampler2D uPalette;`;
 // (a sloped roof's vertex: the height's part below a metre in vattr.y's top 6 bits, the AO in its low 2; roofs.ts)
 const SUB_Y = 'floor(vattr.y / 4.0 + 0.01) / 64.0';
 const BUILD_VERTEX = `
@@ -232,6 +235,12 @@ const BUILD_VERTEX = `
   if (uWoodHid > 0.5 && vattr.w > 126.5 && vattr.w < 127.5) {
     int wp = int(mod(vpal + 0.5, ${PAL_FOOT}.0));
     if ((int(texelFetch(uPalette, ivec2(wp % 64, wp / 64), 0).a * 255.0 + 0.5) & 31) == ${MAT.WOOD}) transformed = vec3(0.0);
+  }
+  // the trees off: their leaves and wood (on this map the trees' alone) left out the same way; they are drawn by every
+  // tile level, so nothing else would take them out of the coarse ones
+  if (uTrees < 0.5) {
+    int tp = int(mod(vpal + 0.5, ${PAL_FOOT}.0)), tm = int(texelFetch(uPalette, ivec2(tp % 64, tp / 64), 0).a * 255.0 + 0.5) & 31;
+    if (tm == ${MAT.LEAF} || tm == ${MAT.WOOD}) transformed = vec3(0.0);
   }`;
 
 // What is the same at all of a face's corners reaches the fragment shader packed into one interpolated vec4 --

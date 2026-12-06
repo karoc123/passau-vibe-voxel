@@ -39,6 +39,10 @@ THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begi
 // fogCut: x, y the distance fog's start and end (y 0: none), z, w the weather fog's (scene.fog near, far).
 export const FOG_CUT = { x: 0, y: 0, z: 2500, w: 7000 };
 const CUT_UP = 0.35, CUT_START = 0.45;
+// the gloss off: the environment's intensity times this added to the hemisphere's (three's environment irradiance is
+// pi times the sky's radiance, the sky about as bright as the hemisphere's colour); set so a street by day, a square,
+// the view from above keep their mean brightness within a few per cent
+const GLOSS_HEMI = 3;
 // the distance fog's share along its ramp, in the fog vertex shader (farground.ts takes it further)
 export const CUT_T = 'clamp( ( fogM - fogCut.x ) / ( fogCut.y - fogCut.x ), 0.0, 1.0 )';
 // the distance fog at a view-space position, given the view matrix (lamps.ts: their glow, drawn without fog, fades with
@@ -145,6 +149,9 @@ export class Daylight {
   private readonly lightDir = new THREE.Vector3(0, 1, 0);
   private env: THREE.WebGLRenderTarget | null = null;
   private envKey = '';
+  // the sky's environment on the tiles, the cars, the people: their sheen, the sky in panes and water (settings.ts gloss).
+  // Off it costs a fragment's env lookups less: on CPU rendering about a tenth of the frame (ADR 0053)
+  gloss = true;
   // the city's next shadow map, drawn a part a frame (see drawPart); not in the scene, three draws it when asked
   private readonly next = new THREE.DirectionalLight(0xffffff, 0);
   private readonly partView = new THREE.Vector4(0, 0, 1, 1);
@@ -450,8 +457,13 @@ export class Daylight {
     if (this.grade) this.grade.night = night;
     if (this.ao) Object.assign(this.ao, { intensity: lerp(2.2, 3.4, cloud * day), aoRadius: lerp(6, 9, cloud * day) });
     this.scene.fog = new THREE.Fog(this.sky.horizon.clone(), 2500, 7000);
-    const key = `${(elDeg / 0.6).toFixed(0)},${cloud.toFixed(1)}`;
-    if (key !== this.envKey) {
+    const key = this.gloss ? `${(elDeg / 0.6).toFixed(0)},${cloud.toFixed(1)}` : 'off';
+    if (key === 'off') {
+      this.env?.dispose();
+      this.env = null;
+      this.scene.environment = null;
+      this.envKey = key;
+    } else if (key !== this.envKey) {
       this.env?.dispose();
       this.env = this.pmrem.fromScene(this.sky.envScene(), 0, 1, 10000);
       this.scene.environment = this.env.texture;
@@ -460,6 +472,9 @@ export class Daylight {
     this.scene.environmentIntensity = lerp(lerp(0.38 * Math.min(skyRel, 2), 0.9 * smooth(-4, 6, elDeg), cloud), lerp(0.6, 0.5, deep), night);
     const e = lerp(this.exposure, 1, night);
     sun.intensity *= e; hemi.intensity *= e; this.scene.environmentIntensity *= e;
+    // without the sky's environment its diffuse light goes to the hemisphere, so the city keeps about its brightness;
+    // only its sheen and the sky in the panes go (GLOSS_HEMI)
+    if (!this.gloss) hemi.intensity += GLOSS_HEMI * this.scene.environmentIntensity;
     const L = LOOK?.light;
     if (L) {
       // (by day: the night keeps its own light, a white wall under the moon would glow)

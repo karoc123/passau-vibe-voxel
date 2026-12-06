@@ -7,7 +7,8 @@ import type { Measured } from './settings';
 // shadow map, changed the pixels or the settings, while tiles are meshed or uploaded, and while the camera moves fast.
 // If the median is well over 30 fps' 33 ms, the resolution goes down a step (more for slower: pixels' time goes with
 // res², a guess) and is timed again, down to 0.6; still far too slow there, the detail goes down (less of the city at
-// 1 m: fewer triangles, also in the shadow map), once or twice, timed again after each. Then both stay: never up again,
+// 1 m: fewer triangles, also in the shadow map), once or twice, timed again after each. Still far too slow at the
+// least of both, it says so (slow): main.ts puts the graphics on Ultra Low. Then both stay: never up again,
 // nothing measured again in the session, and they are remembered with the GPU's name. Nothing else changes them by
 // itself: no frame rate watched later moves them back and forth.
 const STEPS = [1, 0.85, 0.7, 0.6];
@@ -40,7 +41,7 @@ export class AutoRes {
   private detail: number;
 
   constructor(renderer: THREE.WebGLRenderer, private readonly camera: THREE.Camera, start: Measured,
-    private readonly apply: (m: Measured, final: boolean) => void) {
+    private readonly apply: (m: Measured, final: boolean, slow?: boolean) => void) {
     ({ res: this.res, detail: this.detail } = start);
     this.gl = renderer.getContext() as WebGL2RenderingContext;
     this.ext = this.gl.getExtension('EXT_disjoint_timer_query_webgl2');
@@ -107,7 +108,7 @@ export class AutoRes {
     } else {
       // at the least resolution: far too slow, the detail a step down; more than twice that, two
       const lower = DETAILS.filter((d) => d < this.detail - 0.01);
-      if (med <= FAR || !lower.length) return this.finish();
+      if (med <= FAR || !lower.length) return this.finish(med > FAR);
       this.detail = lower[Math.min(lower.length - 1, med > 2 * FAR ? 1 : 0)];
     }
     this.apply({ res: this.res, detail: this.detail }, false);
@@ -118,10 +119,10 @@ export class AutoRes {
 
   private get median() { const a = [...this.samples].sort((x, y) => x - y); return a[a.length >> 1]; }
 
-  private finish() {
+  private finish(slow = false) {
     this.done = true;
     this.drop();
-    this.apply({ res: this.res, detail: this.detail }, true);
+    this.apply({ res: this.res, detail: this.detail }, true, slow);
   }
 
   // the visitor set the resolution or the detail meanwhile: what stands now is kept

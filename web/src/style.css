@@ -166,6 +166,9 @@ body:is([data-mode=plane], [data-mode=fpv]:has(.fpv-mode.flying)) #bar .mode-act
 .menu-section .choices button { min-height: 32px; min-width: 44px; padding: 4px 10px; border: 1px solid rgba(255,255,255,.18); border-radius: 6px; background: #2d3036; color: rgba(255,255,255,.8); font: inherit; cursor: pointer; }
 .menu-section .choices button:hover { background: #3a3d44; }
 .menu-section .choices button.on { background: #3b5f8a; border-color: #6d9bd1; color: #fff; }
+/* the four presets in one line of the narrowest column (a second line would push Graphics past a small screen) */
+.menu-section .quality .choices { flex-wrap: nowrap; gap: 4px; }
+.menu-section .quality .choices button { flex: 1 1 auto; min-width: 0; padding-inline: 6px; white-space: nowrap; }
 .menu-section .sky button:disabled { display: none; }
 .menu-section .dev .val { color: rgba(255,255,255,.62); }
 .menu-section .adv summary { padding: 6px 0; cursor: pointer; color: rgba(255,255,255,.8); }

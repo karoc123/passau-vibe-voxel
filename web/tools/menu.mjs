@@ -6,7 +6,7 @@
 // message LAG ms each way, shows a ping of that round trip, A one near none, a page alone none at all; B's frame cap at
 // 30 holds the frames near 30; A's menu's Back to orbit mode takes A up to orbit mode. A page alone, hidden (its tab
 // in the background, emulated: headless Chrome keeps every page shown), holds its world still and goes on from there
-// when shown again; its menu's Graphics set a lower detail (a lower budget, kept over a fresh load) and the
+// when shown again; B's menu's Graphics Ultra Low keeps A and the street's cars and people drawn; C's menu's Graphics set a lower detail (a lower budget, kept over a fresh load) and the
 // illustrated look (a reload, kept over a fresh load, and back), and its Time & weather 22:00 (night). A's menu's
 // Vehicles put A at the wheel of an armoured car, and into the bomber plane, in the air;
 // from each of its seats C goes to the page's camera sits at the seat's eyes on the plane as drawn and sees out.
@@ -18,7 +18,7 @@ import { imp } from './lib.mjs';
 import { hostPortFor, pageServer } from './page-gate.mjs';
 import { dataDir, web } from './data-dir.mjs';
 import { seatView } from './seat-view.js';
-console.log('PLAN 23');
+console.log('PLAN 24');
 
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP menu: no ${dataDir}/meta.json`); process.exit(0); }
 const verbose = process.argv.includes('-v'), headed = process.argv.includes('--headed');
@@ -180,6 +180,23 @@ const behind = spots?.hidden && await lookFrom(spots.hidden), open = spots?.open
 log(`tag behind ${JSON.stringify(behind)}, in the open ${JSON.stringify(open)}`);
 check(behind && open && behind.hit < behind.L - 5 && !behind.shown && open.hit >= open.L - 1 && open.shown,
   `A's name hidden behind a building (${behind && `a voxel ${(behind.L - behind.hit).toFixed(0)} m before the tag, shown ${behind.shown}`}), shown in the open (${open?.shown})`);
+
+// B's menu's Graphics: Ultra Low leaves out the shadows, the trees and the sheen and shortens the view; A and the
+// street's cars and people still drawn (what a very weak laptop still plays with)
+await B.keyboard.press('Escape');
+await B.waitForSelector('#menu:not([hidden])');
+await B.click('#menu [role=tab]:has-text("Graphics")');
+await B.click('#menu .quality button[data-v="ultra"]');
+await B.keyboard.press('Escape');
+await B.waitForTimeout(1500);
+const ultra = await B.evaluate((who) => {
+  const T = window.__three, g = T.gfx.now, L = window.__life, at = T.controls.target;
+  return { preset: T.gfx.preset, nearer: g.dist > 0 && g.dist < T.gfx.presets.low.dist, shadow: g.shadow, trees: g.trees, env: !!T.scene.environment, dist: g.dist, life: L.group.visible,
+    cars: L.near('car', at, 2000).length, people: L.near('person', at, 2000).length, a: !!L.avatarsDrawn().find((o) => o.player === who) };
+}, pa);
+log(`B on Ultra Low: ${JSON.stringify(ultra)}`);
+check(ultra.preset === 'ultra' && ultra.nearer && ultra.shadow === 0 && !ultra.trees && !ultra.env && ultra.life && ultra.cars > 0 && ultra.people > 0 && ultra.a,
+  `the menu's Ultra Low: no shadows, trees or sheen, a nearer view than Low; A, the cars and the people still drawn: ${JSON.stringify(ultra)}`);
 
 // the pings shown: B's the round trip its link holds the messages (and A's), A's near none; read after 5 pings each
 // (the median shown) and some seconds of play
