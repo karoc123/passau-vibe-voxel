@@ -8,13 +8,14 @@
 // round it; a climber climbs a wall to the player on its top. A blow is read on the page as incoming from the
 // striker; a crouching player is not seen from 30 m, a standing one is; struck under half its health a player is
 // injured till a bandage is done. A bat's blow lands after its windup and knocks the walker
-// back; the page draws the bat drawn back and swung through, the eyes shaken, the walker flashing and bleeding.
+// back; the page draws the bat drawn back and swung through, the eyes shaken, the walker flashing and bleeding. A
+// player, a guard and every crowd kind hit by any event that names a body jolt away from the blow and back.
 // Decoys: a burning flare, a horn and a parked car's alarm draw the walkers within their reach and none past it; so
 // does the transmitter while it sends, and it sends only while a player is near it. 300
 // of them cost the host under a few ms a tick.
 // usage (in web/): node tools/zombies.mjs; prints PASS lines, or FAIL and exit 1
 import { cpuMs, imp, sessionLink, synthData } from './lib.mjs';
-console.log('PLAN 24');
+console.log('PLAN 25');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
@@ -25,7 +26,8 @@ const { Avatars } = await imp('src/view/avatars.ts');
 const { ENEMY_LOOKS } = await imp('src/view/enemies/index.ts');
 const { frameLoop } = await imp('src/app/frame.ts');
 const { WeaponsView } = await imp('src/view/weapons/weapons-view.ts');
-const { incoming } = await imp('src/client/incoming.ts');
+const { incoming, bodyHits } = await imp('src/client/incoming.ts');
+const { HIT_MS } = await imp('src/view/figure-frame.ts');
 const { VEHICLES } = await imp('src/sim/vehicles.ts');
 const { EYE } = await imp('src/sim/figure.ts');
 const { TRANSMIT_LURE, TRANSMIT_S } = await imp('src/sim/transmitter.ts');
@@ -222,7 +224,7 @@ await tick(12, () => {
   if (landed === null) back = Math.min(back, pivot.rotation.y - rest);
   else through = Math.max(through, pivot.rotation.y - rest);
   punched = Math.max(punched, weapons.punch);
-  flashed ||= [...life.avatars.drawnBy.values()].some((d) => d.hitUntil > performance.now()) && life.avatars.blood.mesh.count > 0;
+  flashed ||= [...life.avatars.drawnBy.values()].some((d) => performance.now() - d.hitAt < HIT_MS) && life.avatars.blood.mesh.count > 0;
   const e = A.c.eventsSince(pulled).find((q) => q.kind === 'swing' && q.player === 'a');
   if (e && landed === null) landed = e.tick;
 });
@@ -284,6 +286,64 @@ const horde = crowdZ(false);
 check(beforeTurn === rowSize && horde.length === rowSize + hordeSize && horde.every((z) => z <= -55)
   && firstShirt.every((v, i) => v === crowdPart(false).instanceColor.array[i]),
   `turning towards a horde draws all ${rowSize + hordeSize} visible figures on the first frame (drawn ${horde.length})`);
+
+// Every body that can be hit (another player, a guard, each crowd kind) flinches on every page, from each event that
+// names a body hit (client/incoming.ts bodyHits) and from any side: its upper body thrown away from the blow within
+// 100 ms, back in its own stance (a crowd kind leans forward) by 300 ms, never towards the blow.
+{
+  const realNow = performance.now.bind(performance);
+  let now = 1e6;
+  performance.now = () => now;
+  const bodies = [{ player: 'p1' }, { player: 'npc1', enemy: 'guard' }, ...kinds.map((enemy, i) => ({ player: `npc${i + 2}`, enemy }))];
+  const at = { x: 0, y: G, z: 8 }, eye = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  eye.position.set(0, G + 1.6, 0); eye.lookAt(0, G + 1, 8);
+  const blows = {
+    shot: (b, from) => ({ kind: 'shot', weapon: 'mg', player: 'x', at: from, to: { ...at, y: G + 1.2 }, hit: b }),
+    projectileEnd: (b, from) => ({ kind: 'projectileEnd', weapon: 'crossbow', player: 'x', projectile: 1, at: { ...at, y: G + 1.2 }, from, hit: b }),
+    swing: (b, from) => ({ kind: 'swing', weapon: 'bat', player: 'x', at: from, style: 'sweep', hits: [b] }),
+    volley: (b, from) => ({ kind: 'volley', weapon: 'pumpgun', player: 'x', at: from, h: 0, pitch: 0, stops: [], hits: [b] }),
+    impact: (b, from) => ({ kind: 'impact', entity: b, by: { kind: 'avatar', id: 99 }, speed: 10, at: from }),
+  };
+  const bad = [];
+  let side = 0, worstPeak = Infinity, worstLate = 0;
+  for (const [kind, blow] of Object.entries(blows)) for (const body of bodies) {
+    const v = new Avatars(), pose = { ...at, h: 0.4, moving: false, enemy: body.enemy }, av = [{ id: 7, player: body.player, pose, prev: pose }];
+    // the way the body leans: its torso's up, along the way the blow went (rad)
+    const tilt = (away) => {
+      v.update(av, null, new Set(), 0, STEP, (a, _a, out) => Object.assign(out, a.pose));
+      v.drawCrowd(eye);
+      const up = new THREE.Vector3();
+      if (body.enemy && ENEMY_LOOKS[body.enemy].crowd) {
+        const m = new THREE.Matrix4();
+        v.crowd.group.children.find((o) => o.castShadow && o.count > 0)?.getMatrixAt(0, m);
+        up.setFromMatrixColumn(m, 1);
+      } else {
+        const f = v.figure(body.player).body;
+        f.updateWorldMatrix(true, false);
+        up.setFromMatrixColumn(f.matrixWorld, 1);
+      }
+      up.normalize();
+      return Math.asin(Math.max(-1, Math.min(1, up.x * away.x + up.z * away.z)));
+    };
+    const a = side++ * Math.PI / 2 + 0.3, from = { x: at.x + 6 * Math.sin(a), y: G + 1.5, z: at.z + 6 * Math.cos(a) };
+    const away = { x: -Math.sin(a), z: -Math.cos(a) }, e = { tick: 1, ...blow({ kind: 'avatar', id: 7 }, from) };
+    const still = tilt(away), hits = bodyHits(e);
+    for (const h of hits) if (h.hit.kind === 'avatar') v.struck(h.hit.id, h.from, h.to);
+    let peak = 0, peakAt = 0, toward = 0, late = 0;
+    for (let ms = 0; ms <= 400; ms += 10) {
+      now += 10;
+      const t = tilt(away) - still;
+      if (t > peak) { peak = t; peakAt = ms + 10; }
+      toward = Math.min(toward, t);
+      if (ms + 10 >= 300) late = Math.max(late, Math.abs(t));
+    }
+    worstPeak = Math.min(worstPeak, peak); worstLate = Math.max(worstLate, late);
+    if (hits.length !== 1 || peak < 0.25 || peakAt > 100 || toward < -0.01 || late > 0.01)
+      bad.push(`${body.enemy ?? 'player'} by ${kind}: ${hits.length} hit, ${peak.toFixed(2)} rad at ${peakAt} ms, ${late.toFixed(3)} after 300 ms, ${toward.toFixed(2)} towards`);
+  }
+  performance.now = realNow;
+  check(!bad.length, `a player, a guard and every crowd kind (${kinds.join(', ')}) jolt away from a hit by each of ${Object.keys(blows).join(', ')} (${worstPeak.toFixed(2)} rad at least, within 100 ms) and are back in their stance by 300 ms (${worstLate.toFixed(3)} rad at most)${bad.length ? `\n  ${bad.join('\n  ')}` : ''}`);
+}
 
 // a vehicle at 90 km/h runs a walker over, a brute hardly (the car stood in for: a body and its speed)
 clearAll(); heal('a');

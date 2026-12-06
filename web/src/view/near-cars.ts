@@ -3,17 +3,16 @@ import * as THREE from 'three';
 import type { VehicleId } from '../sim/contract/ids';
 import { SEATS } from '../sim/seats';
 import { VEHICLES } from '../sim/vehicles';
-import { Kit } from './kit';
 import {
-  AMBER, beacons, cabin, CHROME, ends, flare, GLASS, inside, mirror, PAINT, PLATE, RIM, ROLES, seams, SERVICE, shell, SILVER,
+  AMBER, beacons, cabin, CHROME, ends, flare, GLASS, inside, mirror, PAINT, parts, PLATE, RIM, ROLES, seams, SERVICE, shell, SILVER,
   STEEL, TRIM, TYRE, wheel, type Look, type Parts, type Role,
 } from './near-parts';
 import { NEAR_TRUCKS } from './near-trucks';
 
-// The traffic's finer looks, drawn instead of a type's boxes (sim/vehicles.ts model) near the camera: within the
-// distance view/near-far.ts gives its gap to them, the nearest NEAR_CARS of a type at once (the rest keep the boxes). The same size as the boxes (its roof as high: a
-// walker stands on the boxes' top), its wheels where the physics has them. Opened (a player in it): the panes see-through
-// and the cabin's inside drawn.
+// The traffic's looks, each built fine (near the camera: within the distance view/near-far.ts gives its gap between
+// the levels, the nearest NEAR_CARS of a type at once) and coarse (the rest) by one function. The size of the type's
+// boxes (sim/vehicles.ts model: its roof as high, a walker stands on the boxes' top), its wheels where the physics has
+// them. Opened (a player in it): the panes see-through and, fine, the cabin's inside drawn.
 
 /** (on every device: a type's triangles grow with the cars near, not with the traffic) */
 export const NEAR_CARS = 40;
@@ -29,8 +28,8 @@ const round = (k: Parts, r: number, x: number, y: number, z: number, c = 0xfffff
 };
 
 /** the traffic's car (4.4 x 1.8 x 1.67 m): a compact hatchback */
-function car(open: boolean): Look {
-  const k = new Kit<Role>(), glass: Role = open ? 'pane' : 'dark';
+function car(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), glass: Role = open ? 'pane' : 'dark';
   const WHEELS = [1.35, -1.3], WR = 0.31, BELT = 1.0;
   shell(k, [[2.12, 0.3], [2.2, 0.42], [2.2, 0.72], [2.12, 0.84], [0.95, BELT], [-2.0, BELT], [-2.18, 0.96], [-2.2, 0.5], [-2.12, 0.3]],
     1.8, { wheels: WHEELS, r: WR, arch: 0.42, sill: 0.24 });
@@ -60,8 +59,8 @@ function car(open: boolean): Look {
 }
 
 /** the city car (2.93 x 1.4 x 1.65 m): a tall three-door, short nose, upright tail */
-function city(open: boolean): Look {
-  const k = new Kit<Role>(), glass: Role = open ? 'pane' : 'dark';
+function city(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), glass: Role = open ? 'pane' : 'dark';
   const WHEELS = [1.02, -0.99], WR = 0.3, BELT = 0.95;
   shell(k, [[1.42, 0.27], [1.48, 0.36], [1.48, 0.74], [1.38, 0.83], [0.72, BELT], [-1.36, BELT], [-1.45, 0.9], [-1.47, 0.42], [-1.41, 0.27]],
     1.4, { wheels: WHEELS, r: WR, arch: 0.39, sill: 0.25 }, 0.05);
@@ -88,8 +87,8 @@ function city(open: boolean): Look {
 }
 
 /** the coupé (4.5 x 1.86 x 1.25 m): low, a long bonnet, a fastback, a wing on the boot */
-function coupe(open: boolean): Look {
-  const k = new Kit<Role>(), glass: Role = open ? 'pane' : 'dark';
+function coupe(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), glass: Role = open ? 'pane' : 'dark';
   const WHEELS = [1.42, -1.38], WR = 0.31, BELT = 0.8;
   shell(k, [[2.18, 0.2], [2.26, 0.3], [2.26, 0.58], [2.14, 0.66], [1.2, 0.76], [0.62, BELT], [-1.95, BELT + 0.03], [-2.22, 0.78], [-2.26, 0.5],
     [-2.2, 0.2]], 1.86, { wheels: WHEELS, r: WR, arch: 0.4, sill: 0.2 });
@@ -118,8 +117,8 @@ function coupe(open: boolean): Look {
 }
 
 /** the classic (4.5 x 1.84 x 1.5 m): a three-box saloon, chrome bumpers, round lamps, hubcaps */
-function classic(open: boolean): Look {
-  const k = new Kit<Role>(), glass: Role = open ? 'pane' : 'dark';
+function classic(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), glass: Role = open ? 'pane' : 'dark';
   const WHEELS = [1.56, -1.32], WR = 0.345, BELT = 0.93;
   shell(k, [[2.2, 0.34], [2.26, 0.42], [2.26, 0.84], [2.2, 0.9], [0.95, BELT], [-1.55, BELT], [-2.18, 0.91], [-2.24, 0.84], [-2.24, 0.42],
     [-2.18, 0.34]], 1.84, { wheels: WHEELS, r: WR, arch: 0.42, sill: 0.3 }, 0.04);
@@ -147,8 +146,8 @@ function classic(open: boolean): Look {
 }
 
 /** the police estate (4.76 x 1.9 x 1.89 m): an estate in the service's white and blue, the beacons on the roof */
-function police(open: boolean): Look {
-  const k = new Kit<Role>(), glass: Role = open ? 'pane' : 'dark';
+function police(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), glass: Role = open ? 'pane' : 'dark';
   const WHEELS = [1.48, -1.52], WR = 0.34, BELT = 1.0, TOP = 1.62, ROOF = 0.07;
   shell(k, [[2.3, 0.3], [2.38, 0.42], [2.38, 0.74], [2.28, 0.86], [1.0, BELT], [-2.28, BELT], [-2.38, 0.94], [-2.38, 0.45], [-2.3, 0.3]],
     1.9, { wheels: WHEELS, r: WR, arch: 0.44, sill: 0.26 });
@@ -176,8 +175,8 @@ function police(open: boolean): Look {
 }
 
 /** the electric sedan (4.8 x 1.92 x 1.49 m): smooth, a glass roof, a lamp bar across its tail */
-function electric(open: boolean): Look {
-  const k = new Kit<Role>(), glass: Role = open ? 'pane' : 'dark';
+function electric(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), glass: Role = open ? 'pane' : 'dark';
   const WHEELS = [1.52, -1.5], WR = 0.36, BELT = 0.95;
   shell(k, [[2.28, 0.26], [2.4, 0.36], [2.4, 0.6], [2.24, 0.72], [1.0, 0.92], [0.76, BELT], [-1.85, BELT], [-2.3, BELT - 0.01], [-2.4, 0.88],
     [-2.4, 0.5], [-2.3, 0.26]], 1.92, { wheels: WHEELS, r: WR, arch: 0.44, sill: 0.24 }, 0.07);
@@ -201,8 +200,8 @@ function electric(open: boolean): Look {
 }
 
 /** the pickup (5.3 x 1.9 x 1.9 m): a cab with a little room behind its seats, an open load bed behind it */
-function pickup(open: boolean): Look {
-  const k = new Kit<Role>(), glass: Role = open ? 'pane' : 'dark';
+function pickup(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), glass: Role = open ? 'pane' : 'dark';
   const WHEELS = [1.7, -1.6], WR = 0.35, BELT = 1.2, BED = 1.0, RIM_Y = 1.57;
   shell(k, [[2.56, 0.42], [2.65, 0.52], [2.65, 1.0], [2.56, 1.12], [1.5, BELT], [-0.38, BELT], [-0.38, BED], [-2.6, BED], [-2.65, 0.94],
     [-2.65, 0.52], [-2.58, 0.42]], 1.9, { wheels: WHEELS, r: WR, arch: 0.46, sill: 0.38 });
@@ -217,7 +216,7 @@ function pickup(open: boolean): Look {
     k.box('dark', 0.02, 0.03, 0.16, sx * 0.955, 1.08, 0.75, TRIM);
     for (const [z, a0, a1] of [[WHEELS[0], 0, Math.PI], [WHEELS[1], 0, Math.PI]] as const) flare(k, sx, 0.9, 0.08, z, WR, 0.47, 0.06, a0, a1);
     for (const z of WHEELS) wheel(k, sx, 0.8, z, WR, 0.28, { rim: 0x9aa0a6, spokes: 6 });
-    k.box('tail', 0.016, 0.36, 0.14, sx * 0.952, 1.24, -2.52, 0xffffff);
+    k.box('tail', 0.016, 0.36, 0.14, sx * 0.952, 1.24, -2.515, 0xffffff);
   }
   k.box('body', 1.74, RIM_Y - BED, 0.08, 0, (RIM_Y + BED) / 2, -2.56, PAINT, { bevel: 0.02 });
   k.box('dark', 1.72, 0.006, 2.1, 0, BED + 0.003, -1.5, 0x3a3b3e);
@@ -232,8 +231,8 @@ function pickup(open: boolean): Look {
 }
 
 /** the off-roader (4.4 x 2.0 x 2.14 m): upright, boxy, high on big tyres under flared arches, its spare on the back */
-function offroad(open: boolean): Look {
-  const k = new Kit<Role>(), glass: Role = open ? 'pane' : 'dark';
+function offroad(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), glass: Role = open ? 'pane' : 'dark';
   const WHEELS = [1.46, -1.42], WR = 0.53, BELT = 1.3, TOP = 1.95;
   shell(k, [[2.18, 0.58], [2.24, 0.66], [2.24, 1.16], [2.18, 1.22], [1.15, BELT], [-1.98, BELT], [-2.05, 1.25], [-2.05, 0.62], [-1.99, 0.58]],
     1.96, { wheels: WHEELS, r: WR, arch: 0.6, sill: 0.58 }, 0.04);
@@ -263,6 +262,7 @@ function offroad(open: boolean): Look {
   return k.build(ROLES, ends(1.95, -1.75, 0.3, 0.03));
 }
 
-export const NEAR_LOOKS: Partial<Record<VehicleId, (open: boolean) => Look>> = {
+/** every type's look, opened or closed, fine or coarse */
+export const LOOKS: Record<VehicleId, (open: boolean, fine: boolean) => Look> = {
   car, city, coupe, classic, police, electric, pickup, offroad, ...NEAR_TRUCKS,
 };

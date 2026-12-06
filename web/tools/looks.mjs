@@ -15,7 +15,7 @@
 // usage (in web/): node tools/looks.mjs [-v]; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp } from './lib.mjs';
-console.log('PLAN 220');
+console.log('PLAN 238');
 
 const { LifeMeshes } = await imp('src/view/meshes.ts');
 const { Avatars } = await imp('src/view/avatars.ts');
@@ -268,10 +268,61 @@ function gapCheck(name, gap, fine, coarse, pane = false) {
   check(gap !== undefined && gap >= want - 1e-9 && gap <= want * 1.25 + 0.01,
     `${name}: drawn fine within ${gap === undefined ? '(no gap)' : `${nearMetres(gap).toFixed(0)} m on foot, its gap ${gap} m`}, as its levels' ${want.toFixed(3)} m (surfaces ${measured.toFixed(3)}${pane ? `, glass seen through near: at least ${PANE}` : ''})`);
 }
-for (const id of VEHICLE_IDS) if (M.near[id]) gapCheck(`a ${id} of the traffic`, M.near[id].gap, parts(M.near[id].closed), parts(M.vehicles[id]));
+// Each level of a look coloured as the other where it is seen: rays at it from around and above (a grid over its
+// bounds, see-through glass passed), the colour each meets first on one level as on the other where both meet it; at
+// least ALIKE of them alike (a colour given per instance, the paint, alike only to itself). The far pickup, boxes of
+// its own, was painted where its finer look is dark and dark where it is painted (until 2026-12-06).
+const ALIKE = 0.85, CLOSE = 0.12, GRID = 48;
+const LOOK_AT = [...Array.from({ length: 8 }, (_, i) => [(i * Math.PI) / 4, 0.35]), [0, Math.PI / 2 - 0.01]];
+function seen(meshes) {
+  const plain = meshes.map((m, mi) => [m, mi]).filter(([m]) => m.geometry.attributes.position && !m.material.transparent).map(([m, mi]) => {
+    const o = Object.assign(new THREE.Mesh(m.geometry, m.material), { userData: { from: m, mi } });
+    // (an instanced part as its geometry stands, as the gap takes it)
+    if (!m.isInstancedMesh) { o.matrixAutoUpdate = false; o.matrix.copy(m.matrixWorld); o.matrixWorld.copy(m.matrixWorld); }
+    return o;
+  });
+  return (o, d) => {
+    ray.set(o, d);
+    const hit = ray.intersectObjects(plain, false)[0];
+    if (!hit) return undefined;
+    const m = hit.object.userData.from, C = m.geometry.attributes.color;
+    if (m.instanceColor) return `each ${hit.object.userData.mi}`;
+    const col = (m.material.color ?? new THREE.Color(1, 1, 1)).clone();
+    return C ? col.multiply(new THREE.Color(C.getX(hit.face.a), C.getY(hit.face.a), C.getZ(hit.face.a))) : col;
+  };
+}
+const alike = (p, q) => (typeof p === 'string' || typeof q === 'string' ? p === q
+  : Math.max(Math.abs(p.r - q.r), Math.abs(p.g - q.g), Math.abs(p.b - q.b)) < CLOSE);
+function colourCheck(name, fine, coarse) {
+  const box = new THREE.Box3();
+  for (const m of [...fine, ...coarse]) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox.clone().applyMatrix4(m.isInstancedMesh ? new THREE.Matrix4() : m.matrixWorld)); }
+  const sphere = box.getBoundingSphere(new THREE.Sphere()), F = seen(fine), C = seen(coarse);
+  let both = 0, same = 0;
+  for (const [az, el] of LOOK_AT) {
+    const d = new THREE.Vector3(Math.cos(el) * Math.sin(az), -Math.sin(el), Math.cos(el) * Math.cos(az));
+    const u = new THREE.Vector3().crossVectors(d, Math.abs(d.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize();
+    const v = new THREE.Vector3().crossVectors(d, u);
+    for (let i = 0; i < GRID; i++) for (let j = 0; j < GRID; j++) {
+      const o = sphere.center.clone().addScaledVector(d, -2 * sphere.radius)
+        .addScaledVector(u, ((i + 0.5) / GRID - 0.5) * 2 * sphere.radius).addScaledVector(v, ((j + 0.5) / GRID - 0.5) * 2 * sphere.radius);
+      const f = F(o, d), c = C(o, d);
+      if (f === undefined || c === undefined) continue;
+      both++;
+      if (alike(f, c)) same++;
+    }
+  }
+  const share = same / Math.max(1, both);
+  check(share >= ALIKE, `${name}: its levels coloured alike where seen, ${(share * 100).toFixed(0)}% of the rays meeting both the same colour (at least ${ALIKE * 100}%)`);
+}
+for (const id of VEHICLE_IDS) if (M.near[id]) {
+  gapCheck(`a ${id} of the traffic`, M.near[id].gap, parts(M.near[id].closed), parts(M.vehicles[id]));
+  colourCheck(`a ${id} of the traffic`, parts(M.near[id].closed), parts(M.vehicles[id]));
+}
 const B = new Boats(), fleet = B.group.children;
 gapCheck('a cruise ship', B.cruise.gap, [fleet[4], fleet[5], fleet[6]], [fleet[0], fleet[1], fleet[2]]);
 gapCheck('an excursion boat', B.boat.gap, [fleet[12], fleet[13], fleet[14]], [fleet[8], fleet[9], fleet[10]]);
+colourCheck('a cruise ship', [fleet[4], fleet[5], fleet[6]], [fleet[0], fleet[1], fleet[2]]);
+colourCheck('an excursion boat', [fleet[12], fleet[13], fleet[14]], [fleet[8], fleet[9], fleet[10]]);
 // a ship drawn just within and just beyond its distance, seen from the side at the walk's field of view and the map's
 for (const [kind, pair] of [['ship', B.cruise], ['boat', B.boat]]) for (const fov of [74, 28]) {
   const at = (f) => {

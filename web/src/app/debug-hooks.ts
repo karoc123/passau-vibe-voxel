@@ -13,6 +13,7 @@ import type { ZoneView } from '../view/zone-view';
 import type { FireView } from '../view/fire-view';
 import type { Prefs } from '../ui/menu';
 import type { NameTags } from '../ui/name-tags';
+import type { makeIncomingHud } from '../ui/incoming';
 
 export interface DebugHooks {
   // the city is shown (shoot.mjs waits for it)
@@ -33,6 +34,8 @@ export interface DebugHooks {
   // the fires drawn (tools/volley.mjs times them)
   __fires: FireView;
   // the Esc menu, the player's settings, the frames shown, the names over the others (tools/menu.mjs)
+  // the arcs of fire at the player (tools/layout.mjs puts hits from each side)
+  __incoming: ReturnType<typeof makeIncomingHud>;
   __menu: { menu: { open(): void; close(): void; isOpen(): boolean }; prefs: Prefs; fps: () => number; tags: NameTags };
 }
 

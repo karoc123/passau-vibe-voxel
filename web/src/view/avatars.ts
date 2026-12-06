@@ -6,7 +6,7 @@ import { CHEST, FIGURE_SCALE as S, FIGURE_TOP } from '../sim/figure';
 import { FLOAT } from '../sim/swim';
 import { weaponById } from '../sim/weapons';
 import type { WeaponId } from '../sim/contract/ids';
-import { ARM, flinch, GEO, HIP, HIT_MS, HIT_RED, LABEL_UP, LEAN, RUN, SHOULDER, STEP_M, STEP_V, swingAt, V_MAX, V_S, WALK, type Struck } from './figure-frame';
+import { ARM, flinch, GEO, HIP, HIT_RED, LABEL_UP, LEAN, RUN, SHOULDER, STEP_M, STEP_V, swingAt, V_MAX, V_S, WALK, type Struck } from './figure-frame';
 import { Blood } from './blood';
 import { CrowdView } from './enemies/crowd-view';
 import { ENEMY_LOOKS } from './enemies';
@@ -170,7 +170,7 @@ export class Avatars {
     const d = this.drawnBy.get(id);
     if (!d) return;
     const x = d.x - at.x, z = d.z - at.z, l = Math.hypot(x, z) || 1;
-    d.hitUntil = performance.now() + HIT_MS;
+    d.hitAt = performance.now();
     d.hx = x / l; d.hz = z / l;
     this.bleed(at, to ?? { x: d.x, y: d.y + CHEST, z: d.z });
   }

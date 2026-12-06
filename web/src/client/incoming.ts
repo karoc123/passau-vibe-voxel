@@ -49,6 +49,23 @@ export function incoming(e: SimEvent, me: Target): Incoming | null {
   return Math.hypot(px - dx * k, py - dy * k, pz - dz * k) < NEAR ? { by: e.player, from: e.at, hit: false } : null;
 }
 
+/** a body event e met: what it hit, from where the blow came (a muzzle, a swing's middle, a bolt's start), where it
+ * met it (none: its chest) */
+export interface BodyHit { hit: EntityRef; from: Vec3; to?: Vec3 }
+
+/** the bodies event e met, as every page draws them (a flinch, blood). The one place that says so; a blast names no
+ * body (its harm falls off with distance on the host) */
+export function bodyHits(e: SimEvent): BodyHit[] {
+  switch (e.kind) {
+    case 'shot': return e.hit && e.hit !== 'world' ? [{ hit: e.hit, from: e.at, to: e.to }] : [];
+    case 'projectileEnd': return e.hit && e.hit !== 'world' ? [{ hit: e.hit, from: e.from, to: e.at }] : [];
+    case 'swing': case 'volley': return e.hits.map((hit) => ({ hit, from: e.at }));
+    // (an enemy's blow; a car's run into a body is drawn as its fall)
+    case 'impact': return e.by?.kind === 'avatar' ? [{ hit: e.entity, from: e.at }] : [];
+    default: return [];
+  }
+}
+
 /** where on the screen's rim `from` lies for a view at eye looking along heading h: rad clockwise from straight
  * ahead (the top), so a quarter turn is the right edge */
 export function bearing(from: { x: number; z: number }, eye: { x: number; z: number }, h: number) {

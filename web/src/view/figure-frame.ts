@@ -28,15 +28,19 @@ export function swingAt(v: number) {
   return v <= WALK ? WALK_SWING * Math.min(1, v / WALK) : WALK_SWING + (RUN_SWING - WALK_SWING) * Math.min(1, (v - WALK) / (RUN - WALK));
 }
 
-// a body hit: flashing towards HIT_RED for HIT_MS ms, flinching up to FLINCH rad away from the blow
-const FLINCH = 0.28;
-export const HIT_MS = 100, HIT_RED = new THREE.Color('#ff5544');
-/** what a figure was hit by: until when it shows (ms, performance.now), the way the blow went (unit, on the map) */
-export interface Struck { hitUntil?: number; hx?: number; hz?: number }
-/** how much a figure at heading h shows its hit at t (ms): k (0..1), the lean (rad, x forward, z sideways) into out */
+// a body hit: flashing towards HIT_RED for HIT_MS ms; jolted FLINCH rad away from the blow within JOLT_MS and eased
+// back upright by FLINCH_MS. (The lean outlasts the flash: at 100 ms it was gone in six frames, too quick to read.)
+const FLINCH = 0.38, JOLT_MS = 45;
+export const HIT_MS = 100, FLINCH_MS = 220, HIT_RED = new THREE.Color('#ff5544');
+/** what a figure was hit by: when (ms, performance.now), the way the blow went (unit, on the map) */
+export interface Struck { hitAt?: number; hx?: number; hz?: number }
+/** how much a figure at heading h shows its hit at t (ms): k, its flash (0..1), and its lean (rad, x forward, z
+ * sideways) into out */
 export function flinch(d: Struck, h: number, t: number, out: { k: number; x: number; z: number }) {
-  out.k = d.hitUntil === undefined ? 0 : Math.max(0, Math.min(1, (d.hitUntil - t) / HIT_MS));
-  const f = FLINCH * out.k, s = Math.sin(h), c = Math.cos(h), x = d.hx ?? 0, z = d.hz ?? 0;
+  const e = d.hitAt === undefined ? Infinity : t - d.hitAt;
+  out.k = e < 0 ? 0 : Math.max(0, 1 - e / HIT_MS);
+  const u = (e - JOLT_MS) / (FLINCH_MS - JOLT_MS), j = e < 0 || e >= FLINCH_MS ? 0 : e < JOLT_MS ? e / JOLT_MS : (1 - u) * (1 - u);
+  const f = FLINCH * j, s = Math.sin(h), c = Math.cos(h), x = d.hx ?? 0, z = d.hz ?? 0;
   out.x = (x * s + z * c) * f;
   out.z = -(x * c - z * s) * f;
   return out;
