@@ -53,6 +53,10 @@ export class Ways {
   // per edited node (nodeKey): the metres of it its ops changed (N * N), and how many of its ops are in
   private readonly cover = new Map<number, { m: Uint8Array; ops: number }>();
   private broken = 0;
+  // the parts of edited nodes (map metres) whose metres are to be asked again, by node: asked when next read, of the
+  // world as it is then (a volley of craters writes the same node over and over in a tick, and each write's columns
+  // are a node's caps made anew to be asked)
+  private readonly pending = new Map<number, { tx: number; ty: number; r: (readonly number[])[] }>();
 
   constructor(private readonly roads: readonly Road[], private readonly peds: readonly PedEdge[], private readonly tracks: readonly Path[],
     private readonly frame: Frame, private readonly world: () => WayWorld | null) {
@@ -71,7 +75,7 @@ export class Ways {
   }
 
   /** whether any metre is not carried (nothing edited: none, and nothing is looked at) */
-  get any() { return this.broken > 0; }
+  get any() { this.flush(); return this.broken > 0; }
 
   /** the line a car in lane `lane` of road e drives, a person at offset `off` right of footway e's line walks */
   laneLine(e: number, lane: number) { return this.roadLine[e] + lane; }
@@ -79,6 +83,7 @@ export class Ways {
 
   /** the verdict at s on line l (its nearest metre) */
   at(l: number, s: number): Verdict {
+    this.flush();
     const v = this.verdict;
     if (!v || !this.brokenIn[l]) return CARRIED;
     const n = this.start[l + 1] - this.start[l];
@@ -87,6 +92,7 @@ export class Ways {
 
   /** the first metre from s0 on to s1 on line l (either way) with verdict `kind`, or NaN */
   ahead(l: number, s0: number, s1: number, kind: Verdict): number {
+    this.flush();
     const v = this.verdict;
     if (!v || !this.brokenIn[l]) return NaN;
     const o = this.start[l], n = this.start[l + 1] - o, d = s1 >= s0 ? 1 : -1;
@@ -97,6 +103,7 @@ export class Ways {
 
   /** the runs of metres not carried on line l, [first, last] each, in order */
   runs(l: number): [number, number][] {
+    this.flush();
     const v = this.verdict, out: [number, number][] = [];
     if (!v || !this.brokenIn[l]) return out;
     const o = this.start[l], n = this.start[l + 1] - o;
@@ -113,6 +120,7 @@ export class Ways {
   roadBroken(e: number) { return this.anyOn(this.roadLine[e], this.roads[e].lanes); }
   pedBroken(e: number) { return this.anyOn(this.pedLine[e], PED_OFFS.length); }
   private anyOn(l: number, n: number) {
+    this.flush();
     if (!this.broken) return false;
     for (let k = 0; k < n; k++) if (this.brokenIn[l + k]) return true;
     return false;
@@ -124,23 +132,32 @@ export class Ways {
     const N = this.frame.N;
     for (const [tx, ty, node] of c.nodes) {
       const k = nodeKey(tx, ty), cv = this.cover.get(k);
-      if (!node) { if (cv) { this.cover.delete(k); this.clearNode(tx, ty); } continue; }
+      if (!node) { this.pending.delete(k); if (cv) { this.cover.delete(k); this.clearNode(tx, ty); } continue; }
       const ops = node.ops ?? [];
       let cov = cv;
-      if (!cov || ops.length < cov.ops) { if (cov) this.clearNode(tx, ty); cov = { m: new Uint8Array(N * N), ops: 0 }; this.cover.set(k, cov); }
-      const w = this.world();
-      if (!w) continue;
-      const S = this.build();
+      if (!cov || ops.length < cov.ops) { if (cov) { this.pending.delete(k); this.clearNode(tx, ty); } cov = { m: new Uint8Array(N * N), ops: 0 }; this.cover.set(k, cov); }
+      if (!this.world()) continue;
+      this.build();
       for (let i = cov.ops; i < ops.length; i++) {
         const r = this.mark(cov.m, tx, ty, opRegion(this.frame, ops[i]));
-        if (r) this.ask(S, w, tx, ty, r, this.verdict!, this.brokenIn, 1);
+        if (r) (this.pending.get(k) ?? this.pending.set(k, { tx, ty, r: [] }).get(k)!).r.push(r);
       }
       cov.ops = ops.length;
     }
   }
 
+  // the parts edited since the last read asked of the world now
+  private flush() {
+    if (!this.pending.size) return;
+    const w = this.world();
+    if (!w) return;
+    const S = this.build();
+    for (const { tx, ty, r } of this.pending.values()) for (const b of r) this.ask(S, w, tx, ty, b, this.verdict!, this.brokenIn, 1);
+    this.pending.clear();
+  }
+
   /** the metres not carried, as kept up */
-  digest() { return this.digestOf(this.verdict); }
+  digest() { this.flush(); return this.digestOf(this.verdict); }
 
   /** the same built anew from the model: every edited node's ops' boxes asked of w (the model's columns) */
   scratch(model: WorldModel, w: WayWorld) {

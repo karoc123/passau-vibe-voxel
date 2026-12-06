@@ -96,7 +96,10 @@ export class VoxelCollision {
   readonly built: Built;
   // the nodes this holds one reference to in the model
   private readonly held = new Set<number>();
-  private readonly tiles = new Map<number, CollisionTile>();
+  // (null: its columns changed, read from the model again when first asked: a volley of craters edits the same nodes
+  // over and over in a tick, and every craft standing near has a collision of its own; made at each edit, its sloped
+  // surfaces most of it, the crafts' tiles made the volley's tick 4 times as long)
+  private readonly tiles = new Map<number, CollisionTile | null>();
   private readonly inFlight = new Set<number>();
   private readonly retryAt = new Map<number, number>();
   private wanted: number[] = [];
@@ -137,9 +140,19 @@ export class VoxelCollision {
   // (its files in, or an edit with its foliage too), else loaded again
   private invalidate(tx: number, tz: number) {
     const key = tx + tz * this.nx;
-    if (!this.tiles.delete(key) && !this.wanted.includes(key)) return;
-    const v = this.model.columns(tx, tz);
-    if (v) this.tiles.set(key, collisionTile(this.tileSide, v));
+    if (!this.tiles.has(key) && !this.wanted.includes(key)) return;
+    if (this.model.columns(tx, tz)) this.tiles.set(key, null); else this.tiles.delete(key);
+  }
+
+  // node key's tile, read again from the model if its columns changed since (else loaded again, as not in)
+  private tile(key: number) {
+    const t = this.tiles.get(key);
+    if (t !== null) return t;
+    const v = this.model.columns(key % this.nx, Math.floor(key / this.nx));
+    if (!v) { this.tiles.delete(key); return undefined; }
+    const made = collisionTile(this.tileSide, v);
+    this.tiles.set(key, made);
+    return made;
   }
 
   // the tiles it has, each as tile() gives it, hashed
@@ -158,7 +171,7 @@ export class VoxelCollision {
     this.detach ??= this.model.attach({
       name: 'craft-collision',
       update: (c) => { for (const [tx, tz] of c.nodes) this.invalidate(tx, tz); },
-      digest: () => this.digest((key) => this.tiles.get(key)),
+      digest: () => this.digest((key) => this.tile(key)),
       scratch: () => this.digest((key) => { const v = this.model.columns(key % this.nx, Math.floor(key / this.nx)); return v ? collisionTile(this.tileSide, v) : undefined; }),
     });
     const now = this.now();
@@ -376,7 +389,7 @@ export class VoxelCollision {
   }
 
   private tileAt(x: number, z: number) {
-    return this.tiles.get(Math.floor(x / this.tileSide) + this.nx * Math.floor(z / this.tileSide));
+    return this.tile(Math.floor(x / this.tileSide) + this.nx * Math.floor(z / this.tileSide));
   }
 
   private near(x: number, z: number) {
