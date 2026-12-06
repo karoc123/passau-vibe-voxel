@@ -8,6 +8,7 @@ import type { View } from '../core/meta';
 import { clamp, coarsePointer } from '../util';
 import type { World } from '../core/world';
 import { aloft, mouseTurns, type CraftSpot, type PlayerCraft } from './craft';
+import { craftOf } from '../sim/crafts';
 import { lookRound } from './chase-rig';
 import { Arms } from './arms';
 import { Foot, WALK_FOV } from './foot';
@@ -19,6 +20,7 @@ import { Rider } from './ride';
 import { EYE } from '../sim/figure';
 import { exitFrom, findStreet, openSpot, walkNet, wayOut, type WalkOpts } from './spots';
 import { BAIL_DROP, bailSpots, craftMeets, type Solid } from '../sim/solids';
+import { JET_HEIGHT } from '../sim/craft/craft-motion';
 import { letGo } from '../sim/walk-bounds';
 import { FootTouch } from '../touch/foot';
 import { HookLine } from '../view/hook-line';
@@ -152,6 +154,7 @@ export class Nav {
   jump() {
     // (down: a crawl only)
     if (this.onFoot && !this.held) this.foot.jump();
+    else this.craft?.jump?.();
   }
 
   /** the grappling hook fired on foot (the right button, the touch button) */
@@ -676,6 +679,8 @@ export class Nav {
     if (c && c === this.wing) return this.wing.fold();
     const pose = c && (ride ? this.life?.pose(ride.ref) : c.mapPose);
     if (!w || !c || !pose || this.walkPending) return false;
+    const suit = this.outOfSuit(c);
+    if (suit !== null) return suit;
     if (this.underCanopy(w, c)) return true;
     const v = this.seatCraft(), e = this.sim?.seat()?.entity;
     const boxes: Solid[] = v ? craftMeets(v.type, v.core.pose) : e?.kind === 'car' ? (this.life?.solids(pose) ?? []).filter((q) => q.id === `car${e.id}`) : [];
@@ -697,11 +702,22 @@ export class Nav {
 
   // The craft the player sits in, where this page has it now: its pilot's is run ahead of the snapshots, and the
   // snapshot's copy a round trip behind (a jet's 12 m back, where the canopy then opened and the ground was judged)
-  private seatCraft() {
+  seatCraft() {
     const sim = this.sim, e = sim?.seat()?.entity;
     if (!sim || e?.kind !== 'craft') return null;
     const own = sim.craftOf();
     return own?.id === e.id ? own : sim.crafts().find((q) => q.id === e.id) ?? null;
+  }
+
+  // Out of a suit worn in the air (the wingsuit): the paraglider opened over its wearer where they are, flying on the
+  // way they flew at their speed, the suit stowed. Where the canopy does not fit (in a wall, under a roof) the suit
+  // flies on (false): a fall out of it there would be a crash. null: not in a suit in the air
+  private outOfSuit(c: PlayerCraft) {
+    const v = this.seatCraft();
+    if (!v || craftOf(v.type).worn !== 'suit' || !aloft(v)) return null;
+    const p = v.core.pose, at = v.core.velocity;
+    if (this.wing?.open({ x: p.x, y: p.y - JET_HEIGHT, z: p.z, h: p.h, speed: Math.hypot(at.x, at.z) }, c)) return true;
+    return false;
   }
 
   // Out of an aircraft in the air (any seat in it: ALOFT) high enough: under a paraglider opened beside it, to the

@@ -28,6 +28,9 @@ const SIT = 1.35;
 // the seat view's eyes over the hips (seatEye): a grown-up's, the figure's
 const GROWN_EYE_UP = 0.75, EYE_UP = GROWN_EYE_UP * FIGURE_SCALE, LIFT = GROWN_EYE_UP - EYE_UP, EYE_AHEAD = 0.16;
 export const at = (x: number, y: number, z: number, legs = SIT): SeatPlace => Object.freeze({ x, y: y + LIFT, z, legs });
+/** the place of one standing in what they wear (the jetpack, the wingsuit): the hips at y over its origin as on foot,
+ * the legs straight, not lifted as a sitter is (their soles on its feet) */
+export const standing = (y: number): SeatPlace => Object.freeze({ x: 0, y, z: 0, legs: 0 });
 // n places in rows with a grown-up's hips at height y, across at xs, from z0 back by dz
 export const rows = (n: number, xs: readonly number[], y: number, z0: number, dz: number): SeatPlace[] =>
   Array.from({ length: n }, (_, i) => at(xs[i % xs.length], y, z0 - Math.floor(i / xs.length) * dz));

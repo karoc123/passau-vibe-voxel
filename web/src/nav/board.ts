@@ -1,13 +1,14 @@
 import type { CraftView } from '../client/sim-client';
 import { START_REACH, type CommandResult } from '../sim/contract/commands';
-import type { EntityRef, Role, Seat } from '../sim/contract/ids';
+import type { CraftType, EntityRef, Role, Seat } from '../sim/contract/ids';
 import { SEATS, seatsAfter, vehicleSeats } from '../sim/seats';
 import { carShape, craftBox } from '../sim/solids';
 import { vehicleOf } from '../sim/vehicles';
 import { craftShow } from '../view/crafts';
 import { fromBox, type Box } from '../sim/walk-bounds';
 import type { Picked } from '../view/life';
-import type { PlayerCraft } from './craft';
+import { aloft, type PlayerCraft } from './craft';
+import { CRAFT_TYPES, craftOf } from '../sim/crafts';
 import type { PassengerMode } from './passenger';
 import { HEALTH } from '../sim/health';
 import { HOSE, hoseEnd } from '../sim/hose';
@@ -26,7 +27,8 @@ import type { Nav } from './nav';
 // transmitter not yet started E starts it (sim/transmitter.ts); in its area the button tells how far it has sent. Beside
 // where a fire engine's hose leaves it E pulls the hose into the hands, and puts it back there; held further off, E lets
 // go of it when there is nothing else to do (sim/hose.ts). Under the paraglider E folds it away; X
-// only opens one in the air on foot (a jump, a fall, on the hook's line).
+// only opens one in the air on foot (a jump, a fall, on the hook's line), or out of a suit worn in the air (the
+// wingsuit: E and the button too, the one thing to do up there).
 // C changes seats in any vehicle with more than one, to the next free one in its seats' order (sim/seats.ts: the
 // controls, then each gun, then the plain seats, round again), so one player alone can man the controls and a gun; on
 // a touch screen a button does (touch/buttons.ts), shown only while there is a seat to change to. The host picks the
@@ -38,8 +40,8 @@ const REACH = 3;
 const REVIVE_REACH = HEALTH.revive.reach - 0.5, START_TRANSMITTER = START_REACH - 0.5, HOSE_REACH = HOSE.reach - 0.5;
 // (one is got into only where the host placed it, before its flight)
 const NOT_BOARDED = 'paraglider';
-// the craft that is worn, not sat in: put on and taken off
-const WORN = 'jetpack';
+// what is worn, not sat in (put on and taken off; a suit in the air opens the paraglider), by its type
+const worn = (type: string | undefined) => (CRAFT_TYPES as readonly string[]).includes(type ?? '') ? craftOf(type as CraftType).worn : undefined;
 /** the keys: E for what is within reach, X the paraglider opened */
 export type BoardKey = 'KeyE' | 'KeyX';
 
@@ -86,20 +88,25 @@ export class Boarding {
       const h = this.hoseHere();
       if (h) return `${E}${key ? h.held ? 'put' : 'pull' : h.held ? 'Put' : 'Pull'} the hose${h.held ? ' back' : ''}`;
       if (this.transmitterHere()) return `${E}${key ? 'start' : 'Start'} the transmitter`;
-      if (t?.craft?.type === WORN && !along) return `${E}${key ? 'put' : 'Put'} on ${t.label}`;
+      if (t && worn(t.craft?.type) && !along) return `${E}${key ? 'put' : 'Put'} on ${t.label}`;
       if (!t && this.holdsHose()) return `${E}${key ? 'let' : 'Let'} go of the hose`;
       return t ? `${E}${gun ? (key ? 'take' : 'Take') + ' the' : along ? (key ? 'ride' : 'Ride') + ' along in' : (key ? 'get' : 'Get') + (t.astride ? ' on' : ' in')} ${t.label}` : this.pending ? 'Getting in…'
         : nav.canOpen ? (key ? 'X: open paraglider' : 'Open paraglider') : this.sending();
     }
     if (nav.craft && nav.craft === nav.wing) return `${E}${key ? 'fold' : 'Fold'} paraglider`;
-    if (nav.craft?.boards?.includes(WORN) && this.canGetOut()) return `${E}${key ? 'take' : 'Take'} off ${WORN}`;
+    const wearing = nav.craft?.boards?.find((k) => worn(k));
+    if (wearing && this.canGetOut()) return this.suitAloft() ? (key ? 'X: open paraglider' : 'Open paraglider') : `${E}${key ? 'take' : 'Take'} off ${wearing}`;
     return this.canGetOut() ? `${E}${key ? 'get' : 'Get'} out` : null;
   }
 
   /** a key or (none) the button: in (on foot: E), or out; false: neither */
   press(key?: BoardKey) {
     const nav = this.nav, sim = nav.sim;
-    if (!nav.onFoot) return key !== 'KeyX' && this.canGetOut() && nav.getOut();
+    if (!nav.onFoot) {
+      const suit = this.suitAloft(), out = (key !== 'KeyX' || suit) && this.canGetOut() && nav.getOut();
+      if (suit && !out) this.say('No room for the paraglider here');
+      return out;
+    }
     if (nav.held) return false;
     const t = this.target;
     if (key !== 'KeyX' && this.downed && sim) {
@@ -224,6 +231,12 @@ export class Boarding {
     const t = this.nav.sim?.held('transmitter'), me = t?.started && this.nav.mapPose();
     if (!me || Math.hypot(t.x - me.x, t.z - me.z) > t.r) return null;
     return t.done >= 100 ? 'Transmission sent' : `Transmitting… ${t.done} %`;
+  }
+
+  // in a suit worn in the air (the wingsuit's flight): out of it is under the paraglider (Nav.getOut)
+  private suitAloft() {
+    const c = this.nav.seatCraft();
+    return !!c && craftOf(c.type).worn === 'suit' && aloft(c);
   }
 
   private canGetOut() {

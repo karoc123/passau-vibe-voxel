@@ -225,6 +225,12 @@ const plane = (type, track) => enter('plane', type, { x: SQUARE.x, y: 200 + 40 *
 const afoot = (P) => T(P, () => window.__three.nav.onFoot && !window.__three.nav.enteringWalk && window.__sim.seat()?.role === 'walker');
 
 // on the touch page: what a thumb does there (null: as it should; else what went wrong)
+// (the wingsuit's wearer off their feet by the Jump button: the one way up on a touch screen but walking off an edge)
+const suitJumps = async (P) => {
+  const p = await centre(P, '#jump-button');
+  await P.touchscreen.tap(p.x, p.y);
+  return await T(P, () => window.__sim.craftOf()?.core.motion.grounded === false, null, 3000) ? null : 'a tap on Jump did not lift the wingsuit\'s wearer off their feet';
+};
 const holdFires = async (P, kind = 'shot') => {
   const cdp = await P.context().newCDPSession(P), t0 = await P.evaluate(() => window.__sim.tick), at = { x: 300, y: 200 };
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
@@ -456,6 +462,7 @@ const SITUATIONS = [
   { name: 'back at the wheel of the car', into: toWheel, touch: ['#handbrake-button', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['drive', /steer.*handbrake/i, /stick|thumb/i] },
   { name: 'the hovercraft', into: fromMenu('Hovercraft', 'hovercraft'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['hovercraft', /thrust/i, /stick/i] },
   { name: 'the jetpack', into: fromMenu('Jetpack', 'jetpack'), touch: ['#board-button'], charge: true, help: ['jetpack', /thrust/i, /stick/i] },
+  { name: 'the wingsuit', into: fromMenu('Wingsuit', 'wingsuit'), thumb: suitJumps, touch: ['#board-button', '#jump-button'], help: ['wingsuit', /jump.*paraglider/i, /jump.*paraglider/i] },
   { name: 'the helicopter', into: enter('helicopter'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['helicopter', /climb/i, /stick/i] },
   { name: 'on foot beside the helicopter', into: async (P) => { await P.keyboard.press('KeyE'); return (await afoot(P)) && T(P, () => document.querySelector('#board-button:not([hidden])'), null, 20000); }, thumb: weaponSwaps,
     touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button', '#board-button'], help: ['walk', ...FOOT_HELP] },

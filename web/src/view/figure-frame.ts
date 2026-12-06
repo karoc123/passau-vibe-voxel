@@ -13,6 +13,8 @@ export const V_MAX = 12;
 // the figure's frame as a grown-up's, drawn at S of it (sim/figure.ts): its feet at 0, +z ahead; the hips, shoulders,
 // the arm's length; a name hangs LABEL_UP over the top of its head
 export const HIP = 0.85, SHOULDER = 1.42, LABEL_UP = 0.35, ARM = 0.6;
+/** a wingsuit's wearer with its wings spread: the arms out from hanging, the legs apart (rad), the wings drawn so */
+export const WING_ARMS = 1.1, WING_LEGS = 0.22;
 
 const box = (w: number, h: number, l: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, l).translate(x, y + h / 2, z);
 // shared by every figure (a limb hangs from its pivot: its geometry below 0). No two parts share a face's plane: two

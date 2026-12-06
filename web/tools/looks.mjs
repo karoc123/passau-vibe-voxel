@@ -15,7 +15,7 @@
 // usage (in web/): node tools/looks.mjs [-v]; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp } from './lib.mjs';
-console.log('PLAN 245');
+console.log('PLAN 254');
 
 const { LifeMeshes } = await imp('src/view/meshes.ts');
 const { Avatars } = await imp('src/view/avatars.ts');

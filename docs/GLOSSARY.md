@@ -34,6 +34,9 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Jetpack**: a craft worn on the back: on its feet its wearer walks, Space lifts them off, and in the air it holds
   the height until let down; out of charge or walked off a roof unlit, it falls as a body does. **Put on** and **take
   off** (E), not "board" or "get in". Not "rocket pack" or "jet suit".
+- **Wingsuit**: a craft worn, with wings between arms and legs: on its feet its wearer walks, off an edge it glides
+  fast and low (about 6 to 1), W dives, S flares into a swoop up; X or E in the air opens the paraglider in its
+  place. Put on and taken off as the jetpack is. Not "flying suit" or "squirrel suit".
 - **Passenger**: riding along in a car or craft another player drives or flies; steers nothing.
 - **Opened car**: a car drawn with someone in it: its windows see-through (**panes**), its cabin hollowed. Every other
   car keeps a solid cabin with dark glass in the same places.
