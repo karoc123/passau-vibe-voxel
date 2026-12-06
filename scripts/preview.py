@@ -1,5 +1,5 @@
-"""A set piece (passau.SET_PIECES) built again alone, in seconds, as the level-1 node columns the viewer takes in place
-of its files: web/tools/preview.mjs renders them beside the piece's photographs (the one command an agent runs).
+"""A set piece (passau.SET_PIECES) built again alone, in seconds, as the level-1 node files the viewer loads in place
+of the shipped ones: web/tools/preview.mjs renders them beside the piece's photographs (the one command an agent runs).
 
   uv run python scripts/preview.py NAME [--fresh] [--ped AZ ...]
 
@@ -10,7 +10,8 @@ views come out in the box's cells), passau.build over it; its columns go into th
 replaced, the rest as shipped), foliage apart as the export splits it. The stages after the set pieces (debris, height
 crop, the floating pieces) do not run: a voxel they would drop shows here.
 
-Writes data/cache/preview/NAME/nodes.json: the box (map cells), its ground and top, the nodes' columns (base64), and an
+Writes data/cache/preview/NAME/nodes.json: the box (map cells), its ground and top, the nodes' files (gzip, base64: the shipped ones with the box's cells
+replaced), and an
 eye per --ped bearing (default 225: from the south-west): a cell at 1.7 m over open ground facing the piece.
 """
 import base64
@@ -229,9 +230,26 @@ def build(name, box, snap):
                     if len(rc[0]):
                         cols["roofCaps"] = caps.encode_roof(*rc)
                     ground[(tx, ty)] = [np.frombuffer(sec["grnd"], np.uint8).reshape(S, S), dn > 0, nr0, nc0]
+                    # (the shipped file's other sections kept; of those that name columns, none in the box: its
+                    # rooms and ground caps were the shipped voxels')
+                    secs = dict(sec)
+                    secs.pop("plns", None)
+                    secs.pop("roof", None)
+                    if sec.get("room"):
+                        sp = np.frombuffer(sec["room"], np.uint16).reshape(-1, 4)
+                        secs["room"] = sp[~inside.reshape(-1)[sp[:, 0]]].tobytes()
+                    if sec.get("caps"):
+                        col, zt, q = caps.decode(sec["caps"])
+                        k = ~inside.reshape(-1)[col]
+                        secs["caps"] = caps.encode(col[k], zt[k], q[k])
                 else:  # (the trunks and crowns stand in the eye's way too)
                     ground[(tx, ty)][1] |= dn > 0
-                out[kind] = {k: base64.b64encode(v).decode() for k, v in cols.items()}
+                    secs = dict(part)
+                secs.update({t: cols[k] for k, t in (("counts", "cnts"), ("runs", "runs"), ("ground", "grnd"),
+                                                     ("planes", "plns"), ("roofCaps", "roof")) if k in cols})
+                # the node's file as the export would write it: the page and its meshers load it in place of the
+                # shipped one (tools/preview.mjs serves it), as they load any node
+                out[kind] = base64.b64encode(tilefile.encode(f"{tx}_{ty}.bin", secs)).decode()
             nodes.append(out)
 
     gv = g.astype(float)
