@@ -1,4 +1,4 @@
-// The helicopters, the hovercraft and the paraglider as WorldSim steps them (craft-core.ts): their motion
+// The helicopters, the hovercraft, the paraglider and the jetpack as WorldSim steps them (craft-core.ts): their motion
 // (craft-motion.ts CraftMotion) at 1/60 s (two a world tick), through their probes (craft-collision.ts
 // craftWorld). A landing on foot or on the water (the paraglider's) ends it: it steps no more, and its pilot hears of it
 // (events: 'landed', 'splash'). An empty seat: hands off (the helicopter let down onto its skids, flying on meanwhile). Drawn between the
@@ -18,6 +18,8 @@ import type { VoxelCollision } from './voxel-collision';
 export const NO_CRAFT_INPUT: CraftInput = Object.freeze({ turn: 0, drive: 0, lift: 0, side: 0 });
 // the load of a helicopter holding itself in the air (of its full climb's)
 const HOVER = 0.6;
+// the jetpack's load holding its height and letting itself down (of its climb's)
+const JET_HOLD = 0.75, JET_LET_DOWN = 0.45;
 const LET_DOWN: CraftInput = Object.freeze({ turn: 0, drive: 0, lift: -1, side: 0 });
 // (its events, SpecialEvent: contract/crafts.ts)
 /** as drawn: the motion's point (the paraglider's: the pilot's middle), its heading, pitch (+: nose up), bank (+: the
@@ -68,11 +70,22 @@ export class SpecialCore implements CraftCore<CraftInput, SpecialEvent, SpecialD
 
   step(input: CraftInput, dt: number, col: VoxelCollision) {
     if (this.ended) return false;
+    if (this.kind === 'jetpack') return this.worn(input, dt, col);
     if (!this.tank.power) input = this.neutral;
     // (an empty seat is the engine off; a helicopter off its skids works to hold itself up)
     else if (input !== this.neutral) this.tank.burn(Math.max(Math.abs(input.drive), Math.abs(input.side), Math.abs(input.lift), hoverAircraft(this.kind) && !this.motion.grounded ? HOVER : 0), dt);
     this.result = this.motion.step(input, dt, this.world(col), input !== this.neutral);
     if (this.result === 'landed' || this.result === 'splash') { this.events.push(this.result); return false; }
+    return this.result !== 'loading';
+  }
+
+  // The jetpack's charge goes on its thrust alone (climbing, holding the height, letting down) and comes back on its
+  // feet with the thrust off; with none left, or no one wearing it, it falls. Its wearer walks it whatever the charge.
+  private worn(input: CraftInput, dt: number, col: VoxelCollision) {
+    const m = this.motion, tank = this.tank, thrust = tank.power && input !== this.neutral;
+    if (m.lit(input, thrust)) tank.burn(input.lift > 0 ? input.lift : input.lift < 0 ? JET_LET_DOWN : JET_HOLD, dt);
+    else if (m.grounded) tank.rest(dt);
+    this.result = m.step(input, dt, this.world(col), thrust);
     return this.result !== 'loading';
   }
 

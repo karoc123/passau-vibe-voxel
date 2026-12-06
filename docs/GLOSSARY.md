@@ -25,6 +25,9 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Armoured car**: a car on four big wheels for four, up to 50 km/h: the driver, the **turret** (a heavy machine gun)
   on its roof (a gunner's seat, turning with its aim), two seats. Bullets and blades do it no harm, a blast does.
   Reached from the menu's Vehicles. `armouredCar` in code. Not "tank" (it has no tracks) or "APC".
+- **Jetpack**: a craft worn on the back: on its feet its wearer walks, Space lifts them off, and in the air it holds
+  the height until let down; out of charge or walked off a roof unlit, it falls as a body does. **Put on** and **take
+  off** (E), not "board" or "get in". Not "rocket pack" or "jet suit".
 - **Passenger**: riding along in a car or craft another player drives or flies; steers nothing.
 - **Opened car**: a car drawn with someone in it: its windows see-through (**panes**), its cabin hollowed. Every other
   car keeps a solid cabin with dark glass in the same places.
@@ -96,7 +99,8 @@ The words the owner and the code use for the same thing. One name per thing; use
   that. A wreck is charred. Not "destroyed". **Crashed**: a craft whose crash made it a wreck: it lies where it came
   down, those in it put on foot beside it.
 - **Tank**: a vehicle's fuel, full at the start, burnt by load; **empty**: no power (not a wreck: not charred,
-  its seat free). The paraglider and the drone have none. **Power**: what drives a vehicle; a wreck or an empty tank
+  its seat free). The paraglider and the drone have none. **Charge**: the jetpack's tank, burnt only by thrust and
+  filled again on its feet; its gauge says Charge. **Power**: what drives a vehicle; a wreck or an empty tank
   cuts it. **Gauge**: the HUD's fuel bar.
 - **Placed vehicle**: a vehicle the host put in the world for anyone to take (not spawned from the sandbox).
 - **Stand**: where a placed vehicle of one class stands, found from the map's voxels and roads by the data build (by

@@ -6,9 +6,12 @@ import type { Sweep } from './sweep';
 import { HOOK, reelTo } from '../hook';
 
 type HoverAircraft = 'helicopter' | 'gunship' | 'airship';
-export type CraftKind = 'hovercraft' | HoverAircraft | 'paraglider';
+export type CraftKind = 'hovercraft' | HoverAircraft | 'paraglider' | 'jetpack';
 /** Whether the craft has powered steering and height control from a standstill. */
 export const hoverAircraft = (kind: CraftKind): kind is HoverAircraft => kind === 'helicopter' || kind === 'gunship' || kind === 'airship';
+/** whether its pilot works its height (Space/Shift, the right stick up and down): a thumb on each stick, none left
+ * for the camera's */
+export const liftControl = (kind: CraftKind) => hoverAircraft(kind) || kind === 'jetpack';
 // (its input, CraftInput: contract/inputs.ts)
 export interface CraftMotionWorld {
   /** the ground's top (or the water's) at x, z; under: or that of the highest solid thing ending at or below it */
@@ -28,6 +31,8 @@ export const CRAFT_SCALE = frozen({ helicopter: 1.2, paraglider: 1 });
 // stopped at every block not dead ahead).
 export const HOVER_HEIGHT = 2.0;
 export const GLIDER_HEIGHT = 0.48;
+/** the jetpack's: the motion's point over its wearer's soles (the middle of a figure, sim/figure.ts) */
+export const JET_HEIGHT = 0.7;
 export const AIRSHIP_SIZE = frozen({
   gondolaHalfWidth: 1.24, gondolaHalfLength: 2.75, gondolaBottom: -1.05, gondolaTop: 1.12,
   envelopeCenter: 4.65, envelopeRadius: 3.10, envelopeHalfLength: 8.00,
@@ -35,6 +40,11 @@ export const AIRSHIP_SIZE = frozen({
 // what the hovercraft climbs: a step of two voxels under its middle or its bow; higher is a wall. It rises RISE m/s
 // from as far ahead as that takes at its speed, so a step is a ramp and not a jump of the whole hull in one frame.
 const HOVER_STEP = 2.15, RISE = 6;
+// how deep the jetpack's wearer floats in the water (m of the soles under its top: a swimmer's)
+const JET_WADE = 0.9;
+// the jetpack's flame (throttle) over which it is lit: lit by thrust up, it stays lit in the air until the feet are
+// down or the charge is out (walked off a roof unlit, its wearer falls and is not held there)
+const JET_LIT = 0.1;
 const G = 9.81;
 
 // Arcade laws, not simulators: each craft has momentum, and what it does when the controls are let go is the calm
@@ -62,7 +72,16 @@ export interface GliderLaw {
   readonly yaw: number; readonly yawResponse: number; readonly trim: number; readonly bar: number; readonly brake: number;
   readonly sink: number; readonly barSink: number; readonly brakeSink: number; readonly turnSink: number; readonly response: number;
 }
-interface Laws { helicopter: HoverLaw; gunship: HoverLaw; airship: HoverLaw; hovercraft: HovercraftLaw; paraglider: GliderLaw }
+/** the jetpack's: yaw, yawResponse; on its feet: walk m/s, walkResponse /s the pace follows, step m climbed in a
+ * stride (a kerb, a block: the walker's); in the air: accel m/s² from the stick, drag /s (top speed accel / drag); with
+ * charge: climb, sink m/s, liftResponse /s, the height held with the stick let go; without: gravity m/s² (the
+ * walker's, so a fall harms as one on foot does) to terminal m/s */
+export interface JetpackLaw {
+  readonly yaw: number; readonly yawResponse: number; readonly walk: number; readonly walkResponse: number; readonly step: number;
+  readonly accel: number; readonly drag: number; readonly climb: number; readonly sink: number; readonly liftResponse: number;
+  readonly gravity: number; readonly terminal: number;
+}
+interface Laws { helicopter: HoverLaw; gunship: HoverLaw; airship: HoverLaw; hovercraft: HovercraftLaw; paraglider: GliderLaw; jetpack: JetpackLaw }
 /** one kind's numbers */
 export type SpecialLaw<K extends CraftKind = CraftKind> = Laws[K];
 
@@ -79,7 +98,7 @@ export class CraftMotion {
   bank = 0; // drawn: + the right side down
   pitch = 0; // drawn: + the nose up
   grounded = false; // a helicopter on its skids
-  throttle = 0; // drawn: the hovercraft's fans, the thrust asked (0..1, either way) eased
+  throttle = 0; // drawn: the hovercraft's fans, the jetpack's flame, the thrust asked (0..1, either way) eased
   private readonly delta = vec3();
   private readonly raised = vec3();
 
@@ -108,10 +127,11 @@ export class CraftMotion {
     set(this.velocity, Math.sin(heading) * speed, 0, Math.cos(heading) * speed);
   }
 
-  // flown: someone is at the controls (false: an empty seat's hands off, or no power)
+  // flown: someone is at the controls (false: an empty seat's hands off, or no power; the jetpack's: no thrust)
   step(input: CraftInput, dt: number, world: CraftMotionWorld, flown = true): CraftStep {
     if (hoverAircraft(this.kind)) return this.hoverFlight(this.cfg as HoverLaw, input, dt, world, flown);
     if (this.kind === 'hovercraft') return this.hovercraft(input, dt, world);
+    if (this.kind === 'jetpack') return this.jetpack(input, dt, world, flown);
     return this.paraglider(input, dt, world);
   }
 
@@ -270,6 +290,63 @@ export class CraftMotion {
     // drawn: the pilot swings into a turn, forward on the bar and back on the brakes
     this.bank = follow(this.bank, 0.4 * input.turn, 3, dt);
     this.pitch = follow(this.pitch, -0.35 * bar + 0.13 * brake, 3, dt);
+    return met.some((a) => Math.abs(a) !== 2) ? 'blocked' : 'moving';
+  }
+
+  /** the jetpack's thrust working (thrust: someone wears it with charge left): lifting off, or lit in the air */
+  lit(input: CraftInput, thrust: boolean) { return thrust && (input.lift > 0 || (!this.grounded && this.throttle > JET_LIT)); }
+
+  // Worn: on its feet it walks (up a kerb or a block as a walker does) and rests; Space lifts it off, and in the air
+  // its thrust holds the height with the stick let go (Shift: down at a landing's pace) while the charge lasts.
+  // Unlit (no charge, no one wearing it, or walked off a roof) it falls as a body does. On the water it floats its wearer.
+  private jetpack(input: CraftInput, dt: number, world: CraftMotionWorld, thrust: boolean): CraftStep {
+    const J = this.cfg as JetpackLaw, v = this.velocity, p = this.p;
+    const under = world.surface(p.x, p.z);
+    if (!under) return 'loading';
+    const float = under.height - JET_WADE + JET_HEIGHT, wet = under.water && p.y <= float + 0.05;
+    const lit = this.lit(input, thrust), standing = (this.grounded || wet) && !(lit && input.lift > 0);
+    // (on its feet each step starts a hair over where it stood and presses down again: resting on the floor its probe
+    // may sit a rounding's width in it (the wire's numbers too), and a sweep out of that met the floor every way,
+    // holding it there, lift-off and turn too)
+    if (this.grounded && !wet) p.y += 0.01;
+    if (this.turn(input.turn * J.yaw, J.yawResponse, dt, world) === 'loading') return 'loading';
+    const s = Math.sin(this.heading), c = Math.cos(this.heading);
+    let vf = v.x * s + v.z * c, vr = -v.x * c + v.z * s;
+    if (standing) { vf = follow(vf, input.drive * J.walk, J.walkResponse, dt); vr = follow(vr, input.side * J.walk, J.walkResponse, dt); }
+    else { vf += (input.drive * J.accel - J.drag * vf) * dt; vr += (input.side * J.accel - J.drag * vr) * dt; }
+    set(v, vf * s - vr * c, v.y, vf * c + vr * s);
+    // (afloat: drawn up to the float line and a fall into the water braked over a metre or two, as a swimmer's)
+    if (wet && (standing || v.y < 0)) v.y = follow(v.y, Math.max(standing ? 0 : v.y, (float - p.y) * 4), 8, dt);
+    else if (standing) v.y = -1;
+    else if (lit) v.y = follow(v.y, input.lift * (input.lift > 0 ? J.climb : J.sink), J.liftResponse, dt);
+    else v.y = Math.max(-J.terminal, v.y - J.gravity * dt);
+    const x0 = p.x, y0 = p.y, z0 = p.z, vx = v.x, vz = v.z;
+    let met = this.slide(world, dt);
+    if (met === 'loading') return met;
+    // a kerb or a block in its way on its feet: stepped up onto, if the stride goes further from up there and ends
+    // on something (else the stride along the floor stands)
+    if (standing && !wet && met.some((a) => Math.abs(a) !== 2)) {
+      const fx = p.x, fy = p.y, fz = p.z, fvx = v.x, fvy = v.y, fvz = v.z, flat = met;
+      const up = world.sweep(set(this.raised, x0, y0, z0), set(this.delta, 0, J.step, 0), this.heading, this.heading);
+      if (up === 'loading') return up;
+      const rise = J.step * (up.hit ? Math.max(0, up.fraction - 0.01) : 1);
+      set(v, vx, 0, vz);
+      const high = this.slide(world, dt, set(this.raised, x0, y0 + rise, z0));
+      if (high === 'loading') return high;
+      const down = world.sweep(p, set(this.delta, 0, -rise, 0), this.heading, this.heading);
+      if (down === 'loading') return down;
+      p.y -= rise * (down.hit ? Math.max(0, down.fraction - 0.002) : 1);
+      if (down.hit && Math.hypot(p.x - x0, p.z - z0) > Math.hypot(fx - x0, fz - z0) + 1e-4) met = [...high.filter((a) => Math.abs(a) !== 2), 2];
+      else { set(p, fx, fy, fz); set(v, fvx, fvy, fvz); met = flat; }
+    }
+    this.grounded = met.includes(2) || wet;
+    if (met.includes(2)) v.y = Math.max(0, v.y);
+    // drawn: the flame follows the thrust it works at (full climbing, less holding, least letting down); the wearer
+    // leans into the stick in the air
+    const work = !lit || standing ? 0 : input.lift > 0 ? 0.4 + 0.6 * input.lift : input.lift < 0 ? 0.3 : 0.55;
+    this.throttle = follow(this.throttle, work, 8, dt);
+    this.pitch = follow(this.pitch, standing ? 0 : -0.25 * input.drive, 4, dt);
+    this.bank = follow(this.bank, standing ? 0 : 0.2 * input.side + 0.15 * input.turn, 4, dt);
     return met.some((a) => Math.abs(a) !== 2) ? 'blocked' : 'moving';
   }
 }

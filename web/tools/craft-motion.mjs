@@ -2,10 +2,11 @@
 // (docs/adr/0009-layers-and-owners.md: save(), load(); sim/craft/core-state.ts): each field it holds stirred to a
 // value of its own, a client's copy loaded from save() (structured-cloned) holds the same but for what core-state.ts
 // lists as not on the wire, draws and stands where the core does, and save() shares no object with the core.
+// The jetpack's core worn: up onto a roof, its charge's seconds of thrust and on its feet back, empty or unlit falling.
 // Run from web/ with node tools/craft-motion.mjs.
 import { load } from './real-city.mjs';
 import { imp } from './lib.mjs';
-console.log('PLAN 51');
+console.log('PLAN 62');
 
 const { makeWorld, fetchedCollision } = await imp('checks/world.ts');
 const { craftWorld, CRAFT_RADIUS, SPAWN_HEIGHT } = await load('sim/craft/craft-collision.ts');
@@ -17,7 +18,9 @@ const { meta } = await makeWorld({
   surface: (_x, z) => z < 40 ? 'water' : 'road',
   // (the wall; in the hovercraft's lane at x 30: a voxel of kerb under its right side only, then a step two voxels high)
   boxes: [{ x0: 8, x1: 108, z0: 90, z1: 92, y0: 6, y1: 19, mat: 'wall' },
-    { x0: 31, x1: 33, z0: 54, z1: 55, y0: 6, y1: 7, mat: 'wall' }, { x0: 20, x1: 40, z0: 66, z1: 72, y0: 6, y1: 8, mat: 'wall' }],
+    { x0: 31, x1: 33, z0: 54, z1: 55, y0: 6, y1: 7, mat: 'wall' }, { x0: 20, x1: 40, z0: 66, z1: 72, y0: 6, y1: 8, mat: 'wall' },
+    // (the jetpack's tower, 14 m over the road)
+    { x0: 100, x1: 116, z0: 50, z1: 70, y0: 6, y1: 20, mat: 'wall' }],
 });
 
 const out = [];
@@ -149,6 +152,73 @@ check('paraglider touches down on dry ground', run(glider, 20, { drive: -1 }) ==
   Math.abs(glider.motion.p.y - 6.45) < 0.3);
 glider.motion.reset({ x: 64, y: 8, z: 30 }, Math.PI, 8);
 check('paraglider reports a water landing', run(glider, 4, { drive: -1 }) === 'splash');
+
+// the jetpack as the host steps it (its core: the charge with the motion), worn: input never the core's own neutral
+{
+  const { makeCore } = await load('sim/crafts/index.ts'), { DEFAULT_TUNING } = await load('sim/tuning.ts');
+  const { LEVELS } = await load('sim/tank.ts');
+  const col = fetchedCollision(meta, { radius: CRAFT_RADIUS.jetpack });
+  for (let i = 0; i < 1000 && !col.surface(108, 60); i++) {
+    col.prefetch({ x: 100, y: 0, z: 60 }, { x: 0, y: 0, z: 0 });
+    await new Promise((done) => setTimeout(done, 5));
+  }
+  const core = makeCore('jetpack', DEFAULT_TUNING.crafts), m = core.motion, tank = core.tank, J = law('jetpack');
+  const FOOT = 6 + SPAWN_HEIGHT.jetpack, ROOF = 20 + SPAWN_HEIGHT.jetpack;
+  // steps while until() is false, at most `seconds`; the seconds it took
+  const wear = (seconds, input = {}, until = () => false) => {
+    let n = 0;
+    for (; n < Math.round(seconds / dt) && !until(); n++) core.step({ ...neutral, ...input }, dt, col);
+    return n * dt;
+  };
+  core.reset({ x: 94, y: FOOT, z: 60, h: Math.PI / 2 });
+  wear(0.5);
+  check(`jetpack stands on the road (y ${m.p.y.toFixed(2)})`, m.grounded && Math.abs(m.p.y - FOOT) < 0.05);
+  // up beside the tower, across onto its roof holding the height, down onto it
+  wear(3, { lift: 1 });
+  const up = m.p.y;
+  wear(1.5, { drive: 1 });
+  const held = m.p.y;
+  wear(6, { lift: -1 }, () => m.grounded);
+  check(`jetpack thrust lifts onto a roof 14 m up (up to ${up.toFixed(1)} in 3 s, across at ${held.toFixed(1)}, stands at x ${m.p.x.toFixed(1)}, y ${m.p.y.toFixed(2)}; charge left ${(tank.share * 100).toFixed(0)} %)`,
+    up > 20 && held > 20 && m.grounded && m.p.x > 101 && m.p.x < 115 && Math.abs(m.p.y - ROOF) < 0.05 && tank.power);
+  const roofed = wear(5, {}, () => tank.level >= LEVELS);
+  check(`jetpack charge comes back standing on the roof (full after ${roofed.toFixed(2)} s)`, tank.level >= LEVELS && roofed < 4.2);
+  const full = tank.level;
+  wear(6, { drive: 1 }, () => m.grounded && m.p.y < FOOT + 0.05);
+  check(`jetpack walked off the roof unlit falls, not held up there (at y ${m.p.y.toFixed(2)}, x ${m.p.x.toFixed(1)}; charge burnt ${full - tank.level})`,
+    m.grounded && Math.abs(m.p.y - FOOT) < 0.05 && m.p.x > 116 && tank.level === full);
+  // full thrust from the road: the charge's seconds, then a fall
+  core.reset({ x: 64, y: FOOT, z: 60, h: 0 });
+  tank.level = LEVELS;
+  const lasted = wear(12, { lift: 1 }, () => !tank.power), top = m.p.y;
+  check(`jetpack charge empties in about 8 s of full thrust (${lasted.toFixed(2)} s, ${top.toFixed(0)} m up)`, lasted > 7.8 && lasted < 8.2);
+  let fastest = 0;
+  const fell = wear(10, { lift: 1 }, () => (fastest = Math.max(fastest, -m.velocity.y), m.grounded));
+  check(`jetpack empty falls, thrust held (to the road in ${fell.toFixed(2)} s, down at ${fastest.toFixed(0)} m/s at the last; the walker's gravity ${J.gravity})`,
+    m.grounded && Math.abs(m.p.y - FOOT) < 0.05 && fastest > 25 && fell < Math.sqrt(2 * top / J.gravity) + 1);
+  const x0 = m.p.z;
+  const back = wear(5, { drive: 1 }, () => tank.level >= LEVELS);
+  check(`jetpack empty still walks, and the charge comes back on its feet in about 4 s (full after ${back.toFixed(2)} s, ${(m.p.z - x0).toFixed(1)} m walked)`,
+    tank.level >= LEVELS && back > 3.8 && back < 4.2 && m.p.z - x0 > 0.8 * J.walk * back);
+  // held in the air with the stick let go, it holds the height and burns the hold's share
+  core.reset({ x: 64, y: FOOT, z: 60, h: 0 });
+  tank.level = LEVELS;
+  wear(1, { lift: 1 });
+  wear(1);
+  const hy = m.p.y, before = tank.level;
+  wear(2);
+  check(`jetpack holds the height with the stick let go (${(m.p.y - hy).toFixed(2)} m in 2 s), on less than full thrust's charge`,
+    Math.abs(m.p.y - hy) < 0.1 && before - tank.level < 2 * LEVELS / 8 && before - tank.level > 0);
+  // not worn (the core's own input): no thrust, it drops
+  core.reset({ x: 64, y: FOOT + 10, z: 60, h: 0 });
+  for (let i = 0; i < 240 && !m.grounded; i++) core.step(core.neutral, dt, col);
+  check('jetpack left in the air with no one in it falls to the ground', m.grounded && Math.abs(m.p.y - FOOT) < 0.05);
+  // on foot, over the kerb a voxel high: stepped up, not stopped
+  core.reset({ x: 32, y: FOOT, z: 50, h: 0 });
+  let topY = 0;
+  wear(2, { drive: 1 }, () => (topY = Math.max(topY, m.p.y), false));
+  check(`jetpack walks up a kerb a voxel high (over it to z ${m.p.z.toFixed(1)}, up to y ${topY.toFixed(2)})`, m.p.z > 56 && topY > FOOT + 0.9);
+}
 
 // the wire state: each craft type
 const { CRAFT_TYPES, makeCore } = await load('sim/crafts/index.ts');

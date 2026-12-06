@@ -34,4 +34,4 @@ for (let bz = 0; bz < nz; bz++) for (let bx = 0; bx < nx; bx++) {
 }
 fs.writeFileSync(out, JSON.stringify({ buildId: meta.world.buildId, finder: FINDER_VERSION, stands }));
 const n = (k) => stands.filter((s) => (k === 'car' ? s.c : s.t === k)).length;
-console.log(`stands: ${stands.length} over ${nx * nz} blocks (${['car', 'helicopter', 'boat', 'hovercraft', 'floatplane', 'fighter', 'paraglider', 'gyroplane', 'jet', 'bomberPlane'].map((k) => `${n(k)} ${k}`).join(', ')}) in ${((performance.now() - t0) / 1000).toFixed(1)} s -> ${out}`);
+console.log(`stands: ${stands.length} over ${nx * nz} blocks (${['car', 'helicopter', 'boat', 'hovercraft', 'floatplane', 'fighter', 'paraglider', 'jetpack', 'gyroplane', 'jet', 'bomberPlane'].map((k) => `${n(k)} ${k}`).join(', ')}) in ${((performance.now() - t0) / 1000).toFixed(1)} s -> ${out}`);

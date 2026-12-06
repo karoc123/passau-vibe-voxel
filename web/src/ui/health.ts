@@ -1,5 +1,5 @@
 import type { CraftType } from '../sim/contract/ids';
-import { CRAFT_TYPES } from '../sim/crafts';
+import { CRAFT_TYPES, craftOf } from '../sim/crafts';
 import { el } from '../util';
 import { craftShow } from '../view/crafts';
 
@@ -15,11 +15,16 @@ const ICONS = {
   helicopter: '<path d="M1.5 3h11.5v1H7.8v1.5h.9c1.6 0 2.9.9 3.4 2.2H15v1h-2.8c-.2 1.5-1.6 2.8-3.5 2.8H6c-1.7 0-3-1.3-3-3 0-1.6 1.2-2.8 2.8-3h.9V4H1.5zM4 13h7.5v1H4z"/>',
   gun: '<path d="M2 13.5h8v1.5H2zM5 13.5l1.2-4h2.4l1.2 4zM6.3 9.5l7.4-6.3.8.9-6.6 6.5z"/><path d="M7.2 9.5l7.3-4.4.5 1-6.9 4.3z"/>',
   heat: '<path d="M6.5 2.2a1.5 1.5 0 0 1 3 0v6.6a3.2 3.2 0 1 1-3 0zm1 1V9.4l-.4.2a2.2 2.2 0 1 0 1.8 0l-.4-.2V3.2z"/><circle cx="8" cy="11.6" r="1.4"/><path d="M11 3h3v1h-3zM11 5.5h2v1h-2z"/>',
+  pack: '<path d="M4 3.5c0-.8.7-1.5 1.5-1.5h5c.8 0 1.5.7 1.5 1.5V11H4zM6 1h4v1H6zM4.5 11.5h2.6l-.4 1.5H4.9zM8.9 11.5h2.6l-.4 1.5H9.3z"/><path d="M5.2 13.6h1.4l-.7 2zM9.4 13.6h1.4l-.7 2z"/>',
+  charge: '<path d="M9.6 1 3.5 9h3.6L5.8 15l6.7-8.6H8.7z"/>',
   fuel: '<path d="M3 2h5.2c.6 0 1 .4 1 1v3h1c.8 0 1.4.6 1.4 1.4v3.8a.7.7 0 0 0 1.4 0V6.3l-1.6-1.6.8-.8 1.9 1.9v5.4a1.8 1.8 0 0 1-3.6 0V7.4c0-.2-.1-.3-.3-.3h-1V14H2V3c0-.6.4-1 1-1zm.6 1.6v3h4v-3z"/>',
 } as const;
 type Icon = keyof typeof ICONS;
 // the vehicle's bar: the icon of what kind it is (a craft's says, a car's is the car)
-const vehicleIcon = (type: string): Icon => (CRAFT_TYPES as readonly string[]).includes(type) ? craftShow(type as CraftType).icon : 'car';
+const isCraft = (type: string): type is CraftType => (CRAFT_TYPES as readonly string[]).includes(type);
+const vehicleIcon = (type: string): Icon => isCraft(type) ? craftShow(type).icon : 'car';
+// a tank that fills by itself at rest (the jetpack's) is a charge, not fuel
+const charged = (type: string) => isCraft(type) && !!craftOf(type).tuning.tank?.refill;
 
 /** the player's own health and the vehicle's they are in, small, over the weapon slots, at a gun that runs hot its
  * heat; a hit to either flashes the crash tint (hit() is how hard, 0..1, for the camera's shake) */
@@ -71,6 +76,7 @@ export function makeHealthHud() {
         lastKey = vehicle?.key ?? '';
         last[1] = b;
         if (vehicle) mark(it, vehicleIcon(vehicle.type), vehicle.type[0].toUpperCase() + vehicle.type.slice(1));
+        if (vehicle && charged(vehicle.type)) mark(fuel, 'charge', 'Charge'); else mark(fuel, 'fuel', 'Fuel');
       }
       it.r.hidden = !vehicle;
       box.classList.toggle('down', !!own && own.hp === 0);

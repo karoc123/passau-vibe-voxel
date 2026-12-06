@@ -11,6 +11,8 @@ export const FIGURE_TOP = 1.85 * FIGURE_SCALE;
 export const EYE = 1.7 * FIGURE_SCALE;
 /** a chest's height over the feet: what an NPC looks and aims at */
 export const CHEST = 1.2 * FIGURE_SCALE;
+/** the hips over the soles (m): a standing figure's (the figure's drawn legs, view/figure-frame.ts HIP, scaled) */
+export const HIPS_UP = 0.85 * FIGURE_SCALE;
 /** the body's half width (m): the walker's circle among the solids, a shot's box */
 export const BODY_R = 0.3 * FIGURE_SCALE;
 /** the body's height (m) as the walker meets a ceiling and as a shot meets it */
