@@ -15,25 +15,12 @@ Every number sits in its tuning file: tuning happens there and nowhere else.
 
 ## Round frame: what is still open
 
-The lobby, countdown, scattered drop, clock, win, loss and reset stand (owner Q76–Q81). Still to come:
+The round frame, the fire mission in phases and the quest tracker stand (milestone 1). Still to come:
 - Recovery: past the revive window the player drops in again without equipment; what they carried lies scattered
   where they fell (owner Q80).
-- Loss when both fire engines are lost (with the fire mission).
-- A quest tracker on the right (WoW-like) in place of the one line at the top. No radio, no briefing.
 - The difficulty is chosen and shown but changes nothing yet (with the recipes).
-
-## The fire mission (the first content)
-
-1. Drop and loot.
-2. Fire at the Kapfinger-Turm by the ZOB: 5–8 fire points, no spread, light enemies at the fire. Two fire engines at
-   fixed sites whose routes to the fire run on wide main roads, not through old-town alleys, and differ from
-   each other. Fire points within the roof cannon's reach from the street.
-3. Peak 1: the cannon's noise draws enemies to the fire.
-4. Fire out: a pause with a supply drop. The extraction zone appears at a fixed open place fit for a helicopter
-   (a recipe may later choose among several).
-5. Finale: the helicopter needs 60 s; the team holds the zone.
-
-The round clock starts at about 20 minutes; tuned in play.
+- The fire mission's numbers (its 25 minutes, the 2 minutes to gear up, the enemies at each phase) are tuned in play.
+  The finale's helicopter is not drawn: the 60 s count while one of the team is in the zone, then everyone must be in.
 
 ## Difficulty
 
@@ -42,10 +29,9 @@ recipe sums to the target. The lobby's level shifts the target.
 
 ## Milestones (each ends playable)
 
-1. **Phases and quest tracker**: the fire mission as data, fixed enemies at the fire, no game master yet.
-2. **Game master**: situation picture, stress measure, enemy waves, scaling with player count, pauses with a
+1. **Game master**: situation picture, stress measure, enemy waves, scaling with player count, pauses with a
    supply drop. A headless bot-round gate checks the curve's shape (build-up, peak, pause), not exact numbers.
-3. **Recipes and difficulty**: toolbox per round, target score, the lobby's level.
+2. **Recipes and difficulty**: toolbox per round, target score, the lobby's level.
 
 ## Toolbox for later missions
 

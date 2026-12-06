@@ -115,6 +115,12 @@ The words the owner and the code use for the same thing. One name per thing; use
   tick **ready** and choose mission and difficulty), the **countdown**, the **drop** (each player put on foot at a spot
   of their own; a **late joiner** near the team), the clock, the **result** (won or lost), then the world **reset**
   whole. Not "match", "game" or "session" (a session is a player's link to the host).
+- **Mission**: what a round is about, as data: its ground (drop, extraction zone, clock) and its **phases** in order,
+  each with what entering it does, what ends it and what loses the round meanwhile, in a small fixed vocabulary. Not
+  "level", "scenario" or "quest". A phase is not a round's lobby/live/result (those are the round's **states** in
+  speech, `phase` in the code's round state).
+- **Quest tracker**: the round's box on the right of the screen: the mission, its clock and the lines of the phase
+  under way (a count, a phase's clock, how far its place is; ticked when done). Not "HUD line", "objectives panel".
 - **Fire**: a point that burns, flames and smoke, harming whoever stands in it; lit by a host control (in the sandbox
   from the menu's Debug), and every wreck burns. The fire engine's water cannon puts one out in a few seconds; it does
   not spread, and so do the hose and the fire extinguisher. Not "blaze"; to **light** one (the control's name: "fire"

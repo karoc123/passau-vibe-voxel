@@ -41,7 +41,7 @@ expensive.
 
 ## The gamemaster (owner)
 
-- The gamemaster through the controls: `gamemaster.md` (the round frame is in, `sim/round.ts`; next the fire mission).
+- The gamemaster through the controls: `gamemaster.md` (the round and the fire mission in phases are in; next the game master itself).
 
 ## Now: the server (ADR 0041)
 

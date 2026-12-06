@@ -67,6 +67,7 @@ import { HOSE, hoseEnd } from './hose';
 import { crateLoad, DROPPED, Loot } from './loot';
 import { ZoneWatch } from './zone';
 import { Round, type RoundAct } from './round';
+import type { MissionDo } from './mission';
 import { Fires, inFire } from './fires';
 import { AirStrikes, BOMB, BOMBER_BOMB } from './air-strike';
 import { SupplyDrops } from './supply-drop';
@@ -242,6 +243,9 @@ export class WorldSim {
   readonly zone = new ZoneWatch();
   /** the round (sim/round.ts) */
   readonly round = new Round();
+  // the mission's own: what its phases do not yet done (tried again each tick), its fires (ids) and how many were lit,
+  // its fire engines (car ids; held, never dropped while the round lasts)
+  private readonly quest = { due: [] as MissionDo[], fires: [] as number[], lit: 0, engines: [] as number[] };
   /** the players held for their coming back (SimServer.disconnect, held): not there for the round */
   readonly away = new Set<PlayerId>();
   /** the fires burning (sim/fires.ts) */
@@ -673,7 +677,8 @@ export class WorldSim {
     }
     for (const z of this.zone.update(this.whereInWorld())) fresh.push({ tick: t0 + 1, kind: 'zone', ...z });
     const present = [...this.players.keys()].filter((p) => !this.away.has(p));
-    for (const a of this.round.update({ tick: t0 + 1, present, inside: this.zone.inside, down: (p) => this.lives.down.has(p) })) this.roundAct(a, fresh, t0 + 1);
+    if (this.quest.due.length) this.quest.due = this.quest.due.filter((d) => !this.missionDo(d));
+    for (const a of this.round.update({ tick: t0 + 1, present, inside: this.zone.inside, down: (p) => this.lives.down.has(p), ...this.questSees() })) this.roundAct(a, fresh, t0 + 1);
     if (this.transmitter.t) this.transmitter.update(this.clock, STEP, this.whereInWorld(), (at, r) => this.foes.lure(at, r, this.clock));
     for (const [player, P] of this.players) {
       if (P.seat?.role !== 'driver') continue;
@@ -1373,6 +1378,8 @@ export class WorldSim {
     const at: { x: number; z: number }[] = [];
     for (const P of this.players.values()) if (P.walk && P.seat?.role === 'walker') at.push(P.walk.pose);
     for (const n of this.npcs.all.values()) at.push(n.pose);
+    // (round the fires too: the roof cannon's stream, from a seat, must stop at the wall a fire burns on)
+    for (const f of this.fires.all.values()) at.push(f);
     // (where each projectile is now: a bomb carried on by its plane lands far from where it left)
     for (const f of this.flying) at.push(f.p.rest ? f.p.at : flight(f.p.at, f.p.v, f.t));
     if (this.spawners) at.push(...this.spawners.awake());
@@ -1759,6 +1766,7 @@ export class WorldSim {
       if (P.follow?.kind === 'car' || P.follow?.kind === 'person') held[P.follow.kind].add(P.follow.id);
       if (P.seat?.role === 'passenger' && P.seat.entity.kind === 'car') held.car.add(P.seat.entity.id);
     }
+    for (const id of this.quest.engines) held.car.add(id);
   }
 
   // ------------------------------------------------------------------ health (sim/health.ts)
@@ -2073,7 +2081,57 @@ export class WorldSim {
       const team = this.round.state.team, mates = [...this.whereInWorld()].filter(([q]) => q !== a.player && team.includes(q) && !this.away.has(q)).map(([, at]) => at);
       const by = mates.length ? mates[Math.floor(this.rnd() * mates.length)] : M.drop;
       drop(a.player, this.dropSpot(by, LATE_NEAR, 0, []));
+    } else if (a.kind === 'do') {
+      // (enemies spot by spot: one spot's ground loaded puts its own)
+      const d = a.act;
+      if (d.kind === 'enemies') this.quest.due.push(...d.at.map((at) => ({ ...d, at: [at] })));
+      else this.quest.due.push(d);
     } else this.resetWorld();
+  }
+
+  // a mission's phase's act carried out (true), or not yet (false: tried again next tick)
+  private missionDo(d: MissionDo): boolean {
+    const Q = this.quest, T = this.traffic, loaded = (x: number, z: number) => !!this.npcs.world?.waterColumn(x, z);
+    switch (d.kind) {
+      case 'zone': this.zone.zone = this.round.mission.zone; return true;
+      case 'fires':
+        // (one not lit, MOST burning already, not counted: it would count as put out)
+        for (const at of d.at) { const f = this.fires.light(at); if (f) { Q.fires.push(f.id); Q.lit++; } }
+        return true;
+      case 'engines': {
+        for (const at of d.at.slice(Q.engines.length)) {
+          const c = T.parkAgain({ len: VEHICLES.fireEngine.len, bus: false, vt: 'fireEngine', col: VEHICLES.fireEngine.paint! }, { ...at, pitch: 0, roll: 0 });
+          if (!c) return false;
+          Q.engines.push(c.id);
+        }
+        return true;
+      }
+      case 'enemies': {
+        const { x, z } = d.at[0];
+        if (!loaded(x, z)) return false;
+        for (let i = 0; i < d.count; i++) {
+          const a = this.rnd() * Math.PI * 2, r = i ? 1.5 + this.rnd() * 3 : 0, ex = x + Math.sin(a) * r, ez = z + Math.cos(a) * r;
+          this.addEnemy({ x: ex, y: this.ground?.support(ex, ez, ABOVE_ROOFS) ?? 0, z: ez }, d.enemy);
+        }
+        return true;
+      }
+      case 'lure': {
+        const { x, z } = d.at;
+        this.foes.lure({ x, y: this.ground?.support(x, z, ABOVE_ROOFS) ?? 0, z }, d.r, this.clock, this.clock + d.s);
+        return true;
+      }
+      case 'supplyDrop': return loaded(d.at.x, d.at.z) && this.controls.supplyDrop(d.at.x, d.at.z);
+    }
+  }
+
+  // what the round sees of the mission's own things (RoundSees)
+  private questSees() {
+    const Q = this.quest, burning = Q.fires.filter((id) => this.fires.all.has(id));
+    const whole = Q.engines.filter((id) => !this.wrecked({ kind: 'car', id })).map((id) => this.carById(id)?.detachedPose).filter((p) => !!p);
+    return {
+      fires: { lit: Q.lit, burning: burning.length, sprayed: burning.length < Q.lit || burning.some((id) => this.fires.all.get(id)!.wet > 0) },
+      engines: { put: Q.engines.length, whole },
+    };
   }
 
   // a spot on a footway within spread m of c, at least apart m from those taken (or, none left so far apart, the
@@ -2117,6 +2175,7 @@ export class WorldSim {
     this.poison.cloud = null;
     this.transmitter.put(null);
     this.zone.zone = null;
+    Object.assign(this.quest, { due: [], fires: [], lit: 0, engines: [] });
     this.loot.reset();
     if (worldModel()) dropAll();
     this.flying = [];

@@ -3,7 +3,7 @@
 import type { PlayerId } from './ids';
 
 /** the missions to choose from in the lobby, by id: what the tracker calls each */
-export const MISSIONS = { extract: 'Reach the extraction zone' } as const;
+export const MISSIONS = { extract: 'Reach the extraction zone', fire: 'Fire at the Kapfinger-Turm' } as const;
 export type MissionId = keyof typeof MISSIONS;
 
 /** the lobby's difficulty levels, easiest first (chosen and shown; what they change comes with the recipes) */
@@ -19,7 +19,10 @@ export const COUNTDOWN_S = 10;
  *   ready       the players ticked ready (lobby, countdown)
  *   team        the players there (lobby, countdown; the order they came in) or in the round (live, result)
  *   ends        the host's tick the countdown, the round or the result ends at (lobby: 0)
- *   won, why    the result's: extracted (everyone in the zone), time (the clock ran out), down (everyone down at once) */
+ *   step        the mission's phase under way (live, result; else 0)
+ *   goals       the quest tracker's lines for that phase (lobby, countdown: none)
+ *   won, why    the result's: extracted (the last phase done: everyone in the zone), time (the clock ran out), down
+ *               (everyone down at once), engines (every fire engine of the mission wrecked or gone) */
 export interface RoundState {
   phase: 'lobby' | 'countdown' | 'live' | 'result';
   mission: MissionId;
@@ -27,9 +30,15 @@ export interface RoundState {
   ready: readonly PlayerId[];
   team: readonly PlayerId[];
   ends: number;
+  step: number;
+  goals: readonly Goal[];
   won?: boolean;
-  why?: 'extracted' | 'time' | 'down';
+  why?: 'extracted' | 'time' | 'down' | 'engines';
 }
+
+/** a line of the quest tracker: its words; a count (n of of); s left on its clock; done; the places it points at
+ * (the map's marks; the tracker gives the distance to the nearest) */
+export interface Goal { text: string; n?: number; of?: number; left?: number; done?: boolean; at?: readonly { x: number; z: number }[] }
 
 /** a player's word to the lobby (the round command): ticked ready or not, another mission or difficulty (a change
  * clears every tick); taken in the lobby and the countdown only */

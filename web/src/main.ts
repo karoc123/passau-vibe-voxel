@@ -143,8 +143,8 @@ const menu = makeMenu(prefs, {
   toOrbit: () => nav.flyUp(),
   changed: (p) => sim?.setName(p.name),
 });
-// the round (ui/round.ts): its lobby the game's first tab (Play has no room left on a small screen), the line at the
-// top of the screen
+// the round (ui/round.ts): its lobby the game's first tab (Play has no room left on a small screen), the quest
+// tracker on the right
 const roundBlock = menu.section('Round'), round = makeRound(roundBlock.box, roundBlock.mark, () => sim, () => nav.mapPose());
 // the vehicles of the sandbox: each craft's tiles (nav/mode-panel.ts), in a tab of the menu
 const offer = makeGarage(menu.section('Vehicles', 'sandbox').box, () => menu.close());
@@ -529,10 +529,11 @@ async function boot() {
     put: (x: number, z: number) => sim?.send({ kind: 'flag', x, z }),
     label: playerLabel,
   };
-  const mapView = new MapData(meta), marks = { pose: nav.mapPose, waypoint, others: otherPlayers, zone: () => sim?.held('zone') ?? null, flags };
+  const mapView = new MapData(meta), marks = { pose: nav.mapPose, waypoint, others: otherPlayers, zone: () => sim?.held('zone') ?? null, goals: () => round.marks(), flags };
   const full = fullmap = new FullMap(mapView, marks);
   minimap = new Minimap(mapView, marks, () => full.open());
   hook('__map', { minimap, full, waypoint, labels, zone: () => zoneView });
+  hook('__round', round);
   bar.search.setItems(goTo.searchItems(meta));
   fetchJson<{ places: Place[] }>(dataUrl(CLIENT_FILES.places)).then(({ places }) => {
     bar.search.setItems(goTo.searchItems(meta, places));
@@ -802,7 +803,9 @@ renderer.setAnimationLoop(frameLoop({
     crouchButton.show(true, nav.crouching);
     help.update(now);
     feelHealth(now);
-    round.update();
+    // (under the bar and the minimap where they are in its column)
+    barRect ??= bar.rect;
+    round.update([{ x0: barRect.left, x1: barRect.right, y1: barRect.bottom }, ...(minimap?.shown ? minimap.rects : [])]);
     showIncoming(now);
     boardButton.set((key) => boarding.label(key));
     seatButton.show(boarding.seatLabel());
@@ -918,7 +921,7 @@ function drawOverlays(now: number) {
   const tu0 = performance.now();
   minimap?.update(now, barRect.bottom);
   fullmap?.update(now);
-  labels?.update(camera, world, barRect, [...help.rects, ...perf.rects, ...(minimap?.rects ?? [])]);
+  labels?.update(camera, world, barRect, [...help.rects, ...perf.rects, ...round.rects, ...(minimap?.rects ?? [])]);
   nameTags.update(camera, life?.group.visible ? otherPlayers() : [], world);
   uiMs = performance.now() - tu0;
   perf.frame(now, document.hidden, renderer.info.render.triangles);

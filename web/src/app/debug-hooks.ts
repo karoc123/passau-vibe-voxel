@@ -14,6 +14,7 @@ import type { FireView } from '../view/fire-view';
 import type { Prefs } from '../ui/menu';
 import type { NameTags } from '../ui/name-tags';
 import type { makeIncomingHud } from '../ui/incoming';
+import type { makeRound } from '../ui/round';
 
 export interface DebugHooks {
   // the city is shown (shoot.mjs waits for it)
@@ -31,6 +32,8 @@ export interface DebugHooks {
   __crafts: PlayerCraft[];
   // the maps, the waypoint and the zone's wall in the world (tools/maps.mjs)
   __map: { minimap: Minimap; full: FullMap; waypoint: Waypoint; labels: Labels | null; zone: () => ZoneView | null };
+  // the round's tracker (a synthetic round pinned: tools/layout.mjs)
+  __round: ReturnType<typeof makeRound>;
   // the fires drawn (tools/volley.mjs times them)
   __fires: FireView;
   // the Esc menu, the player's settings, the frames shown, the names over the others (tools/menu.mjs)
