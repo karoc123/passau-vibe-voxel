@@ -12,6 +12,14 @@
       {"file": "20230212 St. Paul Passau 01.jpg", "view": "e"}
     ]
   },
+  "gertraud": {
+    "views": {"top": {"az": 300, "el": 10}, "ped": [300]},
+    "photos": [
+      {"file": "Passau, die Kirche St. Gertraud.jpg", "view": "e"},
+      {"file": "St. Gertraud und Mariahilf.jpg", "view": "top"},
+      {"file": "Passau, Inn, Schaiblingsturm und Kirche St. Gertraud.jpg", "view": "ped"}
+    ]
+  },
   "michael": {
     "views": {"top": {"az": 15, "el": 28}, "ped": [255, 200]},
     "photos": [
