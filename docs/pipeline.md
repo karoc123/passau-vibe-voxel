@@ -193,7 +193,8 @@ save the whole volume (`data/cache/final_vol.npy`, for `traffic.py` run alone).
   materials and parts: the Dom (`passau.py`), Veste Oberhaus and Veste Niederhaus (`veste.py`), the Ingling, Kachlet
   and Hals dams (`dams.py`; the Kachlet's locks are their chambers' water overrides), Passau Hbf, the ZOB and the
   Schanzl (`station.py`), the university campus and Nikolakloster (`campus.py`), Mariahilf with its covered
-  Wallfahrtsstiege, walkable as an underpass is (`mariahilf.py`), St. Paul in the Altstadt (`stpaul.py`), St. Michael by the Inn (`michael.py`), the hill's
+  Wallfahrtsstiege, walkable as an underpass is (`mariahilf.py`), St. Paul in the Altstadt (`stpaul.py`), St. Michael by the Inn (`michael.py`), the Altes Rathaus tower
+  (`rathaus.py`), the hill's
   walls as stone curtain walls and the Poststeg footbridge. Each module names the Wikimedia Commons photographs it
   followed (`docs/SOURCES.md` lists their authors and licences); Street View is never used.
 - **Airfields** (`scripts/airfields.py`): four strips inland, which no open data holds, levelled into the terrain

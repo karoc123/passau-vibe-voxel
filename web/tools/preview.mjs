@@ -5,8 +5,8 @@
 //
 // NAME: a set piece (scripts/passau.py SET_PIECES: stpaul, dom, oberhaus, mariahilf, ...). scripts/preview.py builds
 // it again alone over the volume as the set pieces find it (cached; --fresh takes that again, about a minute: after a
-// change to anything before the set pieces) and hands its level-1 columns over; this page takes them in place of the shipped
-// nodes' (as edits of the page's world model, world/model.ts) and shoots the piece from the north, east, south and west, from
+// change to anything before the set pieces) and hands its level-1 node files over; this page and its meshers load them in
+// place of the shipped ones (served by the page's route) and shoots the piece from the north, east, south and west, from
 // above at the bearing of its photographs, and at eye height from the street (scripts/preview_photos.json: the views
 // and the Commons files per piece). The photographs come from Wikimedia Commons once (data/cache/photos/, never
 // committed) with their author and licence. Writes DIR (default data/cache/preview/NAME/): sheet.png (each render
@@ -115,6 +115,18 @@ try {
   const m = 180, [r0, r1, c0, c1] = cols.box;
   const q = new URLSearchParams({ play: '', ui: '0', autores: '0', weather: 'clear', date: '7-15', hour: '13',
     cam: [...proj(p0), ...proj(t0_)].map((v) => v.toFixed(1)).join(','), crop: [c0 - m + ox, r0 - m + oz, c1 + m + ox, r1 + m + oz].join(',') });
+  // the set piece's node files in place of the shipped ones, for the page and its meshers alike (each loads its
+  // nodes' files; the page's world model is a mirror only its log writes)
+  const files = new Map();
+  for (const n of cols.nodes) for (const [s, f] of [['1', n.base], ['1f', n.foliage]]) if (f) files.set(`${s}/${n.tx}_${n.ty}`, Buffer.from(f, 'base64'));
+  let served = 0;
+  await page.context().route(/\/tiles\/(1f?)\/(\d+_\d+)\.bin(\?.*)?$/, (route) => {
+    const [, s, k] = route.request().url().match(/\/tiles\/(1f?)\/(\d+_\d+)\.bin/);
+    const body = files.get(`${s}/${k}`);
+    if (!body) return route.fallback();
+    served++;
+    return route.fulfill({ status: 200, contentType: 'application/octet-stream', body });
+  });
   await page.goto(`${url}?${q}`, { waitUntil: 'commit' });
   const settle = () => settled(page);
   await settle();
@@ -124,15 +136,7 @@ try {
     // (the map's camera kept over what is under it, never looking up, landing near the street: not for the eye's view)
     T.nav.clamp = () => {}; T.controls.maxPolarAngle = Math.PI; T.controls.minDistance = 0;
   });
-  // the set piece's columns in place of the shipped nodes'
-  await page.evaluate((nodes) => {
-    const b = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
-    const u16 = (s) => new Uint16Array(b(s).buffer);
-    const cols = (c) => c && { counts: u16(c.counts), runs: u16(c.runs), ground: b(c.ground), ...(c.planes ? { planes: u16(c.planes) } : {}), ...(c.roofCaps !== undefined ? { roofCaps: u16(c.roofCaps) } : {}) };
-    window.__streamer.model.write([], nodes.map((n) => [n.tx, n.ty, { base: cols(n.base), foliage: cols(n.foliage) }]), null);
-  }, cols.nodes);
-  await settle();
-  console.log(`page ready in ${secs()} s`);
+  console.log(`page ready in ${secs()} s (${served} of the piece's ${files.size} node files served so far)`);
   const shots = {}, took = [];
   for (const [name, pos, target, fov] of vs) {
     await page.evaluate(([pos, target, fov]) => {
