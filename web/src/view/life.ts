@@ -16,7 +16,7 @@ import { placeOf, vehicleSeats } from '../sim/seats';
 import type { SeatPlace } from '../sim/seat-spec';
 import type { Car, Kind, Rideable } from '../sim/types';
 import type { Pose, RoadPose } from '../sim/contract/pose';
-import { VEHICLE_IDS, vehicleOf } from '../sim/vehicles';
+import { VEHICLE_IDS, VEHICLES, vehicleOf } from '../sim/vehicles';
 import type { StandsView } from './stands-view';
 import type { EntityRef, VehicleId } from '../sim/contract/ids';
 import type { CoachPose } from '../sim/coaches';
@@ -57,6 +57,8 @@ const LEAN_SAMPLE = 2, LEAN_MAX = 0.7, LEAN_S = 0.12;
 // a passer-by's bob: BOB m at each step, a step of a grown-up's stride shortened to the figure's (the sim's phase
 // counts a grown-up's steps)
 const BOB = 0.05 * S;
+// m a bicycle goes for a turn of its cranks (~80 a minute at 23 km/h)
+const CRANK_M = 4.8;
 const SEAT_EULER = new THREE.Euler(0, 0, 0, 'YXZ'), SEAT_BASIS = new THREE.Matrix4(), SEAT_LEFT = new THREE.Vector3();
 
 // a person (and their bike) fallen: where they are (their feet; thrown: their middle), which way they were shoved (unit
@@ -458,13 +460,31 @@ export class StreetLife {
       if (!this.drawnSeated(player)) return;
       const v = this.vehicleDrawn(kind, id), p = v && place(v.type);
       if (!v || !p) return;
-      out.push({ player, q: v.q, legs: p.legs, at: new THREE.Vector3(p.x, p.y - HIPS, p.z * v.along).applyQuaternion(v.q).add(v.pos) });
+      out.push({ player, q: v.q, legs: p.legs, at: new THREE.Vector3(p.x, p.y - HIPS, p.z * v.along).applyQuaternion(v.q).add(v.pos),
+        pedal: kind === 'car' && VEHICLES[v.type as VehicleId]?.build.pedal ? this.cranks(id, v.pos) : undefined });
     };
     for (const [kind, id, player, index] of C.passengers()) sit(kind, id, player, (type) => placeOf(vehicleSeats(kind, type), { role: 'passenger', index }));
     for (const [car, player] of C.drivers()) sit('car', car, player, (type) => placeOf(vehicleSeats('car', type), { role: 'driver', index: 0 }));
     for (const c of C.crafts()) if (c.pilot !== null) sit('craft', c.id, c.pilot, (type) => placeOf(vehicleSeats('craft', type), { role: 'pilot', index: 0 }));
     return out;
   }
+
+  // bicycle id's cranks (rad) drawn at pos: turned with the way it went since the frame before (CRANK_M a turn), kept
+  // while it is drawn
+  private cranks(id: number, pos: { x: number; z: number }) {
+    const c = this.crankOf.get(id);
+    if (!c || c.frame < this.frame - 1) {
+      if (this.crankOf.size > 64) for (const [k, o] of this.crankOf) if (o.frame < this.frame - 1) this.crankOf.delete(k);
+      this.crankOf.set(id, { x: pos.x, z: pos.z, a: 0, frame: this.frame });
+      return 0;
+    }
+    // (a jump of a few metres is a correction, not pedalling)
+    const d = Math.hypot(pos.x - c.x, pos.z - c.z);
+    if (d < 2) c.a = (c.a + d * 2 * Math.PI / CRANK_M) % (2 * Math.PI);
+    c.x = pos.x; c.z = pos.z; c.frame = this.frame;
+    return c.a;
+  }
+  private readonly crankOf = new Map<number, { x: number; z: number; a: number; frame: number }>();
 
   // a car or craft as drawn this frame: its look's origin and turn (a car after drawCars; the craft the player pilots
   // as its shell draws it, run ahead of the snapshots), its type, a car's stretch along (null: not drawn)
@@ -641,7 +661,12 @@ export class StreetLife {
 
   private listOf(kind: Kind): Rideable[] { return kind === 'car' ? this.traffic.roadVehicles() : kind === 'person' ? this.people : []; }
   private drawnOf(kind: Kind) { return kind === 'car' ? this.drawnCars : this.drawnPeople; }
-  private static label(o: Rideable) { return o.kind === 'car' ? (o.bus ? 'bus' : 'car') : 'person'; }
+  // (one sat astride is called by its name: "get on bicycle", not "get in car")
+  private static label(o: Rideable) {
+    if (o.kind !== 'car') return 'person';
+    const t = vehicleOf(o);
+    return t.build.bike ? t.name.toLowerCase() : o.bus ? 'bus' : 'car';
+  }
 
   /** where agent id of kind was drawn last (its pose, heading, pitch, roll; tools/), or undefined if it was not */
   drawn(kind: Kind, id: number): Readonly<RoadPose> | undefined { return this.drawnOf(kind).get(id); }

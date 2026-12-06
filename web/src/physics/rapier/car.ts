@@ -73,6 +73,8 @@ export class RapierCar {
   readonly frontAxle: number;
   readonly rearAxle: number;
   private readonly halfTrack: number;
+  // the wheels the engine drives (a pedalled one's power is shared by them)
+  private readonly driven: number;
   private readonly wedges: Wedge[] = [];
   private readonly shape: RAPIER.Shape;
   private prevV = { x: 0, y: 0, z: 0 };
@@ -100,6 +102,7 @@ export class RapierCar {
     this.rearAxle = Math.min(...zs);
     this.base = this.frontAxle - this.rearAxle;
     this.halfTrack = Math.max(...build.wheels.map((w) => Math.abs(w.x)));
+    this.driven = Math.max(1, build.wheels.filter((w) => !w.front).length);
     this.shape = this.chassis.shape;
   }
 
@@ -130,6 +133,8 @@ export class RapierCar {
     let engine = 0, brake = 0;
     const B = this.build, BRAKE = B.brake;
     if (input.gas > 0) engine = v > -0.5 ? input.gas * B.engine * (v < B.top ? 1 : 0) : 0;
+    // (pedalled: the rider's power over the speed, shared by the driven wheels)
+    if (B.pedal && engine > 0) engine = Math.min(engine, input.gas * B.pedal.power * B.mass / (this.driven * Math.max(0.5, v)));
     if (input.brake > 0) {
       // (no power: no reverse either, so the pedal holds it even creeping down a slope)
       if (v > 0.8 || !this.tank.power) brake = input.brake * BRAKE;
@@ -143,7 +148,7 @@ export class RapierCar {
       if (!input.handbrake && this.tank.power && T?.regen && speed > 0.5) regen = T.regen * Math.min(1, (speed - 0.5) / 4.5);
       // (with no power the engine is off: no engine braking, only the tyres' rolling, so it runs out long and a
       // gentle slope speeds it up)
-      brake = BRAKE * (this.tank.power ? 0.027 + regen : ROLLING);
+      brake = BRAKE * (this.tank.power && !B.pedal ? 0.027 + regen : ROLLING);
     }
     if (!this.tank.power) engine = 0;
     // (parked is the engine off)
@@ -181,9 +186,16 @@ export class RapierCar {
       const f = -downforce * this.body.mass() * 9.81 * Math.min(2, (v / 13.9) ** 2) * dt;
       this.body.applyImpulse({ x: up.x * f, y: up.y * f, z: up.z * f }, true);
     }
+    if (B.pedal) this.drag(lv, B.pedal.drag, dt);
     if (this.tuning.steps) this.stepAssist(input, dt);
     if (this.tuning.air && this.wheelsInContact() === 0) this.airAssist(dt);
     if (B.bike) this.bike(input, v, dt);
+  }
+
+  // a pedalled one's air drag: drag * v^2 (m/s^2) against its velocity v
+  private drag(v: { x: number; y: number; z: number }, k: number, dt: number) {
+    const s = Math.hypot(v.x, v.y, v.z), f = -k * s * this.build.mass * dt;
+    if (s > 0.1) this.body.applyImpulse({ x: v.x * f, y: v.y * f, z: v.z * f }, true);
   }
 
   // A bike on a wheel, or in the air for less than RIGHT_AIR, kept upright (its roll rate pulled to what rights it,

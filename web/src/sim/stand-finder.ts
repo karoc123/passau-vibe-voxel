@@ -27,7 +27,7 @@ export interface Found {
 }
 
 /** the room (m, round its spot) a stand's vehicle takes: nothing else may stand in it when it is stocked */
-export const roomOf = (s: Pick<Found, 'kind' | 'type'>) => ROOM[s.kind === 'car' ? 'car' : s.type];
+export const roomOf = (s: Pick<Found, 'kind' | 'type'>) => s.kind === 'car' ? ROOM[s.type] ?? ROOM.car : ROOM[s.type];
 
 /** the blocks of a map: their side (m), how many across and down */
 export function blocksOf(meta: Pick<Meta, 'W' | 'D' | 'tiles'>) {
@@ -101,9 +101,9 @@ const SEAPLANES = CRAFT_TYPES.filter(seaplane).map((t) => {
 
 // What a block holds at most, and how far apart (m, between spots) two stands are kept. One craft of a class a block
 // is a few in sight of a player; a squad of four finds a second speedboat in the next block along the river.
-const CAP: Record<string, number> = { boat: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, fireHelicopter: 1, paraglider: 1, jetpack: 1, car: 3 };
+const CAP: Record<string, number> = { boat: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, fireHelicopter: 1, paraglider: 1, jetpack: 1, car: 3, bicycle: 2 };
 // (the planes an airfield puts on their wheels: their wings' half span and a margin)
-const ROOM: Record<string, number> = { boat: 6, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, car: 4,
+const ROOM: Record<string, number> = { boat: 6, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, car: 4, bicycle: 1.5,
   gyroplane: 5, jet: 5, bomberPlane: 10 };
 // Each class's finder: the probes' spacing (m), and its numbers. The helicopter's room is the rotor's reach and a
 // margin; a hovercraft's its skirt's half length and a margin, with water within SHORE m; a speedboat within BANK m
@@ -113,12 +113,15 @@ const ROOM: Record<string, number> = { boat: 6, floatplane: 16, fighter: 16, hov
 // jetpack's wall: a building (BUILT m over its own ground: not a hillside) at least TALL m over its open ground within
 // FOOT_NEAR..FOOT_FAR m (a tower to hop onto: what it is for; ten storeys and up, so not every block's houses get
 // one, and within the 50 m one charge climbs); a fire helicopter's landing room as the helicopter's, with open water
-// within RIVER_NEAR m (its bucket filled a short hop off).
+// within RIVER_NEAR m (its bucket filled a short hop off); a bicycle's promenade: open water within RIVER m but not BIKE_SHORE (the
+// rivers' banks, and with them most of the old town between them, not the quay's edge), its stand every BIKE_EVERY m
+// of open ground off the carriageways, facing along the bank where CLEAR m ahead is dry.
 const HELI_ROOM = 8, HELI_BIG = 14, HOVER_ROOM = 7, SHORE = 30, BANK = 20, RUN = 220, RUN_MAX = 300, SIDE = 24, SIDE_MAX = 60;
 const DROP_RUN = 120, DROP = 30, GLIDE = 0.25, EDGE = 24, BACK = 4, CAR_VERGE = 1.5 + 2.4, CAR_ROAD = 14, CAR_EVERY = 25;
 // an airfield's strip kept clear of every other stand (m): either side of it, and past its ends under the climb-out
 const STRIP_SIDE = 25, STRIP_ENDS = 150;
 const TALL = 30, BUILT = 25, FOOT_NEAR = 3, FOOT_FAR = 14, RIVER_NEAR = 60;
+const RIVER = 80, BIKE_EVERY = 8, BIKE_SHORE = 6, CLEAR = 24;
 
 /** what the finder reads besides the voxels: the traffic's roads, the river boats' landing stages (boats.json: a
  * speedboat beside one first), the speedboat's tuning (where its hull fits), the airfields (meta.json: their planes'
@@ -155,10 +158,10 @@ export class StandFinder {
     });
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     type Cand = { spot: CraftSpot & { y: number }; score: number };
-    const pick = (kind: 'craft' | 'car', type: string, cands: Cand[], cap = CAP[kind === 'car' ? 'car' : type], extra?: (c: Cand) => Partial<Found>) => {
+    const pick = (kind: 'craft' | 'car', type: string, cands: Cand[], cap = CAP[type], extra?: (c: Cand) => Partial<Found>) => {
       // (best score first; ties by place, so the same map gives the same stands)
       cands.sort((a, b) => a.score - b.score || (a.spot.x - cx) ** 2 + (a.spot.z - cz) ** 2 - (b.spot.x - cx) ** 2 - (b.spot.z - cz) ** 2);
-      const r = ROOM[kind === 'car' ? 'car' : type];
+      const r = roomOf({ kind, type: type as CraftType });
       let n = 0;
       for (const c of cands) {
         if (n >= cap) break;
@@ -340,6 +343,22 @@ export class StandFinder {
       const k = Math.floor(c.score * 1e6);
       return { type: parkedType(k), col: CAR_COLOURS[k % CAR_COLOURS.length] };
     });
+
+    // bicycles: on open ground off the carriageways near a river (a promenade, a square of the old town), the nearer
+    // the water the better, along the bank
+    const bikes: Cand[] = [];
+    for (const [x, z] of grid(BIKE_EVERY)) {
+      if (late()) yield;
+      const top = offRoad(x, z, ROOM.bicycle) ? landingRoom(C, x, z, ROOM.bicycle) : null;
+      if (top === null) continue;
+      let water = Infinity, to = 0;
+      for (const h of dirs) for (let d = 6; d <= RIVER && d < water; d += 6) if (wet(x + Math.sin(h) * d, z + Math.cos(h) * d)) { water = d; to = h; }
+      // (along the bank, either way, with no water within CLEAR m ahead: not set off into the river from a tip)
+      const dry = (h: number) => { for (let d = 3; d <= CLEAR; d += 3) if (wet(x + Math.sin(h) * d, z + Math.cos(h) * d)) return false; return true; };
+      const h = dry(to + Math.PI / 2) ? to + Math.PI / 2 : dry(to - Math.PI / 2) ? to - Math.PI / 2 : null;
+      if (water > BIKE_SHORE && water <= RIVER && h !== null) bikes.push({ spot: { x, y: top, z, h }, score: water + 6 * hash(x * 13 + z) });
+    }
+    pick('car', 'bicycle', bikes, CAP.bicycle, (c) => ({ col: CAR_COLOURS[Math.floor(hash(c.spot.x * 7 + c.spot.z) * 1e6) % CAR_COLOURS.length] }));
     return out;
   }
 

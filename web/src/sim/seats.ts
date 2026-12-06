@@ -41,6 +41,8 @@ export const SEATS: {
     bus: seats('driver', at(0.75, 1.0, 5.0), rows(30, [0.85, 0.4, -0.4, -0.85], 1.0, 3.6, 1.15)),
     // (the hips on its saddle, not lifted, the rider where the traffic's sits)
     moto: seats('driver', Object.freeze({ x: 0, y: 0.88, z: -0.15, legs: 0.6 }), [Object.freeze({ x: 0, y: 0.88, z: -0.6, legs: 0.45 })]),
+    // (the hips on its saddle, the feet on the pedals: legs down, swung by the pedalling, view/avatars.ts)
+    bicycle: seats('driver', Object.freeze({ x: 0, y: 1.02, z: -0.18, legs: 0.35 })),
     armouredCar: seats('driver', at(0.5, 1.15, 0.45), [{ mount: TURRET, legs: 1.2 }, at(-0.5, 1.15, 0.45), at(0.5, 1.15, -1.75)]),
     camper: seats('driver', at(0.45, 1.05, 2.35), [at(-0.45, 1.05, 2.35), at(0.45, 1.2, -1.4), at(-0.45, 1.2, -1.4)]),
   },

@@ -28,6 +28,9 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Armoured car**: a car on four big wheels for four, up to 50 km/h: the driver, the **turret** (a heavy machine gun)
   on its roof (a gunner's seat, turning with its aim), two seats. Bullets and blades do it no harm, a blast does.
   Reached from the menu's Vehicles. `armouredCar` in code. Not "tank" (it has no tracks) or "APC".
+- **Bicycle**: a car its one rider pedals: about 23 km/h on the flat, slower uphill, freewheeling faster downhill; it
+  leans into turns and fits footways and park paths. Stands of them by the rivers; a hard crash throws the rider off.
+  The street life's cyclists are passers-by, not bicycles. Not "bike" (that is the motorbike's short name in code).
 - **Jetpack**: a craft worn on the back: on its feet its wearer walks, Space lifts them off, and in the air it holds
   the height until let down; out of charge or walked off a roof unlit, it falls as a body does. **Put on** and **take
   off** (E), not "board" or "get in". Not "rocket pack" or "jet suit".

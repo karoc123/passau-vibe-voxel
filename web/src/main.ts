@@ -162,7 +162,7 @@ const help = makeHelp(menu.section('Help', 'play').box, () => {
   }
   if (nav.mode !== 'ride') return nav.mode === 'walk' ? WALK_HELP : MAP_HELP;
   const ride = nav.ride, agent = ride && life?.agent(ride.ref);
-  return rideHelp(agent?.kind === 'car' && agent.vt === 'moto' ? 'moto' : ride?.label ?? '');
+  return rideHelp(agent?.kind === 'car' && (agent.vt === 'moto' || agent.vt === 'bicycle') ? agent.vt : ride?.label ?? '');
 });
 // the maps from the menu (a phone has no M and no comma)
 menu.entry('Map', () => fullmap?.open());
@@ -639,9 +639,9 @@ function feelHealth(now: number) {
   const s = S.seat(), e = s && s.role !== 'walker' ? s.entity : null, key = e ? `${e.kind}:${e.id}` : '';
   const craft = e?.kind === 'craft' ? S.crafts().find((c) => c.id === e.id) : undefined, type = craft?.type ?? (e?.kind === 'craft' ? 'craft' : 'car');
   const own = S.health(`player:${me}`);
-  // (the host's word, not the copy run ahead: the gauge reads as the host's tank)
+  // (the host's word, not the copy run ahead: the gauge reads as the host's tank; no fuel crossing: no tank, a bicycle's)
   const body = s?.role === 'driver' ? S.driver()?.body : null, tank = s?.role === 'pilot' ? craft?.core.tank.share ?? null
-    : body ? (body.fuel ?? LEVELS) / LEVELS : null;
+    : body?.fuel !== undefined ? body.fuel / LEVELS : null;
   const g = S.gunHeat();
   const k = healthHud.set(own, e ? { key, type, h: S.health(key) } : null, tank, now, g && { heat: g[0] / 20, hot: g[1] === 1 });
   // (a hurt shakes the eyes, and so does a blow landed: the hit is felt, not only seen)

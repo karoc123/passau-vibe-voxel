@@ -44,7 +44,8 @@ const WORN = 'jetpack';
 export type BoardKey = 'KeyE' | 'KeyX';
 
 /** what is within reach: its entity, the seat's role, what to call it, how far (m), and what its shell takes over from */
-export interface Target { ref: EntityRef; role: Role; label: string; dist: number; picked?: Picked; craft?: CraftView }
+/** astride: sat on rather than in (a motorbike, a bicycle) */
+export interface Target { ref: EntityRef; role: Role; label: string; dist: number; picked?: Picked; craft?: CraftView; astride?: boolean }
 
 export class Boarding {
   /** what E gets into now (on foot), or null */
@@ -87,7 +88,7 @@ export class Boarding {
       if (this.transmitterHere()) return `${E}${key ? 'start' : 'Start'} the transmitter`;
       if (t?.craft?.type === WORN && !along) return `${E}${key ? 'put' : 'Put'} on ${t.label}`;
       if (!t && this.holdsHose()) return `${E}${key ? 'let' : 'Let'} go of the hose`;
-      return t ? `${E}${gun ? (key ? 'take' : 'Take') + ' the' : along ? (key ? 'ride' : 'Ride') + ' along in' : (key ? 'get' : 'Get') + ' in'} ${t.label}` : this.pending ? 'Getting in…'
+      return t ? `${E}${gun ? (key ? 'take' : 'Take') + ' the' : along ? (key ? 'ride' : 'Ride') + ' along in' : (key ? 'get' : 'Get') + (t.astride ? ' on' : ' in')} ${t.label}` : this.pending ? 'Getting in…'
         : nav.canOpen ? (key ? 'X: open paraglider' : 'Open paraglider') : this.sending();
     }
     if (nav.craft && nav.craft === nav.wing) return `${E}${key ? 'fold' : 'Fold'} paraglider`;
@@ -295,7 +296,7 @@ export class Boarding {
       // (a car another player drives: beside them)
       if (by === sim.player || (by && !free('car', id, SEATS.car[vehicleOf(agent).id]))) continue;
       const shape = carShape(agent);
-      consider({ ...pose, r: shape.hx, l: shape.hz }, { ref: { kind: 'car', id }, role: by ? 'passenger' : 'driver', label: picked.label, picked });
+      consider({ ...pose, r: shape.hx, l: shape.hz }, { ref: { kind: 'car', id }, role: by ? 'passenger' : 'driver', label: picked.label, picked, astride: !!vehicleOf(agent).build.bike });
     }
     for (const c of sim.crafts()) {
       const p = c.core.pose, seats = SEATS.craft[c.type], along = (c.pilot !== null && c.pilot !== sim.player) || seats[0].role === 'passenger';

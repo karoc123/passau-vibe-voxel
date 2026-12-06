@@ -20,6 +20,11 @@ export interface CarBuild {
   engine: number; brake: number; top: number; ride: number;
   suspension?: { radius: number; rest: number; travel: number }; // m, for the raycast wheels
   tune?: Tune; bike?: boolean;
+  // pedalled (a bicycle): no tank; the rider's power (W per kg of bike and rider) caps the push (engine: N per driven
+  // wheel at most, a standing start), air drag slows it by drag * v^2 (per m), it freewheels with the pedals still
+  pedal?: { power: number; drag: number };
+  // a bike's rider is thrown off by this much speed lost head on (m/s; player-car.ts fallHead, FALL_HEAD by default)
+  fall?: number;
 }
 export interface Tune {
   stiffness?: number; compression?: number; relaxation?: number; downforce?: number; gripFront?: number; gripRear?: number;
@@ -424,6 +429,28 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       ...MOTO_RIDER,
     ],
     rider: MOTO_RIDER,
+  },
+  // a bicycle: the motorbike's machinery (four hidden wheels, kept upright, leaning) on a narrow, light frame that
+  // fits footways, lanes and park paths; pedalled (~23 km/h on the flat, slower up, faster down: the rider's power
+  // against the climb and the air), freewheeling, its rider thrown off by ~15 km/h lost head on. No rider of its own:
+  // only players ride one (the traffic's cyclists are people on the crowd's bikes)
+  bicycle: {
+    id: 'bicycle', name: 'Bicycle', len: 1.75,
+    chase: { back: 5.8, up: 2.7 },
+    build: {
+      half: { x: 0.22, y: 0.45, z: 0.82 }, mass: 90, wheels: wheels4(0.18, 0.55, -0.55), engine: 110, brake: 4, top: 14, ride: 0.84,
+      tune: { gripFront: 2.2, gripRear: 2.1, com: 0.6, steer: 0.65, steerFall: 12, latG: 2.5, steerRamp: 0.22, downforce: 0.2 },
+      bike: true, pedal: { power: 2.6, drag: 0.0099 }, fall: 4.2,
+    },
+    model: [
+      [0.06, 0.68, 0.68, 0, 0, 0.55, 'tyre'], [0.06, 0.68, 0.68, 0, 0, -0.55, 'tyre'],
+      [0.05, 0.06, 0.1, 0, 0.3, 0.55, 'steel'], [0.05, 0.06, 0.1, 0, 0.3, -0.55, 'steel'],
+      [0.05, 0.06, 1.0, 0, 0.62, 0, 'paint'], [0.05, 0.06, 0.62, 0, 0.32, -0.25, 'paint'],
+      [0.05, 0.46, 0.06, 0, 0.32, -0.12, 'paint'], [0.05, 0.4, 0.06, 0, 0.32, 0.5, 'steel'],
+      [0.05, 0.3, 0.05, 0, 0.66, 0.5, 'steel'], [0.56, 0.05, 0.05, 0, 0.96, 0.48, 'trim'],
+      [0.05, 0.3, 0.05, 0, 0.68, -0.14, 'steel'], [0.16, 0.06, 0.26, 0, 0.98, -0.16, 'trim'],
+      [0.16, 0.08, 0.08, 0, 0.26, 0.04, 'steel'], [0.1, 0.06, 0.04, 0, 0.82, 0.6, 'head'], [0.08, 0.05, 0.03, 0, 0.62, -0.84, 'tail'],
+    ],
   },
 };
 export const VEHICLE_IDS = Object.keys(VEHICLES) as VehicleId[];

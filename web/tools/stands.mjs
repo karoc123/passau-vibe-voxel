@@ -4,7 +4,7 @@
 // once and then not again while it stands; a player 1.35 km off is sent none, and none is stocked near them. The
 // helicopter is boarded, flown off and left: it stays, and its stand refills out of the player's sight; a second
 // player rides along in the speedboat beside its pilot, a third finds its seat taken; the paraglider's pilot is
-// launched off its cliff. With every player gone far, the untouched vehicles go at once and the used ones once the
+// launched off its cliff; bicycles stand on the river's bank, facing along it. With every player gone far, the untouched vehicles go at once and the used ones once the
 // keeping has run out. On the real data (when there): cars and crafts stocked round the cathedral, off the roads (no
 // car of the traffic stops for one), a car taken from its stand, nothing sent again of what stands; every craft
 // type taken from a stand there and round the Veste Oberhaus moves off it, the ones stocked on land clear of the voxels;
@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { imp, sessionLink, synthData, wallTick } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
 import { web } from './data-dir.mjs';
-console.log('PLAN 31');
+console.log('PLAN 32');
 
 const { nodeHost, readHostData, nodeModel } = await imp('src/host/node.ts');
 const { VoxelCollision } = await imp('src/sim/craft/voxel-collision.ts');
@@ -99,6 +99,13 @@ const GO = { helicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, fireHelicopter
   if (verbose) for (const s of stands) console.log(s.type, s.spot.x.toFixed(1), s.spot.z.toFixed(1), s.vehicle);
   const types = STAND_CRAFTS;
   check(types.every(stocked), `stocked near a player on foot: ${types.map((t) => `${t} ${stocked(t) ? 'yes' : 'no'}`).join(', ')}`);
+  // (bicycles: on the bank's dry ground within 80 m of the river, never in it, the rough far end none; facing along
+  // it, dry ground 24 m ahead: not set off into the water)
+  const ahead = (s) => [3, 6, 9, 12, 15, 18, 21, 24].every((d) => !river(s.spot.x + Math.sin(s.spot.h) * d, s.spot.z + Math.cos(s.spot.h) * d));
+  const bikes = stands.filter((s) => s.type === 'bicycle'), bank = (s) => !river(s.spot.x, s.spot.z) && s.spot.z > 120 && s.spot.z < 370 && ahead(s);
+  const bikeCar = bikes.map((s) => s.vehicle !== null && sim.carById(s.vehicle)).find(Boolean);
+  check(bikes.length > 0 && bikes.every(bank) && bikeCar?.vt === 'bicycle',
+    `bicycles stand by the river facing along it (${bikes.length}: ${bikes.slice(0, 4).map((s) => `${s.spot.x.toFixed(0)},${s.spot.z.toFixed(0)}`).join(' ')}), one stocked as a bicycle (${bikeCar?.vt ?? 'none'})`);
   const seen = new Set(A.c.crafts().map((c) => c.type));
   check(types.every((t) => seen.has(t)), `the player's page has them (${[...seen].join(', ')})`);
   check(stands.every((s) => s.spot.x < 768) && B.c.crafts().length === 0 && sum(B.sent) === 0,
