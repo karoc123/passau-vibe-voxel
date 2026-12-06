@@ -124,7 +124,12 @@ if (!part) {
   await until(async () => await far() > far0 * 1.05, 5000);
   const far1 = await far();
   check(far1 > far0 * 1.05, `in orbit mode the wheel zooms out (${far0.toFixed(0)} -> ${far1.toFixed(0)} m from the view's target)`);
-  await P.evaluate((s) => { const T = window.__three; void T.nav.setWalk({ at: T.camera.position.clone().set(s.x, s.y, s.z), exact: true }); }, s);
+  // (facing the car: of what is within reach E offers the one looked at first, and turned the camera's way, away from
+  // D's car, P was offered a car of the traffic queued behind it and got in at its wheel)
+  await P.evaluate(([s, c]) => {
+    const T = window.__three, at = T.camera.position.clone().set(s.x, s.y, s.z);
+    void T.nav.setWalk({ at, exact: true, facing: at.clone().set(c.x - s.x, 0, c.z - s.z).normalize() });
+  }, [s, pose()]);
   const offered = await P.waitForFunction(() => window.__three.nav.onFoot && document.querySelector('#board-button:not([hidden])')?.textContent, null, { timeout: 60000 })
     .then((h) => h.jsonValue()).catch(() => null);
   check(/^Ride along in /.test(offered ?? ''), `P on foot beside it is offered a seat beside D: ${JSON.stringify(offered)}`);
