@@ -76,7 +76,19 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
   let i = 0;
   const tick = sim.tick;
   // (the agents and the legs alike: the page cannot tell which the host steers a car by)
-  for (const list of [T.cars, T.legs]) for (const c of list) if (!S || S.car(c.id, i++)) {
+  // (with thousands of legs, only those in the cells round the session's eye are asked: Sight.carsNear)
+  // (each read from the places' arrays: the car itself only once it is looked at)
+  const near = S?.carsNear(), nc = T.cars.length, nl = T.legs.length;
+  if (near) {
+    for (const j of near) if (j < nc + nl) {
+      const k = S!.carLook(j);
+      if (k <= 0) continue;
+      const w = wire.car(j < nc ? T.cars[j] : T.legs[j - nc], tick, k, S!.m, S!.hold);
+      if (w) cars.push(w);
+      if (!wire.steady) S!.unsteady(j);
+    }
+    i = nc + nl;
+  } else for (const list of [T.cars, T.legs]) for (const c of list) if (!S || S.car(c.id, i++)) {
     const w = wire.car(c, tick, S ? carSlack(S.d) : 1);
     if (w) cars.push(w);
   }
@@ -132,7 +144,8 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
       if (line) hooks.push({ player: c.pilot, craft: c.id, ...line });
     }
   }
-  const gone = wire.done();
+  // (a car held without a look that left the roster or the eye's reach: gone now, alike on every page)
+  const gone = wire.done(near ? (id) => S!.keeps(id) : undefined);
   const passengers: Passenger[] = [];
   // (a mount aim to the hundredth of a rad: a barrel 1 m long by a cm at its muzzle)
   const aimed = (p: Passenger, a: MountAim | undefined) => { if (a) p.push([round(a[0], 100), round(a[1], 100)]); return p; };

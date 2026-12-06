@@ -57,6 +57,13 @@ export const PIXEL = 2 * Math.tan(37 * Math.PI / 180) / 1080;
  * its worst stray (URGENT's along the road and DRIFT's across it) within a pixel there, as nothing on screen tells
  * that apart */
 export const carSlack = (d: number) => Math.max(1, d * PIXEL / (URGENT + DRIFT));
+/** the most ticks between two looks at a far car (farLook): what it is held by when not looked at (AgentWire.car,
+ * server/interest.ts Sight) */
+export const FAR_LOOKS = 6;
+/** every how many ticks a car with slack k on a road whose limit is v (m/s) is looked at: as many (up to FAR_LOOKS) as
+ * keep what it could stray unforeseen between two looks (stopping short just after one: a tick less at v) within its
+ * slack's URGENT. Thousands of far cars are sent, most of them far: a fraction of the looks at them */
+export const farLook = (k: number, v: number) => Math.min(FAR_LOOKS, 1 + Math.floor(URGENT * k / (v * STEP)));
 
 /** a car's or person's way position at tick, reckoned from its sample (s at tick at, at v; dir: a person's along their
  * way; wait: standing) */
@@ -69,11 +76,12 @@ interface CarSent {
 }
 interface PersonSent { gen: number; s: number; tick: number; e: number; dir: number; wait: boolean; v: number; lat: number; col: string }
 
-// whether a sample (s, v) is due at tick against the last one sent (h): it drifts past URGENT by the next tick, or past
-// DRIFT by the next chance on a tick that is one (both times k for one further off: carSlack)
-const drifts = (h: { s: number; v: number; tick: number }, s: number, v: number, tick: number, k = 1) => {
+// whether a sample (s, v) is due at tick against the last one sent (h): it drifts past URGENT by the next look at it (m
+// ticks on), or past DRIFT by the next chance (AGENT_TICKS, or m, on) on a tick that is one, chance (both times k for
+// one further off: carSlack)
+const drifts = (h: { s: number; v: number; tick: number }, s: number, v: number, tick: number, k = 1, m = 1, chance = tick % AGENT_TICKS === 0) => {
   const now = Math.abs(reckon(h.s, h.v, h.tick, tick) - s), dv = Math.abs(v - h.v);
-  return now + dv * STEP > URGENT * k || (tick % AGENT_TICKS === 0 && now + dv * AHEAD > DRIFT * k);
+  return now + dv * STEP * m > URGENT * k || (chance && now + (m > AGENT_TICKS ? dv * STEP * m : dv * AHEAD) > DRIFT * k);
 };
 
 /** how far (m; a quaternion's part, rad) a body's pose may move between two ticks and still be at rest, and stray from
@@ -130,6 +138,9 @@ export class AgentWire {
   private readonly crafts = new Map<number, { gen: number; key: string }>();
   private readonly npcs = new Map<number, { gen: number; w: NpcWire; tick: number }>();
   private gen = 0;
+  /** whether, after the last car, the client's copy goes on as that car does while its speed holds (the speed sent is
+   * its own): else it is to be looked at again though it holds its speed (server/interest.ts carLook) */
+  steady = true;
   private playerKey = '';
   private emptySent: readonly number[] = [];
   private readonly pickupsSent = new SentByKey();
@@ -273,28 +284,32 @@ export class AgentWire {
     return w;
   }
 
-  /** car c at tick as the client is sent it (null: its copy holds); k: its slack (carSlack). One with slack is not sent
-   * for its brake lights alone (under a pixel) nor for a sideways move within DRIFT * k */
-  car(c: CarState, tick: number, k = 1): CarWire | null {
+  /** car c at tick as the client is sent it (null: its copy holds); k: its slack (carSlack); m: every how many ticks it is
+   * looked at while it changes (farLook; one looked at less often than every tick has a chance at each look); hold: how
+   * many snapshots from this one it is held without another look (server/interest.ts carLook). One with slack is not
+   * sent for its brake lights alone (under a pixel) nor for a sideways move within DRIFT * k */
+  car(c: CarState, tick: number, k = 1, m = 1, hold = m): CarWire | null {
     const s = round(c.s, CM), v = round(c.v, CM), off = round(c.off, CM), prevOff = round(c.prevOff, CM), prev2Off = round(c.prev2Off ?? 0, CM);
     // (no string made for the most of them, neither shifting nor turning: thousands of cars a tick)
     const len = round(c.len, CM), prev2 = c.prev2 ?? -1, next2 = c.next2 ?? -1, h = this.cars.get(c.id), move = c.shift || c.turn ? `${c.shift ?? ''}/${c.turn ?? ''}` : '/';
     const known = h && h.len === len && h.bus === c.bus && h.vt === c.vt && h.col === c.col;
     const way = known && h.e === c.e && h.lane === c.lane && h.prev === c.prev && h.prevOff === prevOff && h.prev2 === prev2
       && h.prev2Off === prev2Off && h.next === c.next && h.next2 === next2 && h.move === move;
-    const base: CarWire = [c.id, s, v, c.brake];
+    this.steady = true;
     if (h && known && way) {
-      h.gen = this.gen;
+      h.gen = this.gen + hold - 1;
       const still = k > 1 ? Math.abs(h.off - off) <= DRIFT * k : h.brake === c.brake && h.off === off;
-      if (!drifts(h, s, v, tick, k) && (tick % AGENT_TICKS !== 0 || still)) return null;
+      const chance = m > 1 || tick % AGENT_TICKS === 0;
+      if (!drifts(h, s, v, tick, k, m, chance) && (!chance || still)) { this.steady = h.v === v; return null; }
       h.s = s; h.v = v; h.brake = c.brake; h.tick = tick;
+      const base: CarWire = [c.id, s, v, c.brake];
       if (h.off === off) return base;
       h.off = off;
       return [...base, off];
     }
-    this.cars.set(c.id, { gen: this.gen, s, v, brake: c.brake, tick, off, e: c.e, lane: c.lane, prev: c.prev, prevOff, prev2, prev2Off,
+    this.cars.set(c.id, { gen: this.gen + hold - 1, s, v, brake: c.brake, tick, off, e: c.e, lane: c.lane, prev: c.prev, prevOff, prev2, prev2Off,
       next: c.next, next2, move, len, bus: c.bus, vt: c.vt, col: c.col });
-    const route = [...base, off, c.e, c.lane, c.prev, prevOff, prev2, prev2Off, c.next, next2, c.shift ?? 0, c.turn ?? 0] as const;
+    const route = [c.id, s, v, c.brake, off, c.e, c.lane, c.prev, prevOff, prev2, prev2Off, c.next, next2, c.shift ?? 0, c.turn ?? 0] as const;
     return known ? [...route] : [...route, len, c.bus ? 1 : 0, c.vt ?? 0, c.col];
   }
 
@@ -325,11 +340,12 @@ export class AgentWire {
   }
 
   /** the snapshot's end: the ids of the cars, people, boats, cars out of the traffic, bodies, avatars and crafts it no
-   * longer holds */
-  done(): Snapshot['gone'] {
+   * longer holds; keeps: whether a car held till a later look (car's m) is still to be held (else it is gone now) */
+  done(keeps?: (id: number) => boolean): Snapshot['gone'] {
     const gone: Snapshot['gone'] = [[], [], [], [], [], [], [], []];
     [this.cars, this.people, this.boats, this.detached, this.bodies, this.avatars, this.crafts, this.npcs].forEach((M: Map<number, { gen: number }>, i) => {
-      for (const [id, h] of M) if (h.gen !== this.gen) { M.delete(id); gone[i].push(id); }
+      // (gen: the last snapshot one is held in, a far car's its next look's: car)
+      for (const [id, h] of M) if (h.gen < this.gen || (i === 0 && h.gen > this.gen && keeps && !keeps(id))) { M.delete(id); gone[i].push(id); }
     });
     this.gen++;
     return gone;

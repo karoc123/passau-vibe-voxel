@@ -63,9 +63,19 @@ export interface Car extends Blocked, CarState {
   // getting past it: the offset driven at until its rear is past far (s on its road; near: where it begins); back:
   // moving back into its lane
   pass?: { off: number; near: number; far: number; need: number; back?: boolean };
-  // where a leg was last placed for what is sent (sim/server/interest.ts): again once it is on another road or
-  // LEG_PLACE m on along it
-  placed?: { e: number; s: number; x: number; z: number };
+  // where it was last placed on the map (x, z) and from where on which road (s, e: -1 never), for what is sent
+  // (sim/traffic.ts placeOf)
+  px?: number;
+  pz?: number;
+  ps?: number;
+  pe?: number;
+  // a leg's car ahead in its lane and where what blocks its lane stops it (s; Infinity: nothing), as last looked for
+  // (sim/traffic.ts stepLegs; undefined: to be looked for on its next step)
+  legLead?: Car | null;
+  legCap?: number;
+  // the last tick a leg's speed changed or it was made a leg (sim/traffic.ts stepLegs): one steady since a session's
+  // last look at it is not looked at again (sim/server/interest.ts carLook)
+  vAt?: number;
 }
 
 export type Agent = Car;

@@ -252,6 +252,21 @@ What the architecture changes:
    `fly-stream` names the road cull. The roster's random draws change the scenes the gates replay. In `life-edit`
    that exposed a car with a body passing a wreck 0.15 m off and grazing it, so a car out of the traffic is now
    passed with 0.3 m more room.
+   Cost brought back (2026-12-06). Lockstep bench, 2 players 1 km apart, no world, tick / send in ms: the parent
+   0.57 / 0.23; the roster as first merged 1.13 / 0.83; now 1.03 / 0.39. Five changes did it. Legs look for the car
+   ahead and their lane's block only every 8th tick, and are placed every 10 m as they step. Each session finds its
+   cars through a 250 m grid round its eye. Cars are sent by their distance from the eye, not from the focus as well;
+   with both, a player looking down from 250 m was sent two circles. A far car is looked at every few ticks, as many
+   as keep an unforeseen stop within its pixel. A leg steady since the last look is held for 60 ticks unless it
+   changes road, and every page looks at a car on the tick it changes road, so pages agree on ids and roads. The page
+   draws 390 cars from the street and 405 from 250 m up; the parent drew 340 and 394, the merged roster 394 and 709.
+   It holds about 800 to 870 cars, where the parent held about 60 and made up the far ones itself. A car held without a
+   look leaves at once when it leaves the roster or the eye's reach.
+   ride-along failed about 1 run in 3 under load. The cause was the jet's low exit: the first spot beside the jet was
+   over a roof, so the fall was refused and the player stepped out onto the roof. The fall now takes any spot round
+   the craft with a drop of a step or more. `canopy` checks every aircraft with a roof on its first spot's side.
+   ride-along then passed 5 runs in a row, 82/82 each, at load 3 to 22. movers: 7/7, worst at 46% of the allowance.
+   drive-bytes: 10.1 kB/s mean, 18.1 kB/s worst second. load: tick p95 18.2 ms, 14.2 kB/s mean, 20.0 kB/s peak per player.
 7. **Trains.** The timetable writes legs on the host, cut at a break; the page evaluates legs with the code it has.
    Done when: on the synthetic world a train meets a blown span, alike on the host and two pages, in the movers
    check; no coach's middle is inside a solid voxel in an hour of timetable.
