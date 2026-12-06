@@ -16,6 +16,8 @@
 #               map's build, data/ground.npz; steps at weirs and the river stretches' cuts are listed, not failed)
 #   edge        scripts/zones.py --edge-check: no building stands on the bound, the built blocks' edge (needs the map's
 #               build, data/zones.bin: the bound cuts no house, voxelize.py drops such a house whole)
+#   records     web/tools/wt.sh records-test: an agent worktree's copies of main's build records follow main's rebuilds,
+#               its own kept
 #   beside      scripts/beside.py --test --check: the synthetic checks of moving an outline drawn beside its LoD2
 #               house onto it, and no OSM building left standing as a low slab beside its own, over the whole map
 #               (needs the map's build, data/zones.bin; ~35 s)
@@ -29,7 +31,7 @@ fixture=0
 for a in "$@"; do
   case "$a" in
     --fixture) fixture=1 ;;
-    -h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $a" >&2; exit 2 ;;
   esac
 done
@@ -56,6 +58,7 @@ gate lanes uv run python scripts/traffic.py --lane-check
 gate traffic uv run python scripts/traffic.py --test
 gate water uv run python scripts/water_steps.py --max 0
 gate edge uv run python scripts/zones.py --edge-check
+gate records bash web/tools/wt.sh records-test
 gate beside uv run python scripts/beside.py --test --check
 if [ $fixture -eq 1 ]; then
   gate fixture-verify uv run python scripts/check.py verify
