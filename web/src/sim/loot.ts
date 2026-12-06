@@ -139,6 +139,13 @@ export class Loot {
     for (const spots of this.blocks.values()) for (const s of spots) if (s.id === id) { s.due = this.clock + REFILL; this.emptied.push(s); return; }
   }
 
+  /** everything taken lying again, everything put down gone (a round's world reset) */
+  reset() {
+    for (const s of this.emptied) s.due = 0;
+    this.emptied = [];
+    this.dropped.length = 0;
+  }
+
   /** put down at (x, y, z): an item fresh (a supply crate's: a weapon with its magazine full) or a weapon out of a
    * player's kit with the rounds it holds (sim/kit.ts take) */
   drop(what: Item | PutDown, x: number, y: number, z: number) {

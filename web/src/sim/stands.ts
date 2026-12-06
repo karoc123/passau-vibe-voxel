@@ -105,6 +105,12 @@ export class Stands {
   /** every stand known (a tool's) */
   all(): readonly Stand[] { return this.stands; }
 
+  /** every stand to be stocked again, used or not (a round's world reset) */
+  refill() {
+    this.emptied.clear();
+    this.emptyIds = [];
+  }
+
   /** the ids of the stands the page draws nothing at (used and not yet refilled, or refused): a new list when it changed */
   empty(): readonly number[] { return this.emptyIds; }
 

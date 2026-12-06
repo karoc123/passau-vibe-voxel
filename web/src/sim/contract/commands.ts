@@ -9,6 +9,7 @@
 import type { WorldOp } from '../../core/layers';
 import type { CarInput, PilotInput } from './inputs';
 import type { WalkPose } from './pose';
+import type { RoundAsk } from './round';
 import type { EnemyKind, EntityRef, CraftType, Role, VehicleId, WeaponId } from './ids';
 
 /** what the page sends: a player's command to the world sim (PlayerCommand) */
@@ -69,6 +70,7 @@ export type SimCommand = PlayerCommand;
  *   signal        switch the blue lights and siren of the car at whose wheel the player is, if it has them
  *   horn          sound the horn of the car at whose wheel the player is: the zombies round it come
  *   flag          a flag put on the map at x, z for every player to see (a flag event; the page holds it a while)
+ *   round         the player's word to the lobby (contract/round.ts RoundAsk): ready or not, the mission, the difficulty
  *   name          the name the player goes by for the others ('' none: their id), cleaned by the host
  *                 (sim/player-name.ts); taken by the session, never reaching the world sim; the snapshots' names */
 export type PlayerCommand =
@@ -91,6 +93,7 @@ export type PlayerCommand =
   | { kind: 'signal'; car: number }
   | { kind: 'horn'; car: number }
   | { kind: 'flag'; x: number; z: number }
+  | ({ kind: 'round' } & RoundAsk)
   | { kind: 'name'; name: string };
 
 /** where a player looks (map metres): focus, the middle of what is simulated round them (the active circle, the
@@ -105,7 +108,7 @@ type SeatInput = { role: 'driver'; input: CarInput } | { role: 'pilot'; input: P
  * at the tick it was applied before; a seat's: its role; an edit's: its ref and the level-1 nodes it changed; a
  * refusal's reason, when it is one a client may wait out (Refusal) */
 export interface CommandResult {
-  tick: number; kind: Exclude<PlayerCommand['kind'], 'request' | 'fire' | 'signal' | 'horn' | 'flag' | 'transmit'> | ControlRequest['kind']; ok: boolean; role?: Role; ref?: number; nodes?: [number, number][];
+  tick: number; kind: Exclude<PlayerCommand['kind'], 'request' | 'fire' | 'signal' | 'horn' | 'flag' | 'transmit' | 'round'> | ControlRequest['kind']; ok: boolean; role?: Role; ref?: number; nodes?: [number, number][];
   reason?: Refusal;
 }
 

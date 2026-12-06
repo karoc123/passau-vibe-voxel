@@ -9,6 +9,7 @@ import type { CraftStates, PowerState } from './crafts';
 import type { SimEvent } from './events';
 import type { CraftId, CraftType, PlayerId, Seat, WeaponId } from './ids';
 import type { HookLineSample, RoadPose, WalkPose } from './pose';
+import type { RoundState } from './round';
 
 /** a craft put down: what its shell or the page's drawing reads (core: its core's state, of its type: contract/crafts.ts,
  * sim/craft/craft-core.ts save) */
@@ -121,6 +122,8 @@ export const SENT_WHEN_CHANGED = {
   poison: { empty: null as Cloud | null, by: 'ref' },
   /** the transmitter (sim/transmitter.ts) */
   transmitter: { empty: null as Transmitter | null, by: 'ref' },
+  /** the round (sim/round.ts) */
+  round: { empty: null as RoundState | null, by: 'ref' },
   /** the trains' tracks broken (sim/train-traffic.ts) */
   rails: { empty: [] as RailBreak[], by: 'ref' },
 } as const;

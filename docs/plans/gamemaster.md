@@ -13,19 +13,14 @@ The game master is one package. Its input is a situation picture (players, healt
 output is only the existing world commands (spawners, supply drop, air strike, poison, fires, zone; ADR 0036).
 Every number sits in its tuning file: tuning happens there and nowhere else.
 
-## Round frame
+## Round frame: what is still open
 
-- The free world is the waiting area. The lobby lists players with a ready tick, mission and difficulty. Anyone may
-  change mission or difficulty; a change clears every tick. Solo works.
-- All ready: 10 s countdown (a new join or a change resets it), then the drop. The team drops scattered, each
-  player at a point of their own within about 1 km, and must find each other (owner Q77). A late joiner drops near
-  the team.
-- Recovery: a downed player crawls, a teammate revives with `E`; past the window the player drops in again
-  without equipment; what they carried lies scattered where they fell (owner Q80). Everyone downed at once loses
-  the round.
-- Win: every connected player inside the extraction zone. Loss: the clock runs out, everyone is down, or both
-  fire engines are lost. A result screen follows, then the world resets (destruction included).
-- Shown to the player: a quest tracker on the right (WoW-like), a map marker and the clock. No radio, no briefing.
+The lobby, countdown, scattered drop, clock, win, loss and reset stand (owner Q76–Q81). Still to come:
+- Recovery: past the revive window the player drops in again without equipment; what they carried lies scattered
+  where they fell (owner Q80).
+- Loss when both fire engines are lost (with the fire mission).
+- A quest tracker on the right (WoW-like) in place of the one line at the top. No radio, no briefing.
+- The difficulty is chosen and shown but changes nothing yet (with the recipes).
 
 ## The fire mission (the first content)
 
@@ -47,12 +42,10 @@ recipe sums to the target. The lobby's level shifts the target.
 
 ## Milestones (each ends playable)
 
-1. **Lobby and round frame**: ready ticks, mission and difficulty choice, countdown, drop, clock, win or loss,
-   result screen, world reset. Placeholder mission: reach the extraction zone.
-2. **Phases and quest tracker**: the fire mission as data, fixed enemies at the fire, no game master yet.
-3. **Game master**: situation picture, stress measure, enemy waves, scaling with player count, pauses with a
+1. **Phases and quest tracker**: the fire mission as data, fixed enemies at the fire, no game master yet.
+2. **Game master**: situation picture, stress measure, enemy waves, scaling with player count, pauses with a
    supply drop. A headless bot-round gate checks the curve's shape (build-up, peak, pause), not exact numbers.
-4. **Recipes and difficulty**: toolbox per round, target score, the lobby's level.
+3. **Recipes and difficulty**: toolbox per round, target score, the lobby's level.
 
 ## Toolbox for later missions
 
