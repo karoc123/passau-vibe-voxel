@@ -22,7 +22,8 @@ terrain's own two: ctx.corridor). Which pass changed which cell: data/debug/grou
 
 Two passes are not lifts: under_deck takes the terrain model's guess out from under a mapped bridge (before the lifts:
 they read the ground beside a deck), and grade, the last on the terrain, makes each carriageway's and each track's
-voxels one surface along its line (after the lifts: its profile is the ground they left under the line).
+voxels one surface along its line (after the lifts: its profile is the ground they left under the line). After it
+pitches levels every sports ground, and airfield the airfields' strips.
 """
 import numpy as np
 from scipy import ndimage
@@ -74,6 +75,9 @@ T = dict(
     gr_rail_med=15, gr_rail_mean=31, gr_rail_side=1.5,
     # within bh_seed (m) of a bridge's end a line's sample this far (m) under the surface model's low end is no ground
     gr_end_dip=0.5,
+    # pitches: the bank round a levelled pitch rises or falls 1 m per pitch_bank m, out to pitch_reach m at most;
+    # pitches whose outlines lie within pitch_join m of each other and whose ground differs by under 1 m take one level
+    pitch_bank=2, pitch_reach=12, pitch_join=1.5,
 )
 # the order the carriageways are graded in: at a junction the higher class keeps its level
 GR_RANK = {"motorway": 8, "trunk": 7, "primary": 6, "secondary": 5, "tertiary": 4, "unclassified": 3, "residential": 3,
@@ -909,6 +913,88 @@ def bridge_way(ctx):
 
 
 # the order they run in: (name, phase, pass)
+# a sport whose ground is shaped on purpose (a rock or a wall to climb, a BMX or motocross course, a slope): its pitch
+# keeps the terrain
+SHAPED_SPORTS = {"climbing", "bmx", "motocross", "skiing", "toboggan", "mtb"}
+
+
+def levelled_pitch(t):
+    """whether an OSM area is a sports ground built level (a pitch, a court, a running track) that pitches() levels:
+    on the ground (not under it, under a roof, on a roof or a deck), no building, no shaped sport"""
+    return t.get("leisure") in ("pitch", "track") and not underground(t) and layer_of(t) <= 0 \
+        and not (t.get("building") or t.get("building:part")) and t.get("location") not in ("roof", "rooftop") \
+        and not {s_.strip() for s_ in t.get("sport", "").split(";")} & SHAPED_SPORTS
+
+
+def pitches(ctx):
+    """A pitch is level: on the terrain model rounded cell by cell, a football pitch on ground at x.5 m was a patchwork
+    of two levels with metre steps across it (OSM way 79515285 at -484, 308), and one on a gentle slope a terrace of
+    them. Each pitch (levelled_pitch) takes one level, the median of the terrain model under it (cut and fill about
+    even; the terrain model, not the ground the passes before left: the same in every region), and the ground round it
+    runs back to the terrain on a bank (pitch_bank, out to pitch_reach m). Pitches that overlap (a running track round
+    its field) or touch at about the same level (a row of courts) are one ground with one level. Left as it is: a
+    carriageway, a track's bed, a building, a pool, a bridge or the corridor under one, the rivers' level; and the bank
+    does not reach into what grade made (a street's strip and bank). The level is the caps' source on the pitch
+    (ctx.rsrc); the levelled cells and their level are kept (ctx.pitch_lab, ctx.pitch_level) for the check on the
+    finished ground (voxelize.py's pitches counter). After grade (a pitch's level wins over a street's verge, not over
+    the street), before airfield."""
+    import shapely
+    from shapely.geometry import Polygon, box
+    osm, g, D, W = ctx.osm, ctx.g, ctx.D, ctx.W
+    win = box(0, 0, W, D)
+    sel = sorted((o_, a_) for o_, _, t_, a_ in osm.areas if levelled_pitch(t_) and a_.intersects(win))
+    ctx.pitch_lab, ctx.pitch_level = np.zeros((D, W), np.int32), np.zeros(1, np.int32)
+    if not sel:
+        return g
+    h = ctx.dtm - ctx.BASE
+    cells = [ctx.cells_of(a_) for _, a_ in sel]
+    med = [float(np.median(h[rr_, cc_])) if len(rr_) else np.nan for rr_, cc_ in cells]
+    filled = [shapely.union_all([Polygon(p_.exterior) for p_ in getattr(a_, "geoms", [a_])]) for _, a_ in sel]
+    parent = list(range(len(sel)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    tree = STRtree(filled)
+    for i, f_ in enumerate(filled):
+        for j in sorted(int(j_) for j_ in tree.query(f_, predicate="dwithin", distance=T["pitch_join"])):
+            if j > i and (f_.intersection(filled[j]).area > 1 or abs(med[i] - med[j]) < 1):
+                parent[root(j)] = root(i)
+    groups = sorted({root(i) for i in range(len(sel))})
+    gid = {r_: k + 1 for k, r_ in enumerate(groups)}
+    lab = np.zeros((D, W), np.int32)
+    for i, (rr_, cc_) in enumerate(cells):
+        lab[rr_, cc_] = gid[root(i)]
+    have = np.unique(lab[lab > 0])
+    level = np.zeros(len(groups) + 1, np.int32)
+    level[have] = np.round(ndimage.median(h, lab, have)).astype(np.int32)
+    keep = np.zeros((D, W), np.uint8)
+    ctx.burn(keep, [(a_, 1) for _, _, t_, a_ in osm.areas if t_.get("building") or t_.get("building:part")
+                    or t_.get("natural") == "water" or "water" in t_]
+             + [(l_.buffer(bed(t_)[1], cap_style="flat"), 1) for _, t_, l_ in osm.lines if on_track(t_) and bed(t_)])
+    riv = ctx.river_level(np.arange(D)[:, None], np.arange(W)[None, :]) - ctx.BASE
+    hard = (keep > 0) | (carriageway_mask(ctx) > 0) | bridge_mask(ctx) | ctx.corridor | (g <= riv + 1)
+    inside = (lab > 0) & ~hard
+    lab[~inside] = 0
+    out = g.copy()
+    out[inside] = level[lab[inside]]
+    # the bank: from the nearest levelled cell's level, a metre of height per pitch_bank m, back to the ground as it is
+    d, (ir, ic) = ndimage.distance_transform_edt(~inside, return_indices=True)
+    pv = level[lab[ir, ic]]
+    reach = np.floor(d / T["pitch_bank"]).astype(np.int32)
+    bank = ~inside & (d <= T["pitch_reach"]) & ~hard & ~np.isfinite(ctx.rsrc)
+    out[bank] = (pv + np.clip(g - pv, -reach, reach))[bank]
+    ctx.rsrc = np.where(inside, level[lab], ctx.rsrc).astype(np.float32)
+    ctx.pitch_lab, ctx.pitch_level = lab, level
+    ctx.note("pitches levelled:", len(sel), "in", len(have), "grounds,", int(inside.sum()), "cells, of them moved",
+             int((out[inside] != g[inside]).sum()), "; the bank round them moved", int((out[bank] != g[bank]).sum()),
+             "cells")
+    return out.astype(g.dtype)
+
+
 def airfield(ctx):
     """the airfields' strips and aprons levelled, the ground round them sloped back (scripts/airfields.py); last on the
     terrain: a road the bank meets keeps the level grade gave it only outside the bank"""
@@ -926,6 +1012,7 @@ GROUND_PASSES = [
     ("sag", "terrain", sag),
     ("open_cut", "terrain", open_cut),
     ("grade", "terrain", grade),
+    ("pitches", "terrain", pitches),
     ("airfield", "terrain", airfield),
     ("bridgehead", "decks", bridgehead),
     ("bridge_way", "decks", bridge_way),
@@ -1215,6 +1302,45 @@ def _test():
     check("a yard's tracks are graded along their lines: each steps a metre at most once over 160 m, its made level "
           "smooth, the ballast between them at their level", max(steps) <= 1 and np.nanmax(rise) <= 0.02
           and (g[88:102, 20:180].max(0) - g[88:102, 20:180].min(0) <= 1).all(), (steps, float(np.nanmax(rise))))
+
+    # pitches on a slope of 4 % across, the terrain model at x.5 m with a few decimetres of noise (synthetic): a football
+    # pitch turned 20 degrees inside a running track (a ring round it), two courts side by side, a street past the
+    # courts, a climbing rock mapped as a pitch
+    from shapely import affinity
+    dtm = 14.5 + 0.04 * (rows - 100) + np.random.default_rng(3).uniform(-0.3, 0.3, (200, 200))
+    field = affinity.rotate(box(40, 70, 110, 115), 20)
+    ring = field.buffer(6).difference(field)
+    courts = [box(130, 60, 148, 96), box(148, 60, 166, 96)]
+    rock = box(130, 150, 140, 160)
+    dtm[150:160, 130:140] += 4 * (cols[150:160, 130:140] - 130) / 10
+    c = ctx_of(dtm, dtm, np.full((200, 200), 5),
+               lines=[(1, {"highway": "residential"}, LineString([(120, 100.5), (190, 100.5)]))],
+               areas=[(11, "way", {"leisure": "pitch", "sport": "soccer"}, field),
+                      (12, "way", {"leisure": "track", "sport": "running"}, ring),
+                      (13, "way", {"leisure": "pitch", "sport": "tennis"}, courts[0]),
+                      (14, "way", {"leisure": "pitch", "sport": "tennis"}, courts[1]),
+                      (15, "way", {"leisure": "pitch", "sport": "climbing"}, rock)])
+    c.g = grade(c)
+    g0, road = c.g.copy(), carriageway_mask(c) > 0
+    g = pitches(c)
+
+    def ground_of(*geoms):
+        rr_, cc_ = np.concatenate([np.array(cells(x_, 200, 200, False, True)) for x_ in geoms], axis=1)
+        keep_ = ~road[rr_, cc_]
+        return g[rr_[keep_], cc_[keep_]]
+    one = ground_of(field, ring)
+    check("a football pitch and the running track round it on a slope are one level ground (the median of the terrain "
+          "under them)", np.ptp(one) == 0 and abs(int(one[0]) - np.median(dtm[cells(field.buffer(6), 200, 200)])) <= 1,
+          np.unique(np.round(dtm[cells(field, 200, 200)])).tolist())
+    check("two courts side by side are one level ground", np.ptp(ground_of(*courts)) == 0,
+          np.unique(ground_of(*courts)).tolist())
+    near = ndimage.binary_dilation(c.pitch_lab > 0, iterations=T["pitch_reach"] + 2)
+    steps = max(int(np.abs(np.diff(np.where(near, g, 0), axis=a_))[(near[1:] & near[:-1]) if a_ == 0
+                                                                     else (near[:, 1:] & near[:, :-1])].max())
+                for a_ in (0, 1))
+    check("the ground round the pitches runs back to the terrain with no step over a metre", steps <= 1, steps)
+    check("a street past the courts keeps its level; a climbing rock keeps its terrain",
+          (g[road] == g0[road]).all() and (g[151:159, 131:139] == g0[151:159, 131:139]).all())
     return ok
 
 

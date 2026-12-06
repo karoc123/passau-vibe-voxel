@@ -584,6 +584,18 @@ def verify(fx, jobs, ws=None):
         if new:
             bad.append(f"bridge decks: {len(new)} ways sag 2 m or more under their own level "
                        f"(way, col, row, m, metres): {new[:5]}")
+    # a pitch is level (ground.pitches, voxelize.py's pitches counter): every pitch, court and running track the pass
+    # levelled has its finished ground's top within a metre
+    pi = [r.get("pitches") for r in regions]
+    if any(p is None for p in pi):
+        bad.append("pitches: no pitches counter in the report (voxelize.py)")
+    else:
+        n, rough = sum(p["grounds"] for p in pi), [w for p in pi for w in p["worst"]]
+        print(f"  pitches: {n} level grounds, {len(rough)} with their ground's top more than a metre apart (0)")
+        if not n:
+            bad.append("pitches: none levelled on the fixture (ground.pitches)")
+        if rough:
+            bad.append(f"pitches: {len(rough)} not level within a metre (col, row, m): {rough[:5]}")
     # a tunnel under a street is a covered passage, and so is a road mapped covered under a junction's deck (tunnels.py,
     # voxelize.py's tunnels counter): along every such carriageway and railway, room over its floor and no hole in
     # the street over it
