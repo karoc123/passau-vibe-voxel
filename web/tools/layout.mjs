@@ -421,7 +421,8 @@ const viewSwaps = async (P) => {
 };
 
 // name; into it (false: not reached); thumb: a check of what a thumb does there (above); touch: the touch buttons it shows; help: what its help says (on the desktop,
-// on touch); menu: its menu checked too; reset: it can be put back to a safe spot; fuel: it has a tank; heat: a gun
+// on touch); menu: its menu checked too; reset: it can be put back to a safe spot; fuel: it has a tank; charge: its
+// tank a charge (the jetpack's, filled again on its feet); heat: a gun
 // that runs hot is at the seat; health: false where there is none to show (the map)
 const FOOT_HELP = [/walk.*jump/i, /thumb/i];
 const SITUATIONS = [
@@ -452,6 +453,7 @@ const SITUATIONS = [
   { name: 'on a passenger\'s seat of the car', into: nextSeat, touch: ['#board-button', '#seat-button', '#view-button'], help: ['passenger', /look/i, /look/i] },
   { name: 'back at the wheel of the car', into: toWheel, touch: ['#handbrake-button', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['drive', /steer.*handbrake/i, /stick|thumb/i] },
   { name: 'the hovercraft', into: fromMenu('Hovercraft', 'hovercraft'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['hovercraft', /thrust/i, /stick/i] },
+  { name: 'the jetpack', into: fromMenu('Jetpack', 'jetpack'), touch: ['#board-button'], charge: true, help: ['jetpack', /thrust/i, /stick/i] },
   { name: 'the helicopter', into: enter('helicopter'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['helicopter', /climb/i, /stick/i] },
   { name: 'on foot beside the helicopter', into: async (P) => { await P.keyboard.press('KeyE'); return (await afoot(P)) && T(P, () => document.querySelector('#board-button:not([hidden])'), null, 20000); }, thumb: weaponSwaps,
     touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button', '#board-button'], help: ['walk', ...FOOT_HELP] },
@@ -557,7 +559,7 @@ async function play(kind, P, group, last) {
       // behind the icon of what it is of
       if (!S.scope) {
         const rows = m.health.filter((r) => r.w >= 30 && r.h >= 4 && r.icon >= 10).map((r) => r.name);
-        const want = S.health === false ? [] : ['You', ...(S.fuel ? ['Fuel'] : []), ...(S.heat ? ['Gun heat'] : [])];
+        const want = S.health === false ? [] : ['You', ...(S.fuel ? ['Fuel'] : []), ...(S.charge ? ['Charge'] : []), ...(S.heat ? ['Gun heat'] : [])];
         if (S.health === false ? m.health.some((r) => r.w) : rows.length < m.health.length || want.some((n) => !rows.includes(n)))
           bad.push(`${size}: the health's bars to be seen are ${JSON.stringify(m.health)}, not ${want.join(', ') || 'none'}`);
       }

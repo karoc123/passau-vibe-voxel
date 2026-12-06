@@ -136,16 +136,18 @@ body:is([data-mode=plane], [data-mode=fpv]:has(.fpv-mode.flying)) #bar .mode-act
 .menu-section { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 20px; align-content: start; align-items: start; font-variant-numeric: tabular-nums; }
 .menu-section.tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 /* the garage (Vehicles): a group of tiles each for road, water and air, a group with none shown left out; a tile its
-   name over its line, its paint a stripe at its left edge */
+   name over its line, its paint a stripe at its left edge; five across a small phone held across, so the air's
+   thirteen take three rows and the tab stays within a screen and a half */
 .menu-section.garage { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
 .garage-group .menu-head { margin: 0 0 4px; }
 .garage-group:not(:has(.tile:not([hidden]))) { display: none; }
-.garage-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 4px 6px; }
+.garage-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 4px 6px; }
 .menu-entry.tile { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; min-height: 44px;
   padding: 4px 8px 4px 14px; overflow: hidden; }
 .menu-entry.tile:disabled { opacity: .45; cursor: default; }
 .menu-entry.tile[hidden] { display: none; }
-.tile :is(.tile-name, .tile-line) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.15; }
+/* (as wide as the tile, not as their text: a long name cut with an ellipsis, not clipped at both sides) */
+.tile :is(.tile-name, .tile-line) { align-self: stretch; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.15; }
 .tile-name { font-weight: 600; }
 .tile-line { color: rgba(255,255,255,.62); font-size: 12px; }
 .tile-paint { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; }

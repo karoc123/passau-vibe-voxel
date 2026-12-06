@@ -101,19 +101,23 @@ const SEAPLANES = CRAFT_TYPES.filter(seaplane).map((t) => {
 
 // What a block holds at most, and how far apart (m, between spots) two stands are kept. One craft of a class a block
 // is a few in sight of a player; a squad of four finds a second speedboat in the next block along the river.
-const CAP: Record<string, number> = { boat: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, paraglider: 1, car: 3 };
+const CAP: Record<string, number> = { boat: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, paraglider: 1, jetpack: 1, car: 3 };
 // (the planes an airfield puts on their wheels: their wings' half span and a margin)
-const ROOM: Record<string, number> = { boat: 6, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, paraglider: 4, car: 4,
+const ROOM: Record<string, number> = { boat: 6, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, paraglider: 4, jetpack: 3, car: 4,
   gyroplane: 5, jet: 5, bomberPlane: 10 };
 // Each class's finder: the probes' spacing (m), and its numbers. The helicopter's room is the rotor's reach and a
 // margin; a hovercraft's its skirt's half length and a margin, with water within SHORE m; a speedboat within BANK m
 // of land; a floatplane's run (m) and room either side; a paraglider's drop: the ground under a 1 in 4 glide over
 // DROP_RUN m from BACK m short of an edge found within EDGE m, at least DROP m down at its end; a car's verge off the
-// outer lane's middle (m), on roads no faster than CAR_ROAD m/s (not the fast roads' shoulders), every CAR_EVERY m.
+// outer lane's middle (m), on roads no faster than CAR_ROAD m/s (not the fast roads' shoulders), every CAR_EVERY m; a
+// jetpack's wall: a building (BUILT m over its own ground: not a hillside) at least TALL m over its open ground within
+// FOOT_NEAR..FOOT_FAR m (a tower to hop onto: what it is for; ten storeys and up, so not every block's houses get
+// one, and within the 50 m one charge climbs).
 const HELI_ROOM = 8, HELI_BIG = 14, HOVER_ROOM = 7, SHORE = 30, BANK = 20, RUN = 220, RUN_MAX = 300, SIDE = 24, SIDE_MAX = 60;
 const DROP_RUN = 120, DROP = 30, GLIDE = 0.25, EDGE = 24, BACK = 4, CAR_VERGE = 1.5 + 2.4, CAR_ROAD = 14, CAR_EVERY = 25;
 // an airfield's strip kept clear of every other stand (m): either side of it, and past its ends under the climb-out
 const STRIP_SIDE = 25, STRIP_ENDS = 150;
+const TALL = 30, BUILT = 25, FOOT_NEAR = 3, FOOT_FAR = 14;
 
 /** what the finder reads besides the voxels: the traffic's roads, the river boats' landing stages (boats.json: a
  * speedboat beside one first), the speedboat's tuning (where its hull fits), the airfields (meta.json: their planes'
@@ -292,6 +296,22 @@ export class StandFinder {
       }
     }
     pick('craft', 'paraglider', gliders);
+
+    // the jetpack: open ground at the foot of the tallest thing near, facing it
+    const packs: Cand[] = [];
+    for (const [x, z] of grid(8)) {
+      if (late()) yield;
+      const top = offRoad(x, z, 2) ? landingRoom(C, x, z, 2) : null;
+      if (top === null) continue;
+      let tall = 0, to = 0;
+      for (const h of dirs) for (let d = FOOT_NEAR; d <= FOOT_FAR; d += 1.5) {
+        const q = C.at(x + Math.sin(h) * d, z + Math.cos(h) * d);
+        if (q && q.top - q.ground >= BUILT && q.top - top > tall) { tall = q.top - top; to = h; }
+      }
+      const y = tall >= TALL ? settle('jetpack', x, z, to, top) : null;
+      if (y !== null) packs.push({ spot: { x, y, z, h: to }, score: -tall });
+    }
+    pick('craft', 'jetpack', packs);
 
     // cars: on the verge of the slower roads, level, along the road
     const cars: Cand[] = [], pt = { x: 0, y: 0, z: 0 }, ahead = { x: 0, y: 0, z: 0 };

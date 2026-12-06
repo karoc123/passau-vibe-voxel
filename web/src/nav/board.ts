@@ -34,6 +34,8 @@ const REACH = 3;
 const REVIVE_REACH = HEALTH.revive.reach - 0.5, START_TRANSMITTER = START_REACH - 0.5;
 // (one is got into only where the host placed it, before its flight)
 const NOT_BOARDED = 'paraglider';
+// the craft that is worn, not sat in: put on and taken off
+const WORN = 'jetpack';
 /** the keys: E for what is within reach, X the paraglider opened */
 export type BoardKey = 'KeyE' | 'KeyX';
 
@@ -77,10 +79,12 @@ export class Boarding {
       const w = this.offered();
       if (w) return `${E}${key ? 'take' : 'Take'} ${w.weapon.name}${w.rounds ? ` · ${w.rounds.left}/${w.rounds.reserve}` : ''}`;
       if (this.transmitterHere()) return `${E}${key ? 'start' : 'Start'} the transmitter`;
+      if (t?.craft?.type === WORN && !along) return `${E}${key ? 'put' : 'Put'} on ${t.label}`;
       return t ? `${E}${gun ? (key ? 'take' : 'Take') + ' the' : along ? (key ? 'ride' : 'Ride') + ' along in' : (key ? 'get' : 'Get') + ' in'} ${t.label}` : this.pending ? 'Getting in…'
         : nav.canOpen ? (key ? 'X: open paraglider' : 'Open paraglider') : this.sending();
     }
     if (nav.craft && nav.craft === nav.wing) return `${E}${key ? 'fold' : 'Fold'} paraglider`;
+    if (nav.craft?.boards?.includes(WORN) && this.canGetOut()) return `${E}${key ? 'take' : 'Take'} off ${WORN}`;
     return this.canGetOut() ? `${E}${key ? 'get' : 'Get'} out` : null;
   }
 

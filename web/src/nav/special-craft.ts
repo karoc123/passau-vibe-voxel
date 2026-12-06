@@ -5,7 +5,7 @@ import { ChaseRig, clearShare, followAngle } from './chase-rig';
 import { CraftLink, lookTouch, type CraftContext, type CraftSpot, type PlayerCraft } from './craft';
 import type { CraftView } from '../client/sim-client';
 import { canopyFits, craftWorld, SPAWN_HEIGHT } from '../sim/craft/craft-collision';
-import { GLIDER_HEIGHT, hoverAircraft, type CraftKind } from '../sim/craft/craft-motion';
+import { GLIDER_HEIGHT, hoverAircraft, liftControl, type CraftKind } from '../sim/craft/craft-motion';
 import { CRAFT_TYPES, craftOf } from '../sim/crafts';
 import { craftLook, craftShow } from '../view/crafts';
 import type { CraftInput } from '../sim/contract/inputs';
@@ -55,8 +55,8 @@ class SpecialCraft implements PlayerCraft {
     this.model = craftLook(id);
     nav.actors.add(this.model.group);
     this.rig = new ChaseRig(camera, (p, d) => this.link.col?.sweep(p, d) ?? null);
-    // (a hover aircraft flies by both thumbs: no side left for the camera's)
-    this.touch = new TouchSticks(canvas, hoverAircraft(id) ? {} : lookTouch(nav));
+    // (a hover aircraft and the jetpack fly by both thumbs: no side left for the camera's)
+    this.touch = new TouchSticks(canvas, liftControl(id) ? {} : lookTouch(nav));
     this.panel = new ModePanel(host, id, cfg.name, ctx.offer);
     this.panel.el.classList.add('special-craft');
     this.action = this.panel.button({ group: 'Air', name: cfg.name, id }, () => {
@@ -74,7 +74,7 @@ class SpecialCraft implements PlayerCraft {
 
   get help(): Help {
     const [keys, touch] = craftShow(this.id).help;
-    return { id: this.id, keys, touch: hoverAircraft(this.id) ? touch : `${touch} Drag on the right to look round.` };
+    return { id: this.id, keys, touch: liftControl(this.id) ? touch : `${touch} Drag on the right to look round.` };
   }
 
   enter(at?: CraftSpot) {
@@ -175,7 +175,7 @@ class SpecialCraft implements PlayerCraft {
         if (x < 5 || z < 5 || x >= collision.width - 5 || z >= collision.depth - 5) continue;
         const surface = world.surface(x, z);
         if (!surface) { waiting = true; continue; }
-        if (hoverAircraft(this.id) && surface.water) continue;
+        if (liftControl(this.id) && surface.water) continue;
         const y = surface.height + SPAWN_HEIGHT[this.id];
         const clear = world.sweep({ x, y, z }, { x: 0, y: 1, z: 0 }, s.h, s.h);
         if (clear === 'loading') { waiting = true; continue; }

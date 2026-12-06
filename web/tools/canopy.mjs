@@ -159,7 +159,7 @@ check(seatsOk && sim.crafts.size === 1 && sim.avatars.size === 0 && bCrafts().le
 // sinking at about its glide's rate, turned by its own input.
 const HANDS = { turn: 1, drive: 1, lift: 1, side: 1 }, LEVER = { turn: 1, pitch: 1, throttle: 1 };
 const WATER = { throttle: 1, steer: 1, drift: true };
-const HELD = { boat: WATER, jetski: WATER, hovercraft: HANDS, helicopter: HANDS, gunship: HANDS, airship: HANDS,
+const HELD = { boat: WATER, jetski: WATER, hovercraft: HANDS, helicopter: HANDS, gunship: HANDS, airship: HANDS, jetpack: HANDS,
   drone: null, floatplane: LEVER, gyroplane: LEVER, jet: LEVER, fighter: LEVER, bomberPlane: LEVER };
 const loading = (c) => c.result === 'loading' || c.motion?.waiting === true || c.flight?.waiting === true;
 // (a craft with no controls, the gun, has no pilot to come out of it)

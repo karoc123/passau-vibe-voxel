@@ -3,8 +3,9 @@
 import { frozen } from '../core/frozen';
 import type { PowerState } from './contract/crafts';
 
-/** full: s a full tank lasts under full load; idle: the share of full load an engine running burns at rest */
-export interface TankTuning { readonly full: number; readonly idle: number }
+/** full: s a full tank lasts under full load; idle: the share of full load an engine running burns at rest; refill: s
+ * an empty one takes to fill again by itself at rest (none: it is filled only from outside: a fuel can, a station) */
+export interface TankTuning { readonly full: number; readonly idle: number; readonly refill?: number }
 
 /** a car's tank (one for every kind; a craft's is its package's) */
 export interface FuelTuning { readonly car: TankTuning }
@@ -43,6 +44,12 @@ export class Tank {
   /** Return power from the wheels, up to a full battery. */
   recover(load: number, dt: number) {
     if (this.cfg && !this.wrecked) this.spend(-dt * LEVELS * load / this.cfg.full);
+  }
+
+  /** dt s at rest: a tank that fills by itself (refill) fills that much again */
+  rest(dt: number) {
+    const c = this.cfg;
+    if (c?.refill && !this.wrecked) this.spend(-dt * LEVELS / c.refill);
   }
 
   /** share of a full tank poured in, up to full */

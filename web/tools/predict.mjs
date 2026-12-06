@@ -1,7 +1,8 @@
 // The player's own craft answers its input at once over a slow network (prediction): through the real host (WorldSim,
 // SimServer) and a client over a link that holds each message 60 to 75 ms each way (a ping of about 140 ms, seeded
-// jitter, in order), on a small synthetic world, the shell's CraftLink flies a hovercraft, a helicopter, a drone and
-// a jet. The pose drawn (the shell's core.drawn(alpha)) turns in the frame the stick is moved; it keeps to the path the
+// jitter, in order), on a small synthetic world, the shell's CraftLink flies a hovercraft, a helicopter, a drone, a
+// jet and a jetpack (held up until its charge is out, it falls on the page as on the host). The pose drawn (the
+// shell's core.drawn(alpha)) turns in the frame the stick is moved; it keeps to the path the
 // host flies (its distance to the host's line of poses small, though the host is a round trip behind); in steady
 // flight it moves on without a jump (each frame's step like the one before). The host's craft put a little aside, the
 // drawn one eases over; put far aside, it is shown there at once. Over a jittery link (each message 40 to 200 ms, in
@@ -13,7 +14,7 @@
 // turning in front of it; a car of the traffic driving across), the page's corrections stay small.
 // usage (in web/): node tools/predict.mjs [--log]; prints PASS lines, or FAIL and exit 1
 import { imp } from './lib.mjs';
-console.log('PLAN 32');
+console.log('PLAN 37');
 
 const { makeWorld } = await imp('checks/world.ts');
 const { WorldModel } = await imp('src/world/model.ts');
@@ -141,6 +142,8 @@ const CASES = [
   { type: 'helicopter', spot: { x: 128, y: G + 30, z: 40, h: 0 }, angle: 'h', still: { turn: 0, drive: 1, lift: 0, side: 0 }, stick: { turn: 1, drive: 1, lift: 0, side: 0 }, off: 0.15 },
   { type: 'drone', spot: { x: 128, y: G + 30, z: 80, h: 0 }, angle: 'att', still: { roll: 0, pitch: 0, yaw: 0, throttle: 0.5 }, stick: { roll: 0, pitch: 0, yaw: 1, throttle: 0.5 }, off: 0.15 },
   { type: 'jet', spot: { x: 128, y: G + 150, z: 20, h: 0, speed: 50 }, angle: 'bank', still: { turn: 0, pitch: 0, throttle: 0.6 }, stick: { turn: 1, pitch: 0, throttle: 0.6 }, off: 0.15 },
+  // (walked, then lifted off turning, then held in the air: its charge and its feet as the host has them)
+  { type: 'jetpack', spot: { x: 128, y: G + 0.7, z: 160, h: 0 }, angle: 'h', still: { turn: 0, drive: 1, lift: 0, side: 0 }, stick: { turn: 1, drive: 1, lift: 1, side: 0 }, off: 0.15 },
 ];
 
 for (const K of CASES) {
@@ -168,6 +171,23 @@ for (const K of CASES) {
   if (log) for (let i = F - 3; i < F + 12; i++) console.log(i - F, JSON.stringify(pos(drawn[i])), K.angle === 'att' ? JSON.stringify(drawn[i].attitude) : angleOf[K.angle](drawn[i]));
 }
 
+// the jetpack's thrust held from the road until its charge is out: on the page as on the host it climbs for the
+// charge's seconds, then falls back to the road (the copy run ahead loses its charge with the host's, no correction
+// pulling it back up or down a round trip later); the fall from there is its wearer's death, the craft gone
+{
+  const STAND = { turn: 0, drive: 0, lift: 0, side: 0 }, UPWARD = { ...STAND, lift: 1 };
+  const corrections = [];
+  const run = await fly('jetpack', { x: 200, y: G + 0.7, z: 200, h: 0 }, [[30, STAND], [12 * 60, UPWARD]], () => {}, { corrections });
+  const drawn = run.drawn.slice(0, run.drawn.indexOf(null) >>> 0), host = run.host;
+  const top = Math.max(...drawn.map((d) => d.y)), hostTop = Math.max(...host.map((d) => d.y)), end = drawn.at(-1), hostEnd = host.at(-1);
+  let off = 0;
+  for (const d of drawn.slice(0, -10)) off = Math.max(off, offPath(pos(d), host));
+  const fix = Math.max(0, ...corrections.map(([, e]) => e));
+  if (log) for (const [i, e] of corrections) console.log('correction', i, e.toFixed(3), run.drawn[i] && run.drawn[i].y.toFixed(2), drawn.length);
+  check(top > G + 40 && Math.abs(top - hostTop) < 0.3 && end.y < G + 5 && hostEnd.y < G + 2,
+    `jetpack held at full thrust: drawn up to ${(top - G).toFixed(1)} m (the host's ${(hostTop - G).toFixed(1)}), then falling to ${(end.y - G).toFixed(1)} m (the host's to ${(hostEnd.y - G).toFixed(1)} m)`);
+  check(off < 0.3 && fix < 0.1, `jetpack's charge out on the page as on the host: drawn within ${off.toFixed(3)} m of the host's path, the largest correction ${fix.toFixed(3)} (under 0.3 m, 0.1)`);
+}
 // the host's craft put aside by a little (as a craft met would push it): the page's eased onto the host's path, no
 // jump; by a lot (a reset): shown there at once
 const H = CASES[0];

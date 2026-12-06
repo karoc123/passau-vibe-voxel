@@ -231,12 +231,16 @@ else {
   check(cars.length > 0 && crafts.length > 0, `round the cathedral: ${cars.length} cars by the road and ${crafts.length} crafts (${[...new Set(crafts.map((s) => s.type))].join(', ')})`);
   // (the traffic's cars stopped for something standing in their way: none for a stand's vehicle)
   let blocked = 0;
+  const met = new Set();
   A.sent.length = 0;
   for (let i = 0; i < 30; i++) {
     await P.tick(1);
-    blocked += sim.traffic.cars.filter((c) => c.stand && near.some((s) => Math.hypot(c.stand.x - s.spot.x, c.stand.z - s.spot.z) < 3)).length;
+    for (const c of sim.traffic.cars) {
+      const s = c.stand && near.find((s) => Math.hypot(c.stand.x - s.spot.x, c.stand.z - s.spot.z) < 3);
+      if (s) { blocked++; met.add(`${s.type} at ${s.spot.x.toFixed(0)}, ${s.spot.z.toFixed(0)}`); }
+    }
   }
-  check(blocked === 0, `no car of the traffic stops for a stand's vehicle (${blocked} car-ticks)`);
+  check(blocked === 0, `no car of the traffic stops for a stand's vehicle (${blocked} car-ticks${met.size ? `: ${[...met].join('; ')}` : ''})`);
   check(sum(A.sent) === 0, `nothing standing is sent again (${sum(A.sent)} craft states in a second)`);
   // (the nearest car stand)
   const cs = cars.sort((a, b) => Math.hypot(a.spot.x - spot.x, a.spot.z - spot.y) - Math.hypot(b.spot.x - spot.x, b.spot.z - spot.y))[0];

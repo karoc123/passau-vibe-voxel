@@ -132,7 +132,8 @@ export const bailClear = (type: CraftType) => craftReach(type) + craftReach('par
  * 2026-11-29). Both sides, first the one the aircraft is not sliding or turning to */
 export function bailSpots(type: CraftType, p: CraftPose, v: { x: number; z: number }, turn = 0) {
   const s = Math.sin(p.h), c = Math.cos(p.h), vf = v.x * s + v.z * c, vr = -v.x * c + v.z * s;
-  const feet = Math.min(...craftSolids(type, p).map((b) => b.y)), d = bailClear(type);
+  // (a light one's boxes its foot: the jetpack has no other)
+  const feet = Math.min(...craftMeets(type, p).map((b) => b.y)), d = bailClear(type);
   // (to the right of the nose: -cos, +sin; turned right, the heading falls)
   return (vr + BAIL_TURN * turn * vf > 0 ? [-1, 1] : [1, -1]).map((side) => {
     const h = p.h - side * BAIL_AWAY;
