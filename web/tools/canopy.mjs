@@ -5,12 +5,13 @@
 // The fall keeps the wing's velocity, stays within the host's walk bound (no pose clamped), and lands; on the ground
 // no canopy opens, in a jump from a run one does and flies on at the run's speed. Out of every aircraft and the drone low in the air, where none opens, the body starts
 // beside the craft's boxes at its height and falls from there, the host taking that start as it is, also with a roof
-// a step under the first spot beside it (from another, where it is open). Beside a wall a
+// a step under the first spot beside it (from another, where it is open), and with a roof a step under the side it is
+// stepped out to (a fall, not onto the roof: nav/spots.ts wayOut). Beside a wall a
 // canopy is refused, in the open it fits.
 // usage (in web/): node tools/canopy.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink } from './lib.mjs';
-console.log('PLAN 21');
+console.log('PLAN 22');
 
 const { makeWorld } = await imp('checks/world.ts');
 const { WorldModel } = await imp('src/world/model.ts');
@@ -27,6 +28,7 @@ const { CraftLink, AIRCRAFT } = await imp('src/nav/craft.ts');
 const { canopyFits } = await imp('src/sim/craft/craft-collision.ts');
 const { besideSolids, fallSpot, craftMeets, reach, meetShapes, bailSpots, bailClear, craftReach, BAIL_DROP } = await imp('src/sim/solids.ts');
 const { Foot } = await imp('src/nav/foot.ts');
+const { wayOut } = await imp('src/nav/spots.ts');
 const { Glide } = await imp('src/nav/glide.ts');
 const { MoveKeys } = await imp('src/nav/move-keys.ts');
 
@@ -261,6 +263,25 @@ for (const type of [...AIRCRAFT, 'drone']) for (const h of [0, Math.PI / 2, Math
   if (!ok) roofs.push(`NOT ${type} ${h.toFixed(1)}: ${at ? `from ${drop.toFixed(1)} m up` : 'none'}`);
 }
 check(!roofs.length, `out of every aircraft and the drone ${LOW} m up with a roof a step under the first spot beside it, turned four ways: the fall starts beside it where it is open below (${roofs.length ? roofs.join('; ') : 'all'})`);
+
+// The way out chosen (nav/spots.ts wayOut, as nav.ts getOut takes it) with a roof a step under the side stepped out
+// to (exitFrom's first), open on the other: every aircraft in the air falls from beside it where it is open below,
+// not stepped out onto that roof (a jet, bomber or helicopter 7 m up by a shelter's roof put the player there,
+// waiting for the walk, not falling: ride-along's low way out failed one run in three). The roof is solid to the
+// ground, as the voxels are. A car, not in the air, still steps onto it.
+const ontoRoof = [];
+for (const type of AIRCRAFT) for (const h of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+  const pose = { x: 60, y: G + 7, z: 60, h, bank: 0, pitch: 0 }, boxes = craftMeets(type, pose), top = pose.y - 1;
+  // (exitFrom's side: out of the facing to the right, 3 m; the roof from 1 m out that way)
+  const onRoof = (x, z) => (x - pose.x) * -Math.cos(h) + (z - pose.z) * Math.sin(h) > 1;
+  const roofed = { support: (x, z, y) => (onRoof(x, z) && y >= top ? top : G), blocked: (x, z, y0) => onRoof(x, z) && y0 < top,
+    inside: () => true, waterColumn: () => null };
+  const way = wayOut(roofed, pose, 3, boxes, true), car = wayOut(roofed, pose, 3, boxes, false), at = way.fall;
+  const drop = at ? at.y - roofed.support(at.x, at.z, at.y + 0.01) : 0;
+  const ok = way.walk.exact && !car.fall && !!at && drop >= 1.7 && !onRoof(at.x, at.z) && boxes.every((b) => reach(b, at.x, at.z, at.y) <= 0);
+  if (!ok) ontoRoof.push(`NOT ${type} ${h.toFixed(1)}: ${at ? `falls from ${drop.toFixed(1)} m up${onRoof(at.x, at.z) ? ' over the roof' : ''}` : 'stepped out'} (a roof to step to ${way.walk.exact}, the car's fall ${!!car.fall})`);
+}
+check(!ontoRoof.length, `out of every aircraft 7 m up with a roof a step under the side it is stepped out to, turned four ways: the way out is a fall beside it where it is open, not onto the roof (${ontoRoof.length ? ontoRoof.join('; ') : 'all'})`);
 
 // Out of every aircraft high in the air, as X does there (nav.ts underCanopy): the paraglider opens beside it, not
 // under it (the helicopter left sinking came down on the wing), and the helicopter left flies on with the speed it

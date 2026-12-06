@@ -3,6 +3,9 @@ import type { PedEdge } from '../sim/types';
 import { clamp, pushTo } from '../util';
 import type { World } from '../core/world';
 import { EYE } from '../sim/figure';
+import { HEAD } from '../sim/walk';
+import { fallSpot, type Solid } from '../sim/solids';
+import type { Pose } from '../sim/contract/pose';
 
 type Net = (x: number, r: number, R: number) => [number, number][];
 
@@ -101,4 +104,36 @@ export function backOff(w: World, P: THREE.Vector3, feet: number, facing: THREE.
     if (t > bt) { bt = t; bx = x; bz = z; }
   }
   return { x: bx, z: bz, feet: w.groundAt(bx, bz) };
+}
+
+export interface WalkOpts { at?: THREE.Vector3; exact?: boolean; facing?: THREE.Vector3; pitch?: number; ms?: number; deckOK?: boolean }
+
+/** m a vehicle may stand over the ground beside it and still be stepped out of onto it; higher, it is in the air */
+export const STEP_DOWN = 1.7;
+
+/** where to step out of what stands at pose: a side free to stand on (side m out from its middle, either side), else
+ * where it is (side 0: a person's place) */
+export function exitFrom(world: World, pose: Pose, side: number): WalkOpts {
+  const facing = new THREE.Vector3(Math.sin(pose.h), 0, Math.cos(pose.h));
+  const at = new THREE.Vector3(pose.x, pose.y, pose.z);
+  const out = new THREE.Vector3(-facing.z, 0, facing.x);
+  const exits = side ? [at.clone().addScaledVector(out, side), at.clone().addScaledVector(out, -side)] : [at];
+  const clear = exits.find(p => {
+    const y = world.support(p.x, p.z, p.y + 1.02);
+    // (from the voxel over the one stood on: a road's cap stands within its voxel, which is solid)
+    return world.inside(p.x, p.z) && p.y - y < STEP_DOWN && !world.blocked(p.x, p.z, Math.ceil(y - 0.01), y + HEAD);
+  });
+  return clear ? { at: clear, exact: true, facing, ms: 540 } : { at, facing, ms: 650 };
+}
+
+/** the way out of the vehicle at pose (boxes: its solid boxes, its body first) where no canopy opens: walk, the step
+ * out (exitFrom, side m out); fall, the spot beside its boxes at its height to fall from (sim/solids.ts fallSpot), null:
+ * stepped out of. An aircraft in the air (aloft) is fallen out of wherever a spot round it is a step or more over the
+ * ground or the water: a roof within a step under one side is no reason to put the player on it (a jet 7 m up by a
+ * shelter's roof did; owner 2026-11-28: "putting you somewhere is wrong"). Any other vehicle only where neither side
+ * can be stepped onto */
+export function wayOut(world: World, pose: Pose, side: number, boxes: readonly Solid[], aloft: boolean) {
+  const walk = exitFrom(world, pose, side);
+  const fall = !walk.exact || aloft ? fallSpot(world, boxes, STEP_DOWN, (x, z) => world.inside(x, z)) : null;
+  return { walk, fall };
 }

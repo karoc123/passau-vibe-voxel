@@ -17,9 +17,8 @@ import { MoveKeys } from './move-keys';
 import { OrbitInput } from './orbit';
 import { Rider } from './ride';
 import { EYE } from '../sim/figure';
-import { findStreet, openSpot, walkNet } from './spots';
-import { HEAD } from '../sim/walk';
-import { BAIL_DROP, bailSpots, craftMeets, fallSpot, type Solid } from '../sim/solids';
+import { exitFrom, findStreet, openSpot, walkNet, wayOut, type WalkOpts } from './spots';
+import { BAIL_DROP, bailSpots, craftMeets, type Solid } from '../sim/solids';
 import { letGo } from '../sim/walk-bounds';
 import { FootTouch } from '../touch/foot';
 import { HookLine } from '../view/hook-line';
@@ -45,15 +44,13 @@ export interface Ride extends Picked {
   dpitch: number;
   idle: number;
 }
-export interface WalkOpts { at?: THREE.Vector3; exact?: boolean; facing?: THREE.Vector3; pitch?: number; ms?: number; deckOK?: boolean }
+export type { WalkOpts } from './spots';
 
 // On foot the camera stands a step from walls: the eyes keep 0.4 m from what is drawn of them (walk.ts eyeRoom). The
 // map camera's near plane (0.5 m, main.ts) cut into them there; on foot it comes in to WALK_NEAR -- its frustum's
 // corners ~0.33 m out at the walk's field of view, inside the 0.4 m -- and goes back on leaving. (The FPV drone takes 0.15 m alike, fpv.ts: the depth buffer's precision far off, ~d^2 /
 // (near x 2^24), is then 2.5 x coarser than the map camera's, as the drone's has always been.)
 const WALK_NEAR = 0.2;
-// m a vehicle may stand over the ground beside it and still be stepped out of onto it; higher, it is in the air
-const STEP_DOWN = 1.7;
 
 export class Nav {
   mode: Mode = 'orbit';
@@ -680,8 +677,10 @@ export class Nav {
     const pose = c && (ride ? this.life?.pose(ride.ref) : c.mapPose);
     if (!w || !c || !pose || this.walkPending) return false;
     if (this.underCanopy(w, c)) return true;
-    const opts = exitFrom(w, pose, ride ? 2 : 3), at = opts.at!;
-    if (!opts.exact && this.fallBeside(w, pose)) return true;
+    const v = this.seatCraft(), e = this.sim?.seat()?.entity;
+    const boxes: Solid[] = v ? craftMeets(v.type, v.core.pose) : e?.kind === 'car' ? (this.life?.solids(pose) ?? []).filter((q) => q.id === `car${e.id}`) : [];
+    const { walk: opts, fall } = wayOut(w, pose, ride ? 2 : 3, boxes, !!v && aloft(v)), at = opts.at!;
+    if (fall && this.fallBeside(fall, pose, v)) return true;
     this.stepOut = { x: at.x, y: at.y, z: at.z, h: Math.atan2(opts.facing!.x, opts.facing!.z), moving: false };
     // (the mouse taken within the key press or click that got out, as before boarding; kept from a gun)
     const entry = {};
@@ -716,14 +715,10 @@ export class Nav {
       w.inside(at.x, at.z) && at.y - w.support(at.x, at.z, at.y) >= BAIL_DROP && !!this.wing?.open(at, c, p));
   }
 
-  // Out of a vehicle in the air where no canopy opens (too low, a wall, no aircraft): beside it at its height and
-  // falling from there with its velocity, never set down on the ground under it (owner 2026-11-28: "putting you
-  // somewhere is wrong"). false: all round it the ground or the water is a step down, or there is no room
-  private fallBeside(w: World, pose: Pose) {
-    const e = this.sim?.seat()?.entity, v = this.seatCraft();
-    const boxes: Solid[] = v ? craftMeets(v.type, v.core.pose) : e?.kind === 'car' ? (this.life?.solids(pose) ?? []).filter((q) => q.id === `car${e.id}`) : [];
-    const at = fallSpot(w, boxes, STEP_DOWN, (x, z) => w.inside(x, z));
-    if (!at) return false;
+  // Out of a vehicle in the air where no canopy opens (too low, a wall, no aircraft): beside it at its height (at:
+  // wayOut) and falling from there with its velocity, never set down on the ground under it (owner 2026-11-28:
+  // "putting you somewhere is wrong"). false: not in a vehicle to fall out of
+  private fallBeside(at: { x: number; y: number; z: number }, pose: Pose, v: { core: { velocity: { x: number; y: number; z: number } } } | null) {
     this.stepOut = { ...at, h: pose.h, moving: false };
     // (the mouse taken within the key press or click that got out, as onto the ground)
     this.takeMouse();
@@ -834,19 +829,4 @@ export class Nav {
     if (next === 'off') this.hopOff();
     else if (next) { const { view } = this.ride!; this.startRide(next); this.ride!.view = view; }
   }
-}
-
-// where to step out of what stands at pose: a side free to stand on (side m out from its middle, either side), else
-// where it is (side 0: a person's place)
-function exitFrom(world: World, pose: Pose, side: number): WalkOpts {
-  const facing = new THREE.Vector3(Math.sin(pose.h), 0, Math.cos(pose.h));
-  const at = new THREE.Vector3(pose.x, pose.y, pose.z);
-  const out = new THREE.Vector3(-facing.z, 0, facing.x);
-  const exits = side ? [at.clone().addScaledVector(out, side), at.clone().addScaledVector(out, -side)] : [at];
-  const clear = exits.find(p => {
-    const y = world.support(p.x, p.z, p.y + 1.02);
-    // (from the voxel over the one stood on: a road's cap stands within its voxel, which is solid)
-    return world.inside(p.x, p.z) && p.y - y < STEP_DOWN && !world.blocked(p.x, p.z, Math.ceil(y - 0.01), y + HEAD);
-  });
-  return clear ? { at: clear, exact: true, facing, ms: 540 } : { at, facing, ms: 650 };
 }
