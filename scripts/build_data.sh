@@ -11,6 +11,7 @@
 set -e
 cd "$(dirname "$0")/.."
 export PYTHONPATH=scripts
+bash web/tools/wt.sh records             # (in an agent worktree: the records copied from main follow main's rebuilds)
 # OSM: data/raw/osm.json is kept once it exists (a new Geofabrik extract changes the whole model);
 # OSM_REFRESH=1 fetches the current extract (Geofabrik Niederbayern, cut to the AOI)
 if [ ! -s data/raw/osm.json ] || [ -n "$OSM_REFRESH" ]; then sh scripts/fetch_osm.sh; fi

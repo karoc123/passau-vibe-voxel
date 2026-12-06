@@ -4,6 +4,8 @@
 #   tools/wt.sh setup            a worktree's first step: fast-forward its branch to main where it can, link
 #                                node_modules and the pipeline's large inputs under data/ from the main checkout;
 #                                installs the commit hook that keeps tile data off branches (tools/pre-commit.sh)
+#   tools/wt.sh records          in a worktree: the steps' records copied from main again where main rebuilt since
+#                                (setup and scripts/build_data.sh run it); records-test: its synthetic check
 #   tools/wt.sh reap [dir]       stop the processes running in this worktree (or dir, a worktree), by their cwd;
 #                                use it instead of pkill -f, which hits other worktrees' processes too
 #   tools/wt.sh merge BRANCH     in the main checkout: merge an agent's branch (--no-ff), refusing one that carries
@@ -43,6 +45,36 @@ reap() {
   done
   echo "reaped $n processes in $d"
 }
+# The steps' records (stamps, the regions' stamp, the caches' JSON) copied from main describe main's outputs, which are
+# linked here: when main rebuilds, the outputs change under the links, and a copy left as it was makes a build here
+# trust a record of outputs that are gone (a region rebuilt here crashed putting the crowns together). So a copy
+# follows main's while it is as copied; one this worktree's build rewrote or removed is its own and kept.
+# $2/cache/from-main: each record's hash as last copied.
+sync_records() {  # MAIN_DATA WORKTREE_DATA
+  local m="$1" w="$2" man="$2/cache/from-main" p h was cur new="" odd="" next
+  mkdir -p "$w/cache"; touch "$man"; next="$(mktemp "$man.XXXX")"
+  for p in $(cd "$m" && ls -d cache/stamps/*.json cache/regions.stamp cache/*.json cache/inputs/*.json 2>/dev/null); do
+    [ -f "$m/$p" ] || continue
+    h="$(sha256sum < "$m/$p" | cut -c1-64)"
+    was="$(awk -v p="$p" '$2 == p { print $1 }' "$man")"
+    cur=""; if [ -f "$w/$p" ]; then cur="$(sha256sum < "$w/$p" | cut -c1-64)"; fi
+    if [ -z "$cur" ] && [ -n "$was" ]; then echo "$was $p" >> "$next"; continue; fi  # removed by a build here
+    if [ "$cur" != "$h" ]; then
+      if [ -n "$cur" ] && [ "$cur" != "$was" ]; then  # rewritten here (or copied before from-main was kept)
+        if [ -n "$was" ]; then echo "$was $p" >> "$next"; else odd="$odd $p"; fi
+        continue
+      fi
+      mkdir -p "$(dirname "$w/$p")"; cp "$m/$p" "$w/$p.tmp" && mv "$w/$p.tmp" "$w/$p"
+      if [ -n "$cur" ]; then new="$new $p"; fi
+    fi
+    echo "$h $p" >> "$next"
+  done
+  mv "$next" "$man"
+  if [ -n "$new" ]; then echo "records refreshed from main (main rebuilt since they were copied):$new"; fi
+  if [ -n "$odd" ]; then echo "records unlike main's, of unknown origin (copied before this check, or written by a build here):$odd"
+    echo "  if no build here wrote them, delete them and run tools/wt.sh records again"; fi
+  return 0
+}
 is_worktree() { case "$1/" in "$main"/.claude/worktrees/?*/) [ "$1" != "$main" ] ;; *) false ;; esac; }
 cmd="${1:-}"; shift || true
 case "$cmd" in
@@ -64,11 +96,24 @@ case "$cmd" in
          p="${p%/}"
          if [ -e "$p" ] && [ ! -e "$w/$p" ] && [ ! -L "$w/$p" ]; then ln -s "$m/$p" "$w/$p"; fi
        done
-       for p in cache/stamps cache/regions.stamp cache/*.json cache/inputs/*.json; do
-         if [ -e "$p" ] && [ ! -e "$w/$p" ]; then cp -r "$p" "$w/$p"; fi
-       done)
+       :)
+      sync_records "$m" "$w"
       echo "linked node_modules and $m's inputs into $w; data served: $VOXEL_PUBLIC"
     else echo "linked node_modules; data served: $VOXEL_PUBLIC"; fi ;;
+  records)
+    [ "$web" = "$main/web" ] || [ ! -d "$main/data" ] || sync_records "$main/data" "$(dirname "$web")/data" ;;
+  records-test)
+    t="$(mktemp -d)"; mkdir -p "$t/m/cache/stamps"
+    echo a > "$t/m/cache/stamps/s.json"; echo a > "$t/m/cache/x.json"; echo a > "$t/m/cache/y.json"
+    sync_records "$t/m" "$t/w" > /dev/null
+    # main rebuilt; here a build rewrote x.json and removed y.json
+    for f in stamps/s.json x.json y.json regions.stamp; do echo b > "$t/m/cache/$f"; done
+    echo own > "$t/w/cache/x.json"; rm "$t/w/cache/y.json"
+    sync_records "$t/m" "$t/w" > /dev/null
+    r="$(cat "$t/w/cache/stamps/s.json" "$t/w/cache/x.json" "$t/w/cache/regions.stamp"; [ -e "$t/w/cache/y.json" ] || echo gone)"
+    rm -rf "$t"
+    [ "$r" = "$(printf 'b\nown\nb\ngone')" ] || { echo "records-test: FAIL (a stale copy kept, or a record of this worktree's own overwritten)"; exit 1; }
+    echo "records-test: ok" ;;
   reap)
     d="$(cd "${1:-$web/..}" && pwd)"
     is_worktree "$d" || { echo "reap: $d is not an agent worktree (the main checkout is never reaped)"; exit 1; }
@@ -102,6 +147,6 @@ case "$cmd" in
     echo "vite on http://$bind:$port/"
     exec node node_modules/vite/bin/vite.js --host "$bind" --port "$port" --strictPort ;;
   serve) exec node tools/serve.mjs "$@" ;;
-  '') sed -n '2,12p' "$0" | sed 's/^# //'; exit 1 ;;
+  '') sed -n '2,20p' "$0" | sed 's/^# //'; exit 1 ;;
   *) exec node "$cmd" "$@" ;;
 esac
