@@ -82,6 +82,13 @@ const TURN_CLEAR = 2.1;
 // from every viewer where they can (else CAR_POP_R: a small map), gone at a road's end out of sight; one held up
 // GIVE_UP s (a lane on full, rubble ahead) is gone once out of sight too. BIRTHS tries a tick.
 const LEG_GAP = 3, BIRTH_R = 1500, BIRTHS = 6, COUNT_SLACK = 8;
+/** how far (m) a car goes on along its road before it is placed again for what is sent (placeOf): HOLD's slack
+ * there (sim/server/interest.ts), and the exact place of thousands of legs a tick cost the host most of its snapshots */
+const PLACE_EVERY = 10;
+/** every how many ticks a leg looks again for the car ahead of it and what blocks its lane (stepLegs) */
+const LEG_LOOK = 8;
+/** how many numbers a leg has in Traffic.legPlaces */
+export const LEG_PLACES = 5;
 // a leg over a gap falls without physics (owner): on along its heading at its speed and down at FALL_G m/s^2 onto the
 // first solid under it, where it lies a wreck
 const FALL_G = 9.81;
@@ -168,6 +175,11 @@ export class Traffic {
   readonly cars: Car[] = [];
   /** the roster's cars out of every circle (legs: in their roads' lane lists as the agents are, moved by stepLegs) */
   readonly legs: Car[] = [];
+  /** the legs' places as of their last step, by their index in legs, LEG_PLACES numbers each: x, z (placeOf), id,
+   * their road's limit (m/s; negative: on another road than a tick before), vAt, for what is sent
+   * (sim/server/interest.ts); of tick legPlacesTick (another: stale) */
+  legPlaces = new Float64Array(0);
+  legPlacesTick = -1;
   // whether the roster has its first fill; how many cars the hour wants city-wide; the legs falling (their speed down)
   private filled = false;
   private want = 0;
@@ -211,6 +223,8 @@ export class Traffic {
   private readonly blockedUntil: Float64Array;
   // whether this tick starts a half second (what is looked at less often than every tick)
   private half = false;
+  // whether every leg looks again for what is ahead of it on its next step (an edit changed the ways: stepLegs)
+  private lookAll = false;
   // the players' circles, in the order of the views given (an agent's region: the owner of its way), and by id
   private regions: Region[] = [];
   private regionOf = new Map<unknown, Region>();
@@ -406,7 +420,8 @@ export class Traffic {
       geo: { px: 0, py: 0, cx: 0, cy: 0, z: 0, fx: 0, fy: 0 },
       // every optional field set from birth: one shape for thousands of cars, else each read of one is slow (megamorphic)
       vt: k.vt && k.vt !== 'car' ? k.vt : undefined, prev2: undefined, prev2Off: undefined, next2: undefined, lcTo: undefined,
-      stand: null, pass: undefined, ignore: undefined, ignoreT: undefined, shift: undefined, turn: undefined, placed: undefined,
+      stand: null, pass: undefined, ignore: undefined, ignoreT: undefined, shift: undefined, turn: undefined, px: 0, pz: 0, ps: 0, pe: -1,
+      legLead: undefined, legCap: Infinity, vAt: 0,
     };
     this.setNext(car, this.chooseNext(e));
     e.lists[lane].push(car);
@@ -442,6 +457,8 @@ export class Traffic {
       const id = this.idSeq++, bus = e.c >= 2 && this.rand() < 0.06, vt = bus ? undefined : trafficType(id);
       const c = this.newCar(id, ei, lane, s, { bus, vt, col: bus ? BUS_COLOUR : this.anyOf(CAR_COLOURS) });
       (this.roadOn[ei] ? this.cars : this.legs).push(c);
+      // (born between two legs: the one behind looks again for what is ahead of it, see stepLegs)
+      for (const o of e.lists[lane]) o.legLead = undefined;
       n++;
     }
   }
@@ -449,6 +466,8 @@ export class Traffic {
   // an agent made a leg where it is (its lane the one it was moving into)
   private toLeg(c: Car) {
     this.boxLeave(c);
+    // (whatever it did as an agent since a session last looked at it, that session looks again: sim/server/interest.ts)
+    c.legLead = undefined; c.vAt = this.tickNumber;
     if (c.lcTo !== undefined) {
       const l = this.roads[c.e].lists;
       l[c.lane].splice(l[c.lane].indexOf(c), 1);
@@ -459,6 +478,15 @@ export class Traffic {
     Object.assign(c, { block: null, by: null, why: 'free', wait: 0, ghost: 0, stand: null, ignore: undefined });
   }
 
+  /** where car c is on the map for what is sent (c.px, c.pz), placed again only once it is on another road or
+   * PLACE_EVERY m on along it; true: on another road than at its last place (a tick before, placed every tick) */
+  placeOf(c: Car): boolean {
+    if (c.pe === c.e && Math.abs(c.ps! - c.s) <= PLACE_EVERY) return false;
+    const P = at(this.roads[c.e], c.s, 0, this.tmp), turned = c.pe !== c.e;
+    c.px = P.x; c.pz = P.y; c.pe = c.e; c.ps = c.s;
+    return turned;
+  }
+
   // a leg out of its road's lane list
   private dropLeg(c: Car) {
     const l = this.roads[c.e].lists[c.lane];
@@ -466,28 +494,59 @@ export class Traffic {
   }
 
   // The legs on by dt: each at its road's pace, short of the one ahead and of what blocks its lane (sim/ways.ts); past
-  // its road's end onto the next (legOn), an agent there if that road is in a circle
+  // its road's end onto the next (legOn), an agent there if that road is in a circle. Which car is ahead and where its
+  // lane is blocked is looked for only every LEG_LOOK-th tick of a leg (by its id), on its first step, on a road it is
+  // new on and after an edit: those scans cost the host most of a tick with thousands of legs, while each tick's step
+  // stays exact against what was found (where it is now), so no leg runs into another nor through a block
   private stepLegs(dt: number) {
     const W = this.ways?.any ? this.ways : null, gone = new Set<Car>(), into = new Set<Car>(), step = PACE * dt;
+    const phase = this.tickNumber % LEG_LOOK, all = this.lookAll;
+    this.lookAll = false;
+    // (the legs kept, placed as they go: a pass over them all for what is sent cost as much again)
+    if (this.legPlaces.length < LEG_PLACES * this.legs.length) this.legPlaces = new Float64Array(2 * LEG_PLACES * this.legs.length + 64);
+    const out = this.legPlaces;
+    let kept = 0;
     for (const c of this.legs) {
-      const e = this.roads[c.e], s0 = c.s, e0 = c.e, lane = e.lists[c.lane];
-      let s = s0 + e.v * step;
-      for (let i = 0; i < lane.length; i++) { const o = lane[i]; if (o !== c && (o.s > s0 || (o.s === s0 && o.id < c.id))) s = Math.min(s, o.s - o.len - LEG_GAP); }
-      if (W) { const k = W.ahead(W.laneLine(c.e, c.lane), s0, s + 1, WAY_BLOCKED); if (!Number.isNaN(k)) s = Math.min(s, k - 0.5); }
+      const e = this.roads[c.e], s0 = c.s, e0 = c.e, v0 = c.v, look = all || c.legLead === undefined || c.id % LEG_LOOK === phase;
+      if (look) {
+        const lane = e.lists[c.lane];
+        let lead: Car | null = null, end = Infinity;
+        for (let i = 0; i < lane.length; i++) {
+          const o = lane[i];
+          if (o !== c && (o.s > s0 || (o.s === s0 && o.id < c.id)) && o.s - o.len < end) { lead = o; end = o.s - o.len; }
+        }
+        // (one further on than it could go before it looks again is none: what is ahead goes on, never back)
+        const reach = s0 + e.v * step * LEG_LOOK;
+        c.legLead = lead && end - LEG_GAP <= reach ? lead : null;
+        const k = W ? W.ahead(W.laneLine(c.e, c.lane), s0, reach + 1, WAY_BLOCKED) : NaN;
+        c.legCap = Number.isNaN(k) ? Infinity : k - 0.5;
+      }
+      let s = Math.min(s0 + e.v * step, c.legCap!);
+      const L = c.legLead;
+      if (L && L.e === c.e && L.lane === c.lane) s = Math.min(s, L.s - L.len - LEG_GAP);
       c.s = Math.max(s, s0);
+      let promoted = false;
       if (c.s > e.L) {
         const r = this.legOn(c, e, c.s - e.L);
         if (r === 'gone') { gone.add(c); continue; }
-        if (r === 'on' && this.roadOn[c.e]) into.add(c);
+        if (r === 'on') { c.legLead = undefined; if (this.roadOn[c.e]) { into.add(c); promoted = true; } }
       }
       c.ds = c.e === e0 ? c.s - s0 : c.s + e.L - s0;
       c.v = c.ds / dt;
+      if (c.v !== v0) c.vAt = this.tickNumber;
       c.wait = c.ds < 0.01 ? c.wait + dt : 0;
-      if (c.wait > GIVE_UP && !this.held.car.has(c.id)) {
+      if (look && c.wait > GIVE_UP && !this.held.car.has(c.id)) {
         const P = at(this.roads[c.e], c.s, c.off, this.tmp);
-        if (this.far(P.x, P.y, P.z, CAR_POP_R)) { this.dropLeg(c); gone.add(c); into.delete(c); }
+        if (this.far(P.x, P.y, P.z, CAR_POP_R)) { this.dropLeg(c); gone.add(c); into.delete(c); continue; }
       }
+      if (promoted) continue;
+      // (the limit negative for one on another road: every page looks at it now, sim/server/interest.ts carLook)
+      const turned = this.placeOf(c);
+      const o = kept * LEG_PLACES;
+      out[o] = c.px!; out[o + 1] = c.pz!; out[o + 2] = c.id; out[o + 3] = turned ? -this.roads[c.e].v : e.v; out[o + 4] = c.vAt!;
+      kept++;
     }
+    this.legPlacesTick = this.tickNumber;
     if (gone.size || into.size) this.legs.splice(0, this.legs.length, ...this.legs.filter((c) => !gone.has(c) && !into.has(c)));
     for (const c of into) this.cars.push(c);
   }
@@ -810,6 +869,8 @@ export class Traffic {
   // Box (map metres [x0, z0, x1, z1)) was edited (world/edits.ts, through the world model), or, cleared,
   // is its files' again (the edit dropped): the edits meeting it are forgotten.
   edited(box: [number, number, number, number], cleared = false) {
+    // (what blocks the legs' lanes changed: each looks again, stepLegs)
+    this.lookAll = true;
     if (cleared) { this.editBoxes.clear(box); return; }
     this.editBoxes.add([box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1]);
     for (const c of this.detachedCars) {

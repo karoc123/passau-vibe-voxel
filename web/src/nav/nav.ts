@@ -19,7 +19,7 @@ import { Rider } from './ride';
 import { EYE } from '../sim/figure';
 import { findStreet, openSpot, walkNet } from './spots';
 import { HEAD } from '../sim/walk';
-import { BAIL_DROP, bailSpots, besideSolids, craftMeets, type Solid } from '../sim/solids';
+import { BAIL_DROP, bailSpots, craftMeets, fallSpot, type Solid } from '../sim/solids';
 import { letGo } from '../sim/walk-bounds';
 import { FootTouch } from '../touch/foot';
 import { HookLine } from '../view/hook-line';
@@ -718,12 +718,12 @@ export class Nav {
 
   // Out of a vehicle in the air where no canopy opens (too low, a wall, no aircraft): beside it at its height and
   // falling from there with its velocity, never set down on the ground under it (owner 2026-11-28: "putting you
-  // somewhere is wrong"). false: beside it the ground or the water is a step down, or there is no room round it
+  // somewhere is wrong"). false: all round it the ground or the water is a step down, or there is no room
   private fallBeside(w: World, pose: Pose) {
     const e = this.sim?.seat()?.entity, v = this.seatCraft();
     const boxes: Solid[] = v ? craftMeets(v.type, v.core.pose) : e?.kind === 'car' ? (this.life?.solids(pose) ?? []).filter((q) => q.id === `car${e.id}`) : [];
-    const at = besideSolids(w, boxes, (x, z) => w.inside(x, z));
-    if (!at || at.y - Math.max(w.support(at.x, at.z, at.y + 0.01), w.waterColumn(at.x, at.z)?.water ?? -Infinity) < STEP_DOWN) return false;
+    const at = fallSpot(w, boxes, STEP_DOWN, (x, z) => w.inside(x, z));
+    if (!at) return false;
     this.stepOut = { ...at, h: pose.h, moving: false };
     // (the mouse taken within the key press or click that got out, as onto the ground)
     this.takeMouse();

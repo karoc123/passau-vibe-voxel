@@ -4,12 +4,13 @@
 // again while falling, and does so many times; B, near, sees the wing vanish and the body fall, then the wing again.
 // The fall keeps the wing's velocity, stays within the host's walk bound (no pose clamped), and lands; on the ground
 // no canopy opens, in a jump from a run one does and flies on at the run's speed. Out of every aircraft and the drone low in the air, where none opens, the body starts
-// beside the craft's boxes at its height and falls from there, the host taking that start as it is. Beside a wall a
+// beside the craft's boxes at its height and falls from there, the host taking that start as it is, also with a roof
+// a step under the first spot beside it (from another, where it is open). Beside a wall a
 // canopy is refused, in the open it fits.
 // usage (in web/): node tools/canopy.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink } from './lib.mjs';
-console.log('PLAN 20');
+console.log('PLAN 21');
 
 const { makeWorld } = await imp('checks/world.ts');
 const { WorldModel } = await imp('src/world/model.ts');
@@ -24,7 +25,7 @@ const { craftOf, CRAFT_TYPES } = await imp('src/sim/crafts/index.ts');
 const { WALK_BOUNDS, boundWalk, letGo } = await imp('src/sim/walk-bounds.ts');
 const { CraftLink, AIRCRAFT } = await imp('src/nav/craft.ts');
 const { canopyFits } = await imp('src/sim/craft/craft-collision.ts');
-const { besideSolids, craftMeets, reach, meetShapes, bailSpots, bailClear, craftReach, BAIL_DROP } = await imp('src/sim/solids.ts');
+const { besideSolids, fallSpot, craftMeets, reach, meetShapes, bailSpots, bailClear, craftReach, BAIL_DROP } = await imp('src/sim/solids.ts');
 const { Foot } = await imp('src/nav/foot.ts');
 const { Glide } = await imp('src/nav/glide.ts');
 const { MoveKeys } = await imp('src/nav/move-keys.ts');
@@ -243,6 +244,23 @@ for (const type of [...AIRCRAFT, 'drone']) {
   tick();
 }
 check(!lows.some((f) => f.startsWith('NOT')), `out of every aircraft and the drone ${LOW} m up, too low for a canopy: the body starts beside its boxes at its height, not on the ground, pushed off it, and falls there (${lows.join('; ')})`);
+
+// The same with a roof a step under the first spot beside it (a jet low by a roof): the fall starts from another spot
+// beside it, open below (nav.ts fallBeside, sim/solids.ts fallSpot), not refused for that one roof. Every aircraft
+// and the drone, turned four ways.
+const roofs = [];
+for (const type of [...AIRCRAFT, 'drone']) for (const h of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+  const boxes = craftMeets(type, { x: 60, y: G + LOW, z: 60, h, bank: 0, pitch: 0 }), first = besideSolids(world, boxes);
+  if (!first) { roofs.push(`NOT ${type} ${h.toFixed(1)}: no room beside it`); continue; }
+  // (the roof all along that spot's side, from halfway out to it)
+  const b0 = boxes[0], fx = first.x - b0.x, fz = first.z - b0.z, top = b0.y - 0.5;
+  const onRoof = (x, z) => (x - b0.x) * fx + (z - b0.z) * fz > 0.5 * (fx * fx + fz * fz);
+  const roofed = { support: (x, z, y) => (onRoof(x, z) && y >= top ? top : G), blocked: () => false, waterColumn: () => null };
+  const at = fallSpot(roofed, boxes, 1.7), drop = at ? at.y - roofed.support(at.x, at.z, at.y + 0.01) : 0;
+  const ok = !!at && drop >= 1.7 && boxes.every((b) => reach(b, at.x, at.z, at.y) <= 0);
+  if (!ok) roofs.push(`NOT ${type} ${h.toFixed(1)}: ${at ? `from ${drop.toFixed(1)} m up` : 'none'}`);
+}
+check(!roofs.length, `out of every aircraft and the drone ${LOW} m up with a roof a step under the first spot beside it, turned four ways: the fall starts beside it where it is open below (${roofs.length ? roofs.join('; ') : 'all'})`);
 
 // Out of every aircraft high in the air, as X does there (nav.ts underCanopy): the paraglider opens beside it, not
 // under it (the helicopter left sinking came down on the wing), and the helicopter left flies on with the speed it

@@ -45,8 +45,8 @@ export function bodyClear(w: Walls & { support(x: number, z: number, top: number
 const BESIDE = 0.2;
 /** where a walker gets out of a thing in the air: beside its body (boxes[0]), the feet at the body's foot (or on what
  * stands within a step of it there), clear of every one of its boxes (a wing over the door) and of the voxels; along
- * a side first, then behind and ahead. null: no room round it. ok: where the world is at all */
-export function besideSolids(w: Walls & { support(x: number, z: number, top: number): number }, boxes: readonly Solid[], ok: (x: number, z: number) => boolean = () => true) {
+ * a side first, then behind and ahead. null: no room round it. ok: where the caller takes it (the feet there) */
+export function besideSolids(w: Walls & { support(x: number, z: number, top: number): number }, boxes: readonly Solid[], ok: (x: number, z: number, feet: number) => boolean = () => true) {
   const b = boxes[0];
   if (!b) return null;
   const s = Math.sin(b.h), c = Math.cos(b.h), side = b.hx + WALKER_R + BESIDE, end = b.hz + WALKER_R + BESIDE;
@@ -55,9 +55,18 @@ export function besideSolids(w: Walls & { support(x: number, z: number, top: num
   tries.push([0, -end], [0, end]);
   for (const [v, u] of tries) {
     const x = b.x + v * c + u * s, z = b.z - v * s + u * c, feet = Math.max(b.y, w.support(x, z, b.y + WALKER_STEP));
-    if (ok(x, z) && headroom(w, x, z, feet) && boxes.every((q) => reach(q, x, z, feet) <= 0)) return { x, y: feet, z };
+    if (ok(x, z, feet) && headroom(w, x, z, feet) && boxes.every((q) => reach(q, x, z, feet) <= 0)) return { x, y: feet, z };
   }
   return null;
+}
+
+/** where a walker falls from out of a thing in the air (besideSolids): the first spot beside it with drop m or more
+ * down to the ground or the water under it, within the world (inside). Asked of every spot, not of the first alone:
+ * one over a roof beside it is no reason not to fall from its open side (a jet by a roof put the player on the roof).
+ * null: none round it */
+export function fallSpot(w: Walls & { support(x: number, z: number, top: number): number; waterColumn(x: number, z: number): { water: number } | null | undefined },
+  boxes: readonly Solid[], drop: number, inside: (x: number, z: number) => boolean = () => true) {
+  return besideSolids(w, boxes, (x, z, feet) => inside(x, z) && feet - Math.max(w.support(x, z, feet + 0.01), w.waterColumn(x, z)?.water ?? -Infinity) >= drop);
 }
 
 /** another player on foot: as solid as the walker, so two walkers push each other apart; a head is not stood on (a
