@@ -4146,6 +4146,23 @@ def qa_lists(ctx):
     # it): the caps' source there, before gsrc and the terrain model
     CORE_OUT["rsrc"] = GCTX.rsrc
     CORE_OUT["gpass"] = ground.changed_bits(GCTX)  # (data/debug/ground_passes.npz: which ground pass changed each cell)
+    # every pitch level on the finished ground (ground.pitches; check.py verify): over each levelled ground's cells, the
+    # ground's top within a metre, whatever came after the pass. Each counted by the region whose core holds its first
+    # cell
+    _pl = GCTX.pitch_lab
+    _pk = np.unique(_pl[_pl > 0])
+    _pi = dict(grounds=0, rough=0, worst=[])
+    if len(_pk):
+        _first = ndimage.minimum(np.arange(D * W).reshape(D, W), _pl, _pk).astype(np.int64)
+        _spread = ndimage.maximum(g, _pl, _pk) - ndimage.minimum(g, _pl, _pk)
+        for _f, _s in zip(_first, _spread):
+            if in_core(int(_f // W), int(_f % W)):
+                _pi["grounds"] += 1
+                if _s > 1:
+                    _pi["rough"] += 1
+                    _pi["worst"].append([int(_f % W) + C0, int(_f // W) + R0, int(_s)])
+    report["counters"]["pitches"] = _pi
+    note("pitches (their ground's top more than a metre apart):", _pi["grounds"], _pi["rough"], _pi["worst"][:5])
     # the ways kept open under bridges (ground.under_bridge), checked on the finished volume (check.py verify): along each
     # corridor's centreline, every metre from UB_PAD m before it to UB_PAD m after it, no step of 2 m or more in the
     # ground, and nothing solid within the vehicle's clearance over the ground (leaves, lamps' light, cars and the deck
