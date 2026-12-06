@@ -40,7 +40,7 @@ import { DEFAULT_TUNING, type Tuning } from './tuning';
 import type { Car, TrafficData } from './types';
 import { Entities } from './entities';
 import { inArc, laid, mountOf, mountPoint, SEATS, seatsAfter } from './seats';
-import { PALETTE, vehicleOf, VEHICLES } from './vehicles';
+import { buildOf, PALETTE, vehicleOf, VEHICLES } from './vehicles';
 import { Stands, type StandFocus } from './stands';
 import type { StandSpot } from './stands-file';
 import type { Craft, CraftWorld } from './craft/craft-core';
@@ -1526,7 +1526,8 @@ export class WorldSim {
       this.leaveSeat(player);
       // (the tank goes with the car, not the drive: a car parked and taken again is not refilled)
       const car = this.carById(id), rider = !!car && !car.detachedPose && !!vehicleOf(car).rider;
-      if (car) car.tank ??= new Tank(this.tuning.fuel.car);
+      // (a bicycle's: none, its rider pedals)
+      if (car) car.tank ??= new Tank(buildOf(car).pedal ? null : this.tuning.fuel.car);
       if (!phys.takeWheel(this.traffic, player, id, cmd.choice)) return false;
       // (a motorbike of the traffic's: its rider off it, on the footway beside, running)
       if (rider && at) this.traffic.putDown(at.x, at.z, PALETTE.jacket);

@@ -6,7 +6,8 @@
 // craft's events). A walk asked for far over the crafts' ceiling, under the ground or at no number starts within the
 // world's height or not at all. A parked camper is reached from off its nose by its real length, a motorbike not from
 // as far. A player on a motorbike drawn sitting on its saddle, the one rider on it, on their own page and another's:
-// got on by walking up to it, out of the garage, or from its pillion by the seat switch. One ridden into a wall at ~45
+// got on by walking up to it, out of the garage, or from its pillion by the seat switch; one on a bicycle on its saddle,
+// pedalling once it goes. One ridden into a wall at ~45
 // km/h throws its rider off, on foot beside it, hurt, the bike lying there and ridden again; one bumped into it at ~15
 // km/h keeps its rider. Neither breaks the wall; one ridden into it worn, so the crash wrecks it, breaks it there. Then on the real data (when there): the same as the helicopter's for a car of the traffic, its seat taken
 // with the road physics, and the car left parked with the walker beside it; a car rolling slowly and one going at
@@ -16,7 +17,7 @@
 import * as THREE from 'three';
 import { imp, sessionLink, synthData } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
-console.log('PLAN 36');
+console.log('PLAN 37');
 
 const { nodeHost, readHostData } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
@@ -73,9 +74,11 @@ const { FIGURE_SCALE } = await imp('src/sim/figure.ts');
 
 // player name's figure as page W draws it on motorbike id, or what is wrong: its hips in the bike's frame as W draws the
 // bike (x left, y up, z ahead) on its saddle (the look's: 0.3 m wide, its top 0.86 m up, from 0.69 m behind the middle to
-// 0.03 m), and a ray at its head from the side and from behind meeting this figure first (no other rider drawn on it)
+// 0.03 m; a bicycle's 0.13 m wide, its top 1.06 m up, from 0.30 m behind to 0.04 m), and a ray at its head from the side
+// and from behind meeting this figure first (no other rider drawn on it)
 const ray = new THREE.Raycaster();
-function riderOn(W, name, id) {
+const MOTO_SADDLE = { y0: 0.8, y1: 1, z0: -0.69, z1: -0.03 }, BICYCLE_SADDLE = { y0: 1, y1: 1.2, z0: -0.3, z1: -0.04 };
+function riderOn(W, name, id, saddle = MOTO_SADDLE) {
   const f = W.life.avatars.figure(name), d = W.life.drawn('car', id);
   for (let o = f?.group; o; o = o.parent) if (!o.visible) return 'figure hidden';
   if (!f?.group.parent || !d) return f ? 'figure not in the scene' : 'no figure';
@@ -84,7 +87,7 @@ function riderOn(W, name, id) {
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-(d.pitch ?? 0), d.h ?? 0, (d.roll ?? 0) + (d.lean ?? 0), 'YXZ'));
   const hips = f.group.localToWorld(new THREE.Vector3(0, HIPS, 0)).sub(new THREE.Vector3(d.x, d.y, d.z)).applyQuaternion(q.clone().invert());
   const where = [hips.x, hips.y, hips.z].map((v) => v.toFixed(2)).join(' ');
-  if (Math.abs(hips.x) > 0.15 || hips.y < 0.8 || hips.y > 1 || hips.z < -0.69 || hips.z > -0.03) return `hips off the saddle (${where})`;
+  if (Math.abs(hips.x) > 0.15 || hips.y < saddle.y0 || hips.y > saddle.y1 || hips.z < saddle.z0 || hips.z > saddle.z1) return `hips off the saddle (${where})`;
   const head = f.group.localToWorld(new THREE.Vector3(0, HIPS + 0.75 * FIGURE_SCALE, 0));
   W.scene.traverse((o) => { if (o.isInstancedMesh) o.boundingSphere = null; });
   for (const dir of [[1, 0, 0], [-1, 0, 0], [0, 0.2, -1]]) {
@@ -244,6 +247,25 @@ async function scenario(what, host, P, ref, role, box, wait = 2) {
   ways.push(['moved up from its pillion', { own: off ?? riderOn(WP, 'bike-pillion', moto.id), other: off ?? riderOn(V, 'bike-pillion', moto.id) }]);
   for (const [how, w] of ways) check(w.own === null && w.other === null,
     `a motorbike ${how}: its rider drawn sitting on it, on their own page (${w.own ?? 'seen'}) and on another's (${w.other ?? 'seen'})`);
+
+  // a player on a bicycle is drawn on its saddle on both pages, and pedalling once it goes: the legs swung in turn
+  const bicycle = park('bicycle', 290), cyclist = P.add('cyclist'), WC = P.watch(cyclist);
+  walk(cyclist, 291.5, G, 160);
+  await P.tick(3);
+  cyclist.c.send({ kind: 'enterSeat', entity: { kind: 'car', id: bicycle.id }, role: 'driver' });
+  await P.tick(10);
+  const cs = cyclist.c.seat(), cOff = cs?.role !== 'driver' || cs.entity.id !== bicycle.id ? `not at its controls (${JSON.stringify(cs)})` : null;
+  const sat = { own: cOff ?? riderOn(WC, 'cyclist', bicycle.id, BICYCLE_SADDLE), other: cOff ?? riderOn(V, 'cyclist', bicycle.id, BICYCLE_SADDLE) };
+  const swing = { own: [], other: [] }, legOf = (W) => W.life.avatars.figure('cyclist')?.legs[0].rotation.x ?? NaN;
+  for (let i = 0; i < 60; i++) {
+    cyclist.c.send({ kind: 'seatInput', role: 'driver', input: { gas: 1, brake: 0, steer: 0, handbrake: false } });
+    await P.tick(1);
+    swing.own.push(legOf(WC)); swing.other.push(legOf(V));
+  }
+  const span = (a) => Math.max(...a) - Math.min(...a), went = Math.abs(host.sim.driverSnapshot('cyclist')?.kmh ?? 0);
+  check(sat.own === null && sat.other === null && span(swing.own) > 0.3 && span(swing.other) > 0.3,
+    `a bicycle walked up to: its rider drawn on its saddle, on their own page (${sat.own ?? 'seen'}) and on another's (${sat.other ?? 'seen'}), pedalling at ${went.toFixed(0)} km/h (a leg swung ${span(swing.own).toFixed(2)} and ${span(swing.other).toFixed(2)} rad)`);
+  cyclist.c.send({ kind: 'leaveSeat' });
 
   // a motorbike ridden into the wall: at ~25 km/h or more its rider thrown off beside it (no room ahead), on foot, hurt
   // by the speed, told so on their page, the bike left lying there on its side and ridden again, picked up; a bump

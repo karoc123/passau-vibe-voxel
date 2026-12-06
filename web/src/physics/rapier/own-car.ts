@@ -56,7 +56,7 @@ export class OwnCar {
       const build = buildOf(c as Parameters<typeof buildOf>[0]), ride = t.ride;
       const v = createVehicle(RAPIER, this.world, { x: b.p[0] - this.origin.x, y: b.p[1], z: b.p[2] - this.origin.z }, { x: b.q[0], y: b.q[1], z: b.q[2], w: b.q[3] }, build, true, ride);
       this.car = new RapierCar(RAPIER, this.world, v.body.translation(), v.body.rotation(), this.terrain, undefined, build, v, ride);
-      this.car.tank = new Tank(t.fuel.car);
+      this.car.tank = new Tank(build.pedal ? null : t.fuel.car);
       this.kind = kind;
       this.tuning = t;
     }

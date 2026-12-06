@@ -24,6 +24,15 @@
 //                  standing
 //   bike_scrape -- glancing hits through the drive: a wall at 10° at 50 km/h, a voxel staircase wall at 10° met at
 //                  20° at 50 km/h, a parked car's corner (1.2 m off the line) at 30 km/h: met, the rider stays on
+// the bicycle also (pedalled: its curve, fast and steep at its own flat top, the steep climb given a minute):
+//   bicycle pedal -- 20 s pedalled on a 5 % street up (10-18 km/h) and down (6 km/h over the flat's), and coasting
+//                    down (over 20 km/h): slower up, faster down
+//   bicycle lean  -- 0.6 lock both ways at 18 km/h: upright, drawn leaning into the turn
+//   bicycle turn  -- full lock at 8 km/h: a circle under 3 m and 0.6 of the car's; from 22 km/h stopped within 6 m
+//   bicycle rest  -- 5 s standing: upright
+//   bicycle kerb  -- a footway's 0.15 m kerb square at 15 km/h: up on it, upright
+//   bicycle gap   -- a one-voxel gap in a wall (bollards, a narrow lane) at 12 km/h: it passes, the car does not
+//   bicycle wall  -- into a wall through the drive at 20 km/h: the rider comes off (a wall); at 8 km/h stays on
 // and the mix:
 //   mix         -- the types over 400 000 ids (counted up as the traffic's, and as the flow's, 64 a road): driving,
 //                  each at its share within 10 % (MIX); parked, the same and the tractor, the Ape and the fire engine
@@ -32,7 +41,7 @@
 // usage (in web/): node tools/vehicles.mjs [-v] [type ...]; one line a check, exit code 1 if one fails
 import { load } from './real-city.mjs';
 import { imp } from './lib.mjs';
-console.log('PLAN 83');
+console.log('PLAN 94');
 
 const args = process.argv.slice(2), verbose = args.includes('-v');
 const sc = await imp('checks/scenarios.ts');
@@ -44,7 +53,7 @@ const RAPIER = (await import('@dimforge/rapier3d-compat')).default;
 await RAPIER.init();
 
 // km/h: the top speed each type should reach on the flat
-const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], classic: [122, 132], police: [137, 147], electric: [185, 196], fireEngine: [96, 106], tractor: [24, 31], ape: [32, 39], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150], armouredCar: [46, 50.5] };
+const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], classic: [122, 132], police: [137, 147], electric: [185, 196], fireEngine: [96, 106], tractor: [24, 31], ape: [32, 39], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150], bicycle: [20, 26], armouredCar: [46, 50.5] };
 // the share of the driving vehicles each type has (the rest cars), and of the parked those which never drive
 const MIX = { city: 1 / 10, van: 1 / 12, coupe: 1 / 14, pickup: 1 / 16, moto: 1 / 20, electric: 1 / 25, offroad: 1 / 30, camper: 1 / 56, classic: 1 / 60, police: 1 / 80 };
 const PARKED_ONLY = { tractor: 1 / 40, ape: 1 / 40, fireEngine: 1 / 80 };
@@ -70,6 +79,71 @@ const circle = (build, k) => {
   return o;
 };
 
+// the bicycle's own: pedalled speeds on grades, its lean, turn and brakes, a kerb, the rider thrown, a gap a car
+// does not pass
+function bicycle(b) {
+  // a street rising k m per m from z 30 (its caps smooth), pedalled (or coasting) for 20 s: the speed of its last 5 s
+  const ride = (k, input, v0) => {
+    const map = sc.synthMap(8, (_x, z) => ({ g: Math.floor(100 + Math.max(0, z - 30) * k), mat: sc.STREET }), (_x, z) => 100 + Math.max(0, z - 30) * k - 0.5);
+    const q = new sc.Sim(map, { x: 256, z: 40 }, 0, v0, b);
+    q.run(20, input);
+    const L = q.log.filter((l) => l.t > 15), o = { kmh: L.reduce((a, l) => a + l.kmh, 0) / L.length, up: minUp(q.log) };
+    q.dispose();
+    return o;
+  };
+  const coast = { ...GAS, gas: 0 };
+  const flat_ = ride(0, GAS, 6), up = ride(0.05, GAS, 4), down = ride(-0.05, GAS, 6), freewheel = ride(-0.05, coast, 6);
+  check('bicycle pedal', up.kmh > 10 && up.kmh < 18 && down.kmh > flat_.kmh + 6 && freewheel.kmh > 20 && [flat_, up, down, freewheel].every((o) => o.up > 0.98),
+    { flat: r2(flat_.kmh), up5: r2(up.kmh), down5: r2(down.kmh), coastDown5: r2(freewheel.kmh) });
+  // half lock both ways at 18 km/h: upright, drawn leaning into the turn
+  const leanAt = (steer) => {
+    const q = new sc.Sim(flat, { x: 256, z: 100 }, 0, 18 / 3.6, b);
+    let most = 0;
+    q.run(4, (sim) => { if (Math.abs(sim.car.lean) > Math.abs(most)) most = sim.car.lean; return { ...sc.cruise(18)(sim), steer }; });
+    const o = { lean: most, up: minUp(q.log) };
+    q.dispose();
+    return o;
+  };
+  const R = leanAt(0.6), Lf = leanAt(-0.6);
+  check('bicycle lean', R.lean > 0.15 && Lf.lean < -0.15 && R.up > 0.9 && Lf.up > 0.9, { right: r2(R.lean), left: r2(Lf.lean), minUp: Math.min(R.up, Lf.up) });
+  // full lock at walking pace: a circle well inside the car's and the motorbike's; stopped from 22 km/h within 6 m
+  const tight = circle(b, 8), car = circle(VEHICLES.car.build, 8);
+  const s = new sc.Sim(flat, { x: 512, z: 100 }, 0, 22 / 3.6, b);
+  let stopAt = null;
+  s.run(4, (sim) => { if (stopAt === null && sim.car.kmh < 0.5) stopAt = sim.log.at(-1).z; return { gas: 0, brake: 1, steer: 0, handbrake: stopAt !== null }; });
+  const stop = (stopAt ?? Infinity) - 100, stopUp = minUp(s.log);
+  s.dispose();
+  check('bicycle turn', tight.r < 3 && tight.r < 0.6 * car.r && tight.up > 0.99 && stop < 6 && stopUp > 0.99, { r8: r2(tight.r), carR8: r2(car.r), stop22m: r2(stop), stopUp });
+  // at rest: upright
+  const rest = new sc.Sim(flat, { x: 64, z: 64 }, 0, 0, b);
+  rest.run(5, coast);
+  check('bicycle rest', minUp(rest.log) > 0.99, { minUp: minUp(rest.log) });
+  rest.dispose();
+  // a footway's kerb (0.15 m) square at 15 km/h: up on it, upright
+  const kerb = sc.synthMap(2, () => ({ g: 10, mat: sc.STREET }), (x, z) => 10 - 0.5 + (z >= 50.3 ? 0.15 : z <= 50 ? 0 : 0.5 * (z - 50)));
+  const k = new sc.Sim(kerb, { x: 64, z: 30 }, 0, 15 / 3.6, b);
+  k.run(7, sc.cruise(15));
+  const ke = k.log.at(-1);
+  check('bicycle kerb', ke.z > 58 && ke.y > 10 && minUp(k.log) > 0.9, { zEnd: r2(ke.z), yEnd: r2(ke.y), minUp: minUp(k.log), kmhEnd: r2(ke.kmh) });
+  k.dispose();
+  // through a one-voxel gap in a wall (a bollard row, a narrow lane): the bicycle passes, the car stops at it
+  const gap = sc.synthMap(2, (x, z) => (z >= 50 && z < 52 && x !== 64 ? { g: 10, runs: [[10, 13, sc.WALL]] } : { g: 10, mat: sc.STREET }));
+  const through = (build) => { const q = new sc.Sim(gap, { x: 64.5, z: 40 }, 0, 12 / 3.6, build); q.run(6, sc.cruise(12)); const z = q.log.at(-1).z; q.dispose(); return z; };
+  const bz = through(b), cz = through(VEHICLES.car.build);
+  check('bicycle gap', bz > 58 && cz < 50, { bicycleZ: r2(bz), carZ: r2(cz) });
+  // into a wall through the drive at 20 km/h: the rider comes off (the wall); at 8 km/h stays on
+  const hit = (kmh) => {
+    const d = ds.takeOver((_x, z) => (z >= 60 && z < 63 ? { g: 10, runs: [[10, 16, sc.WALL]] } : { g: 10 }), 64, 40, kmh, [], false, 'bicycle');
+    ds.run(d, 4, ds.cruise(kmh), (x) => !!x.snapshot?.fallMs);
+    const o = { fell: !!d.snapshot?.fallMs, cause: d.notes.find((n) => n.fall)?.fall.kind ?? 'none' };
+    if (d.snapshot) d.park();
+    d.physics.dispose();
+    return o;
+  };
+  const hard = hit(20), soft = hit(8);
+  check('bicycle wall', hard.fell && hard.cause === 'wall' && !soft.fell, { at20: `${hard.fell ? 'off' : 'on'}/${hard.cause}`, at8: soft.fell ? 'off' : 'on' });
+}
+
 const ids = args.filter((a) => !a.startsWith('-'));
 for (const [id, t] of Object.entries(VEHICLES)) {
   if (ids.length && !ids.includes(id)) continue;
@@ -80,21 +154,23 @@ for (const [id, t] of Object.entries(VEHICLES)) {
   const G = s.log.filter((l) => l.wheels >= 2 && l.z < 1000), top = Math.max(...G.map((l) => l.kmh));
   check(`${id} top`, top >= TOP[id][0] && top <= TOP[id][1] && minUp(G) > 0.95, { kmh: r2(top), range: TOP[id].join('-'), t0to50: t50 === null ? 'n/a' : r2(t50), minUp: minUp(G) });
   s.dispose();
+  // (pedalled: its top is the rider's, on the flat)
+  const most = b.pedal ? TOP[id][0] : b.top * 3.6;
   // curve
-  const k0 = Math.min(id === 'bus' ? 30 : 50, b.top * 3.6 * 0.9);
+  const k0 = Math.min(id === 'bus' ? 30 : 50, most * 0.9);
   s = new sc.Sim(flat, { x: 256, z: 100 }, 0, k0 / 3.6, b);
   s.run(4, (sim) => ({ ...sc.cruise(k0)(sim), steer: 0.5 }));
   let L = s.log, turn = Math.abs(L[L.length - 1].heading) * 180 / Math.PI;
   check(`${id} curve`, turn > 45 && minUp(L) > 0.9, { kmh: r2(k0), turnedDeg: r2(turn), minUp: minUp(L) });
   s.dispose();
   // fast
-  const k1 = Math.min(120, b.top * 3.6 * 0.8);
+  const k1 = Math.min(120, most * 0.8);
   s = new sc.Sim(flat, { x: 256, z: 100 }, 0, k1 / 3.6, b);
   let lean = 0;
   s.run(4, (sim) => { lean = Math.max(lean, sim.car.lean); return { ...sc.cruise(k1)(sim), steer: 0.33 }; });
   L = s.log;
   check(`${id} fast`, minUp(L) > 0.9 && L.every((l) => l.wheels >= 2), { kmh: r2(k1), minUp: minUp(L), kmhEnd: r2(L[L.length - 1].kmh), minWheels: Math.min(...L.map((l) => l.wheels)) });
-  if (b.bike) {
+  if (id === 'moto') {
     s.dispose();
     s = new sc.Sim(flat, { x: 256, z: 100 }, 0, k1 / 3.6, b);
     let leanL = 0;
@@ -123,9 +199,10 @@ for (const [id, t] of Object.entries(VEHICLES)) {
   }
   s.dispose();
   // steep
-  const k2 = Math.min(id === 'bus' ? 25 : 40, b.top * 3.6);
+  const k2 = Math.min(id === 'bus' ? 25 : 40, most);
   s = new sc.Sim(steep, { x: 64, z: 15 }, 0, 0, b);
-  s.run(14, sc.cruise(k2));
+  // (a bicycle's rider climbs a 20 % street at a crawl: given the time)
+  s.run(b.pedal ? 60 : 14, sc.cruise(k2));
   // (up to the top's flat, 18 m past the climb: further on it runs off the map)
   const top_ = s.log.findIndex((l) => l.z > 88);
   L = s.log.slice(0, top_ < 0 ? s.log.length : top_ + 1);
@@ -259,7 +336,8 @@ for (const [id, t] of Object.entries(VEHICLES)) {
       { leftDeg: r2(left.roll * 180 / Math.PI), rightDeg: r2(right.roll * 180 / Math.PI), carDeg: r2(standard.roll * 180 / Math.PI),
         minWheels: Math.min(left.contact, right.contact) });
   }
-  if (!b.bike) continue;
+  if (id === 'bicycle') bicycle(b);
+  if (id !== 'moto') continue;
   // full lock held at 10, 30, 60 km/h: the circle's radius (speed over yaw rate, its last 2 s), the yaw rate's 90 %
   // reached (s after the key), upright; 0-50 km/h against the car's; stopping from 50 km/h
   const lock = {}, carR = {};

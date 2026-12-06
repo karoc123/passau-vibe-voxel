@@ -346,6 +346,40 @@ function moto(open: boolean, fine: boolean): Look {
   if (!open) for (const p of VEHICLES.moto.rider ?? []) riderPart(k, p);
   return k.build(ROLES);
 }
+/** the bicycle (1.75 x 0.56 x 1 m): thin wheels with many spokes, the diamond frame in its paint, the fork, the
+ * saddle, the bars, the cranks and chainring, a lamp front and back */
+function bicycle(_open: boolean, fine: boolean): Look {
+  const k = parts(fine, false), R = 0.34, F = 0.55, B = -0.55;
+  for (const z of [F, B]) {
+    wheel(k, 1, 0, z, R, 0.04, { rim: RIM, face: 0x2a2b2d, spokes: 12, sides: 18 });
+    wheel(k, -1, 0, z, R, 0.04, { rim: RIM, face: 0x2a2b2d, spokes: 12, sides: 18, tyre: false });
+  }
+  const P = (y: number, z: number) => ({ x: 0, y, z }), hub = 0.3;
+  const crank = P(hub, 0.02), seat = P(0.86, -0.16), head = P(0.84, 0.44), headLow = P(0.7, 0.47);
+  const tube = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, r = 0.02) => k.rod('body', a, b, r, r, 6, PAINT);
+  tube(seat, head); tube(crank, headLow, 0.024); tube(crank, seat);
+  for (const sx of [-1, 1]) {
+    tube({ x: sx * 0.04, y: R, z: B }, { x: sx * 0.02, y: 0.84, z: -0.15 }, 0.012);
+    tube({ x: sx * 0.04, y: R, z: B }, { x: sx * 0.02, y: hub, z: 0.0 }, 0.012);
+    k.rod('dark', { x: sx * 0.035, y: R, z: F }, { x: sx * 0.02, y: 0.72, z: 0.47 }, 0.012, 0.014, 6, STEEL);
+  }
+  k.rod('dark', P(0.7, 0.47), P(0.98, 0.43), 0.018, 0.018, 6, STEEL);
+  k.rod('dark', P(0.84, -0.16), P(1.0, -0.19), 0.013, 0.013, 6, STEEL);
+  k.box('dark', 0.13, 0.05, 0.26, 0, 1.03, -0.17, 0x1c1c1e, { bevel: 0.02 });
+  k.rod('dark', { x: -0.28, y: 0.99, z: 0.45 }, { x: 0.28, y: 0.99, z: 0.45 }, 0.012, 0.012, 6, TRIM);
+  for (const sx of [-1, 1]) k.rod('dark', { x: sx * 0.28, y: 0.99, z: 0.45 }, { x: sx * 0.2, y: 0.99, z: 0.45 }, 0.017, 0.017, 6, RUBBER);
+  k.disc('dark', 0.1, 0.012, 0.06, hub, 0.02, 14, STEEL);
+  for (const sx of [-1, 1]) {
+    k.box('dark', 0.012, 0.17, 0.025, sx * 0.08, hub - 0.085 * sx, 0.02, STEEL);
+    k.box('dark', 0.09, 0.02, 0.05, sx * 0.135, hub - 0.17 * sx, 0.02, TRIM);
+  }
+  // the mudguards
+  for (const z of [F, B]) k.rod('dark', { x: 0, y: R + 0.37 * Math.SQRT1_2 * 1.2, z: z - Math.sign(z) * 0.26 }, { x: 0, y: R + 0.37, z }, 0.03, 0.03, 6, TRIM);
+  k.rod('head', P(0.8, 0.6), P(0.8, 0.64), 0.04, 0.04, 8, 0xffffff);
+  k.box('tail', 0.07, 0.04, 0.016, 0, 0.66, -0.86, 0xffffff);
+  return k.build(ROLES);
+}
+
 // a part of the traffic's rider (sim/vehicles.ts), as the far look draws it
 function riderPart(k: Parts, [w, h, l, x, y, z, c]: Part) {
   if (c === 'paint') k.box('body', w, h, l, x, y + h / 2, z, PAINT);
@@ -390,4 +424,4 @@ function atRest(k: Parts, type: VehicleId, look: GunLook) {
 /** the cars' guns that turn with their gunners' aim (view/mount-guns.ts), by type */
 export const TRUCK_GUNS: Partial<Record<VehicleId, readonly GunLook[]>> = { armouredCar: [TURRET], fireEngine: [FIRE_MONITOR] };
 
-export const NEAR_TRUCKS = { van, camper, fireEngine, bus, armouredCar, tractor, ape, moto };
+export const NEAR_TRUCKS = { van, camper, fireEngine, bus, armouredCar, tractor, ape, moto, bicycle };

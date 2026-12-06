@@ -135,7 +135,9 @@ class Figure {
     G.position.copy(s.at);
     G.quaternion.copy(s.q);
     this.body.rotation.set(0, 0, 0);
-    l.rotation.x = r.rotation.x = -s.legs;
+    // (pedalling: the legs swung in turn about their reach, a crank's turn a turn of the swing)
+    const pedal = s.pedal === undefined ? 0 : PEDAL_SWING * Math.sin(s.pedal);
+    l.rotation.x = -s.legs + pedal; r.rotation.x = -s.legs - pedal;
     al.rotation.x = ar.rotation.x = -0.6;
     al.rotation.z = 0;
     this.hand.rotation.x = -ar.rotation.x;
@@ -145,8 +147,10 @@ class Figure {
 }
 
 /** a player drawn sitting in a vehicle (sim/seats.ts): their feet's point as if standing (the hips HIP over it), the
- * vehicle's turn, the legs' reach forward (rad) */
-export interface Seated { player: string; at: THREE.Vector3; q: THREE.Quaternion; legs: number }
+ * vehicle's turn, the legs' reach forward (rad); pedal: the cranks' angle (rad) of one pedalling (a bicycle's rider) */
+export interface Seated { player: string; at: THREE.Vector3; q: THREE.Quaternion; legs: number; pedal?: number }
+// rad: how far a pedalling leg swings either side of its seat's reach
+const PEDAL_SWING = 0.45;
 /** the hips' height over a figure's feet */
 export const HIPS = HIP * S;
 const SWIM_TILT = 1.3, SW = { e: new THREE.Euler(), v: new THREE.Vector3(), hit: { k: 0, x: 0, z: 0 } };

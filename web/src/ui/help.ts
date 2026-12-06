@@ -14,7 +14,7 @@ export const MAP_HELP: Help = { id: 'map',
 export const WALK_HELP: Help = { id: 'walk',
   keys: 'W/S walk · A/D step sideways · Mouse: look · Shift run (on the ground) · Space jump · Left button: attack · Right button: scope (sniper and semi-automatic rifle) · Q grappling hook (walls and vehicles) · E take the weapon offered, get in · 1/2/3: weapon slots · R reload · B bandage · C (or Ctrl held) crouch · X in the air: open the paraglider',
   touch: 'Left thumb: drag to walk, far to run. Right thumb: drag to look, tap to fire, hold to keep firing. Tap the weapon\'s name for the next one. The hook buttons over the thumbs: grappling hook. ⤓ over Jump: crouch. In the air, Open paraglider.' };
-const WHO: Record<string, string> = { person: 'Following a pedestrian', car: 'Following a car', bus: 'Following a bus', moto: 'Following a motorbike' };
+const WHO: Record<string, string> = { person: 'Following a pedestrian', car: 'Following a car', bus: 'Following a bus', moto: 'Following a motorbike', bicycle: 'Following a bicycle' };
 /** following what: the ride's label (person, car, bus, moto) */
 export const rideHelp = (what: string): Help => ({ id: 'ride', title: WHO[what] ?? '',
   keys: 'Drag: look around · W/A/S/D: off again, over the map', touch: 'Drag to look around.' });

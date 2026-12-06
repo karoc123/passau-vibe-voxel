@@ -41,7 +41,7 @@ import { buildOf, VEHICLES } from '../../sim/vehicles';
 import type { VehicleId } from '../../sim/contract/ids';
 import { RapierCar, type CarEvent } from './car';
 import { type CarInput, NO_INPUT, PARK } from '../../sim/contract/inputs';
-import { PlayerCar, type Hit } from './player-car';
+import { PlayerCar, fallHead, type Hit } from './player-car';
 import { SINK_MS, type DriverSnapshot } from '../../sim/contract/snapshot';
 // (for the node tools, which load each module graph apart: the world's edits of this one)
 export * as worldEdits from '../../world/edits';
@@ -461,7 +461,7 @@ export class LifePhysics implements TrafficBodies {
           let event: CarEvent | Hit | null = b.drive.afterStep(STEP);
           if (speed > 2 && (event?.kind !== 'impact' || speed > event.speed)) event = { kind: 'coach', speed, ...hitOf(b.drive, before!, b.body.linvel()) };
           if (b.state === 'park' && b.drive.status === 'water') b.water = true;
-          if (event) b.driver?.contact(T.tickNumber, now, event, !!b.build.bike, b.drive.lean);
+          if (event) b.driver?.contact(T.tickNumber, now, event, fallHead(b.build), b.drive.lean);
         } else this.afterStep(b);
       }
       for (const b of driving) this.hitTraffic(b, velocities, T, now);
@@ -845,7 +845,7 @@ export class LifePhysics implements TrafficBodies {
         b.cur = this.read(b);
         this.wreck(b.car, T, 'player contact');
       }
-      player.driver!.contact(T.tickNumber, now, { kind: 'knock', speed, ...hit }, !!player.build.bike, player.drive!.lean);
+      player.driver!.contact(T.tickNumber, now, { kind: 'knock', speed, ...hit }, fallHead(player.build), player.drive!.lean);
     }
   }
 

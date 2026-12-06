@@ -1,6 +1,7 @@
 // Driving state advanced by the world tick, including crashes and the trail used by resets.
 import { SafeTrail } from '../../core/safe-trail';
 import type { Car } from '../../sim/types';
+import type { CarBuild } from '../../sim/vehicles';
 import { NO_INPUT, type CarInput } from '../../sim/contract/inputs';
 import type { RoadPose } from '../../sim/contract/pose';
 import { CRASH_MS, FALL_MS } from '../../sim/contract/snapshot';
@@ -13,6 +14,9 @@ import type { CarEvent } from './car';
 // train into a standing bike: ~12, tools/rapier-car.mjs drive_moving_coach_bike). FALL_NOTE_MS: how long the note
 // says why.
 const FALL_HEAD = 7, FALL_SHOVE = 8, FALL_NOTE_MS = 4000, BACK_M = 12;
+/** the speed lost head on (m/s) that throws a bike's rider off: its build's own (a bicycle's, lower), else FALL_HEAD;
+ * 0: not a bike (no rider to throw) */
+export const fallHead = (b: CarBuild) => b.bike ? b.fall ?? FALL_HEAD : 0;
 const BY = { impact: 'wall', coach: 'train', knock: 'car' } as const;
 
 /** a hit on the player's car by something moving: a train's coach, a car of the traffic (knock); speed: the closing
@@ -67,12 +71,13 @@ export class PlayerCar {
     this.notes.push({ tick, text: `Crash! You came off the bike: ${why}`, ms: FALL_NOTE_MS, fall: cause });
   }
 
-  contact(tick: number, now: number, event: CarEvent | Hit, bike: boolean, lean: number) {
-    const { kind, speed } = event;
+  /** head: fallHead of the build (0: not a bike); a shove throws the rider at FALL_SHOVE / FALL_HEAD of it */
+  contact(tick: number, now: number, event: CarEvent | Hit, head: number, lean: number) {
+    const { kind, speed } = event, bike = head > 0;
     if (kind !== 'step') this.hardest = Math.max(this.hardest, 'shove' in event ? event.shove : speed);
     if (bike && this.fallUntil) return; // (the fall's note stays)
     if (bike && kind === 'landing' && event.crash) this.fall(tick, now, lean, { kind: 'landing', speed });
-    else if (bike && kind !== 'landing' && kind !== 'step' && ((event.head ?? 0) >= FALL_HEAD || ('shove' in event && event.shove >= FALL_SHOVE)))
+    else if (bike && kind !== 'landing' && kind !== 'step' && ((event.head ?? 0) >= head || ('shove' in event && event.shove >= head * FALL_SHOVE / FALL_HEAD)))
       this.fall(tick, now, lean, { kind: BY[kind], speed: Math.max(event.head ?? 0, 'shove' in event ? event.shove : 0) });
     else if (kind === 'knock') this.note(tick, 'Crash!', 600);
     else if ((kind === 'impact' || kind === 'coach') && speed > 2) this.note(tick, 'Contact', 350);
