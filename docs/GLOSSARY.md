@@ -20,6 +20,11 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Fire boat**: the speedboat's hull in red with blue lights, its gun post carrying a **water cannon** that lobs its
   water in an arc onto a bank: a pilot and its gunner. `fireBoat` in code, its cannon `monitor`. Not "fireboat" or
   "fire tug".
+- **Kayak**: a boat its one rider paddles: about 12 km/h, turning on the spot, low and narrow enough for gaps and
+  low bridges the speedboat does not pass; its rider is drawn with a paddle stroking. Stands of them close under the
+  rivers' banks. `kayak` in code. Not "canoe" (an open boat, knelt in).
+- **Carried over**: the kayak lifted over a weir or a narrow strip of land to the water beyond, up or down, when its
+  rider keeps paddling into the bank there; not "portage" in the game's words.
 - **Military helicopter**: a bigger helicopter with its own numbers and four seats: the pilot, a **door gun** each
   side (a gunner's seat), a bench without a gun. Its pilot flies for the gunners. `gunship` in code. Not "attack helicopter"
   or "armed helicopter".

@@ -21,7 +21,7 @@ const COMMON = [
 // (no tank: its level never moves)
 const TANKLESS = 'tank.level';
 const FAMILY: Record<CraftFamily, readonly string[]> = {
-  boat: [...COMMON, 'motion.accel', 'motion.bumpT', // the steps' (the thrust followed, a bump's pause)
+  boat: [...COMMON, 'motion.accel', 'motion.bumpT', 'motion.push', // the steps' (the thrust followed, a bump's pause, paddling at a weir)
     'motion.safe', 'motion.outline'], // unstick's trail (the server's); the hull, from its tuning
   special: [...COMMON, 'kind', 'motion.kind', // its type (the client makes its copy by type)
     'motion.delta', 'motion.raised'], // the steps' scratch

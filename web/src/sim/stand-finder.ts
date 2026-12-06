@@ -101,9 +101,9 @@ const SEAPLANES = CRAFT_TYPES.filter(seaplane).map((t) => {
 
 // What a block holds at most, and how far apart (m, between spots) two stands are kept. One craft of a class a block
 // is a few in sight of a player; a squad of four finds a second speedboat in the next block along the river.
-const CAP: Record<string, number> = { boat: 1, fireBoat: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, fireHelicopter: 1, paraglider: 1, jetpack: 1, car: 3, bicycle: 2 };
+const CAP: Record<string, number> = { boat: 1, fireBoat: 1, kayak: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, fireHelicopter: 1, paraglider: 1, jetpack: 1, car: 3, bicycle: 2 };
 // (the planes an airfield puts on their wheels: their wings' half span and a margin)
-const ROOM: Record<string, number> = { boat: 6, fireBoat: 6, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, car: 4, bicycle: 1.5,
+const ROOM: Record<string, number> = { boat: 6, fireBoat: 6, kayak: 3, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, car: 4, bicycle: 1.5,
   gyroplane: 5, jet: 5, bomberPlane: 10 };
 // Each class's finder: the probes' spacing (m), and its numbers. The helicopter's room is the rotor's reach and a
 // margin; a hovercraft's its skirt's half length and a margin, with water within SHORE m; a speedboat within BANK m
@@ -237,6 +237,34 @@ export class StandFinder {
     // the rivers: one in reach on the Inn and the Ilz too, not one beside every speedboat
     const third = Math.round((x0 + z0) / (x1 - x0)) % FIRE_BOAT_EVERY === 0;
     pick('craft', 'fireBoat', boats.filter((c) => c.score < 0 || third));
+
+    // the kayak: close under a bank (where it goes and the speedboat does not), the nearer the better, along it with
+    // open water ahead either way; the narrow Ilz has banks everywhere, so a block along it has one
+    const kayaks: Cand[] = [];
+    // (open water ahead and astern: a reach of river, not a garden pond on a hill)
+    const roomy = (p: BoatPose) => {
+      const sx = Math.sin(p.h), sz = Math.cos(p.h);
+      for (let d = -KAYAK_RUN; d <= KAYAK_RUN; d += 2) for (const a of [-KAYAK_SIDE, 0, KAYAK_SIDE])
+        if (!wet(p.x + sx * d + sz * a, p.z + sz * d - sx * a)) return false;
+      return true;
+    };
+    for (const [x, z] of grid(KAYAK_EVERY)) {
+      if (late()) yield;
+      if (!wet(x, z)) continue;
+      let land = Infinity, ax = 0, az = 0;
+      for (const h of dirs) for (let d = 1; d <= KAYAK_BANK; d += 1) {
+        if (!dry(x + Math.sin(h) * d, z + Math.cos(h) * d)) continue;
+        land = Math.min(land, d); ax += Math.sin(h) / d; az += Math.cos(h) / d;
+        break;
+      }
+      if (land > KAYAK_BANK) continue;
+      const along = Math.atan2(ax, az) + Math.PI / 2;
+      for (const h of [along, along + Math.PI]) {
+        const p = findSpawn(col, x, z, h, 1, KAYAK);
+        if (p && C.at(p.x, p.z) && roomy(p)) { kayaks.push({ spot: { x: p.x, y: p.y, z: p.z, h: p.h }, score: land }); break; }
+      }
+    }
+    pick('craft', 'kayak', kayaks);
 
     // the seaplanes: the longest straight run of open water with room either side, each its own stand clear of the
     // others'
@@ -409,6 +437,10 @@ export class StandFinder {
 const SETTLE = 1.5, GAP = 0.02;
 // a speedboat's open water ahead (m) and either side of its keel (its beam and a margin)
 const BOAT_RUN = 24, BOAT_SIDE = 2.5;
+// a kayak's: probes every KAYAK_EVERY m, land within KAYAK_BANK m of one (under the bank, not mid-river), and open
+// water KAYAK_RUN m ahead and astern and KAYAK_SIDE m either side of its keel (paddled off at once, either way)
+const KAYAK_EVERY = 6, KAYAK_BANK = 6, KAYAK_RUN = 16, KAYAK_SIDE = 1;
+const KAYAK = craftOf('kayak').tuning.law as BoatTuning;
 // the farthest a special craft's probes reach from its middle (m: the helicopter's tail cube)
 const CRAFT_REACH = 8;
 // the roads sampled every ROAD_STEP m into cells of ROAD_CELL m, out to ROAD_REACH m past a block (a stand's room

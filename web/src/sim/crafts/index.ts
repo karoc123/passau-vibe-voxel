@@ -21,11 +21,12 @@ import { hovercraft } from './hovercraft/hovercraft';
 import { jet } from './jet/jet';
 import { jetpack } from './jetpack/jetpack';
 import { jetski } from './jetski/jetski';
+import { kayak } from './kayak/kayak';
 import { paraglider } from './paraglider/paraglider';
 
 const CRAFTS = {
   // (in the panels' order)
-  boat, jetski, fireBoat, floatplane, jet, fighter, bomberPlane, gyroplane, hovercraft, helicopter, fireHelicopter, gunship, airship, paraglider, jetpack, drone, aaGun,
+  boat, jetski, fireBoat, kayak, floatplane, jet, fighter, bomberPlane, gyroplane, hovercraft, helicopter, fireHelicopter, gunship, airship, paraglider, jetpack, drone, aaGun,
 } satisfies { readonly [K in CraftType]: { readonly type: K; readonly family: CraftFamilies[K] } };
 type Crafts = typeof CRAFTS;
 

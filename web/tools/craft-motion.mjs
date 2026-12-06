@@ -6,7 +6,7 @@
 // Run from web/ with node tools/craft-motion.mjs.
 import { load } from './real-city.mjs';
 import { imp } from './lib.mjs';
-console.log('PLAN 77');
+console.log('PLAN 78');
 
 const { makeWorld, fetchedCollision } = await imp('checks/world.ts');
 const { craftWorld, CRAFT_RADIUS, SPAWN_HEIGHT } = await load('sim/craft/craft-collision.ts');

@@ -59,6 +59,9 @@ const LEAN_SAMPLE = 2, LEAN_MAX = 0.7, LEAN_S = 0.12;
 const BOB = 0.05 * S;
 // m a bicycle goes for a turn of its cranks (~80 a minute at 23 km/h)
 const CRANK_M = 4.8;
+// m a paddler goes for a stroke on both sides (~50 a minute at full pace); a turn on the spot is paddled too (TURN_M m
+// a radian), so a kayak spun round shows its paddle working
+const STROKE_M = 4, TURN_M = 1.6;
 const SEAT_EULER = new THREE.Euler(0, 0, 0, 'YXZ'), SEAT_BASIS = new THREE.Matrix4(), SEAT_LEFT = new THREE.Vector3();
 
 // a person (and their bike) fallen: where they are (their feet; thrown: their middle), which way they were shoved (unit
@@ -461,7 +464,8 @@ export class StreetLife {
       const v = this.vehicleDrawn(kind, id), p = v && place(v.type);
       if (!v || !p) return;
       out.push({ player, q: v.q, legs: p.legs, at: new THREE.Vector3(p.x, p.y - HIPS, p.z * v.along).applyQuaternion(v.q).add(v.pos),
-        pedal: kind === 'car' && VEHICLES[v.type as VehicleId]?.build.pedal ? this.cranks(id, v.pos) : undefined });
+        pedal: kind === 'car' && VEHICLES[v.type as VehicleId]?.build.pedal ? this.cranks(`car${id}`, v.pos, null, CRANK_M) : undefined,
+        paddle: p.paddle ? this.cranks(`${kind}${id}`, v.pos, v.q, STROKE_M) : undefined });
     };
     for (const [kind, id, player, index] of C.passengers()) sit(kind, id, player, (type) => placeOf(vehicleSeats(kind, type), { role: 'passenger', index }));
     for (const [car, player] of C.drivers()) sit('car', car, player, (type) => placeOf(vehicleSeats('car', type), { role: 'driver', index: 0 }));
@@ -469,22 +473,23 @@ export class StreetLife {
     return out;
   }
 
-  // bicycle id's cranks (rad) drawn at pos: turned with the way it went since the frame before (CRANK_M a turn), kept
-  // while it is drawn
-  private cranks(id: number, pos: { x: number; z: number }) {
-    const c = this.crankOf.get(id);
+  // a bicycle's cranks or a paddler's stroke (rad) for the vehicle key drawn at pos: turned with the way it went since
+  // the frame before (metres a turn), and with its turn (q; null: not counted), kept while it is drawn
+  private cranks(key: string, pos: { x: number; z: number }, q: THREE.Quaternion | null, metres: number) {
+    const c = this.crankOf.get(key), f = q && this.ahead.set(0, 0, 1).applyQuaternion(q), h = f ? Math.atan2(f.x, f.z) : 0;
     if (!c || c.frame < this.frame - 1) {
       if (this.crankOf.size > 64) for (const [k, o] of this.crankOf) if (o.frame < this.frame - 1) this.crankOf.delete(k);
-      this.crankOf.set(id, { x: pos.x, z: pos.z, a: 0, frame: this.frame });
+      this.crankOf.set(key, { x: pos.x, z: pos.z, h, a: 0, frame: this.frame });
       return 0;
     }
     // (a jump of a few metres is a correction, not pedalling)
-    const d = Math.hypot(pos.x - c.x, pos.z - c.z);
-    if (d < 2) c.a = (c.a + d * 2 * Math.PI / CRANK_M) % (2 * Math.PI);
-    c.x = pos.x; c.z = pos.z; c.frame = this.frame;
+    const d = Math.hypot(pos.x - c.x, pos.z - c.z) + Math.abs(Math.atan2(Math.sin(h - c.h), Math.cos(h - c.h))) * TURN_M;
+    if (d < 2) c.a = (c.a + d * 2 * Math.PI / metres) % (2 * Math.PI);
+    c.x = pos.x; c.z = pos.z; c.h = h; c.frame = this.frame;
     return c.a;
   }
-  private readonly crankOf = new Map<number, { x: number; z: number; a: number; frame: number }>();
+  private readonly crankOf = new Map<string, { x: number; z: number; h: number; a: number; frame: number }>();
+  private readonly ahead = new THREE.Vector3();
 
   // a car or craft as drawn this frame: its look's origin and turn (a car after drawCars; the craft the player pilots
   // as its shell draws it, run ahead of the snapshots), its type, a car's stretch along (null: not drawn)

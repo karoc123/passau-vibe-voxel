@@ -473,6 +473,8 @@ const SITUATIONS = [
     reset: true, fuel: true, help: ['jetski', /steer.*drift/i, /stick|thumb/i] },
   { name: 'the fire boat', into: fromMenu('Fire boat', 'boat', 'fireBoat'), touch: ['#boat-drift-button', '#board-button', '#seat-button'],
     reset: true, fuel: true, help: ['fireBoat', /steer.*drift/i, /stick|thumb/i] },
+  { name: 'the kayak', into: fromMenu('Kayak', 'boat', 'kayak'), touch: ['#boat-drift-button', '#board-button'],
+    reset: true, help: ['kayak', /paddle.*steer/i, /thumb.*paddle/i] },
   { name: 'at the fire boat\'s water cannon', into: nextSeat, thumb: (P) => holdFires(P, 'launch'), touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'the gyroplane on a meadow', into: async (P, touch) =>
     (await fromMenu('Gyroplane', 'plane', 'gyroplane', { x: 773, z: 688 })(P, touch)) &&
