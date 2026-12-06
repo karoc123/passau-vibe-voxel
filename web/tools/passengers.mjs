@@ -45,6 +45,7 @@ const { FIGURE_SCALE: FS } = await imp('src/sim/figure.ts');
 const HEAD = 0.75 * FS, TOP = 0.97 * FS;
 const { CraftsView } = await imp('src/view/crafts/crafts-view.ts');
 const { Boarding } = await imp('src/nav/board.ts');
+const { craftShow } = await imp('src/view/crafts/index.ts');
 const { SEATS, plainSeat, placeOf } = await imp('src/sim/seats.ts');
 const { seatEye, SEAT_NEAR } = await imp('src/sim/seat-spec.ts');
 const seatPlace = (kind, type, index) => placeOf(SEATS[kind][type], { role: 'passenger', index });
@@ -558,13 +559,15 @@ for (const [id, vt, X, type = vt, Z = 200] of cabins.filter((vt) => CABIN_AT[vt]
 }
 
 // the crafts' pilots seen by another page through the glass round them: the helicopter's front glass, the hovercraft's
-// wheelhouse, the boat's, the floatplane's, the jet's and the combat plane's cockpits, the paraglider's harness; none in a drone
+// wheelhouse, the boat's, the floatplane's, the jet's and the combat plane's cockpits, the Zille's open stern, the
+// paraglider's harness; none in a drone
 {
   const V = add('PV'), W = watch(V), seen = [];
   const flights = [
     ['helicopter', 60, 220, G + SPAWN_HEIGHT.helicopter, 0, [[0, 0, 1]]],
     ['hovercraft', 120, 220, G + SPAWN_HEIGHT.hovercraft, 0, [[0, 0, 1], [1, 0, 0]]],
     ['boat', 470, 30, G - 1, 0, [[1, 0.3, 0]]],
+    ['zille', 492, 26, G - 1, 0, [[1, 0.3, 0]]],
     ['gyroplane', 170, 190, G + 20, 0, [[1, 0.3, 0]]],
     ['floatplane', 200, 230, G + 20, 0, [[1, 0, 0]]],
     ['jet', 260, 230, G + 20, 0, [[1, 0.3, 0]]],
@@ -702,6 +705,7 @@ for (const [id, vt, X, type = vt, Z = 200] of cabins.filter((vt) => CABIN_AT[vt]
       const starts = {
         boat: [470, 30, 0, G - 1],
         fireBoat: [440, 40, 0, G - 1],
+        zille: [492, 26, 0, G - 1],
         gyroplane: [X, Z, 0, G + GYROPLANE.GEAR.height, { ground: true }],
         // (out of the row: its wings are wider than the others' spacing)
         bomberPlane: [X, Z + 40, 0, G + BOMBER.GEAR.height, { ground: true }],
@@ -736,6 +740,9 @@ for (const [id, vt, X, type = vt, Z = 200] of cabins.filter((vt) => CABIN_AT[vt]
     // a second player in the seat after the controls
     walk(T, beside2.x, beside2.z);
     await tick(5);
+    // beside a craft another flies, its button names it as the menu does (never its type's code name)
+    const said = kind === 'craft' ? offer(T, { x: beside2.x, y: G, z: beside2.z, h: 0 }) : null;
+    if (kind === 'craft' && said !== `Ride along in ${craftShow(type).name.toLowerCase()}`) bad.push(`${type}: beside it the button said ${said}`);
     T.c.send({ kind: 'enterSeat', entity: ref, role: 'passenger', index: 0 });
     await tick(8);
     if (held(T) !== 'passenger 0') { bad.push(`${type}: the second player not aboard (${held(T)})`); continue; }
@@ -752,7 +759,7 @@ for (const [id, vt, X, type = vt, Z = 200] of cabins.filter((vt) => CABIN_AT[vt]
     if (kind === 'craft') host.sim.removeCraft(id);
   }
   check(bad.length === 0 && tried.length === vehicles.length && tried.length >= 11,
-    `Change seat goes round the seats with a job and one plain seat of every vehicle type with more than one and back to its controls, a seat another player holds passed over (${bad.join('; ') || tried.join(', ')})`);
+    `Change seat goes round the seats with a job and one plain seat of every vehicle type with more than one and back to its controls, a seat another player holds passed over; beside a craft another flies, the seat offered under the name the menu shows (${bad.join('; ') || tried.join(', ')})`);
 }
 
 // E is the one key for what is within reach (nav/board.ts): out of every vehicle, the button saying so; on foot the

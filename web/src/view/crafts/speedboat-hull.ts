@@ -161,63 +161,31 @@ const screw = once(() => {
 
 const FOAM_N = 320, FOAM_LIFE = 2.4, FOAM_EVERY = 0.6; // foam patches kept, s each lives, m of way between two pairs
 
-/** the speedboat's hull and what moves on it, in a livery: the speedboat's and the fire boat's */
-export class SpeedboatLook<K extends 'boat' | 'fireBoat'> implements CraftLook<K> {
-  readonly group = new THREE.Group();
-  private readonly body = new THREE.Group();
-  private readonly lamps = new Lamps(this.body, 0.09);
-  private readonly prop = new THREE.Group();
-  private readonly spin = new Spin();
-  private readonly foam: THREE.InstancedMesh;
+/** the foam a hull leaves at speed off its stern's corners (a across, b along its frame: the speedboat's, the Zille's) */
+export class Wake {
+  readonly mesh: THREE.InstancedMesh;
   private readonly foamAt: { x: number; y: number; z: number; h: number; t: number; side: number; w: number }[] = [];
   private foamFrom: { x: number; z: number; h: number; t: number } | null = null; // where the last pair was laid
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
-  private readonly e = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly c = new THREE.Color();
-  private readonly beacons: boolean;
 
-  constructor(kind: K, L: Livery) {
-    const g = geometry(L), near = meshes(g.near);
-    // (the propeller turns with the way it makes, near the camera only)
-    this.prop.position.set(0, PROP.y, PROP.z);
-    const blades = mesh(screw(), SOLID);
-    blades.rotation.y = Math.PI;
-    this.prop.add(blades);
-    near.add(this.prop);
-    this.body.add(levels(near, meshes(g.far), kind));
-    // red to port (+x), green to starboard, on the bow's sides; white on the stern pole
-    const [bx, by] = sheerAt(2.2);
-    this.lamps.add(0xff2a1a, bx - 0.04, by + 0.06, 2.2).add(0x22ff55, -bx + 0.04, by + 0.06, 2.2).add(0xfff4d8, 0.82, 1.57, -3.0);
-    for (const [x, y, z] of L.beacons ?? []) this.lamps.add(0x2a6cff, x, y, z, 'strobe');
-    this.beacons = !!L.beacons;
-    this.foam = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+  constructor(private readonly a: number, private readonly b: number) {
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), FOAM_N);
-    this.foam.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(FOAM_N * 3), 3);
-    this.foam.frustumCulled = false;
-    this.foam.count = 0;
-    this.foam.renderOrder = 2;
-    this.group.add(this.body, this.foam);
-    this.group.visible = false;
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(FOAM_N * 3), 3);
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    this.mesh.renderOrder = 2;
   }
 
-  hide() {
-    this.group.visible = false;
+  clear() {
     this.foamAt.length = 0;
-    this.foam.count = 0;
+    this.mesh.count = 0;
   }
 
-  get anchor() { return this.body; }
-
-  draw(c: CraftView<CoreOf<K>>, { dt, alpha, night, now }: CraftFrame) {
-    const m = c.core.motion, d = c.core.drawn(alpha), speed = m.speed, t = m.t;
-    this.group.visible = true;
-    this.body.position.set(d.x, d.y, d.z);
-    // (YXZ: the heading, then the pitch, nose up about the beam, then the roll about the length)
-    this.body.quaternion.setFromEuler(this.e.set(-d.pitch, d.h, d.roll));
-    // (blue lights flash under a pilot alone; one with none left with them is dark)
-    this.lamps.update(night, now, !this.beacons || (c.pilot !== null && !c.wreck));
-    this.prop.rotation.z = this.spin.step(c.wreck ? 0 : speed * 9, 3, dt);
+  /** the hull drawn at d going speed m/s at its clock t */
+  draw(d: { x: number; y: number; z: number; h: number }, speed: number, t: number, night: number) {
     // the foam: a pair of patches off the stern's corners every FOAM_EVERY m at speed (laid along the way since the
     // last frame, so a slow frame leaves no gap), spreading and fading
     const v = Math.abs(speed), F = this.foamFrom;
@@ -231,7 +199,7 @@ export class SpeedboatLook<K extends 'boat' | 'fireBoat'> implements CraftLook<K
         const f = i * FOAM_EVERY / L, x = F.x + (d.x - F.x) * f, z = F.z + (d.z - F.z) * f, h = F.h + dh * f, tt = F.t + (t - F.t) * f;
         const sh = Math.sin(h), ch = Math.cos(h);
         for (const side of [1, -1]) {
-          const a = side * 0.85, b = -3.3;
+          const a = side * this.a, b = this.b;
           this.foamAt.push({ x: x + a * ch + b * sh, y: d.y + 0.04, z: z - a * sh + b * ch, h, t: tt, side, w });
         }
       }
@@ -251,12 +219,61 @@ export class SpeedboatLook<K extends 'boat' | 'fireBoat'> implements CraftLook<K
       pos.set(f.x + out * ch, f.y, f.z - out * sh);
       one.set(0.45 + 1.8 * age, 1, 1.8 + 0.6 * age);
       this.m.compose(pos, this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, f.h), one);
-      this.foam.setMatrixAt(n, this.m);
+      this.mesh.setMatrixAt(n, this.m);
       const k = (1 - age) * (1 - age) * 0.13 * f.w * (1 - 0.75 * night);
-      this.foam.setColorAt(n, this.c.setRGB(k, k, k));
+      this.mesh.setColorAt(n, this.c.setRGB(k, k, k));
       n++;
     }
-    this.foam.count = n;
-    if (n) { this.foam.instanceMatrix.needsUpdate = true; this.foam.instanceColor!.needsUpdate = true; }
+    this.mesh.count = n;
+    if (n) { this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor!.needsUpdate = true; }
+  }
+}
+
+/** the speedboat's hull and what moves on it, in a livery: the speedboat's and the fire boat's */
+export class SpeedboatLook<K extends 'boat' | 'fireBoat'> implements CraftLook<K> {
+  readonly group = new THREE.Group();
+  private readonly body = new THREE.Group();
+  private readonly lamps = new Lamps(this.body, 0.09);
+  private readonly prop = new THREE.Group();
+  private readonly spin = new Spin();
+  private readonly wake = new Wake(0.85, -3.3);
+  private readonly e = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly beacons: boolean;
+
+  constructor(kind: K, L: Livery) {
+    const g = geometry(L), near = meshes(g.near);
+    // (the propeller turns with the way it makes, near the camera only)
+    this.prop.position.set(0, PROP.y, PROP.z);
+    const blades = mesh(screw(), SOLID);
+    blades.rotation.y = Math.PI;
+    this.prop.add(blades);
+    near.add(this.prop);
+    this.body.add(levels(near, meshes(g.far), kind));
+    // red to port (+x), green to starboard, on the bow's sides; white on the stern pole
+    const [bx, by] = sheerAt(2.2);
+    this.lamps.add(0xff2a1a, bx - 0.04, by + 0.06, 2.2).add(0x22ff55, -bx + 0.04, by + 0.06, 2.2).add(0xfff4d8, 0.82, 1.57, -3.0);
+    for (const [x, y, z] of L.beacons ?? []) this.lamps.add(0x2a6cff, x, y, z, 'strobe');
+    this.beacons = !!L.beacons;
+    this.group.add(this.body, this.wake.mesh);
+    this.group.visible = false;
+  }
+
+  hide() {
+    this.group.visible = false;
+    this.wake.clear();
+  }
+
+  get anchor() { return this.body; }
+
+  draw(c: CraftView<CoreOf<K>>, { dt, alpha, night, now }: CraftFrame) {
+    const m = c.core.motion, d = c.core.drawn(alpha), speed = m.speed, t = m.t;
+    this.group.visible = true;
+    this.body.position.set(d.x, d.y, d.z);
+    // (YXZ: the heading, then the pitch, nose up about the beam, then the roll about the length)
+    this.body.quaternion.setFromEuler(this.e.set(-d.pitch, d.h, d.roll));
+    // (blue lights flash under a pilot alone; one with none left with them is dark)
+    this.lamps.update(night, now, !this.beacons || (c.pilot !== null && !c.wreck));
+    this.prop.rotation.z = this.spin.step(c.wreck ? 0 : speed * 9, 3, dt);
+    this.wake.draw(d, speed, t, night);
   }
 }

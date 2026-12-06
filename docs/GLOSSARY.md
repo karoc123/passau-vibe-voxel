@@ -25,6 +25,9 @@ The words the owner and the code use for the same thing. One name per thing; use
   rivers' banks. `kayak` in code. Not "canoe" (an open boat, knelt in).
 - **Carried over**: the kayak lifted over a weir or a narrow strip of land to the water beyond, up or down, when its
   rider keeps paddling into the bank there; not "portage" in the game's words.
+- **Zille**: the long flat-bottomed wooden river boat with an outboard, the boat for a group: a pilot at the tiller,
+  eight passengers on its thwarts, anyone else standing on its floorboards. `zille` in code (plural Zillen). Not
+  "barge", "punt" or "longboat".
 - **Military helicopter**: a bigger helicopter with its own numbers and four seats: the pilot, a **door gun** each
   side (a gunner's seat), a bench without a gun. Its pilot flies for the gunners. `gunship` in code. Not "attack helicopter"
   or "armed helicopter".

@@ -19,7 +19,7 @@ export const GAPS: Partial<Record<Kind, number>> = {
   car: 0.06, city: 0.08, coupe: 0.05, classic: 0.08, police: 0.05, electric: 0.06, fireEngine: 0.06, tractor: 0.09, ape: 0.02,
   van: 0.04, camper: 0.04, pickup: 0.05, offroad: 0.12, armouredCar: 0.1, bus: 0.03, moto: 0.04, bicycle: 0.04, quad: 0.07,
   cruiseShip: 0.01, excursionBoat: 0.01,
-  boat: PANE, jetski: PANE, fireBoat: PANE, kayak: 0.013, floatplane: PANE, jet: PANE, fighter: PANE, bomberPlane: PANE, gyroplane: 0.12, hovercraft: 0.015,
+  boat: PANE, jetski: PANE, fireBoat: PANE, zille: 0.012, kayak: 0.013, floatplane: PANE, jet: PANE, fighter: PANE, bomberPlane: PANE, gyroplane: 0.12, hovercraft: 0.015,
   helicopter: 0.29, fireHelicopter: 0.29, gunship: PANE, airship: PANE, paraglider: 0.09, drone: 0.025,
 };
 

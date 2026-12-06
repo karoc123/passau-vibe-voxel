@@ -146,10 +146,10 @@ const SEAPLANES = CRAFT_TYPES.filter(seaplane).map((t) => {
 
 // What a block holds at most, and how far apart (m, between spots) two stands are kept. One craft of a class a block
 // is a few in sight of a player; a squad of four finds a second speedboat in the next block along the river.
-const CAP: Record<string, number> = { boat: 1, fireBoat: 1, kayak: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, fireHelicopter: 1, paraglider: 1, jetpack: 1, wingsuit: 1, skateboard: 1, car: 3, bicycle: 2, quad: 1 };
+const CAP: Record<string, number> = { boat: 1, fireBoat: 1, zille: 1, kayak: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, fireHelicopter: 1, paraglider: 1, jetpack: 1, wingsuit: 1, skateboard: 1, car: 3, bicycle: 2, quad: 1 };
 // (the planes an airfield puts on their wheels: their wings' half span and a margin; the wingsuit a craft's reach, the
 // room a stand is stocked only with no other craft in: a roof's jump right beside the canopy's would leave that empty)
-const ROOM: Record<string, number> = { boat: 6, fireBoat: 6, kayak: 3, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, wingsuit: 8, skateboard: 3, car: 4, bicycle: 1.5, quad: 2.5,
+const ROOM: Record<string, number> = { boat: 6, fireBoat: 6, zille: 8, kayak: 3, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, wingsuit: 8, skateboard: 3, car: 4, bicycle: 1.5, quad: 2.5,
   gyroplane: 5, jet: 5, bomberPlane: 10 };
 // Each class's finder: the probes' spacing (m), and its numbers. The helicopter's room is the rotor's reach and a
 // margin; a hovercraft's its skirt's half length and a margin, with water within SHORE m; a speedboat within BANK m
@@ -170,6 +170,8 @@ const DROP_RUN = 120, DROP = 30, GLIDE = 0.25, EDGE = 24, BACK = 4, CAR_VERGE = 
 // an airfield's strip kept clear of every other stand (m): either side of it, and past its ends under the climb-out
 const STRIP_SIDE = 25, STRIP_ENDS = 150;
 const TALL = 30, BUILT = 25, FOOT_NEAR = 3, FOOT_FAR = 14, RIVER_NEAR = 60, FIRE_BOAT_EVERY = 3;
+// (m along a landing stage from its middle; the bank's spots tried, best first)
+const ZILLE_EVERY = 2, ZILLE_BERTH = 55, ZILLE_TRIES = 12, ZILLE = craftOf('zille').tuning.law;
 const RIVER = 80, BIKE_EVERY = 8, BIKE_SHORE = 6, CLEAR = 24;
 const SUIT_EDGE = 8, SUIT_BACK = 2, SUIT_RUN = 60, SUIT_SETTLED = 8;
 // a skateboard's: on the pavement BOARD_OUT m past a parked car's verge, beside a road no faster than BOARD_ROAD m/s
@@ -264,10 +266,11 @@ export class StandFinder {
         if (!wet(p.x + sx * d + sz * a, p.z + sz * d - sx * a)) return false;
       return true;
     };
-    const boat = (p: BoatPose | null, score: number) => {
+    // (turned round where only the other way is open)
+    const boat = (p: BoatPose | null, score: number, into = boats, hull = W.boat) => {
       if (!p || !C.at(p.x, p.z)) return;
-      const back = open(p) ? p : findSpawn(col, p.x, p.z, p.h + Math.PI, 0, W.boat);
-      if (back && open(back)) boats.push({ spot: { x: back.x, y: back.y, z: back.z, h: back.h }, score });
+      const back = open(p) ? p : findSpawn(col, p.x, p.z, p.h + Math.PI, 0, hull);
+      if (back && open(back)) into.push({ spot: { x: back.x, y: back.y, z: back.z, h: back.h }, score });
     };
     for (const b of W.berths) {
       if (b.x < x0 || b.y < z0 || b.x >= x1 || b.y >= z1) continue;
@@ -295,6 +298,16 @@ export class StandFinder {
     // the rivers: one in reach on the Inn and the Ilz too, not one beside every speedboat
     const third = Math.round((x0 + z0) / (x1 - x0)) % FIRE_BOAT_EVERY === 0;
     pick('craft', 'fireBoat', boats.filter((c) => c.score < 0 || third));
+    // a Zille beside a landing stage past the other two, else off a bank in every other block (its longer hull fitted
+    // round the best of the speedboat's spots): a boat for a group in reach along every stretch of the rivers
+    const zilles: Cand[] = [], other = Math.round((x0 + z0) / (x1 - x0)) % ZILLE_EVERY === 0;
+    for (const b of W.berths) {
+      if (b.x < x0 || b.y < z0 || b.x >= x1 || b.y >= z1) continue;
+      for (const d of [ZILLE_BERTH, -ZILLE_BERTH]) boat(findSpawn(col, b.x + b.dx * d, b.y + b.dy * d, Math.atan2(b.dx, b.dy), 8, ZILLE), -1, zilles, ZILLE);
+    }
+    if (other) for (const c of boats.filter((c) => c.score >= 0).sort((a, b) => a.score - b.score).slice(0, ZILLE_TRIES))
+      boat(findSpawn(col, c.spot.x, c.spot.z, c.spot.h, 6, ZILLE), c.score, zilles, ZILLE);
+    pick('craft', 'zille', zilles);
 
     // the kayak: close under a bank (where it goes and the speedboat does not), the nearer the better, along it with
     // open water ahead either way; the narrow Ilz has banks everywhere, so a block along it has one

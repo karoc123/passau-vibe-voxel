@@ -396,7 +396,8 @@ for (const type of ours) {
   // river swimming -- not back in the air at a safe point (owner 2026-11-29)
   if (lc?.core.flight) {
     const wet = type === 'floatplane';
-    const at = wet ? { ...BOAT, y: await P.evaluate((q) => window.__three.nav.world.waterColumn(q.x, q.z)?.water ?? null, BOAT) } : dryCrash;
+    // (upstream from the boat's spot: downstream a Zille stands at the landing stage, and P came down on its floorboards)
+    const at = wet ? { ...BOAT, h: BOAT.h + Math.PI, y: await P.evaluate((q) => window.__three.nav.world.waterColumn(q.x, q.z)?.water ?? null, BOAT) } : dryCrash;
     const inPlane = await enter(type), c = inPlane && at.y !== null && sim.crafts.get(sim.seat(pid)?.entity.id);
     // (whole before it: the falls and crashes before this one are not this crash's harm)
     sim.lives.heal(`player:${pid}`);

@@ -49,6 +49,7 @@ export const BOAT = frozen({
   turnIdle: 0.3, // share of the turn at rest (the outboard turned, idling)
   bankGain: 0.022, bankLimit: 0.22, // roll per yaw rate and speed, capped in radians
   pitchAccel: 0.012, pitchLimit: 0.16, // pitch from positive acceleration, capped in radians
+  planing: 1, // share of the nose's lift as it gathers way (a planing hull's; a displacement hull's stays near level)
   turnResponse: 5, // /s: the yaw rate follows the wheel
   grip: 2.6, // /s: the speed across the hull decays at this rate
   driftGrip: 0.9,
@@ -206,7 +207,7 @@ export class BoatMotion {
     // the turn
     const v = Math.abs(this.speed);
     this.accel += ((this.speed - u0) / dt - this.accel) * (1 - Math.exp(-3 * dt));
-    const hump = 0.085 * Math.exp(-(((v - 7) / 5) ** 2)) + 0.035 * Math.min(1, v / 10);
+    const hump = B.planing * (0.085 * Math.exp(-(((v - 7) / 5) ** 2)) + 0.035 * Math.min(1, v / 10));
     const pitchTo = clamp(hump * Math.sign(this.speed || 1) + B.pitchAccel * this.accel, -0.08, B.pitchLimit);
     this.pitch += (pitchTo - this.pitch) * (1 - Math.exp(-3 * dt));
     const rollTo = clamp(-this.yaw * this.speed * B.bankGain, -B.bankLimit, B.bankLimit);

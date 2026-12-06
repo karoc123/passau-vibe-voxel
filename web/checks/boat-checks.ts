@@ -8,7 +8,7 @@ import type { Check } from './check';
 import { makeWorld } from './world';
 import type { VoxelCollision } from '../src/sim/craft/voxel-collision';
 
-const JETSKI = craftOf('jetski').tuning.law, KAYAK = craftOf('kayak').tuning.law;
+const JETSKI = craftOf('jetski').tuning.law, KAYAK = craftOf('kayak').tuning.law, ZILLE = craftOf('zille').tuning.law;
 
 // Headless checks of the player's boat (boat-motion.ts; web/tools/boat.mjs). On a synthetic world written as real node
 // files (world.ts makeWorld) and read by the real VoxelCollision: a channel of water at 4 m (x 16..240,
@@ -129,6 +129,34 @@ export async function runBoatChecks(): Promise<Check[]> {
       const bank = collide(35, 198, 0), pier = collide(106, 153, Math.PI / 2);
       out.push({ name: 'jetski_shore_and_pier', pass: [bank, pier].every((r) => r.maxBump > 5 && r.offWater === 0 && r.loading === 0),
         detail: { bank_mps: r2(bank.maxBump), pier_mps: r2(pier.maxBump) } });
+    }
+
+    // the Zille: full ahead it settles at 28-34 km/h, its long hull lying level (no planing nose-up) and keeping its
+    // line; at speed it turns wider than the speedboat, a flat bottom that slides further drifting; at rest the
+    // outboard swung round turns it on the spot, more than the speedboat
+    {
+      const z = new BoatMotion(ZILLE), start = findSpawn(c, 30, 110, Math.PI / 2, 0, ZILLE);
+      z.reset(start!);
+      let pitch = 0;
+      const run = drive(z, c, GAS, 12, (q) => { pitch = Math.max(pitch, Math.abs(q.drawn().pitch)); });
+      out.push({ name: 'zille_steady', pass: z.kmh > 28 && z.kmh < 34 && z.speed <= ZILLE.vmax + 0.01 && pitch < 0.05 && run.offWater === 0 && Math.abs(z.z - start!.z) < 0.01,
+        detail: { kmh: r2(z.kmh), pitch_deg: r2(pitch * 57.3), x: r2(z.x) } });
+
+      const turn = (b: BoatMotion, drift: boolean) => {
+        b.reset({ x: 60, y: 4, z: 128, h: Math.PI / 2 });
+        b.vx = 8;
+        let slip = 0;
+        const run = drive(b, c, { throttle: 1, steer: 1, drift }, 2, (q) => {
+          if (Math.hypot(q.vx, q.vz) > 1) slip = Math.max(slip, Math.abs(wrap(Math.atan2(q.vx, q.vz) - q.h)));
+        });
+        return { radius: Math.abs(b.speed / (b.yaw || 1e-9)), dh: wrap(b.h - Math.PI / 2), slip, run };
+      };
+      const zt = turn(z, false), zd = turn(z, true), bt = turn(new BoatMotion(), false);
+      const rest = (b: BoatMotion) => { b.reset({ x: 60, y: 4, z: 128, h: 0 }); drive(b, c, { throttle: 0, steer: 1, drift: false }, 3); return Math.abs(b.h); };
+      const zr = rest(z), br = rest(new BoatMotion());
+      out.push({ name: 'zille_turn', pass: zt.radius > bt.radius * 1.2 && zt.dh < -0.3 && zd.slip > zt.slip && zr > br * 1.25 && zr < 2
+          && zt.run.offWater === 0 && zd.run.offWater === 0,
+        detail: { radius: r2(zt.radius), boat_radius: r2(bt.radius), turned_deg: deg(zt.dh), slip_deg: deg(zt.slip), drift_slip_deg: deg(zd.slip), at_rest_deg: deg(zr), boat_at_rest_deg: deg(br) } });
     }
 
     // a full right turn at speed: the heading goes clockwise (h falls), the circle a few boat lengths; tighter drifting

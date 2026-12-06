@@ -36,7 +36,7 @@ export type VehicleId = 'car' | 'city' | 'coupe' | 'classic' | 'police' | 'elect
 /** each player craft's type (its package, sim/crafts/) and its family: the core it runs, so what it tells its pilot
  * and what of it crosses the wire (contract/crafts.ts) */
 export interface CraftFamilies {
-  boat: 'boat'; jetski: 'boat'; fireBoat: 'boat'; kayak: 'boat';
+  boat: 'boat'; jetski: 'boat'; fireBoat: 'boat'; kayak: 'boat'; zille: 'boat';
   hovercraft: 'special'; helicopter: 'special'; fireHelicopter: 'special'; paraglider: 'special'; gunship: 'special'; airship: 'special'; jetpack: 'special'; wingsuit: 'special'; skateboard: 'special';
   drone: 'drone';
   floatplane: 'plane'; gyroplane: 'plane'; jet: 'plane'; fighter: 'plane'; bomberPlane: 'plane';

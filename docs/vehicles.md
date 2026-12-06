@@ -68,6 +68,10 @@ Choose **Fire boat** for the speedboat in fire service red, up to 54 km/h. C mov
 second player takes that seat): aim at a fire on a bank and fire; the water goes up in an arc and comes down where
 you aim, out to about 80 m, and three seconds of it put a fire out. It knocks enemies on foot back, unharmed.
 
+Choose **Zille** for the long wooden river boat with an outboard, up to 31 km/h: room for a pilot and eight
+passengers (C goes round the seats; more players stand on its floorboards and ride along). It keeps its line, turns
+wide, slides sideways when drifted and turns on the spot at rest. Zillen stand at the landing stages and on the banks.
+
 Choose **Kayak** for a paddled boat for one: W/S paddle forward and back, A/D steer (it turns on the spot too),
 up to about 12 km/h. It is short, narrow and low, so it slips through gaps, under low footbridges and close along
 the banks where the speedboat cannot. Keep paddling into a weir or a strip of land up to 16 m across with water up
