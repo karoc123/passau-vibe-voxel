@@ -13,6 +13,10 @@ const HOLD = 50;
 /** the default radius beyond the street life's (sim/road-net.ts ACTIVE_R): a long way is simulated wholly when one of
  * its ends or its middle is in a circle, so its agents reach a little out */
 const SEND_MARGIN = 150;
+/** how far (m) a leg goes on along its road before it is placed again: thousands of them a tick, all of them out of
+ * every player's circle (sim/road-net.ts ACTIVE_R) and sent within HOLD's slack, the exact place cost the host most of
+ * a tick's snapshots */
+const LEG_PLACE = 10;
 
 /** the radius (m) each kind is sent in: cars, people, the rest (bodies go with their cars) */
 export interface Radii { car: number; person: number; other: number }
@@ -41,7 +45,12 @@ function places(sim: WorldSim): Places {
   const people = new Float64Array(2 * (T.people.length + T.riders.length));
   const pt = { x: 0, y: 0, z: 0 }, { roads, peds } = T.net;
   let i = 0;
-  for (const list of [T.cars, T.legs]) for (const c of list) { at(roads[c.e], c.s, 0, pt); cars[i++] = pt.x; cars[i++] = pt.y; }
+  for (const c of T.cars) { at(roads[c.e], c.s, 0, pt); cars[i++] = pt.x; cars[i++] = pt.y; }
+  for (const c of T.legs) {
+    let q = c.placed;
+    if (!q || q.e !== c.e || Math.abs(q.s - c.s) > LEG_PLACE) { at(roads[c.e], c.s, 0, pt); q = c.placed = { e: c.e, s: c.s, x: pt.x, z: pt.y }; }
+    cars[i++] = q.x; cars[i++] = q.z;
+  }
   for (const c of T.detachedCars) { const p = c.detachedPose; cars[i++] = p?.x ?? NaN; cars[i++] = p?.z ?? NaN; }
   i = 0;
   for (const list of [T.people, T.riders]) for (const p of list) { at(peds[p.e], p.s, 0, pt); people[i++] = pt.x; people[i++] = pt.y; }

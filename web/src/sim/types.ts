@@ -63,6 +63,9 @@ export interface Car extends Blocked, CarState {
   // getting past it: the offset driven at until its rear is past far (s on its road; near: where it begins); back:
   // moving back into its lane
   pass?: { off: number; near: number; far: number; need: number; back?: boolean };
+  // where a leg was last placed for what is sent (sim/server/interest.ts): again once it is on another road or
+  // LEG_PLACE m on along it
+  placed?: { e: number; s: number; x: number; z: number };
 }
 
 export type Agent = Car;
