@@ -73,28 +73,32 @@ def build(vol, g, pal, osm, lod2, ways, note):
     ways: the mapped streets and paths on the ground over BOX (bool; the walls stand beside them). Returns the columns
     of the box it changed (bool, the box's shape) and its roofs' planes over the box (passau._PLANES: roof_z, gx, gy)"""
     from aoi import C0, R0
-    r0, r1, c0, c1 = BOX
-    V = vol[:, r0:r1, c0:c1]
-    V0 = V.copy()
-    G = g[r0:r1, c0:c1].astype(int)
-    D, W = G.shape
-    Z, B, dtm = (np.asarray(a) for a in lod2)
-    ids = {k: _pal(pal, v) for k, v in dict(
-        white=WHITE, rose=ROSE, trim=TRIM, tile=TILE, spire=SPIRE, louvre=LOUVRE, door=DOOR, plinth=PLINTH, stone=STONE,
-        glass=GLASS, gold=GOLD, clock=CLOCK, hands=HANDS).items()}
-    mats = np.array([e[3] for e in pal.entries] + [0] * 256)
-    ctx = dict(V=V, G=G, Z=Z, off=float(np.median(G - dtm)), ids=ids, keep=np.isin(mats, (M_LEAF, M_WOOD, M_LAMP)),
-               D=D, W=W)
-    planes = np.full((3, D, W), np.nan, np.float32)
-    what = _church(ctx, osm, C0 - c0, R0 - r0, np.asarray(ways), planes)
+    ctx = _ctx(vol, g, pal, lod2, BOX, dict(
+        field=WHITE, frame=ROSE, trim=TRIM, tile=TILE, spire=SPIRE, louvre=LOUVRE, door=DOOR, plinth=PLINTH,
+        stone=STONE, glass=GLASS, gold=GOLD, clock=CLOCK, hands=HANDS))
+    V0 = ctx["V"].copy()
+    planes = np.full((3, ctx["D"], ctx["W"]), np.nan, np.float32)
+    what = _church(ctx, osm, C0 - BOX[2], R0 - BOX[0], np.asarray(ways), planes)
     note(f"St. Paul: {what}; after {CREDITS}")
-    return (V != V0).any(axis=0), planes
+    return (ctx["V"] != V0).any(axis=0), planes
+
+
+def _ctx(vol, g, pal, lod2, box, colours):
+    """what a church's builders share over its box: the volume and the ground there (V, G), LoD2's heights (Z, m
+    a.s.l.) and the offset to the volume's z (off), the colours' palette ids, the materials clearing leaves standing"""
+    r0, r1, c0, c1 = box
+    G = g[r0:r1, c0:c1].astype(int)
+    Z, _, dtm = (np.asarray(a) for a in lod2)
+    ids = {k: _pal(pal, v) for k, v in colours.items()}
+    mats = np.array([e[3] for e in pal.entries] + [0] * 256)
+    return dict(V=vol[:, r0:r1, c0:c1], G=G, Z=Z, off=float(np.median(G - dtm)), ids=ids,
+                keep=np.isin(mats, (M_LEAF, M_WOOD, M_LAMP)), D=G.shape[0], W=G.shape[1])
 
 
 def _church(ctx, osm, dx, dy, ways, planes):
     from shapely.geometry import Polygon
     from ways import cells
-    V, G, Z, ids, D, W = ctx["V"], ctx["G"], ctx["Z"], ctx["ids"], ctx["D"], ctx["W"]
+    V, G, Z, D, W = ctx["V"], ctx["G"], ctx["Z"], ctx["D"], ctx["W"]
     ch = _outline(osm, CHURCH, dx, dy, D, W)
     tw = _outline(osm, TOWER, dx, dy, D, W)
     if ch is None or tw is None:
@@ -136,6 +140,36 @@ def _church(ctx, osm, dx, dy, ways, planes):
     others = _buildings(osm, {CHURCH, TOWER, *PARTS}, dx, dy, D, W)
     n_clear = _clear(ctx, ndimage.binary_dilation(m, iterations=2) & ~(others & ~m))
 
+    h = _hall(ctx, nave, m, ax, nv, planes)
+    eave, ridge = h["eave"], h["ridge"]
+    n_ledge = _cornice(ctx, m, eave - 1, walk | ways, others)
+    n_win = _windows(ctx, gg, nave, sq, ax, eave)
+    _pilasters(ctx, gg, nave, eave, ax)
+    n_urn, n_oval = _front(ctx, h["west"], h["v_of"], h["vc"], h["half"], centre @ nv, hs, eave, ridge, h["top"], ax)
+    smooth("St. Paul: the nave", V, G, gg, nave, m, eave, BOX[::2])
+
+    # the tower: the cross's top LoD2's top over it (but well over the nave's ridge); DOM20 has the shaft's full width
+    # to 8 m under it: the cornice under the clocks' pediments, the spire rising from behind them
+    tz = Z[tower & np.isfinite(Z)]
+    tip = _vz(ctx, tz.max()) if len(tz) else ridge + 19
+    tip = max(tip, ridge + 16)
+    cornice = tip - SPIRE_H
+    _tower(ctx, tower, centre, ax, nv, hs, eave, cornice, tip, walk | ways, others)
+    smooth("St. Paul: the tower", V, G, sq, tower, m, eave - 1, BOX[::2])
+    return (f"the church on its outline ({n_clear} columns cleared first, {on_way} cells by a mapped way left out, "
+            f"the tower {back:.1f} m behind OSM's front; axis {math.degrees(math.atan2(ax[1], ax[0])):.1f} deg off "
+            f"east; eaves {eave}, nave's ridge {ridge}, choir's {h['ridge_c']} m over the volume's floor, the choir "
+            f"from {h['split'] - h['s_w']:.0f} m along its {h['s_e'] - h['s_w']:.0f} m; {n_win} windows, {n_ledge} "
+            f"cells of cornice, the front's screen gable with {n_oval} oval windows and {n_urn} urns), the tower "
+            f"{side:.1f} m square, its cornice at {cornice}, the cross's top at {tip}")
+
+
+def _hall(ctx, nave, m, ax, nv, planes):
+    """the nave and its choir over the cells `nave` (m: every cell of the church, for its plinth and frieze): walls
+    in the field's colour to the eaves, the nave's roof gabled, the choir's lower and hipped at the east end, the
+    nave's east gable standing over it; their planes into `planes`. Returns the heights and the places the rest of
+    the church is built on"""
+    V, G, Z, ids, D, W = ctx["V"], ctx["G"], ctx["Z"], ctx["ids"], ctx["D"], ctx["W"]
     # the heights: the eaves LoD2's along the outline's edge, the ridge its top over the nave
     rr, cc = np.nonzero(nave)
     Pc = np.c_[cc + 0.5, rr + 0.5]
@@ -184,9 +218,7 @@ def _church(ctx, osm, dx, dy, ways, planes):
     for r, c in zip(*np.nonzero(nave)):
         v, s_ = v_of[r, c], s_of[r, c]
         if choir[r, c]:
-            slope = eave + 1 + k_c * (half_c - abs(v - vc_c))
-            hip = eave + 1 + k_c * (s_e + 0.5 - s_)
-            surf, grad = (slope, -k_c * np.sign(v - vc_c) * nv) if slope <= hip else (hip, -k_c * ax)
+            surf, grad = _hipped(v, s_, vc_c, half_c, s_e + 0.5, eave + 1, k_c, ax, nv)
         else:
             surf, grad = eave + 1 + k_n * (half - abs(v - vc)), -k_n * np.sign(v - vc) * nv
         top[r, c] = max(int(round(surf)) - 1, eave)
@@ -197,34 +229,24 @@ def _church(ctx, osm, dx, dy, ways, planes):
         g0 = G[r, c]
         if eave <= g0 + 2:
             continue
-        col[g0:eave] = ids["white"]
+        col[g0:eave] = ids["field"]
         t = top[r, c]
         col[eave:t + 1] = ids["tile"]
         if gable[r, c]:
-            col[eave:t] = ids["white"]  # (under the tiles' edge: the cap draws the roof over it)
+            col[eave:t] = ids["field"]  # (under the tiles' edge: the cap draws the roof over it)
         if edge[r, c]:
             col[g0:g0 + 2] = ids["plinth"]
-            col[eave - 2] = ids["rose"]  # the frieze under the cornice
-    n_ledge = _cornice(ctx, m, eave - 1, walk | ways, others)
-    n_win = _windows(ctx, gg, nave, sq, ax, eave)
-    _pilasters(ctx, gg, nave, eave, ax)
-    n_urn, n_oval = _front(ctx, west, v_of, vc, half, centre @ nv, hs, eave, ridge, top, ax)
-    smooth("St. Paul: the nave", V, G, gg, nave, m, eave, BOX[::2])
+            col[eave - 2] = ids["frame"]  # the frieze under the cornice
+    return dict(eave=eave, ridge=ridge, ridge_c=ridge_c, top=top, west=west, gable=gable, choir=choir, vc=vc,
+                half=half, v_of=v_of, s_of=s_of, split=split, s_w=s_w, s_e=s_e)
 
-    # the tower: the cross's top LoD2's top over it (but well over the nave's ridge); DOM20 has the shaft's full width
-    # to 8 m under it: the cornice under the clocks' pediments, the spire rising from behind them
-    tz = Z[tower & fin]
-    tip = _vz(ctx, tz.max()) if len(tz) else ridge + 19
-    tip = max(tip, ridge + 16)
-    cornice = tip - SPIRE_H
-    _tower(ctx, tower, centre, ax, nv, hs, eave, cornice, tip, walk | ways, others)
-    smooth("St. Paul: the tower", V, G, sq, tower, m, eave - 1, BOX[::2])
-    return (f"the church on its outline ({n_clear} columns cleared first, {on_way} cells by a mapped way left out, "
-            f"the tower {back:.1f} m behind OSM's front; axis {math.degrees(math.atan2(ax[1], ax[0])):.1f} deg off east; "
-            f"eaves {eave}, nave's ridge {ridge}, choir's {ridge_c} m over the volume's floor, the choir from "
-            f"{split - s_w:.0f} m along its {s_e - s_w:.0f} m; {n_win} windows, {n_ledge} cells of cornice, the front's "
-            f"screen gable with {n_oval} oval windows and {n_urn} urns), the tower {side:.1f} m square, its cornice at "
-            f"{cornice}, the cross's top at {tip}")
+
+def _hipped(v, s, vc, half, s_end, base, k, ax, nv):
+    """a hipped roof's surface and gradient at (s along ax, v across): two slopes of pitch k rising from `base` at its
+    walls (`half` either side of vc), the hip rising from `base` at s_end"""
+    slope = base + k * (half - abs(v - vc))
+    hip = base + k * (s_end - s)
+    return (slope, -k * np.sign(v - vc) * nv) if slope <= hip else (hip, -k * ax)
 
 
 def _walked(osm, dx, dy, D, W):
@@ -262,16 +284,16 @@ def _cornice(ctx, m, z, keep_off, others):
     n = 0
     for r, c in zip(*np.nonzero(ring)):
         if V[z, r, c] == 0 and z > ctx["G"][r, c] + 3:
-            V[z, r, c] = ids["rose"]
+            V[z, r, c] = ids["frame"]
             n += 1
     return n
 
 
-def _windows(ctx, gg, m, sq, ax, eave):
+def _windows(ctx, gg, m, sq, ax, eave, drop=5):
     """a tall round-arched window in each bay of the long and the east faces: glass 3 m wide and 6 high and a middle
-    metre over it (the arch), a rose sill and a hood over the arch; flush on a face off the grid (a reveal there would
-    be a hole in its steps), a metre in on one along it; none where something stands in front, none on the front (the
-    tower and its oval windows)"""
+    metre over it (the arch), its crown `drop` under the eaves, a sill and a keystone in the frame's colour; flush on a
+    face off the grid (a reveal there would be a hole in its steps), a metre in on one along it; none where something
+    stands in front, none on the front (the tower and its oval windows)"""
     from shapely.geometry import Point
     V, G, ids = ctx["V"], ctx["G"], ctx["ids"]
     n = 0
@@ -283,7 +305,7 @@ def _windows(ctx, gg, m, sq, ax, eave):
             if any(h is None for h in hits) or len({h[:2] for h in hits}) < 3:
                 continue
             g0 = max(G[h[0], h[1]] for h in hits)
-            zt = eave - 5  # the arch's crown
+            zt = eave - drop  # the arch's crown
             zb = zt - 6
             if zb < g0 + 3:
                 continue
@@ -298,9 +320,9 @@ def _windows(ctx, gg, m, sq, ax, eave):
                 else:
                     V[zb:z1 + 1, r, c] = ids["glass"]
                 if k != 0:
-                    _paint(V, (r, c), zt, zt, ids["white"], ids["rose"])  # (the arch's shoulders)
-                _paint(V, (r, c), zb - 1, zb - 1, ids["white"], ids["rose"])  # (the sill)
-            _paint(V, hits[1][:2], zt + 1, zt + 1, ids["white"], ids["rose"])  # (the keystone)
+                    _paint(V, (r, c), zt, zt, ids["field"], ids["frame"])  # (the arch's shoulders)
+                _paint(V, (r, c), zb - 1, zb - 1, ids["field"], ids["frame"])  # (the sill)
+            _paint(V, hits[1][:2], zt + 1, zt + 1, ids["field"], ids["frame"])  # (the keystone)
             n += 1
     return n
 
@@ -317,12 +339,12 @@ def _pilasters(ctx, gg, m, eave, ax):
         for t in [a + BAY / 2 for a in ts[:-1]]:
             h = _wall_cell(m, x0 + ux * t, y0 + uy * t, nx, ny)
             if h is not None:
-                _paint(V, h[:2], G[h[0], h[1]] + 2, eave - 3, ids["white"], ids["rose"])
+                _paint(V, h[:2], G[h[0], h[1]] + 2, eave - 3, ids["field"], ids["frame"])
     edge = m & (_edt(m) < 1.5)
     for r0, c0 in _outer_corners(gg, m):
         for r, c in ((r0, c0), (r0 - 1, c0), (r0 + 1, c0), (r0, c0 - 1), (r0, c0 + 1)):
             if 0 <= r < D and 0 <= c < W and edge[r, c]:
-                _paint(V, (r, c), G[r, c] + 2, eave - 3, ids["white"], ids["rose"])
+                _paint(V, (r, c), G[r, c] + 2, eave - 3, ids["field"], ids["frame"])
 
 
 def _front(ctx, west, v_of, vc, half, tv, hs, eave, ridge, top, ax):
@@ -352,14 +374,14 @@ def _front(ctx, west, v_of, vc, half, tv, hs, eave, ridge, top, ax):
             h = int(round(h))
             prof[(r, c)] = (x, h)
             col = V[:, r, c]
-            col[eave:eave + h] = ids["white"]
-            col[eave + h - 1] = ids["rose"]
-            col[eave - 1] = ids["rose"]  # (the front's cornice under it)
+            col[eave:eave + h] = ids["field"]
+            col[eave + h - 1] = ids["frame"]
+            col[eave - 1] = ids["frame"]  # (the front's cornice under it)
         # the scroll at the outer corner: a rose ring round a trim eye
         for (r, c), (x, h) in prof.items():
             if x <= 0.3:
                 col = V[:, r, c]
-                col[eave + 1:eave + 4] = ids["rose"]
+                col[eave + 1:eave + 4] = ids["frame"]
                 if 0.08 < x <= 0.22:
                     col[eave + 2] = ids["trim"]
         # the oval window, two metres wide and three high, in a rose frame, where the gable stands tall enough
@@ -371,16 +393,16 @@ def _front(ctx, west, v_of, vc, half, tv, hs, eave, ridge, top, ax):
                 col = V[:, r, c]
                 if abs(x - xm) <= 0.08:
                     col[zc - 1:zc + 2] = ids["glass"]
-                    col[zc - 2] = col[zc + 2] = ids["rose"]
+                    col[zc - 2] = col[zc + 2] = ids["frame"]
                 else:
                     col[zc] = ids["glass"]
-                    col[zc - 1] = col[zc + 1] = ids["rose"]
+                    col[zc - 1] = col[zc + 1] = ids["frame"]
             n_oval += 1
         # urns: on the scroll's outermost column and on the pier's
         for pick in (min, max):
             (r, c), (x, h) = pick(prof.items(), key=lambda kv: kv[1][0])
             z = eave + h
-            V[z, r, c] = ids["rose"]
+            V[z, r, c] = ids["frame"]
             V[z + 1:z + 3, r, c] = ids["stone"]
             n_urn += 1
     return n_urn, n_oval
@@ -401,13 +423,13 @@ def _tower(ctx, tower, centre, ax, nv, hs, eave, cornice, tip, keep_off, others)
         u, v = float(p @ ax), float(p @ nv)
         col = V[:, r, c]
         g0 = G[r, c]
-        col[g0:cornice + 3] = ids["rose"]  # (over the cornice: the attic the pediments stand on)
+        col[g0:cornice + 3] = ids["frame"]  # (over the cornice: the attic the pediments stand on)
         if not edge[r, c]:
             continue
         a = v if abs(u) >= abs(v) else u  # (along the face)
         face_w = abs(u) >= abs(v) and u < 0  # the west face, onto the street
         crown = cornice + 3 + int(round(4 * math.sqrt(max(0.0, 1 - (a / hs) ** 2))))
-        col[cornice + 1:crown + 1] = ids["rose"]
+        col[cornice + 1:crown + 1] = ids["frame"]
         col[crown] = ids["trim"]  # (the pediment's coping)
         col[g0:g0 + 2] = ids["plinth"]
         if hs - abs(a) < 1.2:  # the corner pilasters' white edges
