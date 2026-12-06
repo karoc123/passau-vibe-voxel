@@ -78,7 +78,11 @@ export interface TimeOfDay { hour: number; day: number }
 /** a session's player (id: the host names it, sim/server/sim-server.ts SimServer.connect) and its reads; results since
  * the last snapshot (what their seat's entity did: events); ack: the session's last seat input taken (its seq, the
  * tick it was applied in: the state here is that of tick, after it) */
-export interface PlayerReads { id: PlayerId; seat: Seat | null; driver: DriverSnapshot | null; results: CommandResult[]; ack: Ack | null; kit?: KitWire }
+export interface PlayerReads { id: PlayerId; seat: Seat | null; driver: DriverSnapshot | null; results: CommandResult[]; ack: Ack | null; kit?: KitWire; gun?: GunHeat }
+
+/** the heat of the gun at the player's seat (a mount's that runs hot: sim/weapons/mounted/): its share of full in
+ * twentieths, 1 while it is stopped, cooling */
+export type GunHeat = [heat: number, hot?: 1];
 
 /** something lying about to be found (sim/loot.ts): its id, what it is (a weapon's id, 'ammo:' and a weapon's id,
  * 'bandage'), where (cm); a weapon a player put down: the rounds it holds, in its magazine and carried with it (none:

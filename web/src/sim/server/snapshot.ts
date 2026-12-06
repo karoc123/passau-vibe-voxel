@@ -170,7 +170,7 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
   // (rounded: the camera follows the body drawn, the page takes from these only where the fallen are cleared and the
   // speed shown in whole km/h; every tick's 15 places did not deflate)
   const d = sim.driverSnapshot(player), driver = d && { ...d, pose: wirePose(d.pose), kmh: round(d.kmh, 10), ...(d.body ? { body: wireCarBody(d.body) } : {}) };
-  const kit = sim.kit(player);
+  const kit = sim.kit(player), gun = sim.gunHeat(player);
   const at = sim.players.get(player)?.walk?.pose ?? sim.players.get(player)?.view?.focus;
   const pickups = wire.pickups(at ? sim.loot.wire(at.x, at.z, PICKUPS_NEAR) : []);
   const emptyStands = sim.stands && wire.emptyStands(sim.stands.empty());
@@ -189,6 +189,6 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     ...(emptyStands && { emptyStands }),
     ...changed,
     ...(health.length ? { health } : {}),
-    player: wire.player({ id: player, seat: sim.seat(player), driver, results, ack: ack && { ...ack }, ...(kit && { kit }) }),
+    player: wire.player({ id: player, seat: sim.seat(player), driver, results, ack: ack && { ...ack }, ...(kit && { kit }), ...(gun && { gun }) }),
   };
 }

@@ -9,7 +9,7 @@ import { craft } from '../craft';
 // The MG over its cowling, fixed ahead: the pilot aims by flying. It swings a little either way, so the host, which has
 // the plane a ping later than the page drew it, can still aim at the page's point without letting the pilot aim off
 // the nose
-const GUN: Mount = Object.freeze({ weapon: 'mg', at: Object.freeze({ x: 0, y: 1.1, z: 3.6 }), yaw: 0, arc: 2 * DEG, pitch: Object.freeze([-2 * DEG, 2 * DEG]) as readonly [number, number], nose: true });
+const GUN: Mount = Object.freeze({ weapon: 'hmg', at: Object.freeze({ x: 0, y: 1.1, z: 3.6 }), yaw: 0, arc: 2 * DEG, pitch: Object.freeze([-2 * DEG, 2 * DEG]) as readonly [number, number], nose: true });
 
 // The combat plane (a single-seat fighter on floats, ~10 m): the floatplane's core and flight law with its own
 // numbers. Faster and stiffer than the floatplane (level top ~270 km/h, 4.5 g, rolls at 110 deg/s, banks to 75 deg), so

@@ -636,7 +636,8 @@ function feelHealth(now: number) {
   // (the host's word, not the copy run ahead: the gauge reads as the host's tank)
   const body = s?.role === 'driver' ? S.driver()?.body : null, tank = s?.role === 'pilot' ? craft?.core.tank.share ?? null
     : body ? (body.fuel ?? LEVELS) / LEVELS : null;
-  const k = healthHud.set(own, e ? { key, type, h: S.health(key) } : null, tank, now);
+  const g = S.gunHeat();
+  const k = healthHud.set(own, e ? { key, type, h: S.health(key) } : null, tank, now, g && { heat: g[0] / 20, hot: g[1] === 1 });
   // (a hurt shakes the eyes, and so does a blow landed: the hit is felt, not only seen)
   const punch = Math.max(0.12 * k, weapons?.punch ?? 0);
   if (punch > 0 && !nav.onMap) {

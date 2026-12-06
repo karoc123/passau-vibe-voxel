@@ -131,6 +131,8 @@ export class Arms {
     const w = gun ? weaponById(gun.weapon) : this.weapon;
     if (!w || !sim) { this.once = false; return; }
     if (!(this.trigger || held || this.once) || this.wait > 0) return;
+    // (a mount's gun stopped by its heat, as the host last told: no shot sent, no flash drawn until it has cooled)
+    if (gun && sim.gunHeat()?.[1]) { this.once = false; return; }
     // (an empty magazine: the shot is sent all the same, and the host reloads it if anything is carried)
     const r = gun ? null : this.rounds(), loaded = !r || (r.left > 0 && !r.reloading);
     if (r?.reloading) return;

@@ -92,7 +92,7 @@ import type { Shape } from './shape';
 import { besideSolids, bodyClear, carried, carShape, COACH_SHAPE, craftSolids, headroom, lightSolids, meetShapes, meetSolids, onRoof, overlap, pushOut, roofSpot, roofUnder, solidAt, vesselShape, WALKER_R, WALKER_STEP, type Solid, type Walls } from './solids';
 import { WRECK_COL, type BoatPose } from './contract/agents';
 import { bounced, flight, stepProjectile } from './weapons/projectile';
-import { aimDir, Trigger, type Body, type Projectile, type Shot, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
+import { aimDir, Heat, Trigger, type Body, type Projectile, type Shot, type ShotWorld, type VoxelRay, type Weapon } from './weapons/weapon';
 
 /** the parts of an update, in order (WorldSim.lap) */
 export const TICK_PARTS = ['frame', 'commands', 'settle', 'shots', 'walks', 'voxels', 'keeper', 'stands', 'loot', 'enemies', 'crafts', 'traffic', 'npcs', 'harm', 'events'] as const;
@@ -284,6 +284,8 @@ export class WorldSim {
   /** the NPCs at the anti-aircraft guns, by the gun's craft id: its seat's holder (named as a player is, none of
    * them), its health, its mind, its trigger */
   readonly gunners = new Map<CraftId, { name: PlayerId; hp: number; mind: Gunner; trigger: Trigger; aim?: MountAim }>();
+  // each mount's gun's heat, by its seat (seatKey): whoever fires it, a player or an NPC; one cooled off is let go
+  private readonly heats = new Map<string, Heat>();
 
   /** where the spawners are (a control: the spawners are made again when it is set to other places; none: []) */
   spawnerPlaces: readonly SpawnerPlace[];
@@ -936,15 +938,16 @@ export class WorldSim {
     const pv = m.nose && 'pitch' in base ? base.pitch : 0, k = inArc(m, base.h, h, pitch, pv);
     // (the gun is drawn turned where it fired, though no aim came first)
     (P as PlayerState).aim = [k.yaw, k.pitch - pv];
-    return { w, own: s.entity, from, dir: aimDir(k.h, k.pitch) };
+    return { w, own: s.entity, from, dir: aimDir(k.h, k.pitch), gun: seatKey(s) };
   }
 
   // a shot aimed (aim), if its weapon is ready: on foot, with a round in its magazine (a mount's has no end)
-  private fire(player: PlayerId, a: { w: Weapon; kit?: Kit; own: EntityRef; from: Vec3; dir: Vec3 }) {
+  private fire(player: PlayerId, a: { w: Weapon; kit?: Kit; own: EntityRef; from: Vec3; dir: Vec3; gun?: string }) {
     const P = this.players.get(player) as PlayerState;
     // (one fired empty with rounds carried reloads: the page need not ask)
     if (a.kit && !a.kit.ready(a.w, this.clock)) { a.kit.reload(a.w, this.clock); return; }
     if (!(P.trigger ??= new Trigger()).pull(a.w, this.clock)) return;
+    if (a.gun && !this.heated(a.gun, a.w)) return;
     if (a.w.sets && a.kit) { this.setCharge(player, a.w, a.w.sets.crater, a.kit, a.own, a.from, a.dir); return; }
     a.kit?.spend(a.w, this.clock);
     // (a blow drawn back lands its windup later, from where the player is then, along the aim it was struck at)
@@ -2200,7 +2203,7 @@ export class WorldSim {
       }, this.clock);
       c.input = act.input;
       const m = mountOf(SEATS.craft.fighter, seat), w = m && weaponById(m.weapon);
-      if (!act.fire || !m || !w || !e.trigger.pull(w, this.clock)) continue;
+      if (!act.fire || !m || !w || !e.trigger.pull(w, this.clock) || !this.heated(seatKey(seat), w)) continue;
       // (its stray first, then the gun's swing: no shot leaves the nose's line further than a player's could)
       const from = mountPoint(m, nose), d = aimFrom(from, act.fire, this.rnd, k), a = inArc(m, nose.h, Math.atan2(d.x, d.z), Math.asin(d.y), nose.pitch);
       this.shoot(e.name, seat.entity, w, from, aimDir(a.h, a.pitch));
@@ -2257,7 +2260,7 @@ export class WorldSim {
         sees: (player) => { const q = all.find((r) => r.player === player); return q && ok(q.at) ? { ...q.at } : null; },
       }, this.clock, w.rate);
       if (act.noticed && g.mind.squad !== null) this.spawners?.alarm(g.mind.squad, this.clock);
-      if (!act.fire || !g.trigger.pull(w, this.clock)) continue;
+      if (!act.fire || !g.trigger.pull(w, this.clock) || !this.heated(seatKey(gunSeat(id)), w)) continue;
       const d = aimFrom(from, act.fire, this.rnd, k), a = inArc(m, pose.h, Math.atan2(d.x, d.z), Math.asin(d.y));
       // (drawn turned to its shot, as a player's gun is)
       g.aim = [a.yaw, a.pitch];
@@ -2273,6 +2276,26 @@ export class WorldSim {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+
+  // whether the gun at seat key (its weapon w) may fire now, its heat then taken on (Weapon.heat; one without: always)
+  private heated(key: string, w: Weapon) {
+    if (!w.heat) return true;
+    let h = this.heats.get(key);
+    if (!h) this.heats.set(key, h = new Heat());
+    return h.fire(w, this.clock);
+  }
+
+  /** the heat of the gun at the player's seat as their page is told it: its share of full in twentieths, 1 while it
+   * is stopped (undefined: no gun there that heats) */
+  gunHeat(player: PlayerId): [heat: number, hot?: 1] | undefined {
+    const s = this.seat(player), m = s && mountOf(this.entities.seats(s.entity), s), w = m && weaponById(m.weapon);
+    if (!s || !w?.heat) return undefined;
+    const key = seatKey(s), h = this.heats.get(key), now = h?.now(w, this.clock);
+    if (!h || !now) return [0];
+    if (now.share === 0 && !now.hot) this.heats.delete(key);
+    // (rounded up: a gun that is warm at all never reads cold)
+    return now.hot ? [Math.ceil(now.share * 20), 1] : [Math.ceil(now.share * 20)];
+  }
 
   // The driver's car: the road physics' (loadPhysics)
   /** the player's car now, or null while they drive none (what its driver is to be told: the car's drive events) */

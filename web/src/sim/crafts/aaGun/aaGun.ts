@@ -7,7 +7,7 @@ import { craft } from '../craft';
 // The anti-aircraft gun: an MG on a mount that turns all round and up to nearly straight overhead, and down a little: on
 // the Oberhaus a helicopter 60 m over the old town 200 m off is ~12 degrees under it, the slope at its foot out of its
 // reach. Its gunner sits behind it in the open, the eyes at the mount.
-const GUN: Mount = Object.freeze({ weapon: 'mg', at: Object.freeze({ x: 0, y: 1.55, z: -0.2 }), yaw: 0, arc: Math.PI,
+const GUN: Mount = Object.freeze({ weapon: 'autocannon', at: Object.freeze({ x: 0, y: 1.55, z: -0.2 }), yaw: 0, arc: Math.PI,
   pitch: Object.freeze([-20 * DEG, 85 * DEG]) as readonly [number, number] });
 
 export const aaGun = craft({

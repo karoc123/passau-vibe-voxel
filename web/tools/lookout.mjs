@@ -162,8 +162,15 @@ dead.P.host.dispose();
   await tick(3);
   B.send({ kind: 'enterSeat', entity: { kind: 'craft', id: gunId }, role: 'passenger' });
   await tick(3);
-  const seat = sim.seat('b'), h1 = P.hp(), seated = sim.tick, hc = P.c.crafts().find((c) => c.type === 'helicopter')?.core.pose ?? heli.core.pose;
-  for (let i = 0; i < 20; i++) { B.send({ kind: 'fire', slot: 0, h: 0, pitch: 0, to: { x: hc.x, y: hc.y, z: hc.z } }); await tick(); }
+  // (whole again: the AA gun's gunner, hitting hard, may have shot it to pieces in the minute before)
+  sim.lives.heal(`craft:${heli.id}`);
+  const seat = sim.seat('b'), h1 = P.hp(), seated = sim.tick;
+  // (aimed where the helicopter is at each shot: the AA gun fires slower than the carried MG, a second's shots apart)
+  for (let i = 0; i < 30; i++) {
+    const hc = P.c.crafts().find((c) => c.type === 'helicopter')?.core.pose ?? heli.core.pose;
+    B.send({ kind: 'fire', slot: 0, h: 0, pitch: 0, to: { x: hc.x, y: hc.y, z: hc.z } });
+    await tick();
+  }
   const mine = shots.filter((q) => q.by === 'b' && q.t > seated);
   check(seat?.entity.id === gunId && seat.role === 'passenger' && mine.length > 0 && mine.every((q) => atMount(q.from)) && P.hp() < h1,
     `B takes the gun's seat (${seat?.role}) and fires from its mount: ${mine.length} shots, the helicopter loses ${(h1 - P.hp()).toFixed(0)}`);

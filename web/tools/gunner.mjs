@@ -7,10 +7,11 @@
 // from the wheel to the gun (C: nav/board.ts changeSeat), fires from the mount, the boat drifting on without its pilot,
 // and back to the wheel, which steers it again. The armoured car's turret (a car's mount): its gunner's MG hits a
 // player off its side from the mount on its roof, its driver fires nothing; where its gunner aims (fired, or looked
-// round, held within the gun's swing) is the turret's aim on another page, on their own at once.
+// round, held within the gun's swing) is the turret's aim on another page, on their own at once. Its gun hits harder
+// than the carried MG, runs hot under a held trigger and stops, fires again once cooled, and never runs dry.
 // usage (in web/): node tools/gunner.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
-console.log('PLAN 20');
+console.log('PLAN 24');
 
 // (Boarding listens for its keys on the window: none here)
 globalThis.addEventListener ??= () => {};
@@ -117,6 +118,7 @@ const aim = () => {
   return { from, h, pitch, dist: Math.hypot(dx, dz), bow: Math.atan2(Math.sin(h - d.h), Math.cos(h - d.h)) };
 };
 const water = { raycast: (o, d, max) => (d.y < 0 ? Math.min(max, (o.y - (G - 1)) / -d.y) : Infinity) };
+let lowest = 100;
 const probe = async (withTo) => {
   // (each probe a run of its own: the boat put back at the start, at speed by the time T is 60 m off)
   A.c.send({ kind: 'request', request: { kind: 'placeCraft', spot: { x: 40, y: G - 1, z: 30, h: Math.PI / 2 } } });
@@ -130,10 +132,14 @@ const probe = async (withTo) => {
       hold();
       const a = aim();
       const before = arms.wait;
-      if (withTo) arms.update(STEP, B.c, a.h, a.pitch, null, true, { weapon: 'mg', to: () => aimPoint(B.c, water, a.from, aimDir(a.h, a.pitch)) });
-      else arms.update(STEP, B.c, a.h, a.pitch, null, true, { weapon: 'mg', to: () => undefined });
+      if (withTo) arms.update(STEP, B.c, a.h, a.pitch, null, true, { weapon: GUN.weapon, to: () => aimPoint(B.c, water, a.from, aimDir(a.h, a.pitch)) });
+      else arms.update(STEP, B.c, a.h, a.pitch, null, true, { weapon: GUN.weapon, to: () => undefined });
       if (arms.wait > before) shots++;
       speeds.push(craft(id).core.motion.speed);
+      // (T kept on their feet: the heavy machine gun downs them in 5 hits, and a body lying is the aim's miss, not the gun's)
+      const left = host.sim.lives.hp('player:T') ?? 100;
+      lowest = Math.min(lowest, left);
+      if (left <= 40) host.sim.lives.heal('player:T');
     });
   }
   await tick(8, hold);
@@ -142,14 +148,11 @@ const probe = async (withTo) => {
 };
 // (the direction alone first: T unhurt, standing for both)
 const dirOnly = await probe(false);
-const hp = () => T.c.health('player:T')?.hp ?? 'full';
-const hp0 = hp();
+lowest = 100;
 const withTo = await probe(true);
-await tick(2);
-const hp1 = hp();
 check(withTo.speed > 13.5 && withTo.dist > 55 && withTo.sent === 10 && withTo.hits >= 8,
   `from a boat at ${withTo.speed.toFixed(1)} m/s, T ${withTo.dist.toFixed(0)} m off and ${Math.abs(withTo.bow).toFixed(0)}° off the bow, ~150 ms link: ${withTo.hits} of ${withTo.shots} shots hit (at least 8 of 10)`);
-check(hp1 !== hp0, `T is hurt by them (${hp0} -> ${hp1})`);
+check(lowest < 100, `T is hurt by them (down to ${lowest})`);
 check(dirOnly.shots === 10 && dirOnly.hits <= 3, `the same shots with a direction alone: ${dirOnly.hits} of ${dirOnly.shots} hit (the aim point is what makes them land)`);
 
 // out of the swing: astern and straight up, within it (the boat brought to a stop first)
@@ -233,8 +236,8 @@ check(Math.abs(p1.h - p0.h) > 0.2, `the wheel steers it again (turned ${(p1.h - 
   await tick(4);
   const g = shotsOf('AG', t3), uid = u()?.id, hits = g.filter((e) => e.hit?.kind === 'avatar' && e.hit.id === uid).length;
   const from = mountPoint(TURRET, pose()), off = g[0] ? Math.hypot(g[0].at.x - from.x, g[0].at.y - from.y, g[0].at.z - from.z) : null;
-  check(Gn.c.seat()?.role === 'passenger' && Gn.c.seat()?.index === 0 && g.length >= 8 && g.every((e) => e.weapon === 'mg') && hits >= 8 && off !== null && off < 0.05,
-    `the armoured car's turret gunner fires its MG from the roof mount (${g.length} shots, ${hits} hit a player 40 m off its side, the first ${off?.toFixed(2)} m from the mount)`);
+  check(Gn.c.seat()?.role === 'passenger' && Gn.c.seat()?.index === 0 && g.length >= 8 && g.every((e) => e.weapon === TURRET.weapon) && hits >= 8 && off !== null && off < 0.05,
+    `the armoured car's turret gunner fires its heavy machine gun from the roof mount (${g.length} shots, ${hits} hit a player 40 m off its side, the first ${off?.toFixed(2)} m from the mount)`);
   check(shotsOf('AD', t3).length === 0, 'the armoured car\'s driver fires nothing');
 
   // where the gunner aims is where the others' pages draw the turret turned (view/mount-guns.ts reads passengers()):
@@ -251,6 +254,51 @@ check(Math.abs(p1.h - p0.h) > 0.2, `the wheel steers it again (turned ${(p1.h - 
   const looked = aimOn(U);
   check(!!own && own[0] === -1 && own[1] === 1.2 && !!looked && Math.abs(looked[0] + 1) < 0.01 && Math.abs(looked[1] - TURRET.pitch[1]) < 0.01,
     `the gunner looks round: on their page at once (${deg(own)}), on another's as the host holds it, the lift at the gun's stop (${deg(looked)})`);
+
+  // the heavy machine gun hits harder than the carried MG's 10, never runs dry but runs hot: a trigger held through the page
+  // (Arms, the real client) stops when the gun is full, sends nothing while the host says it is hot, and fires again
+  // once it has cooled; the heat shows on the gunner's page (the HUD's bar reads it)
+  const { weaponById } = await imp('src/sim/weapons/index.ts');
+  const hmg = weaponById(TURRET.weapon), mg = weaponById('mg');
+  // (U is down from the shots above: whole again to be hit once more)
+  host.sim.whole('AU');
+  await tick(2);
+  const hpA = host.sim.lives.hp('player:AU') ?? 100;
+  { const p = pose(), f = mountPoint(TURRET, p), to = { x: AX + 40, y: G + 1.0, z: AZ };
+    Gn.c.send({ kind: 'fire', slot: 1, h: Math.atan2(to.x - f.x, to.z - f.z), pitch: 0, to }); }
+  await tick(6);
+  const hpB = host.sim.lives.hp('player:AU') ?? 100;
+  check(hpA - hpB === hmg.damage.points && hmg.damage.points > mg.damage.points,
+    `one heavy machine gun hit takes ${hpA - hpB} of a player's health (the carried MG's ${mg.damage.points})`);
+  await tick(150);
+  const arms = new Arms(), send = Gn.c.send.bind(Gn.c);
+  const held = [];
+  let sentHot = 0, sawHot = null, sawCool = null, maxHeat = 0;
+  Gn.c.send = (c) => { if (c.kind === 'fire' && Gn.c.gunHeat()?.[1]) sentHot++; send(c); };
+  arms.trigger = true;
+  const away = { x: AX - 60, y: G + 1.0, z: AZ }, HOLD = 15 * 30;
+  for (let i = 0; i < HOLD; i++) {
+    await tick(1, () => {
+      const f = mountPoint(TURRET, pose());
+      arms.update(STEP, Gn.c, Math.atan2(away.x - f.x, away.z - f.z), 0, null, false, { weapon: TURRET.weapon, to: () => away });
+    });
+    // (the host keeps its events for a while only: the held trigger's shots gathered as they go)
+    for (const e of shotsOf('AG', host.sim.tick - 3)) if (!held.includes(e.tick)) held.push(e.tick);
+    const gh = Gn.c.gunHeat();
+    maxHeat = Math.max(maxHeat, gh?.[0] ?? 0);
+    if (gh?.[1] && sawHot === null) sawHot = i;
+    if (sawHot !== null && sawCool === null && !gh?.[1]) sawCool = i;
+  }
+  arms.trigger = false;
+  Gn.c.send = send;
+  const gaps = held.slice(1).map((t, k) => t - held[k]);
+  const lock = Math.max(0, ...gaps) / 30, firstLock = gaps.findIndex((d) => d / 30 > 1);
+  check(sawHot !== null && sawHot < 8 * 30 && maxHeat === 20 && firstLock > 30,
+    `held fire brings the heavy machine gun to full heat and it stops (${firstLock + 1} shots, hot on the page after ${(sawHot / 30).toFixed(1)} s)`);
+  check(sentHot === 0 && lock > 1.5 && lock < 3,
+    `while hot it fires nothing, the page sends no shot (${sentHot}); it is stopped ${lock.toFixed(1)} s`);
+  check(sawCool !== null && held.length > firstLock + 10 && held.length > 2 * mg.magazine.size,
+    `after cooling it fires again, ${held.length} shots in ${HOLD / 30} s held, never empty (the carried MG's magazine holds ${mg.magazine.size})`);
 }
 
 host.dispose?.();

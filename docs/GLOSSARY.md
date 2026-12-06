@@ -17,14 +17,14 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Military helicopter**: a bigger helicopter with its own numbers and four seats: the pilot, a **door gun** each
   side (a gunner's seat), a bench without a gun. Its pilot flies for the gunners. `gunship` in code. Not "attack helicopter"
   or "armed helicopter".
-- **Combat plane**: the craft on the floatplane's flight with its own numbers and an MG fixed in its nose; its pilot
-  aims by flying. `fighter` in code. Not "warplane" or "armed floatplane".
+- **Combat plane**: the craft on the floatplane's flight with its own numbers and a heavy machine gun fixed in its
+  nose; its pilot aims by flying. `fighter` in code. Not "warplane" or "armed floatplane".
 - **Bomber plane**: a twin-engined plane on wheels: its pilot flies, the **bomb sight** in its glazed nose (a gunner's
   seat) drops its bombs. From the sandbox it starts in the air. `bomberPlane` in code. Not "bomber" alone (the zombie
   that bursts).
-- **Armoured car**: a car on four big wheels for four, up to 50 km/h: the driver, the **turret** MG on its roof (a
-  gunner's seat, turning with its aim), two seats. Bullets and blades do it no harm, a blast does. Reached from the
-  menu's Vehicles. `armouredCar` in code. Not "tank" (it has no tracks) or "APC".
+- **Armoured car**: a car on four big wheels for four, up to 50 km/h: the driver, the **turret** (a heavy machine gun)
+  on its roof (a gunner's seat, turning with its aim), two seats. Bullets and blades do it no harm, a blast does.
+  Reached from the menu's Vehicles. `armouredCar` in code. Not "tank" (it has no tracks) or "APC".
 - **Passenger**: riding along in a car or craft another player drives or flies; steers nothing.
 - **Opened car**: a car drawn with someone in it: its windows see-through (**panes**), its cabin hollowed. Every other
   car keeps a solid cabin with dark glass in the same places.
@@ -148,9 +148,13 @@ The words the owner and the code use for the same thing. One name per thing; use
   swing and the pitch's limits. Each page draws the gun turned so, its **muzzle** (the barrel's end) where its flash
   shows. `aim` in the snapshot's passengers and the aim command.
 - **Gunner**: a passenger at a mount; no role of its own. Not "co-pilot".
+- **Heavy machine gun**: the gun of the armoured car's turret, the speedboat, the military helicopter's doors and the
+  combat plane's nose; harder per hit than the carried MG. The anti-aircraft gun's own gun hits hardest. A mount's gun
+  never runs dry but runs hot: its **heat** fills while it fires and drains while it rests, and at full it stops
+  until it has cooled. `hmg` and `autocannon` in code. Not "overheat meter", not "ammo".
 - **Aim point**: the world point under a gunner's crosshair (a pilot's: along the nose) as their page sees it, sent
   with each shot; the host aims at it from the mount where it has the vehicle.
-- **Gunsight**: the combat plane's dot, where its nose points at the MG's range.
+- **Gunsight**: the combat plane's dot, where its nose points at its gun's range.
 - **Seat switch**: one key (or, on a touch screen, one button: "Change seat") to the next free seat of the own
   vehicle, any with more than one seat: the controls, each gun, the plain seats, round again. The host picks it.
 - **Spawner**: a chosen place where a **squad** of enemy NPCs keeps watch; **manned** when a player
