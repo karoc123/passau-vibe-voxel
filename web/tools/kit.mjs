@@ -3,10 +3,11 @@
 // magazine empties, reloads in its time from what is carried, runs dry when nothing is (rounds found are capped);
 // one taken out of the orbit menu never runs dry; R reloads a part-spent magazine; a bandage gives health back after
 // its time, is undone by walking off or a hit (the bandage kept); the page's slots skip empty ones and the HUD shows
-// the rounds.
+// the rounds; every weapon a player can carry has a detailed model in the hand (view/weapons/*/*-model.ts).
 // usage (in web/): node tools/kit.mjs; prints PASS lines, or FAIL and exit 1
+import * as THREE from 'three';
 import { imp, sessionLink } from './lib.mjs';
-console.log('PLAN 11');
+console.log('PLAN 12');
 
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');
@@ -14,7 +15,8 @@ const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
 const { hello } = await imp('src/sim/hello.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
 const { Kit, BANDAGE } = await imp('src/sim/kit.ts');
-const { weaponById } = await imp('src/sim/weapons/index.ts');
+const { weaponById, CARRIED } = await imp('src/sim/weapons/index.ts');
+const { WEAPON_VIEWS } = await imp('src/view/weapons/index.ts');
 const { Arms } = await imp('src/nav/arms.ts');
 
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
@@ -147,6 +149,25 @@ check(walked && hp(A) < before && !A.kit()?.bandaging && A.kit()?.bandages === 1
   arms.cycle(1);
   check(stayed === 2 && one === 1 && next === 2 && arms.slot === 1 && arms.weapon?.id === 'mg' && arms.rounds()?.reserve === -1,
     'the page selects only slots with a weapon and cycles past the empty one');
+}
+
+// every carried weapon's model in the hand (the same one a figure carries and a pickup shows): built of enough parts
+// for its kind to read at a glance, at its kind's size, merged into a draw or three and its geometry built once
+{
+  const MIN = { primary: { parts: 25, long: [0.5, 1.8] }, melee: { parts: 8, long: [0.8, 1.7] }, utility: { parts: 12, long: [0.1, 0.5] } };
+  const views = WEAPON_VIEWS.map((f) => f()), bad = [];
+  const meshes = (o) => { const out = []; o?.traverse((m) => m.isMesh && out.push(m)); return out; };
+  for (const w of CARRIED) {
+    const v = views.find((x) => x.id === w.id), a = v?.model?.(), b = v?.model?.(), min = MIN[w.kit];
+    const ms = meshes(a), parts = ms.reduce((n, m) => n + (m.geometry.userData.parts ?? 0), 0);
+    const long = a ? Math.max(...new THREE.Box3().setFromObject(a).getSize(new THREE.Vector3()).toArray()) : 0;
+    const shared = ms.length > 0 && meshes(b).every((m, i) => m.geometry === ms[i]?.geometry);
+    if (!min || parts < min.parts || long < min.long[0] || long > min.long[1] || ms.length > 3 || !shared ||
+      ms.some((m) => m.geometry.userData.parts === undefined)) {
+      bad.push(`${w.id} (${parts} parts, ${ms.length} meshes, ${long.toFixed(2)} m${shared ? '' : ', built anew'})`);
+    }
+  }
+  check(CARRIED.length > 0 && bad.length === 0, `every carried weapon (${CARRIED.length}) has a detailed model in the hand${bad.length ? `: not ${bad.join(', ')}` : ''}`);
 }
 
 server.dispose?.();

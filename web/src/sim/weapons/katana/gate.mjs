@@ -76,8 +76,9 @@ const avatar = () => L.traffic.avatars.find((a) => a.player === S.player);
 const show = () => [{ player: S.player, pose: avatar()?.pose, arm: avatar()?.pose.arm, hand }];
 observerView.update(0, show(), eye, false);
 const carry = hand.getObjectByName('katana-pivot'), idle = held().rotation.y, otherIdle = carry?.rotation.y;
-check(carry && held().children.some((o) => o.geometry?.type === 'ExtrudeGeometry') &&
-  carry.children.some((o) => o.geometry?.type === 'ExtrudeGeometry'), 'both pages draw the long curved blade and hilt');
+const blade = (o) => o?.getObjectByName('katana-body')?.geometry;
+check(carry && blade(carry) && blade(carry) === blade(held()) && blade(carry).userData.parts >= 6 && blade(carry).boundingBox.getSize(new THREE.Vector3()).z > 1.2,
+  'both pages draw the same long blade and hilt');
 
 swing(S);
 tick(LAND);

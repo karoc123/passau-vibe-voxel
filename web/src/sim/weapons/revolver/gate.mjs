@@ -49,10 +49,9 @@ const hand = new THREE.Group(), distantScene = new THREE.Scene(), distant = new 
 const av = () => C.c.traffic.avatars.find((a) => a.player === A.c.player);
 distant.update(0, [{ player: A.c.player, pose: av()?.pose, arm: av()?.pose.arm, hand }], camera.position, false);
 const figureModel = hand.children[0];
-const modelShape = (o) => o.children.map((part) => [part.geometry.type, part.geometry.parameters, part.position.toArray()]);
-check(figureModel && figureModel.children.some((o) => o.geometry?.type === 'CylinderGeometry') &&
-  held().children.some((o) => o.geometry?.type === 'CylinderGeometry') && JSON.stringify(modelShape(figureModel)) === JSON.stringify(modelShape(held())),
-  'the revolver has a drum and the same distinctive silhouette in hand and for a nearby observer');
+const body = (o) => o?.getObjectByName('revolver-body')?.geometry;
+check(body(figureModel) && body(figureModel) === body(held()) && body(held()).userData.parts >= 20,
+  'the revolver is one detailed model, the same in hand and for a nearby observer');
 
 // (the first through the page's arms: its kick drawn as the shot goes)
 const arms = new Arms();
