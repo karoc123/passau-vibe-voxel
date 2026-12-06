@@ -8,16 +8,21 @@
 //   the host has;
 // - no car is on a metre over a gap (the walk's rule: sim/ways.ts wayAt) for OVER_S s: the legs drive in and fall;
 // - a car made an agent or a leg keeps its id and its place (within KEEP m of where its move that tick takes it);
-// - a session joining late holds the same cars as one there from the start.
+// - a session joining late holds the same cars as one there from the start;
+// and a railway north of the loop over a valley on a deck, a train every 30 s, the deck blown through (step 7):
+// - every session's coaches at a tick are the host's (the timetable and the track breaks it was sent), coaches
+//   falling and lying in the gap among them;
+// - the coaches fall into the gap (none on the rails' level over it for OVER_S s), and over an hour of timetable on
+//   no coach's middle is in a solid voxel and only the newest wreck lies there.
 // On the real data, one host and two pages (by the cathedral and the station, ~1 km apart):
 // - both pages hold the same cars on the streets about 1 km from both;
-// - trains: every page's coaches at a tick are the host's, none in a snapshot, and a page reckoning AHEAD ticks with
-//   no snapshot draws them where the host has them then.
+// - trains: every page's coaches at a tick are the host's, no coach in a snapshot and the track breaks once (none),
+//   and a page reckoning AHEAD ticks with no snapshot draws them where the host has them then.
 // usage (in web/): node tools/movers.mjs [-v]; prints PASS lines, or FAIL and exit 1
 import fs from 'node:fs';
 import { imp, sessionLink, synthData } from './lib.mjs';
 import { DATA } from './real-city.mjs';
-console.log('PLAN 7');
+console.log('PLAN 9');
 
 const verbose = process.argv.includes('-v');
 const { nodeHost } = await imp('src/host/node.ts');
@@ -38,7 +43,14 @@ const rand = () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = Math.imul(seed ^ 
 // be over a gap, how far a car made an agent or a leg may be from where its move takes it, every how many ticks the
 // sessions are compared
 const G = 5, X0 = 40, X1 = 1240, Z0 = 60, Z1 = 260, ACTIVE = 120, SECONDS = 60, JOIN_S = 25, OVER_S = 1, KEEP = 0.5, EVERY = 7;
-const { dir, data } = await synthData({ size: [1280, 320], ground: () => G, surface: () => 'earth' });
+// the railway north of the loop: a track at RZ, over a valley (ground VG) on a deck from DX0 to DX1 m, a train every
+// 30 s (60 services, none stopping), its span blown at SPAN_S s; the timetable then looked at every second for an hour
+const RZ = 300, VG = 1, DX0 = 600, DX1 = 660, SPAN_S = 8, SERVICES = 60, HOUR_S = 3600;
+const { dir, data } = await synthData({
+  size: [1280, 320], ground: (x, z) => (x >= DX0 && x < DX1 && z >= RZ - 20 ? VG : G), surface: () => 'earth',
+  boxes: [{ x0: DX0, z0: RZ - 4, x1: DX1, z1: RZ + 4, y0: G - 1, y1: G, mat: 'deck' }],
+});
+data.traffic.trains = [{ p: [[X0, RZ, G], [X1, RZ, G]], svc: Array.from({ length: SERVICES }, () => ({ ref: 'RB', op: '', stops: [] })) }];
 {
   // (roads of 100 m, about the city's mean: a road is in a circle by its ends and middle)
   const corner = [[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]], nodes = [], roads = [];
@@ -70,9 +82,9 @@ const view = (p, x, z) => { p.at = { x, z }; p.mirror.send({ kind: 'view', view:
 // the craters (r 3 m, through the lane: its metres over a gap) handed to the host as a launcher's blasts are
 const frame = frameOf(data.meta), take = sim.takeDamage.bind(sim), craters = [];
 sim.takeDamage = () => { take(); return craters.splice(0, 40); };
-const crater = (x, z) => {
+const crater = (x, z, r = 3) => {
   const [col, row] = mapToGrid(frame, Math.floor(x), Math.floor(z));
-  craters.push({ player: sessions[0].name, op: { kind: 'sphere', col, row, z: cellToAbsZ(frame, G - 0.5), r: 3, colour: 0 } });
+  craters.push({ player: sessions[0].name, op: { kind: 'sphere', col, row, z: cellToAbsZ(frame, G - 0.5), r, colour: 0 } });
 };
 
 const p1 = join('p1'), p2 = join('p2');
@@ -90,6 +102,12 @@ let promoted = 0, demoted = 0, jumped = 0, jump = '';
 const over = new Map();
 let overWorst = 0, overWho = '', fell = 0, landed = 0;
 const kinds = () => { const k = new Map(); for (const c of T.cars) k.set(c, 'agent'); for (const c of T.legs) k.set(c, 'leg'); return k; };
+// the trains: the host's coaches at each recent tick (as compared: rounded), each coach's seconds on the rails' level
+// over a gap, the coaches seen off the rails under the deck
+const coachKey = (c) => `${c.id} ${c.x.toFixed(3)} ${c.y.toFixed(3)} ${c.z.toFixed(3)} ${c.heading.toFixed(4)}`;
+const coachesOf = (it) => [...it].map(coachKey).sort().join('\n');
+const trainsAt = new Map(), overRail = new Map(), under = new Set();
+let trainsCompared = 0, trainsOff = 0, trainsUnlike = '', comparedFallen = 0, railOverWorst = 0, railOverWho = '';
 
 const ticks = SECONDS / STEP;
 let p2x = 300;
@@ -105,6 +123,8 @@ for (let f = 0; f < ticks; f++) {
   else if (t >= JOIN_S) { p3 = join('p3'); view(p3, p1.at.x, p1.at.z); }
   // (from 5 s on a crater every 4 s at a random place on the north side, more than 180 m from both players)
   if (t >= 5 && f % Math.round(4 / STEP) === 0) crater(X0 + 100 + rand() * (X1 - X0 - 200), Z1);
+  // (the railway's span blown through, 16 m of it)
+  if (f === Math.round(SPAN_S / STEP)) crater((DX0 + DX1) / 2, RZ, 8);
   for (const p of sessions) p.mirror.update(STEP);
   server.update(STEP);
   for (const p of sessions) p.link.deliver();
@@ -135,6 +155,18 @@ for (let f = 0; f < ticks; f++) {
   for (const [c, k] of kind) was.set(c.id, { kind: k, at: now.get(c.id) });
   hostAt.set(sim.tick, now);
   hostAt.delete(sim.tick - 120);
+  const coaches = T.trains.coaches();
+  trainsAt.set(sim.tick, { key: coachesOf(coaches), off: coaches.some((c) => c.y < G - 1) });
+  trainsAt.delete(sim.tick - 120);
+  for (const c of coaches) {
+    if (c.y < G - 1) under.add(c.id);
+    // (on the rails' level: the walk's rule at its middle)
+    if (Math.abs(c.y - 0.05 - G) < 0.5 && wayAt(sim.ground, c.x, c.z, c.y - 0.05) === GAP) {
+      const s = (overRail.get(c.id) ?? 0) + STEP;
+      overRail.set(c.id, s);
+      if (s > railOverWorst) { railOverWorst = s; railOverWho = `coach ${c.id} at x ${c.x.toFixed(1)}`; }
+    } else overRail.delete(c.id);
+  }
 
   if (f % EVERY || t < 2) continue;
   for (const p of sessions) {
@@ -154,6 +186,14 @@ for (let f = 0; f < ticks; f++) {
       if (px > worstPx) { worstPx = px; worstErr = `${p.name} car ${c.id} ${err.toFixed(2)} m off at ${d.toFixed(0)} m (allowed ${bound.toFixed(2)})`; }
     }
     for (const id of want.keys()) if (!held.has(id)) missing++;
+    // (the page's coaches at the host's tick: its own timetable, the breaks it was sent)
+    const trains = trainsAt.get(tick);
+    if (trains) {
+      M.reckon(tick);
+      trainsCompared++;
+      if (coachesOf(M.trains.coaches()) !== trains.key) { trainsOff++; trainsUnlike ||= `${p.name} at tick ${tick}`; }
+      else if (trains.off) comparedFallen++;
+    }
     if (p === p3 && t >= JOIN_S + 2) {
       const a = [...held].sort().join(), b = M === p1.mirror.traffic ? a : [...new Set(p1.mirror.traffic.cars.map((c) => c.id))].sort().join();
       if (a === b && p1.mirror.traffic.tick === tick) lateSame++;
@@ -169,6 +209,24 @@ check(compared > 1000 && worstPx <= 1 && !missing && !ghosts,
 check(fell > 0 && overWorst < OVER_S, `no car over a gap ${OVER_S} s (longest ${overWorst.toFixed(2)} s${overWho ? `, ${overWho}` : ''}); ${fell} fell into the craters, ${landed} lie in them`);
 check(promoted > 20 && demoted > 20 && !jumped, `${promoted} cars made agents and ${demoted} legs, each with its id where its move took it (${jumped} more than ${KEEP} m off${jump ? `: ${jump}` : ''})`);
 check(lateSame > 50 && !lateDiff, `a session joining at ${JOIN_S} s holds the same cars as one there from the start (${lateSame} ticks compared${lateDiff ? `; ${lateDiff}` : ''})`);
+// (the host's timetable an hour on from the end, every second: every coach's middle, 2 m over its bottom, in a voxel
+// of air; the wrecks under the deck then)
+const breaks = T.trains.breaks, tEnd = T.t, lying = [...under].length;
+let looked = 0, inSolid = 0, solidWho = '';
+const hourStart = performance.now();
+for (let s = 1; s <= HOUR_S; s++) {
+  T.trains.tick(tEnd + s, 8);
+  for (const c of T.trains.coaches()) {
+    looked++;
+    if (sim.ground.blocked(c.x, c.z, Math.floor(c.y + 2), Math.floor(c.y + 2) + 1)) { inSolid++; solidWho ||= `coach ${c.id} at ${c.x.toFixed(1)} ${c.y.toFixed(2)} ${c.z.toFixed(1)}`; }
+  }
+}
+const wrecks = T.trains.coaches().filter((c) => c.y < G - 1);
+if (verbose) console.log(`  wrecks an hour on: ${wrecks.map((c) => `${c.id} ${c.x.toFixed(1)} ${c.y.toFixed(2)}`).join(", ")}; a second of it ${((performance.now() - hourStart) / HOUR_S).toFixed(3)} ms; the breaks: ${JSON.stringify(breaks.map(({ cols, ...b }) => ({ ...b, cols: cols.length })))}`);
+check(breaks.length > 0 && trainsCompared > 100 && !trainsOff && comparedFallen > 20,
+  `a train meets the blown span alike on the host and the pages (p1, p2 and p3 joining late): ${trainsCompared} page ticks compared, ${comparedFallen} of them with coaches off the rails, ${trainsOff} unlike${trainsUnlike ? ` (first ${trainsUnlike})` : ''}; ${breaks.length} track breaks`);
+check(lying >= 4 && railOverWorst < OVER_S && looked > 1000 && !inSolid && wrecks.length >= 4 && wrecks.length <= 8,
+  `the trains fall into the gap: ${lying} coaches under the deck, none on the rails over the gap ${OVER_S} s (longest ${railOverWorst.toFixed(2)} s${railOverWho ? `, ${railOverWho}` : ''}); an hour on, ${looked} coach poses, ${inSolid} with its middle in a solid voxel${solidWho ? ` (${solidWho})` : ''}, ${wrecks.length} coaches lying under the deck (the newest train's wreck, the older ones gone)`);
 server.dispose?.();
 
 // ---------------------------------------------------------------- the real data
@@ -181,10 +239,10 @@ server.dispose?.();
   const dom = label('cathedral', 8085, 2771), station = label('station', 7019, 2871);
   const b = nodeHost(DATA, { seed: 3, world: null, physics: { bodies: false } }, { meta, traffic: traffic(), boats: null });
   const me = hello(checkBuild(meta, () => {}));
-  let sentTrains = 0;
+  let sentTrains = 0, sentRails = 0;
   const page = (name, at) => {
     const s = b.connect(name), snap = s.snapshot.bind(s);
-    s.snapshot = () => { const w = snap(); if ('trains' in w) sentTrains++; return w; };
+    s.snapshot = () => { const w = snap(); if ('trains' in w) sentTrains++; if ('rails' in w) sentRails++; return w; };
     const link = sessionLink(s);
     return { link, mirror: new MirrorSimClient(new CloneLink(link), traffic(), null, me), at: { x: at.x, z: at.y } };
   };
@@ -226,8 +284,8 @@ server.dispose?.();
   const n = Math.round(Math.hypot(dom.x - station.x, dom.y - station.y));
   check(alike > 50 && onFar / Math.max(alike, 1) > 5 && !unlike,
     `two pages ${n} m apart hold the same cars on the ${far.size} streets about 1 km from both (${alike} ticks, ${(onFar / Math.max(alike, 1)).toFixed(0)} cars on them a tick${unlike ? `; ${unlike}` : ''}; the host's roster ${H.cars.length + H.legs.length})`);
-  check(compared > 0 && coachesSeen > 0 && aheadOk && !sentTrains,
-    `coaches alike on 2 pages and the host over ${compared} page ticks (${coachesSeen} coaches), ${AHEAD} ticks ahead ${aheadOk ? 'alike' : 'not alike'}, ${sentTrains} snapshots with trains`);
+  check(compared > 0 && coachesSeen > 0 && aheadOk && !sentTrains && sentRails === pages.length,
+    `coaches alike on 2 pages and the host over ${compared} page ticks (${coachesSeen} coaches), ${AHEAD} ticks ahead ${aheadOk ? 'alike' : 'not alike'}, ${sentTrains} snapshots with trains, ${sentRails} with the track breaks (once a page: none broken)`);
   check(!fail.some((s) => s.startsWith('tick ')), `no page's coaches off the host's (${fail.filter((s) => s.startsWith('tick ')).length})`);
   if (verbose) console.log(`  far streets: ${[...far].slice(0, 10).join(' ')}`);
 }

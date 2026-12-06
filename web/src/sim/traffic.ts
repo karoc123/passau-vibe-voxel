@@ -11,6 +11,7 @@
 import { clamp, pushTo, rng, type Rng } from '../core/num';
 import { BoatTraffic, type BoatData, type InTheWay } from './boat-traffic';
 import type { WaterColumns } from './river';
+import { fallStep, type FallWorld } from './far-fall';
 import { TrainTraffic } from './train-traffic';
 import { trafficType, VEHICLES } from './vehicles';
 import { BUS_COLOUR, CAR_COLOURS, carsAt, Flow, PACE, type FlowCar } from './flow';
@@ -89,9 +90,6 @@ const PLACE_EVERY = 10;
 const LEG_LOOK = 8;
 /** how many numbers a leg has in Traffic.legPlaces */
 export const LEG_PLACES = 5;
-// a leg over a gap falls without physics (owner): on along its heading at its speed and down at FALL_G m/s^2 onto the
-// first solid under it, where it lies a wreck
-const FALL_G = 9.81;
 const mm = (v: number) => Math.round(v * 1000) / 1000 + 0, cm = (v: number) => Math.round(v * 100) / 100 + 0;
 
 export const DEFAULT_SEED = 1;
@@ -587,17 +585,16 @@ export class Traffic {
   // the legs falling on by dt: along their heading at their speed, down onto the first solid under them, where they lie
   // as wrecks (one given a body meanwhile, life-phys.ts, or taken out of the world: its own)
   private stepFalls(dt: number) {
-    const G = this.ground;
+    // (the host's ground is its world: its walls stop a fall's way on too)
+    const G = this.ground as FallWorld | null;
     for (const [c, vy] of this.falling) {
       const p = c.detachedPose;
       if (!p || this.bodies?.owns(c) || !this.detachedCars.includes(c)) { this.falling.delete(c); continue; }
-      // (on only where nothing solid stands higher than a step ahead: else it stops at the hole's far wall)
-      const nx = p.x + Math.sin(p.h) * c.v * dt, nz = p.z + Math.cos(p.h) * c.v * dt;
-      if (G && G.support(nx, nz, p.y + 2) > p.y + 0.5) c.v = 0;
-      else { p.x = nx; p.z = nz; }
-      const v = vy - FALL_G * dt, y = p.y + v * dt, floor = G ? G.support(p.x, p.z, p.y + 0.5) : p.y;
-      if (y > floor) { p.y = y; p.pitch = Math.atan2(v, Math.max(c.v, 1)); this.falling.set(c, v); continue; }
-      Object.assign(p, { y: floor, pitch: 0 });
+      const f = { x: p.x, y: p.y, z: p.z, h: p.h, v: c.v, vy }, down = fallStep(f, dt, G);
+      Object.assign(p, { x: f.x, y: f.y, z: f.z });
+      c.v = f.v;
+      if (!down) { p.pitch = Math.atan2(f.vy, Math.max(c.v, 1)); this.falling.set(c, f.vy); continue; }
+      p.pitch = 0;
       Object.assign(c, { v: 0, brake: 1, col: WRECK_COL });
       this.falling.delete(c);
       this.trimParked();

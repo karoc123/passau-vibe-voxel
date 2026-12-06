@@ -93,6 +93,12 @@ export interface SupplyDrop { id: number; x: number; y: number; z: number; h: nu
 /** an air strike under way (sim/air-strike.ts): its id, its circle's middle on the ground and its radius (dm) */
 export type StrikeWire = [id: number, x: number, y: number, z: number, r: number];
 
+/** a train's track broken (sim/coaches.ts: a coach whose middle comes to metre a - 1 from t0 on leaves the rails
+ * there): its run of metres not carried from metre a to b (sim/ways.ts), since the traffic's clock t0 (s); and what
+ * is solid in each column the straight on from metre a - 1 in the track's heading there crosses: [x, z, then its
+ * solid runs as top, bottom, ... from the highest down to low] (under low: taken as solid) */
+export interface RailBreak { track: number; a: number; b: number; t0: number; low: number; cols: number[][] }
+
 /** what a snapshot carries only when it changed since the session's last (left out: as before): each one's wire form,
  * what a page holds before any is sent (a new session's wire starts from none sent, so a page coming back starts from
  * it too), and how the sim judges it changed: by its string (key: a list made anew each tick) or by identity (ref:
@@ -110,6 +116,8 @@ export const SENT_WHEN_CHANGED = {
   poison: { empty: null as Cloud | null, by: 'ref' },
   /** the transmitter (sim/transmitter.ts) */
   transmitter: { empty: null as Transmitter | null, by: 'ref' },
+  /** the trains' tracks broken (sim/train-traffic.ts) */
+  rails: { empty: [] as RailBreak[], by: 'ref' },
 } as const;
 export type SentKey = keyof typeof SENT_WHEN_CHANGED;
 export const SENT_KEYS = Object.keys(SENT_WHEN_CHANGED) as SentKey[];

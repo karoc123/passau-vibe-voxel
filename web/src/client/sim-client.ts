@@ -31,7 +31,7 @@ import type { CraftId, CraftType, PlayerId, Role, Seat } from '../sim/contract/i
 import type { FrameTime } from '../sim/contract/inputs';
 import { EVENT_TICKS, type DriveNote, type SimEvent } from '../sim/contract/events';
 import { SENT_KEYS, SENT_WHEN_CHANGED, type Ack, type AvatarState, type DriverSnapshot, type KitWire, type PickupWire, type PlayerReads, type SeenHook, type SentKey,
-  type MountAim, type Passenger, type SentWhenChanged, type Snapshot, type TimeOfDay } from '../sim/contract/snapshot';
+  type MountAim, type Passenger, type RailBreak, type SentWhenChanged, type Snapshot, type TimeOfDay } from '../sim/contract/snapshot';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import type { BodyDraw, BoatView, CarState, Person, PersonState } from '../sim/contract/agents';
 import { AgentRead, reckon, type Sampled } from '../sim/agent-wire';
@@ -469,6 +469,7 @@ export class MirrorSimClient implements SimClient {
     if (w.pickups) this.lying = w.pickups;
     if (w.emptyStands) this.emptied = new Set(w.emptyStands);
     for (const k of SENT_KEYS) if (w[k] !== undefined) (this.sent as Record<SentKey, unknown>)[k] = w[k];
+    if (w.rails) this.traffic.rails = w.rails;
     const B = this.buffer;
     // (a snapshot of a tick already held is the newer word on it)
     if (B.length && B[B.length - 1].tick >= s.tick) B.pop();
@@ -628,6 +629,8 @@ export class TrafficMirror {
   boats: BoatView | null = null;
   /** the trains' coaches at the render clock, or at world time t (s) and hour: the host's timetable worked out here */
   readonly trains: { coaches(): IterableIterator<CoachPose>; at(t: number, hour: number): IterableIterator<CoachPose> };
+  /** the tracks broken, as last sent (SENT_WHEN_CHANGED rails): the trains meet them as the host's do */
+  rails: readonly RailBreak[] = [];
   // the snapshot's tick and hour, and the world clock (s) at the render clock
   private tick = 0;
   private hour = 12;
@@ -647,7 +650,7 @@ export class TrafficMirror {
     this.net.ground = ground;
     this.wire = new AgentRead((e) => this.net.roads[e].L);
     const table = new Timetable(data.trains ?? []);
-    this.trains = { coaches: () => table.coaches(this.clock, this.hour), at: (t, hour) => table.coaches(t, hour) };
+    this.trains = { coaches: () => table.coaches(this.clock, this.hour, this.rails), at: (t, hour) => table.coaches(t, hour, this.rails) };
   }
 
   get heads() { return this.net.heads; }

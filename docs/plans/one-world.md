@@ -270,6 +270,31 @@ What the architecture changes:
 7. **Trains.** The timetable writes legs on the host, cut at a break; the page evaluates legs with the code it has.
    Done when: on the synthetic world a train meets a blown span, alike on the host and two pages, in the movers
    check; no coach's middle is inside a solid voxel in an hour of timetable.
+   *Built (2026-12-06):* the timetable stays a pure function on both ends; what the host adds is the breaks. The ways
+   view now has a line for each track beside the roads and footways, so a track metre is carried, a gap or blocked
+   like a lane's, and is asked only where an edit was. The host opens a break at each run of track metres that are not
+   carried, once what lies on from it is loaded: the track, its first and last metre, the traffic clock then, and a
+   look of what is solid along the straight from the metre before it (each 1 m column it crosses, 3 m above the rail
+   to 48 m below, as solid spans). Breaks go to the pages by reference, once on joining and again when they change;
+   coaches are still never sent. Host and page feed the same breaks into the same timetable. A coach leaves the rails
+   when its middle reaches the break's first metre, or at once if it was already over the span when the break opened.
+   From there it falls level along its heading at its speed, stepped at 1/30 s by the far car's fall (one rule, now
+   shared), onto the first solid of the look. A column the look did not cover is a wall. The earliest break on a
+   coach's way wins. Wrecks pile at the same spot with no physics between them. A break keeps the newest departure's
+   wreck once all of it is down, plus anything still coming off; older wrecks go, so an hour of trains does not pile
+   up. A break closes when its first metre is carried again (a rebuilt span), and its wrecks go with it.
+   The far fall's wall test now also asks "blocked", not only the support's height, so a wall taller than the support
+   looks stops a falling car as it stops a coach. That closes the whole class of walls the old test could not see.
+   Numbers: movers gains a synthetic railway: a 60 m line over a valley on a deck, with 60 services, and the span
+   blown at 8 s. It has 9 checks. Coaches were alike on the host and on two pages plus one joining late over 648 page
+   ticks, 562 of them with coaches off the rails, 0 unlike. 8 coaches lie under the deck. Longest at rail level over
+   the gap: 0.27 s. Over an hour of timetable, 33 240 coach poses had 0 middles in a solid voxel, with 4 coaches still
+   lying under the deck. Lockstep bench, 2 players, no world, tick / send in ms: before 1.02 / 0.39, after 1.05 / 0.40.
+   drive-bytes: 10.1 kB/s mean, 18.3 kB/s worst second (limits 20 and 50). load: tick p95 17.1 ms, 14.7 kB/s mean,
+   18.7 kB/s peak per player. ride-along 82/82.
+   Gates changed: the real-data part of movers asked for no snapshot with trains; it still does, and now also asks
+   that the breaks were sent exactly once to each page. The far fall's module is in the shared layer (core-deps),
+   since the page steps a coach's fall.
 8. **Tidy.** Retire the gates named above; a new ADR for this; amend 0001 (levels show edits), 0009 (edits cross as
    a log), 0041 (the host owns every car and train as legs; far traffic is no longer drawn per device); `flow` and
    the far half of `popin-check` are folded into the movers check; delete this plan, `one-world-moving.md` and

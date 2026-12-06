@@ -176,7 +176,7 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
   const emptyStands = sim.stands && wire.emptyStands(sim.stands.empty());
   const changed = wire.changes({
     fires: at ? sim.fires.wire(at.x, at.z, FIRES_NEAR) : [], strikes: at ? sim.strikes.wire(at.x, at.z, FIRES_NEAR) : [],
-    zone: sim.zone.zone, drops: sim.drops.all, poison: sim.poison.cloud, transmitter: sim.transmitter.t,
+    zone: sim.zone.zone, drops: sim.drops.all, poison: sim.poison.cloud, transmitter: sim.transmitter.t, rails: T.trains.breaks,
   });
   return {
     tick: sim.tick, t: T.t, hour: sim.timeOfDay.hour, day: T.day,
