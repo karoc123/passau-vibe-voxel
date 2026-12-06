@@ -14,6 +14,9 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Craft**: a vehicle that owns the camera and the input; every vehicle but a car. A craft type is a package.
 - **Family**: the core a craft runs, so its law, events and wire state. One kind of shell flies a family's crafts.
 - **Helicopter**: the light, unarmed one, a two-seater (pilot and one passenger).
+- **Fire helicopter**: the light helicopter's airframe in yellow and red with a **water bucket** on a long line under
+  it: dipped into the river it fills, and its pilot drops the water on a fire (left mouse, G, or Drop). `fireHelicopter`
+  in code. Not "firefighting helicopter" or "water bomber"; the bucket is not a "tank".
 - **Military helicopter**: a bigger helicopter with its own numbers and four seats: the pilot, a **door gun** each
   side (a gunner's seat), a bench without a gun. Its pilot flies for the gunners. `gunship` in code. Not "attack helicopter"
   or "armed helicopter".
@@ -118,6 +121,8 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Hose**: pulled off a fire engine's tail by a player on foot (E), in their hands in place of what their utility slot
   holds, drawn sagging from the engine to the nozzle; it winds back when put back, let go, walked out past 40 m, or
   its player leaves their feet. Its stream, like the water cannon's, knocks enemies on foot back unharmed. Not "pipe".
+- **Load** (of water): a sixteenth of the fire helicopter's bucket let go at once, falling; where it comes down it
+  does what the water cannon's stream does, more of it at once. Not "drop" (a drop is a single drip off the bucket).
 - **Fire extinguisher**: a utility-slot item found as loot that sprays powder at fires for a few seconds and is gone
   once empty. Not "extinguisher gun".
 - **Air strike**: a circle marked by a blinking red ring on the ground, then 5 s later bombs bursting in it one after

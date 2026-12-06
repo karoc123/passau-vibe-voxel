@@ -5,10 +5,11 @@ import type { CraftInput } from '../contract/inputs';
 import type { Sweep } from './sweep';
 import { HOOK, reelTo } from '../hook';
 
-type HoverAircraft = 'helicopter' | 'gunship' | 'airship';
+type HoverAircraft = 'helicopter' | 'fireHelicopter' | 'gunship' | 'airship';
 export type CraftKind = 'hovercraft' | HoverAircraft | 'paraglider' | 'jetpack';
 /** Whether the craft has powered steering and height control from a standstill. */
-export const hoverAircraft = (kind: CraftKind): kind is HoverAircraft => kind === 'helicopter' || kind === 'gunship' || kind === 'airship';
+export const hoverAircraft = (kind: CraftKind): kind is HoverAircraft => kind === 'helicopter' || kind === 'fireHelicopter' || kind === 'gunship' ||
+  kind === 'airship';
 /** whether its pilot works its height (Space/Shift, the right stick up and down): a thumb on each stick, none left
  * for the camera's */
 export const liftControl = (kind: CraftKind) => hoverAircraft(kind) || kind === 'jetpack';
@@ -81,7 +82,7 @@ export interface JetpackLaw {
   readonly accel: number; readonly drag: number; readonly climb: number; readonly sink: number; readonly liftResponse: number;
   readonly gravity: number; readonly terminal: number;
 }
-interface Laws { helicopter: HoverLaw; gunship: HoverLaw; airship: HoverLaw; hovercraft: HovercraftLaw; paraglider: GliderLaw; jetpack: JetpackLaw }
+interface Laws { helicopter: HoverLaw; fireHelicopter: HoverLaw; gunship: HoverLaw; airship: HoverLaw; hovercraft: HovercraftLaw; paraglider: GliderLaw; jetpack: JetpackLaw }
 /** one kind's numbers */
 export type SpecialLaw<K extends CraftKind = CraftKind> = Laws[K];
 

@@ -20,7 +20,7 @@ export const GAPS: Partial<Record<Kind, number>> = {
   van: 0.04, camper: 0.04, pickup: 0.05, offroad: 0.12, armouredCar: 0.1, bus: 0.03, moto: 0.04,
   cruiseShip: 0.01, excursionBoat: 0.01,
   boat: PANE, jetski: PANE, floatplane: PANE, jet: PANE, fighter: PANE, bomberPlane: PANE, gyroplane: 0.12, hovercraft: 0.015,
-  helicopter: 0.29, gunship: PANE, airship: PANE, paraglider: 0.09, drone: 0.025,
+  helicopter: 0.29, fireHelicopter: 0.29, gunship: PANE, airship: PANE, paraglider: 0.09, drone: 0.025,
 };
 
 /** m within which a look of gap g is drawn fine, seen at fov degrees */

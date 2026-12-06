@@ -71,6 +71,7 @@ import { TransmitterView } from './view/transmitter-view';
 import { CARRIED } from './sim/weapons';
 import { KIT_SLOTS } from './sim/contract/snapshot';
 import { wreckSmoke } from './view/wreck-smoke';
+import { splash } from './view/splash';
 import { FallingPieces } from './view/pieces';
 import { makeDayWeather } from './ui/day-weather';
 import { Graphics } from './ui/graphics';
@@ -594,7 +595,7 @@ async function boot() {
     nav.sim = client;
     pieces = new FallingPieces(client, frameOf(meta), meta.palette);
     movingActors.add(life.group, pieces.group);
-    scene.add(wreckSmoke.mesh);
+    scene.add(wreckSmoke.mesh, splash.mesh);
     hook('__life', life);
     hook('__sim', client);
     void client.hello.then(() => { simLoaded(client); enemyMenu.connected(); }, () => {});
@@ -829,6 +830,7 @@ renderer.setAnimationLoop(frameLoop({
     poisonView?.update(daylight.night);
     transmitterView?.update(t);
     wreckSmoke.update(dt, cp);
+    splash.update(dt);
     precip.update(t, cp, daylight.weather, daylight.night, world?.inRoom(cp.x, cp.z, cp.y) ?? false);
     if (city?.complete) document.body.classList.remove('loading');
     daylight.sky.mesh.position.copy(camera.position);

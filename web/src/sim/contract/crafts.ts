@@ -67,6 +67,9 @@ export interface SpecialCoreState extends PowerState {
   motion: CraftMotionState;
   result: CraftStep;
   from: { x: number; y: number; z: number; h: number; pitch: number; bank: number };
+  /** its water bucket (the fire helicopter's: sim/craft/bucket.ts): its load, full 1 .. empty 0; the top of what is
+   * under it, and whether that is water */
+  bucket?: { load: number; floor: number; water: boolean };
 }
 
 /** the drone's flight (sim/craft/fpv-flight.ts FpvFlight) */

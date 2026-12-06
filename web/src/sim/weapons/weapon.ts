@@ -112,8 +112,11 @@ export interface Weapon {
   /** the share of a full tank it pours into a vehicle it hits (the fuel can) */
   fills?: number;
   /** a shot of it wets the fires where it ends, by its share of a second (sim/fires.ts), and knocks an enemy on foot
-   * it meets knock m back, stunned a moment, unharmed (a player it meets is only splashed) */
-  wets?: { readonly knock: number };
+   * it meets knock m back, stunned a moment, unharmed (a player it meets is only splashed). A dropped load of water
+   * (the bucket's): worth s s of a stream, spread over r m, knocking every one on foot within r */
+  wets?: { readonly knock: number; readonly s?: number; readonly r?: number };
+  /** the share of its craft's water bucket a shot of it lets go (none left: no shot; sim/craft/bucket.ts) */
+  empties?: number;
   /** a shot of it that came down burns there for s s, the zombies within lure m going to it (the flare gun) */
   burns?: { readonly s: number; readonly lure: number };
   /** thrown (its fire a projectile that sticks), then set off by its next fire wherever it stuck: a blast of its

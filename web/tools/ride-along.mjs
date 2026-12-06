@@ -23,7 +23,7 @@ import { imp } from './lib.mjs';
 import { pageServer } from './page-gate.mjs';
 import { dataDir, web } from './data-dir.mjs';
 const part = process.argv.find((a) => a.startsWith('--aircraft='))?.slice(11).split(',') ?? null;
-if (!part) console.log('PLAN 88');
+if (!part) console.log('PLAN 94');
 
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP ride-along: no ${dataDir}/meta.json`); process.exit(0); }
 const verbose = process.argv.includes('-v'), headed = process.argv.includes('--headed');
@@ -293,6 +293,7 @@ const cathedral = { x: dom.x, y: dom.z ?? 20, z: dom.y };
 const meadow = { x: 773, y: 30, z: 688 };
 const AIRCRAFT_ENTRY = {
   helicopter: { button: /^Helicopter$/, ground: true },
+  fireHelicopter: { button: /^Fire helicopter$/, ground: true },
   gunship: { button: /^Military helicopter$/, ground: true },
   airship: { button: /^Airship$/, target: meadow, ground: true },
   floatplane: { button: /^Plane$/ },
@@ -345,7 +346,10 @@ const enter = async (type) => {
   const inIt = await P.waitForFunction((t) => window.__sim.craftOf()?.type === t && window.__sim.craftOf().placed && window.__three.nav.craft?.mouse === true, type, { timeout: 30000 }).then(() => true, () => false);
   // (the glide in from the map's view over)
   await wait(1200);
-  return inIt;
+  // the chase camera behind the craft as drawn (a look whose group stays at the origin had it look on from there)
+  const off = inIt && await P.evaluate(() => { const p = window.__sim.craftOf().core.pose, c = window.__three.camera.position; return Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z); });
+  if (inIt && !(off < 40)) log(`the ${type}'s chase camera ${off.toFixed(0)} m from it`);
+  return inIt && off < 40;
 };
 // m over the street the aircraft is put for the low way out: under it no canopy has its 4 m to open in
 const LOW = 7;

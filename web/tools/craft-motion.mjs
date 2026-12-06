@@ -6,7 +6,7 @@
 // Run from web/ with node tools/craft-motion.mjs.
 import { load } from './real-city.mjs';
 import { imp } from './lib.mjs';
-console.log('PLAN 62');
+console.log('PLAN 76');
 
 const { makeWorld, fetchedCollision } = await imp('checks/world.ts');
 const { craftWorld, CRAFT_RADIUS, SPAWN_HEIGHT } = await load('sim/craft/craft-collision.ts');
@@ -83,7 +83,7 @@ const glideResult = run(hover, 1);
 check('hovercraft glides on with the throttle let go', glideResult === 'moving' && hover.motion.speed > 15 && hover.motion.speed < 19);
 
 // (each kind on the helicopter's law, from the height it is put down at: its skids on the ground, not in it)
-for (const kind of ['helicopter', 'gunship']) {
+for (const kind of ['helicopter', 'gunship', 'fireHelicopter']) {
   const heli = await craft(kind), H = law(kind), top = H.accel / H.drag;
   heli.motion.reset({ x: 64, y: 6 + SPAWN_HEIGHT[kind], z: 50 }, 0);
   run(heli, 2.5, { lift: 1 });
@@ -115,6 +115,34 @@ for (const kind of ['helicopter', 'gunship']) {
     heli.motion.heading === 0);
   run(heli, 3, { lift: 1 });
   check(`${kind} can take off again`, heli.motion.p.y > 20);
+}
+
+// The fire helicopter's bucket on its line (sim/craft/bucket.ts): hovered low over the river it fills in its fill time,
+// hovered higher (its bottom in the water, not deep enough) or over the road it does not; flown fast it trails back;
+// over the road with the line slack it lies on the ground beside the skids; a full one let go in its sixteenths
+{
+  const fh = await craft('fireHelicopter'), F = craftOf('fireHelicopter'), b = F.core(F.tuning).bucket, T = b.t, m = fh.motion;
+  const at = { x: 0, y: 0, z: 0 }, still = { x: 0, y: 0, z: 0 }, top = fh.world.surface(64, 20).height;
+  const hold = (y, z, s, v = still) => { m.reset({ x: 64, y, z }, 0); for (let t = 0; t < s - 1e-9; t += dt) b.step(m.p, v, 0, dt, fh.world); };
+  hold(top + T.line - T.dip / 2, 20, 3);
+  const shallow = b.load;
+  hold(top + T.line - 1, 20, T.fill / 2);
+  const half = b.load;
+  hold(top + T.line - 1, 20, T.fill);
+  check(`fire helicopter's bucket fills dipped ${T.dip} m into the river: half in ${T.fill / 2} s (${half.toFixed(2)}), full after ${T.fill} s more (${b.load.toFixed(2)}), not with its bottom ${T.dip / 2} m in (${shallow.toFixed(2)})`,
+    b.water && shallow === 0 && Math.abs(half - 0.5) < 0.02 && b.load === 1);
+  hold(6 + T.line + 3, 50, 0.1);
+  b.where(m.p, still, 0, at);
+  const hangs = m.p.y - at.y;
+  b.where(m.p, { x: 0, y: 0, z: 30 }, 0, at);
+  const back = m.p.z - at.z;
+  hold(6 + 3, 50, 0.1);
+  const rests = b.where(m.p, still, 0, at), beside = Math.hypot(at.x - 64, at.z - 50);
+  check(`fire helicopter's bucket hangs ${hangs.toFixed(1)} m under it, trails ${back.toFixed(1)} m back flown at 108 km/h, lies on the road ${beside.toFixed(1)} m beside it landed (at ${at.y.toFixed(2)})`,
+    !b.water && Math.abs(hangs - T.line) < 1e-6 && back > 4 && back < T.line && rests && Math.abs(at.y - 6) < 0.01 && beside > 2 && beside <= T.side + 1e-6 && b.load === 1);
+  let shares = 0;
+  while (b.empty(1 / 16) && shares < 99) shares++;
+  check(`a full bucket lets its water go in 16 shares, the next refused (${shares})`, shares === 16 && b.load === 0);
 }
 
 {

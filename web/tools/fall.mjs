@@ -112,8 +112,8 @@ const plane = (t) => craftOf(t).family === 'plane' && !craftOf(t).tuning.law.GEA
 const crashed = [];
 types.forEach((type, k) => {
   for (const asleep of plane(type) ? [false] : [false, true]) {
-    // (a row along the deck, short of the NPC's place at its end)
-    const x = 56 + k * 26, z = asleep ? ROW + 13 : ROW, c = sim.addCraft(type), gear = craftOf(type).tuning.law?.GEAR;
+    // (a row along the deck, ending short of the NPC's place at its end: 26 m apart, closer when more types)
+    const x = 368 - (types.length - 1 - k) * Math.min(26, (368 - 30) / (types.length - 1)), z = asleep ? ROW + 13 : ROW, c = sim.addCraft(type), gear = craftOf(type).tuning.law?.GEAR;
     const at = gear ? { y: DECK + gear.height, ground: true } : { y: DECK };
     sim.placeCraft(c.id, { x, z, h: Math.PI / 2, ...at });
     const state = sim.crafts.get(c.id);

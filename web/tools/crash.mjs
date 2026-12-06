@@ -7,7 +7,7 @@
 // vehicle, by every type's numbers.
 // usage (in web/): node tools/crash.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
-console.log('PLAN 36');
+console.log('PLAN 37');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
@@ -189,7 +189,7 @@ for (const type of PLANES) {
 const whole = (P) => sim.lives.hp(`craft:${P.craft.id}`) === undefined && hp(P.name) === HEALTH.player.max;
 {
   const bumps = sim.tick;
-  const BUMP = { helicopter: { y: 10, input: { turn: 0, drive: 0.2, lift: 0, side: 0 } }, gunship: { y: 10, input: { turn: 0, drive: 0.25, lift: 0, side: 0 } },
+  const BUMP = { helicopter: { y: 10, input: { turn: 0, drive: 0.2, lift: 0, side: 0 } }, fireHelicopter: { y: 12, input: { turn: 0, drive: 0.2, lift: 0, side: 0 } }, gunship: { y: 10, input: { turn: 0, drive: 0.25, lift: 0, side: 0 } },
     hovercraft: { y: SPAWN_HEIGHT.hovercraft, input: { turn: 0, drive: 0.5, lift: 0, side: 0 } }, paraglider: { y: 40, input: { turn: 0, drive: 0, lift: 0, side: 0 } } };
   let bz = 200;
   for (const [type, b] of Object.entries(BUMP)) {

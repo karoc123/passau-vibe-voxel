@@ -6,8 +6,8 @@ import type { VoxelCollision } from './voxel-collision';
 // (the helicopter's measures below are its model's before its CRAFT_SCALE, and scaled by it; the military
 // helicopter's are in metres)
 const S = CRAFT_SCALE;
-export const CRAFT_RADIUS = { hovercraft: 0.8, helicopter: 0.59 * S.helicopter, gunship: 0.75, airship: 0.64, paraglider: 0.45, jetpack: 0.24 };
-export const SPAWN_HEIGHT = { hovercraft: HOVER_HEIGHT, helicopter: 1.1 * S.helicopter, gunship: 1.32, airship: -AIRSHIP_SIZE.gondolaBottom + 0.02, paraglider: GLIDER_HEIGHT, jetpack: JET_HEIGHT };
+export const CRAFT_RADIUS = { hovercraft: 0.8, helicopter: 0.59 * S.helicopter, fireHelicopter: 0.59 * S.helicopter, gunship: 0.75, airship: 0.64, paraglider: 0.45, jetpack: 0.24 };
+export const SPAWN_HEIGHT = { hovercraft: HOVER_HEIGHT, helicopter: 1.1 * S.helicopter, fireHelicopter: 1.1 * S.helicopter, gunship: 1.32, airship: -AIRSHIP_SIZE.gondolaBottom + 0.02, paraglider: GLIDER_HEIGHT, jetpack: JET_HEIGHT };
 
 // Cubes (CRAFT_RADIUS half-size) over each model, rotated with the heading. The hovercraft's skirt: rows close enough
 // that no metre of wall slips between two cubes, and a middle column for what it is lowered onto; its cabin and its
@@ -21,13 +21,15 @@ const SKIRT_ROWS = [-5.6, -3.73, -1.87, 0, 1.87, 3.73, 5.6];
 // The large envelope and the narrow gondola need different clearance radii.
 type Probe = [x: number, y: number, z: number, radius?: number];
 const { envelopeCenter: E, envelopeRadius: B, envelopeHalfLength: L } = AIRSHIP_SIZE;
+const HELI = scaled(S.helicopter, [[0, -0.5, 0.3], [-0.5, -0.5, 1.2], [0.5, -0.5, 1.2], [-0.5, -0.5, -0.7], [0.5, -0.5, -0.7],
+  [0, 0.5, 1.5], [0, 0.6, -2.4], [0, 0.7, -4.3], [0, 1.0, -5.75],
+  ...rim(4.4, 2.0), ...rim(2.2, 2.0)]);
 const PROBES: Record<CraftKind, readonly Probe[]> = {
   hovercraft: [...SKIRT_ROWS.flatMap((z): [number, number, number][] => [[-2, 0, z], [2, 0, z]]),
     [0, 0, -5.6], [0, 0, -2.8], [0, 0, 0], [0, 0, 2.8], [0, 0, 5.6],
     [0, 1.5, 3], [-1.3, 1.5, 0.6], [1.3, 1.5, 0.6], [0, 1.5, -1.8], [-1.4, 2.3, -5.1], [1.4, 2.3, -5.1]],
-  helicopter: scaled(S.helicopter, [[0, -0.5, 0.3], [-0.5, -0.5, 1.2], [0.5, -0.5, 1.2], [-0.5, -0.5, -0.7], [0.5, -0.5, -0.7],
-    [0, 0.5, 1.5], [0, 0.6, -2.4], [0, 0.7, -4.3], [0, 1.0, -5.75],
-    ...rim(4.4, 2.0), ...rim(2.2, 2.0)]),
+  helicopter: HELI,
+  fireHelicopter: HELI, // the helicopter's airframe (its bucket hangs free under it, not probed)
   gunship: [[0, -0.55, 0.3], [-0.7, -0.55, 1.9], [0.7, -0.55, 1.9], [-0.7, -0.55, -1.5], [0.7, -0.55, -1.5],
     [0, 0.5, 2.6], [0, 0.8, -0.6], [0, 0.8, -3.0], [0, 0.9, -5.2], [0, 1.0, -7.3], [0, 1.4, -8.5],
     ...rim(6.8, 2.4), ...rim(3.4, 2.4)],
