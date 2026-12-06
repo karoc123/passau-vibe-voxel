@@ -58,8 +58,9 @@ export class SimServer {
   // the names the players chose; changed counts their changes (a session sends them all again when it differs)
   private readonly names = new Map<PlayerId, string>();
   private changed = 0;
-  // the players whose last session dropped while the host holds them for their coming back (Session.leave(true))
-  private readonly away = new Set<PlayerId>();
+  // the players whose last session dropped while the host holds them for their coming back (Session.leave(true)): the
+  // sim's set, so the round does not wait for them
+  private get away() { return this.sim.away; }
 
   /** the radii (m) round its player a session is sent the world's things in, by kind (sim/server/interest.ts Sight;
    * one number: that for all; null: all of them), for the sessions connected after it is set */

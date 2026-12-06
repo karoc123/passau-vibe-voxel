@@ -55,6 +55,7 @@ import { makeBandageButton, makeBoardButton, makeCrouchButton, makeHookButtons, 
 import { Boarding } from './nav/board';
 import { makeArmsHud } from './ui/arms';
 import { makeHealthHud } from './ui/health';
+import { makeRound } from './ui/round';
 import { makeIncomingHud } from './ui/incoming';
 import { incoming } from './client/incoming';
 import { LEVELS } from './sim/tank';
@@ -142,6 +143,9 @@ const menu = makeMenu(prefs, {
   toOrbit: () => nav.flyUp(),
   changed: (p) => sim?.setName(p.name),
 });
+// the round (ui/round.ts): its lobby the game's first tab (Play has no room left on a small screen), the line at the
+// top of the screen
+const roundBlock = menu.section('Round'), round = makeRound(roundBlock.box, roundBlock.mark, () => sim, () => nav.mapPose());
 // the vehicles of the sandbox: each craft's tiles (nav/mode-panel.ts), in a tab of the menu
 const offer = makeGarage(menu.section('Vehicles', 'sandbox').box, () => menu.close());
 const gfxSection = menu.section('Graphics');
@@ -649,8 +653,9 @@ function feelHealth(now: number) {
   // (a page's first look: the events held from before it came are not its)
   if (!backSeen) { backSeen = S.tick; return; }
   for (const ev of S.eventsSince(backSeen)) {
-    // (one gone to orbit stays there: the host has them in no seat, and a back sent before it took that is stale)
-    if (ev.kind !== 'back' || ev.player !== me || nav.onMap || !s) continue;
+    // (one gone to orbit stays there: the host has them in no seat, and a back sent before it took that is stale; the
+    // round's drop is taken from anywhere)
+    if (ev.kind !== 'back' || ev.player !== me || (!ev.drop && (nav.onMap || !s))) continue;
     const t = ev.to;
     void nav.setWalk({ at: new THREE.Vector3(t.x, t.y, t.z), exact: true, facing: new THREE.Vector3(Math.sin(t.h), 0, Math.cos(t.h)) });
   }
@@ -797,6 +802,7 @@ renderer.setAnimationLoop(frameLoop({
     crouchButton.show(true, nav.crouching);
     help.update(now);
     feelHealth(now);
+    round.update();
     showIncoming(now);
     boardButton.set((key) => boarding.label(key));
     seatButton.show(boarding.seatLabel());

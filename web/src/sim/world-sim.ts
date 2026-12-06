@@ -31,7 +31,7 @@
 import type { LifePhysics } from '../physics/rapier/life-phys';
 import type { BoatData } from './boat-traffic';
 import type { WaterColumns } from './river';
-import { applyNow as applyEdit, crater, freed, inSpans, type SpansOp, type WorldOp } from '../world/edits';
+import { applyNow as applyEdit, crater, dropAll, freed, inSpans, worldModel, type SpansOp, type WorldOp } from '../world/edits';
 import { PIECE_G } from '../core/support';
 import { EditKeeper, Presence } from './edit-keeper';
 import { DEFAULT_SEED, fallen, STEP, Traffic, type Focus, type Ground, type WallBox } from './traffic';
@@ -65,6 +65,7 @@ import { REACH, weaponById } from './weapons';
 import { INJURED, Kit, type Kept } from './kit';
 import { crateLoad, DROPPED, Loot } from './loot';
 import { ZoneWatch } from './zone';
+import { Round, type RoundAct } from './round';
 import { Fires, inFire } from './fires';
 import { AirStrikes, BOMB, BOMBER_BOMB } from './air-strike';
 import { SupplyDrops } from './supply-drop';
@@ -117,7 +118,10 @@ export interface Walk { pose: WalkPose; at: number; from: WalkPose; fromAt: numb
   hooked?: boolean;
   line?: HookLineSample;
   /** a descent under way: the height it began at, its ticks so far, the ticks since the walker last went down */
-  fall?: { top: number; ticks: number; quiet: number } }
+  fall?: { top: number; ticks: number; quiet: number };
+  /** put there by the host (a drop, out of a wreck): its page's poses from before it heard are not taken till one
+   * comes within PUT_NEAR m of it */
+  put?: { x: number; z: number } }
 
 // A walker's poses reach the host as their page's frames send them, unevenly: a tick none reached would stand still
 // and the next jump, which the other players see as a stutter. Moving, such a tick goes on at the walk's velocity, for
@@ -235,6 +239,10 @@ export class WorldSim {
   readonly loot: Loot;
   /** the zone a control put down and who is inside it (sim/zone.ts) */
   readonly zone = new ZoneWatch();
+  /** the round (sim/round.ts) */
+  readonly round = new Round();
+  /** the players held for their coming back (SimServer.disconnect, held): not there for the round */
+  readonly away = new Set<PlayerId>();
   /** the fires burning (sim/fires.ts) */
   readonly fires = new Fires();
   /** the air strikes under way (sim/air-strike.ts) */
@@ -662,6 +670,8 @@ export class WorldSim {
       T.dropped = [];
     }
     for (const z of this.zone.update(this.whereInWorld())) fresh.push({ tick: t0 + 1, kind: 'zone', ...z });
+    const present = [...this.players.keys()].filter((p) => !this.away.has(p));
+    for (const a of this.round.update({ tick: t0 + 1, present, inside: this.zone.inside, down: (p) => this.lives.down.has(p) })) this.roundAct(a, fresh, t0 + 1);
     if (this.transmitter.t) this.transmitter.update(this.clock, STEP, this.whereInWorld(), (at, r) => this.foes.lure(at, r, this.clock));
     for (const [player, P] of this.players) {
       if (P.seat?.role !== 'driver') continue;
@@ -786,6 +796,7 @@ export class WorldSim {
         if (f && !this.lives.down.has(p)) this.transmitter.start(f);
         break;
       }
+      case 'round': this.round.ask(p, cmd); break;
       case 'flag': if (Number.isFinite(cmd.x) && Number.isFinite(cmd.z)) this.due.push({ kind: 'flag', player: p, x: cmd.x, z: cmd.z }); break;
       case 'revive': {
         const who = cmd.held === true ? this.downNear(p) : null;
@@ -1529,6 +1540,9 @@ export class WorldSim {
   private walkPose(player: PlayerId, asked: WalkPose) {
     const W = this.players.get(player)?.walk;
     if (!W) return true;
+    // (a page still walking where it was, its tiles for the new place loading: taken, its poses would walk the avatar
+    // back and count the way down from a drop on a hill as a fall)
+    if (W.put) { if (Math.hypot(asked.x - W.put.x, asked.z - W.put.z) > PUT_NEAR) return true; W.put = undefined; }
     if (W.at !== this.clock) { W.from = W.pose; W.fromAt = W.at; W.fromOn = W.on; }
     const near = this.walkSolids(asked.x, asked.z), { roof: spot, hook, line, ...pose } = asked;
     // (on a roof: its page saw the thing a round trip late; the spot put on it as it is now, so others see the walker
@@ -1625,7 +1639,7 @@ export class WorldSim {
     const { line, ...requested } = asked, pose = this.inHeight(requested);
     if (s?.entity.kind === 'avatar' && W) {
       const at = { ...pose }, t = this.clock - STEP;
-      Object.assign(W, { pose: at, at: t, from: at, fromAt: t, prev: at, vx: 0, vz: 0, sent: { x: at.x, z: at.z, at: t }, line: boundedLine(at, line), fall: undefined });
+      Object.assign(W, { pose: at, at: t, from: at, fromAt: t, prev: at, vx: 0, vz: 0, sent: { x: at.x, z: at.z, at: t }, line: boundedLine(at, line), fall: undefined, put: { x: at.x, z: at.z } });
       return true;
     }
     const id = this.nextAvatar++, avatars = this.avatars as Map<number, PlayerId>;
@@ -1995,6 +2009,88 @@ export class WorldSim {
     const at = { x: was.x, y: was.y, z: was.z, h: was.h, moving: false };
     if (s && s.role !== 'walker') this.leaveSeat(player);
     if (this.walk(player, at)) this.due.push({ kind: 'back', player, to: { ...this.players.get(player)!.walk!.pose } });
+  }
+
+  // ------------------------------------------------------------------ the round (sim/round.ts decides, this carries out)
+  private roundAct(a: RoundAct, fresh: SimEvent[], tick: number) {
+    const M = this.round.mission;
+    const drop = (p: PlayerId, at: WalkPose | null) => {
+      if (!at) return;
+      const P = this.players.get(p) as PlayerState | undefined;
+      // (everyone starts the round whole and bare-handed: what is of use is found, as loot)
+      this.whole(p);
+      if (P) delete P.kit;
+      this.charges.delete(p);
+      this.revives.delete(p);
+      this.safe.delete(p);
+      if (this.walk(p, at)) fresh.push({ tick, kind: 'back', player: p, to: { ...this.players.get(p)!.walk!.pose }, drop: true });
+    };
+    if (a.kind === 'drop') {
+      this.zone.zone = M.zone;
+      const taken: { x: number; z: number }[] = [];
+      for (const p of a.players) { const at = this.dropSpot(M.drop, M.spread, M.apart, taken); if (at) taken.push(at); drop(p, at); }
+    } else if (a.kind === 'late') {
+      // (near a teammate already in: a few dozen metres off, to find them)
+      const team = this.round.state.team, mates = [...this.whereInWorld()].filter(([q]) => q !== a.player && team.includes(q) && !this.away.has(q)).map(([, at]) => at);
+      const by = mates.length ? mates[Math.floor(this.rnd() * mates.length)] : M.drop;
+      drop(a.player, this.dropSpot(by, LATE_NEAR, 0, []));
+    } else this.resetWorld();
+  }
+
+  // a spot on a footway within spread m of c, at least apart m from those taken (or, none left so far apart, the
+  // farthest from them), facing the zone; without footways there (a tool's world), on the ground
+  private dropSpot(c: { x: number; z: number }, spread: number, apart: number, taken: readonly { x: number; z: number }[]): WalkPose | null {
+    const spots: [number, number, number][] = [];
+    for (const e of this.traffic.peds) for (const q of e.p) if (Math.hypot(q[0] - c.x, q[1] - c.z) <= spread) spots.push(q);
+    const Z = this.round.mission.zone, gap = (x: number, z: number) => Math.min(Infinity, ...taken.map((t) => Math.hypot(t.x - x, t.z - z)));
+    let best: { x: number; y: number; z: number } | null = null, far = -1;
+    for (let k = 0; k < DROP_TRIES && (spots.length || k === 0); k++) {
+      let at: { x: number; y: number; z: number } | null;
+      if (spots.length) { const [x, z, y] = spots[Math.floor(this.rnd() * spots.length)]; at = { x, y, z }; }
+      else {
+        const a = this.rnd() * Math.PI * 2, r = spread * Math.sqrt(this.rnd()), x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r;
+        const y = this.ground?.support(x, z, ABOVE_ROOFS);
+        at = y !== undefined && Number.isFinite(y) ? { x, y, z } : null;
+      }
+      if (!at) continue;
+      const d = gap(at.x, at.z);
+      if (d > far) { best = at; far = d; }
+      if (d >= apart) break;
+    }
+    return best && this.landed(best, Math.atan2(Z.x - best.x, Z.z - best.z));
+  }
+
+  // the world as it was before the round: the players on foot where they are, whole, bare-handed; the edits (the
+  // blasts' craters too), the enemies, the vehicles, the fires and the rest put down in the round gone; the loot
+  // lying again where it lay, the stands stocked anew
+  private resetWorld() {
+    for (const p of this.players.keys()) if (this.seat(p) && this.seat(p)!.role !== 'walker') this.putOut(p);
+    for (const id of [...this.crafts.keys()]) this.removeCraft(id);
+    const T = this.traffic;
+    for (const c of [...T.detachedCars]) if (!T.bodies?.controlled?.(c)) T.dropParked(c);
+    this.stands?.refill();
+    this.foes.clear();
+    this.npcs.all.clear();
+    this.spawners = null;
+    this.fires.all.clear();
+    this.strikes.all.clear();
+    this.drops.all = [];
+    this.poison.cloud = null;
+    this.transmitter.put(null);
+    this.zone.zone = null;
+    this.loot.reset();
+    if (worldModel()) dropAll();
+    this.flying = [];
+    this.blows = [];
+    this.damaged = [];
+    this.landing = [];
+    this.carved = [];
+    this.charges.clear();
+    this.wrecks.clear();
+    this.sounding.clear();
+    this.revives.clear();
+    for (const { life } of [...this.lives.values()]) this.lives.heal(lifeKey(life));
+    for (const [p, P] of this.players) { this.whole(p); delete (P as PlayerState).kit; }
   }
 
   // m from reviver on foot (not down) to who, down on foot, within Tuning.health.revive.reach; else Infinity
@@ -2566,6 +2662,9 @@ const away = (from: { x: number; z: number }, p: { x: number; z: number }) => {
 // m over which an NPC at a place (a spawner's, one put down at a spot) is put down on the highest ground (above any
 // roof the map has)
 const ABOVE_ROOFS = 1e4;
+// footway spots tried for a drop spot far enough from the others; m from a teammate a late joiner drops within; m from
+// where the host put a walker that its page's pose shows it has heard
+const DROP_TRIES = 64, LATE_NEAR = 40, PUT_NEAR = 15;
 // m from a supply crate's middle its load is laid out at: beside it, each item apart from the next
 const CRATE_RING = 1.3;
 // m a goal may move before an NPC walking to it finds its way again (a search each time)

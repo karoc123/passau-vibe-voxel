@@ -41,7 +41,7 @@ expensive.
 
 ## The gamemaster (owner)
 
-- The gamemaster through the controls: `gamemaster.md`.
+- The gamemaster through the controls: `gamemaster.md` (the round frame is in, `sim/round.ts`; next the fire mission).
 
 ## Now: the server (ADR 0041)
 
@@ -68,7 +68,7 @@ expensive.
 ## On hold until the game is decided (owner)
 
 - Once a concept is picked: player building (anywhere, or own plots only; may players rebuild or tear down the
-  imported houses for good?). Destruction resets at a round's end (`gamemaster.md`).
+  imported houses for good?). A round's end already resets all destruction (`sim/round.ts`).
 - Creative mode (the map maintained by hand, kept apart from a round's damage): who may write (the team only, never
   in a deployed build), where the edits live, how they survive a pipeline rebuild. A concept first.
 - Enterable houses: probed, on hold (`building-looks.md`).

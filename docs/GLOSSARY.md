@@ -107,6 +107,10 @@ The words the owner and the code use for the same thing. One name per thing; use
   sandbox from the menu's Debug), drawn as a wall in the world and a ring on the maps; the host tells when a player in
   the world comes **into** it or goes **out of** it. What it is for (extraction, an objective) is a round's rule, not
   the zone's. Not "area", "region" or "trigger".
+- **Round**: one mission played by the team, decided by the host: the **lobby** (the free world while the players
+  tick **ready** and choose mission and difficulty), the **countdown**, the **drop** (each player put on foot at a spot
+  of their own; a **late joiner** near the team), the clock, the **result** (won or lost), then the world **reset**
+  whole. Not "match", "game" or "session" (a session is a player's link to the host).
 - **Fire**: a point that burns, flames and smoke, harming whoever stands in it; lit by a host control (in the sandbox
   from the menu's Debug), and every wreck burns. The fire engine's water cannon puts one out in a few seconds; it does
   not spread. Not "blaze"; to **light** one (the control's name: "fire" is a weapon's shot).

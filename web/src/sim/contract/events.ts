@@ -44,7 +44,7 @@ export type SwingStyle = 'sweep' | 'dash';
  *                     the page draws falling; sinks: it ends under water, else an edit puts it down where it lands
  *   back              a player put on foot at to by the host (one who was down, their health at 0, back at full
  *                     health; one out of a craft that crashed, beside its wreck): their page
- *                     puts its walk there
+ *                     puts its walk there; drop: dropped by the round (sim/round.ts), taken from any view, orbit too
  *   flag              a flag a player put on the map at x, z (no place in the world: sent to every page, wherever) */
 export type SimEvent =
   | ({ tick: number; kind: 'struck'; pose: RoadPose; vx: number; vz: number } & Fallen)
@@ -60,7 +60,7 @@ export type SimEvent =
   | { tick: number; kind: 'projectileEnd'; weapon: WeaponId; player: PlayerId; projectile: number; at: Vec3; from: Vec3; hit: EntityRef | 'world' | null }
   | { tick: number; kind: 'blast'; weapon: WeaponId; player: PlayerId; projectile: number; at: Vec3; r: number }
   | { tick: number; kind: 'fall'; at: Vec3; col: number; row: number; z: number; drop: number; sinks: boolean }
-  | { tick: number; kind: 'back'; player: PlayerId; to: WalkPose }
+  | { tick: number; kind: 'back'; player: PlayerId; to: WalkPose; drop?: true }
   | { tick: number; kind: 'zone'; player: PlayerId; inside: boolean }
   | { tick: number; kind: 'flag'; player: PlayerId; x: number; z: number };
 

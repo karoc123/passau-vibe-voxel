@@ -366,7 +366,13 @@ export class Minimap {
     }
 
     const zone = this.lastZone;
-    if (zone) drawZone(ctx, mid + (zone.x - pose.x) * zoom, mid + (zone.z - pose.z) * zoom, zone.r * zoom, zone.color);
+    if (zone) {
+      // (off the map, a dot at the edge its way, as the waypoint: the round's goal is never out of sight)
+      let dx = (zone.x - pose.x) * zoom, dy = (zone.z - pose.z) * zoom;
+      const k = Math.max(Math.abs(dx), Math.abs(dy)) / (mid - 8);
+      if (k > 1) drawZone(ctx, mid + dx / k, mid + dy / k, 5, zone.color);
+      else drawZone(ctx, mid + dx, mid + dy, zone.r * zoom, zone.color);
+    }
     for (const f of this.lastFlags) drawFlag(ctx, mid + (f.x - pose.x) * zoom, mid + (f.z - pose.z) * zoom, this.marks.flags.label(f.player));
     this.drawnOthers = [];
     for (const o of others) {
