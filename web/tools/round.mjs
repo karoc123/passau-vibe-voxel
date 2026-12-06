@@ -3,10 +3,14 @@
 // countdown (started again by a join), the scattered drop (each player on foot at a point of their own, apart and
 // within the mission's reach, the extraction zone on every page), a win once everyone there is in the zone (one held
 // away not waited for), the result, the world reset whole (a crater, enemies, a craft, the kit gone), the lobby
-// again; a late joiner dropped near the team; a loss when the clock runs out.
+// again; a late joiner dropped near the team; a loss when the clock runs out. Then a fire mission in phases (in the
+// words of sim/mission.ts): the engines parked, the tracker's lines on every page (the phase's clock, the engines
+// whole, the fires put out), each phase's end (its clock out, water on a fire, every fire out, one in the zone, the
+// zone held while everyone gets in), what entering one does (fires, enemies, the zone), won; and lost once both
+// engines are wrecked, not at the first.
 // usage (in web/): node tools/round.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData } from './lib.mjs';
-console.log('PLAN 21');
+console.log('PLAN 33');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { MirrorSimClient, CloneLink } = await imp('src/client/sim-client.ts');
@@ -24,7 +28,9 @@ const { dir, data } = await synthData({ size: SIZE, ground: () => G, surface: ()
 // (footways across the map every 20 m, where the drop puts the players)
 data.traffic.peds = Array.from({ length: 10 }, (_, i) => ({ a: 2 * i, b: 2 * i + 1, w: 2, side: 1, p: [[20, 30 + 20 * i, G], [480, 30 + 20 * i, G]] }));
 const host = nodeHost(dir, { world: 'tiles', edits: true, physics: { bodies: false }, spawners: [] }, data), sim = host.sim;
-const M = { drop: { x: 200, z: 128 }, spread: 120, apart: 60, zone: { x: 420, z: 128, r: 12, color: 0x4fd18b }, secs: 600 };
+const Z = { x: 420, z: 128, r: 12, color: 0x4fd18b };
+const M = { drop: { x: 200, z: 128 }, spread: 120, apart: 60, zone: Z, secs: 600,
+  phases: [{ goals: [{ text: 'Reach the extraction zone', at: Z }], enter: [{ kind: 'zone' }], until: [{ kind: 'allIn' }] }] };
 sim.round.missions.extract = M;
 
 const all = [];
@@ -144,6 +150,66 @@ await tick(Math.round(20 / STEP));
 check(R(A).phase === 'result' && R(A).won === false && R(A).why === 'time', `the clock out: lost (${R(A).phase} ${R(A).why})`);
 await tick(Math.round((RESULT_S + 1) / STEP));
 check(R(D).phase === 'lobby', 'and the lobby again');
+
+// the fire mission's phases
+const E0 = [{ x: 120, y: G, z: 60, h: 0 }, { x: 320, y: G, z: 200, h: Math.PI / 2 }];
+const FIRES = [{ x: 250, y: G + 4, z: 100 }, { x: 254, y: G + 8, z: 100 }, { x: 258, y: G + 4, z: 104 }];
+const lose = [{ kind: 'enginesLost' }], engines = { text: 'Fire engines whole', count: 'engines', at: 'engines' };
+sim.round.missions.fire = {
+  drop: { x: 200, z: 128 }, spread: 120, apart: 30, zone: Z, secs: 600, phases: [
+    { goals: [{ text: 'Gear up', clock: true }, engines], enter: [{ kind: 'engines', at: E0 }], until: [{ kind: 'after', s: 2 }], lose },
+    { goals: [{ text: 'Fires out', count: 'fires', at: { x: 250, z: 100 } }, engines], enter: [{ kind: 'fires', at: FIRES }, { kind: 'enemies', enemy: 'walker', count: 2, at: [{ x: 260, z: 140 }] }], until: [{ kind: 'sprayed' }], lose },
+    { goals: [{ text: 'Put them out', count: 'fires' }, engines], enter: [{ kind: 'lure', at: { x: 250, z: 100 }, r: 100, s: 10 }], until: [{ kind: 'firesOut' }], lose },
+    { goals: [{ text: 'Reach the zone', at: Z }], enter: [{ kind: 'zone' }], until: [{ kind: 'reached' }] },
+    { goals: [{ text: 'Hold the zone', clock: true }, { text: 'Everyone in' }], enter: [], until: [{ kind: 'hold', s: 3 }, { kind: 'allIn' }] },
+  ],
+};
+const P4 = [A, C, D], step = () => R(A).step, lines = (p) => R(p).goals, burning = () => sim.quest.fires.filter((id) => sim.fires.all.has(id)).length;
+const fireRound = async () => {
+  for (const p of P4) ask(p, { ready: true });
+  await tick(Math.round((COUNTDOWN_S + 0.5) / STEP));
+};
+ask(A, { mission: 'fire' });
+await tick(3);
+await fireRound();
+const eng = sim.quest.engines.map((id) => sim.carById(id)?.detachedPose);
+check(P4.every((p) => R(p).phase === 'live' && R(p).mission === 'fire') && step() === 0 && eng.length === 2 && eng.every((q, i) => q && Math.hypot(q.x - E0[i].x, q.z - E0[i].z) < 1),
+  `the fire mission under way: its two engines parked at their spots (${eng.map((q) => q && `${q.x.toFixed(0)},${q.z.toFixed(0)}`)})`);
+check(P4.every((p) => { const g = lines(p); return g.length === 2 && g[0].left > 0 && g[0].left <= 2 && g[1].n === 2 && g[1].of === 2 && g[1].at?.length === 2; }),
+  `every page's tracker: the phase's clock and the engines whole, pointing at both (${JSON.stringify(lines(D))})`);
+const npcs0 = sim.npcs.all.size;
+await tick(Math.round(2 / STEP));
+check(step() === 1 && burning() === 3 && lines(C)[0].n === 0 && lines(C)[0].of === 3 && lines(C)[0].at?.[0].x === 250,
+  `the clock out: the next phase, its three fires lit, the tracker at 0/3 pointing at them (${JSON.stringify(lines(C)[0])})`);
+check(sim.npcs.all.size >= npcs0 + 2, `enemies put at the fire (${sim.npcs.all.size - npcs0})`);
+sim.fires.wet(FIRES[0], 3);
+await tick(3);
+check(step() === 2 && burning() === 2 && lines(A)[0].n === 1, `water on a fire, one out: the next phase, 1/3 (${step()}, ${JSON.stringify(lines(A)[0])})`);
+for (const f of FIRES) sim.fires.wet(f, 3);
+await tick(3);
+check(step() === 3 && P4.every((p) => p.c.held('zone')?.x === Z.x), `every fire out: the next phase, the zone on every page (${step()})`);
+walk(A, Z.x, Z.z);
+await tick(5);
+check(step() === 4 && lines(A)[0].left === 3, `one in the zone: the last phase, its clock at 3 s (${step()}, ${JSON.stringify(lines(A)[0])})`);
+await tick(Math.round(3.5 / STEP));
+check(R(A).phase === 'live' && lines(A)[0].left === 0, `the zone held 3 s, not everyone in: on (${R(A).phase})`);
+walk(C, Z.x - 3, Z.z); walk(D, Z.x + 3, Z.z);
+await tick(5);
+check(R(A).phase === 'result' && R(A).won && R(A).why === 'extracted', `everyone in: won (${R(A).phase} ${R(A).why})`);
+await tick(Math.round((RESULT_S + 1) / STEP));
+check(R(A).phase === 'lobby' && R(A).mission === 'fire' && !sim.quest.engines.length && !sim.fires.all.size, 'the lobby again, the engines and the fires gone');
+
+// both engines wrecked: lost, not at the first
+for (const p of P4) walk(p, 60 + 10 * P4.indexOf(p), 60);
+await tick(5);
+await fireRound();
+const ids = [...sim.quest.engines];
+sim.hurt({ kind: 'car', id: ids[0] }, 'blast', 1e6);
+await tick(3);
+check(R(A).phase === 'live' && lines(A)[1].n === 1 && lines(A)[1].of === 2 && lines(A)[1].at?.length === 1, `one engine wrecked: on, 1/2 whole (${R(A).phase}, ${JSON.stringify(lines(A)[1])})`);
+sim.hurt({ kind: 'car', id: ids[1] }, 'blast', 1e6);
+await tick(3);
+check(R(A).phase === 'result' && R(A).won === false && R(A).why === 'engines', `both wrecked: lost (${R(A).phase} ${R(A).why})`);
 
 host.dispose?.();
 for (const f of fail) console.log(`FAIL ${f}`);

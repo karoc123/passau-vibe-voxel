@@ -1,4 +1,4 @@
-import { type DrawnMark, drawFlag, drawOther, drawPin, drawPlayer, drawScale, drawZone, INK, type MapData, type MapMarks, OUTSIDE } from './minimap';
+import { type DrawnMark, drawFlag, drawGoal, drawOther, drawPin, drawPlayer, drawScale, drawZone, INK, type MapData, type MapMarks, OUTSIDE } from './minimap';
 import { el } from './util';
 import type { Flag } from './client/sim-client';
 
@@ -215,6 +215,7 @@ export class FullMap {
     ctx.clearRect(0, 0, w, h);
     const zone = this.at.zone();
     if (zone) { const { sx, sy } = this.toScreen(zone.x, zone.z); drawZone(ctx, sx, sy, zone.r * this.s, zone.color); }
+    for (const g of this.at.goals()) { const { sx, sy } = this.toScreen(g.x, g.z); drawGoal(ctx, sx, sy); }
     for (const f of this.at.flags.held()) { const { sx, sy } = this.toScreen(f.x, f.z); drawFlag(ctx, sx, sy, this.at.flags.label(f.player)); }
     this.drawnOthers = [];
     for (const o of this.at.others()) {

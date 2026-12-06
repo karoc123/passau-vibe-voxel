@@ -8,6 +8,8 @@
 //   - a real tap (a click with the mouse) on ☰ opens the menu, whose own controls are checked the same way in each
 //     of its tabs, none of which runs on for screens, and one on Resume closes it;
 //   - on foot a hit from ahead, behind, the right or the left shows its arc at that edge's middle, seen over the HUD;
+//   - a round under way pinned (window.__round.pin), its tracker is on the screen in every situation of play, clear
+//     of every control and read-out;
 //   - in play the player's own health is a bar to be seen, at a tank its fuel too, at a gun its heat; the menu offers
 //     Back to a safe spot at the controls of what has one, and nowhere else;
 //   - on the touch page every control of play is at least 44 px either way; a tap on the weapon's name takes the
@@ -524,6 +526,8 @@ async function play(kind, P, group, last) {
   await P.evaluate(() => { window.__three.nav.onLockLost = () => {}; });
   // (a waypoint set: its chip is one more thing on the screen)
   await P.evaluate((s) => window.__map.waypoint.toggleAt(s.x + 300, s.z, 1), SQUARE);
+  // (a round under way pinned, the tracker's longest lines: one more read-out, in every situation)
+  await P.evaluate(() => window.__round.pin('live'));
   const press = (p) => (touch ? P.touchscreen.tap(p.x, p.y) : P.mouse.click(p.x, p.y));
   const measure = (scope) => P.evaluate(MEASURE, { CONTROLS, DISPLAYS, TOUCH_BUTTONS, scope: scope ?? null, thumb: touch });
   for (const S of group) {
@@ -563,6 +567,9 @@ async function play(kind, P, group, last) {
         if (S.health === false ? m.health.some((r) => r.w) : rows.length < m.health.length || want.some((n) => !rows.includes(n)))
           bad.push(`${size}: the health's bars to be seen are ${JSON.stringify(m.health)}, not ${want.join(', ') || 'none'}`);
       }
+      // the round's tracker in every situation of play
+      if (!S.scope && !(await P.evaluate(() => { const e = document.querySelector('#round'), r = e?.getBoundingClientRect(); return !!r?.width && !!e.querySelector('li'); })))
+        bad.push(`${size}: the round's tracker is not on the screen`);
       // (on the desktop none of the thumbs' buttons, but Get in/out, which a click presses too)
       if (want && !same(want, m.touch)) bad.push(`${size}: the touch buttons shown are ${m.touch.join(' ') || 'none'}, not ${want.join(' ') || 'none'}`);
       // the strip on the desktop: the situation's first keys
