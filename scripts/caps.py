@@ -72,7 +72,8 @@ def decode(buf):
 # CLS_DECK, a bridge's way drawn on the ground at its end) -- or on a carriageway (data/qa_roadmask.bin.gz 1) any
 # ground but grass and water (a strip of earth the data paints where a bridge's way meets the road: a 15 cm dip at
 # 50 km/h), and any ground but water and steps that is a hole in the paving or the carriageway's verge, and a
-# track's ballast where ground.grade made its bed (region_fields) --, and the column's last run above the ground, its
+# track's ballast where ground.grade made its bed (region_fields) --, and the column's last run above the ground (but
+# for one-voxel runs over it, with air between), its
 # top a deck's surface (deck_ids: paving, concrete, a rail deck's ballast or track bed), within DECK_TOL of the deck's
 # profile (a slab over a passage under the carriageway counts as a deck: SLAB). Lawns, fields, steps, water and anything standing on the ground stay voxels.
 SRC_TOL, WALL_TOL, DECK_TOL = 0.75, 0.6, 0.75  # m
@@ -325,8 +326,11 @@ def node_records(F, sec, r0, c0, N, D, W, deckable, stats=None):
                                and (mc[inmap] - ac >= 0).all() and (mc[inmap] - ac < F["G"]["ex"].shape[1]).all()), "region too small"
     out_c, out_z, out_q, out_k = [], [], [], []
     st = stats if stats is not None else Stats()
-    last = np.zeros(len(runs), bool)
-    last[off[1:][counts > 0] - 1] = True
+    # (the column's top run but for runs of one voxel over it -- an overhead wire, a lamp's head: as World.deckTop
+    # takes the deck; a deck under a catenary had stayed uncapped, a few dm under the train running on the profile)
+    lastbig = np.full(S * S, -1, np.int64)
+    np.maximum.at(lastbig, col, np.where(runs[:, 1] > 1, np.arange(len(runs)), -1))
+    last = (lastbig[col] <= np.arange(len(runs))) & (nxt0 != end)
     for kind, lay in (("ground", "G"), ("deck", "K")):
         Lr = F[lay]
         if kind == "ground":

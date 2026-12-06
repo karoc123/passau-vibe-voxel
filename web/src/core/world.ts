@@ -218,8 +218,13 @@ export class World {
     if (!c) return null;
     const [n, i] = c, R = n.runs, gz = n.ground[i] / n.s, e = n.off[i + 1];
     for (let k = n.off[i]; k < e; k++) {
-      const z0 = R[k * 3], top = z0 + R[k * 3 + 1];
+      const z0 = R[k * 3];
       if (z0 <= gz + 2 / n.s) continue;
+      // (the slab's top: a run is one palette entry, so a deck's surface voxel on its slab -- a rail deck's ballast, a
+      // carriageway's asphalt on the bare deck -- is a run of its own, directly on it; the rails had lain a metre down,
+      // inside it)
+      let top = z0 + R[k * 3 + 1];
+      while (k + 1 < e && R[(k + 1) * 3] === top && R[(k + 1) * 3 + 1] === 1) top += R[++k * 3 + 1];
       let ceil = 1e9;
       for (let j = k + 1; j < e; j++) if (R[j * 3 + 1] > 1) { ceil = R[j * 3]; break; } // 1-voxel runs (cables, lamp heads) are no ceiling
       if (ceil - top >= 2.5 / n.s) return top * n.s;

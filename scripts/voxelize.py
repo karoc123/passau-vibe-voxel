@@ -3655,7 +3655,20 @@ def bridges(ctx):
     g[_rb, _cb] = _g1
     note("track deck cells too low over a way under them, the way dipped under them:", len(_rb))
     _low &= ~GCTX.corridor
+    # a deck lying on a track's ground off its railway bridge, its slab down to the ground with no air under it (the
+    # deck grown on past the bridge way's end onto the embankment: the Rottalbahn's bridge at Hacklstein, 4158, 2803
+    # on the map) is that ground at its level too: the ground had stayed under the slab, the rails laid on it, inside
+    # the deck's top voxel, with the train on the deck
+    _bed = np.zeros((D, W), np.uint8)
+    burn(_bed, [(s_, 1) for s_, _ in ctx.rail_beds])
+    _low |= deck & (_bed > 0) & ~bmask & (gcol != C["water"]) & ~GCTX.corridor \
+        & (ground.deck_underside(zt_, g, GCTX.corridor_clear) <= g)
     deck &= ~_low
+    # (its made level the deck's profile, over any bed ground.grade made under the deck: the ground stands at the deck's
+    # level now, and the cap the rails lie on and the train's level, traffic.py fit, both come from it; the bed's level
+    # a voxel under it, or none and the cap relaxed toward the ground beside, had left the cap and the train half a
+    # metre apart, at Hacklstein and on the Passauer Bahn's low decks, 7415, 3353)
+    GCTX.rsrc = np.where(_low, deck_abs - BASE, GCTX.rsrc).astype(np.float32)
     _bw |= _low
     gcol[_low] = deck_col[_low]
     _rb, _cb = np.nonzero(_low)

@@ -38,8 +38,9 @@ def fit(p, offs, vol, solid, W, D, step=0.5, decks=False, rise_ahead=True, made=
     """a path's heights onto the voxels as drawn: every 0.5 m, across the offsets the bodies use, the free level over
     the drawn surface nearest the path's own height (a deck, not the street under it); the highest across, then over
     1 m along, so a body rises before a step instead of cutting into it. made: the made levels the caps draw where
-    ground.grade made a bed (data/surface.npz rsrc, NaN elsewhere), taken to the decimetre where the path's level is
-    their voxels' (the rails lie on the cap, up to half a metre off the voxel level under it). Returns the points (the
+    ground.grade made a bed (data/surface.npz rsrc) or voxelize.py built a deck (NaN elsewhere), taken to the decimetre
+    where the path's level is their voxels' or one over (the rails lie on the cap, up to half a metre off the voxel
+    level under it, its steps smoothed away). Returns the points (the
     path's corners and where the height changes), metres lifted, and the longest run in metres where some offset has
     no free level (in a wall)."""
     P = np.array(p, float)
@@ -107,7 +108,11 @@ def fit(p, offs, vol, solid, W, D, step=0.5, decks=False, rise_ahead=True, made=
     if made is not None:
         m = np.asarray(made[r0, c0], float)
         with np.errstate(invalid="ignore"):
-            zf = np.where(np.isfinite(m) & (np.round(m) == zf), np.round(m, 1), zf)
+            # (and where the level is a voxel over it, the next step taken early across the offsets or 1 m ahead: on
+            # the cap the step is smoothed away, and the train had stood half a metre over the rails there, at the ends
+            # of the Passauer Bahn's bridges, 7419, 3326 on the map)
+            up = zf - np.round(m)
+            zf = np.where(np.isfinite(m) & (up >= 0) & (up <= 1), np.round(m, 1), zf)
     run = longest = 0
     for b in blocked:
         run = run + 1 if b else 0
@@ -1064,7 +1069,8 @@ def build(g, nd_mean, note, surf=None, water=None, vol=None, solid=None, csolid=
     nd_mean: height of the walking/driving surface above the ground where it is a bridge deck (voxelize.py passes the
     deck height: the lowest surface around, not the cars or cable stays the survey flight caught on it).
     vol, solid: the finished volume and which palette ids bear weight; every path is then fitted to it (fit).
-    made: ground.grade's made levels (data/surface.npz rsrc), for the trains' heights on a graded bed (fit).
+    made: ground.grade's made levels (data/surface.npz rsrc), and elsewhere a bridge deck's level (its caps' source):
+    the trains' heights on a graded bed and on a deck, where the rails lie on the cap (fit).
     open_cut: the ids of the layer -1 ways open to the sky, not tunnels (voxelize.py: ground.open_cut).
     bored: (floor, ids) over the whole map: the bored floor (tunnels.Bored.floor, -1 elsewhere) and the ids of the ways
     bored (tunnels.plan); walked: underpass.Walked over the whole map (the carved walking levels, the ways walked, the
