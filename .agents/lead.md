@@ -9,7 +9,8 @@ The lead is the session the owner talks to; it starts the agents and merges thei
   file, module or gate names, no backlog numbers. The owner rejected questions that lacked this (Q37, Q53, Q58).
 - Say what the game does only after checking it in the code that runs or by measuring; comments go stale.
 - No screenshots to the owner; look at them yourself.
-- While the owner is away (from 2026-12-05): only short questions they can answer in a word; no concept to judge.
+- While the owner is away (from 2026-12-06): no questions at all, not even one-word ones. Decide by the
+  recommendation you would have given and note it in the chat summary; park only what truly needs the owner.
   The game concept waits until they are back (Q74, Q75).
 - The architecture (`docs/plans/one-world.md`) runs step after step without asking and without a report per step
   (owner Q66). If a step cannot go on without the owner, park its worktree and do other work: an exception only.
