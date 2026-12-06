@@ -1,19 +1,26 @@
 // The one list of the weapon packages, so adding or removing a weapon is its folder (and its view's) and one line
 // here (and in view/weapons/index.ts).
+import { assault } from './assault/assault';
 import { axe } from './axe/axe';
 import { bat } from './bat/bat';
 import { bomb } from './bomb/bomb';
+import { bow } from './bow/bow';
 import { charge } from './charge/charge';
 import { crossbow } from './crossbow/crossbow';
 import { crowbar } from './crowbar/crowbar';
+import { doublebarrel } from './doublebarrel/doublebarrel';
 import { fists } from './fists/fists';
 import { flare } from './flare/flare';
 import { fuel } from './fuel/fuel';
 import { grenade } from './grenade/grenade';
 import { katana } from './katana/katana';
+import { knife } from './knife/knife';
 import { launcher } from './launcher/launcher';
+import { pistol } from './pistol/pistol';
 import { pumpgun } from './pumpgun/pumpgun';
 import { revolver } from './revolver/revolver';
+import { semiauto } from './semiauto/semiauto';
+import { sledgehammer } from './sledgehammer/sledgehammer';
 import { sniper } from './sniper/sniper';
 import { mg } from './mg/mg';
 import { autocannon, heavyMg } from './mounted/mounted';
@@ -22,7 +29,7 @@ import { KIT_SLOTS } from '../contract/snapshot';
 import type { WeaponId } from '../contract/ids';
 import type { Weapon } from './weapon';
 
-const WEAPONS: readonly Weapon[] = [mg, launcher, revolver, pumpgun, crossbow, sniper, katana, crowbar, bat, axe, fists, flare, grenade, charge, fuel, water, bomb, heavyMg, autocannon];
+const WEAPONS: readonly Weapon[] = [mg, assault, launcher, revolver, pumpgun, doublebarrel, crossbow, bow, semiauto, sniper, pistol, katana, knife, crowbar, bat, axe, sledgehammer, fists, flare, grenade, charge, fuel, water, bomb, heavyMg, autocannon];
 
 /** how far (m) round a shooter the host keeps the voxels loaded: a ray into a node not loaded meets nothing, so the
  * longest any weapon's shot gets */
@@ -36,7 +43,7 @@ export const CARRIED: readonly (Weapon & { kit: NonNullable<Weapon['kit']> })[] 
 export function weaponIn(held: readonly (WeaponId | null)[], n: number): Weapon | null {
   const slot = KIT_SLOTS[n - 1], id = held[n - 1];
   if (!slot) return null;
-  return (id ? weaponById(id) : null) ?? (slot === 'melee' ? fists : null);
+  return (id ? weaponById(id) : null) ?? (slot === 'secondary' ? fists : null);
 }
 
 /** the weapon of id, or null */

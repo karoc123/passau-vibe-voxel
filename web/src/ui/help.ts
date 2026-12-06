@@ -12,7 +12,7 @@ export const MAP_HELP: Help = { id: 'map',
   keys: 'Drag: move · Right button drag: turn and tilt · Wheel: zoom · W/A/S/D move · Click a person or a car: follow it · / search · F: into the nearest empty craft',
   touch: 'One finger drags the map, two turn and zoom it. Tap a person or a car to follow it.' };
 export const WALK_HELP: Help = { id: 'walk',
-  keys: 'W/S walk · A/D step sideways · Mouse: look · Shift run (on the ground) · Space jump · Left button: attack · Right button: scope (sniper rifle) · Q grappling hook (walls and vehicles) · E take the weapon offered, get in · 1/2/3: weapon slots · R reload · B bandage · C (or Ctrl held) crouch · X in the air: open the paraglider',
+  keys: 'W/S walk · A/D step sideways · Mouse: look · Shift run (on the ground) · Space jump · Left button: attack · Right button: scope (sniper and semi-automatic rifle) · Q grappling hook (walls and vehicles) · E take the weapon offered, get in · 1/2/3: weapon slots · R reload · B bandage · C (or Ctrl held) crouch · X in the air: open the paraglider',
   touch: 'Left thumb: drag to walk, far to run. Right thumb: drag to look, tap to fire, hold to keep firing. Tap the weapon\'s name for the next one. The hook buttons over the thumbs: grappling hook. ⤓ over Jump: crouch. In the air, Open paraglider.' };
 const WHO: Record<string, string> = { person: 'Following a pedestrian', car: 'Following a car', bus: 'Following a bus', moto: 'Following a motorbike' };
 /** following what: the ride's label (person, car, bus, moto) */

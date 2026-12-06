@@ -128,8 +128,8 @@ export type SentKey = keyof typeof SENT_WHEN_CHANGED;
 export const SENT_KEYS = Object.keys(SENT_WHEN_CHANGED) as SentKey[];
 export type SentWhenChanged = { [K in SentKey]: (typeof SENT_WHEN_CHANGED)[K]['empty'] };
 
-/** a player's slots, by key 1, 2, 3 */
-export const KIT_SLOTS = ['primary', 'melee', 'utility'] as const;
+/** a player's slots, by key 1, 2, 3: the secondary holds a blade or a sidearm, bare hands when empty */
+export const KIT_SLOTS = ['primary', 'secondary', 'utility'] as const;
 export type KitSlot = typeof KIT_SLOTS[number];
 /** a player's kit (sim/kit.ts): the weapon in each slot (KIT_SLOTS' order), the rounds of those that fire (in the
  * magazine, carried besides (-1: no end), 1 while reloading), bandages, 1 while one is put on, 1 while injured */

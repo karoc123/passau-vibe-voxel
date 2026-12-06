@@ -13,7 +13,7 @@ const SPRINT = 11;
 export function melee(spec: MeleeSpec): Weapon {
   const fans = { sweep: spec.sweep, dash: spec.dash ?? spec.sweep };
   return {
-    id: spec.id, name: spec.name, rate: spec.rate, kit: 'melee', swing: { ...fans, windup: spec.windup, knock: spec.knock, noise: spec.noise },
+    id: spec.id, name: spec.name, rate: spec.rate, kit: 'secondary', swing: { ...fans, windup: spec.windup, knock: spec.knock, noise: spec.noise },
     range: Math.max(fans.sweep.reach, fans.dash.reach),
     damage: { kind: 'melee', points: spec.points },
     fire(world, from, dir, run): Swing {
