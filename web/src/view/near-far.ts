@@ -13,12 +13,12 @@ import type { CraftType, VehicleId } from '../sim/contract/ids';
 
 const GAP_PX = 2, REF_H = 1080, WALK_FOV = 74;
 export const PANE = 0.1;
-// (box-built far looks: the traffic's and the ships' gaps are what a far look of the finer one's shape would close)
+// (a ship's coarse level keeps all but round parts' sides and bevels: its gap is next to none)
 type Kind = VehicleId | CraftType | 'cruiseShip' | 'excursionBoat';
 export const GAPS: Partial<Record<Kind, number>> = {
-  car: 0.17, city: 0.15, coupe: 0.14, classic: 0.13, police: 0.18, electric: 0.24, fireEngine: 0.33, tractor: 0.11, ape: 0.09,
-  van: 0.33, camper: 0.35, pickup: 0.17, offroad: 0.14, armouredCar: 0.21, bus: 0.31, moto: 0.06,
-  cruiseShip: 1.18, excursionBoat: 1.0,
+  car: 0.06, city: 0.08, coupe: 0.05, classic: 0.08, police: 0.05, electric: 0.06, fireEngine: 0.06, tractor: 0.09, ape: 0.02,
+  van: 0.04, camper: 0.04, pickup: 0.05, offroad: 0.12, armouredCar: 0.1, bus: 0.03, moto: 0.04,
+  cruiseShip: 0.01, excursionBoat: 0.01,
   boat: PANE, jetski: PANE, floatplane: PANE, jet: PANE, fighter: PANE, bomberPlane: PANE, gyroplane: 0.12, hovercraft: 0.015,
   helicopter: 0.29, gunship: PANE, airship: PANE, paraglider: 0.09, drone: 0.025,
 };
