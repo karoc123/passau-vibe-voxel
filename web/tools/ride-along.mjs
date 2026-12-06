@@ -23,7 +23,7 @@ import { imp } from './lib.mjs';
 import { pageServer } from './page-gate.mjs';
 import { dataDir, web } from './data-dir.mjs';
 const part = process.argv.find((a) => a.startsWith('--aircraft='))?.slice(11).split(',') ?? null;
-if (!part) console.log('PLAN 82');
+if (!part) console.log('PLAN 88');
 
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP ride-along: no ${dataDir}/meta.json`); process.exit(0); }
 const verbose = process.argv.includes('-v'), headed = process.argv.includes('--headed');
