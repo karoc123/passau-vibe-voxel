@@ -23,6 +23,16 @@
       {"file": "Glockenturm, St. Michael.jpg", "view": "ped2"}
     ]
   },
+  "rathaus": {
+    "views": {"top": {"az": 200, "el": 28}, "ped": [330, 225]},
+    "photos": [
+      {"file": "Passau-Rathaus.jpg", "view": "n"},
+      {"file": "Passau, Rathausturm von Mariahilf aus 1.jpeg", "view": "s"},
+      {"file": "Passau Rathausturm.JPG", "view": "ped"},
+      {"file": "Passau Rathaus Turm.jpg", "view": "ped"},
+      {"file": "Passau - 2026-06-11 - Altes Rathaus (DSC 7779).jpg", "view": "ped2"}
+    ]
+  },
   "dom": {
     "views": {"top": {"az": 42, "el": 22}, "ped": [265]},
     "photos": [

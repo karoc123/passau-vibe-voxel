@@ -408,6 +408,24 @@ def _front(ctx, west, v_of, vc, half, tv, hs, eave, ridge, top, ax):
     return n_urn, n_oval
 
 
+def _dial(a, dz, r):
+    """what a clock's dial shows at (a along its face from its middle, left to right seen from outside; dz up from its
+    middle) in m, r its radius: "rim" (the ring of the numerals), "face", "centre" (a disc round the hub, on dials
+    8 m across and more), "hands" (the hub, the minute hand up, the hour hand to three), None off it. A ring a metre wide
+    round a face of another colour and an L of hands: from afar a clock, not a dot. Every tower's clock is drawn by
+    it, dial cell for dial cell (a, dz the cell's middle)"""
+    d = float(np.hypot(a, dz))
+    if d > r:
+        return None
+    if d > r - 1.0:
+        return "rim"
+    if d < 0.5 or (abs(a) < 0.5 and 0 < dz <= r - 1.5) or (abs(dz) < 0.5 and 0 < a <= max(1.0, r - 2.5)):
+        return "hands"
+    if r >= 4 and d <= 1.5:
+        return "centre"
+    return "face"
+
+
 def _tower(ctx, tower, centre, ax, nv, hs, eave, cornice, tip, keep_off, others):
     """the tower on its square: rose walls trimmed in white: a band where the front's cornice runs past it, a cornice
     ledge under the belfry and the main one under the clocks, white edges on the corner pilasters; an arched door at
@@ -465,17 +483,12 @@ def _tower(ctx, tower, centre, ax, nv, hs, eave, cornice, tip, keep_off, others)
             col[zb - 1] = ids["trim"]
         elif abs(a) <= 2.0:
             col[zb - 1:zt + 1] = ids["trim"]
-        # the clock: a dark dial in a gold ring, 5 m across with its corners cut, gold hands (the photographs)
+        # the clock: a dark dial in a gold ring, 5 m across, gold hands (the photographs)
         zc = cornice + 4
-        if abs(a) <= 1.0:
-            col[zc - 2:zc + 3] = ids["gold"]
-            col[zc - 1:zc + 2] = ids["hands"]
-            if abs(a) < 0.5:
-                col[zc:zc + 2] = ids["gold"]
-            elif a > 0:
-                col[zc] = ids["gold"]
-        elif abs(a) <= 2.0:
-            col[zc - 1:zc + 2] = ids["gold"]
+        for dz in range(-2, 3):
+            what = _dial(a, dz, 2.5)
+            if what is not None:
+                col[zc + dz] = ids["hands" if what == "face" else "gold"]
     # the main cornice and the belfry's band as ledges a metre out
     ring = ndimage.binary_dilation(tower) & ~tower & ~keep_off & ~others
     for r, c in zip(*np.nonzero(ring)):
