@@ -42,7 +42,9 @@ export function makeArmsHud(next: () => void) {
       const texts = cells.map((_, i) => {
         const w = weaponIn(held, i + 1), label = `${i + 1} ${w?.name ?? '–'}`;
         if (i + 1 !== slot || !rounds) return label;
-        return `${label} · ${rounds.reloading ? 'Reloading…' : `${rounds.left}/${rounds.reserve < 0 ? '∞' : rounds.reserve}`}`;
+        // (one carrying no reserve, gone when spent: what is left in it alone)
+        const reserve = rounds.reserve < 0 ? '/∞' : w?.magazine?.carry === 0 ? '' : `/${rounds.reserve}`;
+        return `${label} · ${rounds.reloading ? 'Reloading…' : `${rounds.left}${reserve}`}`;
       });
       const wrap = kit?.bandaging ? 'B Bandaging…' : kit?.bandages ? `B Bandage ×${kit.bandages}` : '';
       const takes = kit?.bandaging ?? 0;

@@ -63,6 +63,7 @@ import { control, type WorldControls } from './controls';
 import type { SpawnerPlace } from './spawners';
 import { REACH, weaponById } from './weapons';
 import { INJURED, Kit, type Kept } from './kit';
+import { HOSE, hoseEnd } from './hose';
 import { crateLoad, DROPPED, Loot } from './loot';
 import { ZoneWatch } from './zone';
 import { Fires, inFire } from './fires';
@@ -629,6 +630,7 @@ export class WorldSim {
     this.lap?.('stands');
     this.loot.update(now, foci);
     this.findLoot();
+    this.keepHoses();
     this.lap?.('loot');
     this.manSpawners(now);
     if (this.enemies.size) this.pilots();
@@ -781,6 +783,7 @@ export class WorldSim {
         break;
       }
       case 'take': this.swapLoot(p); break;
+      case 'hose': this.pullHose(p); break;
       case 'transmit': {
         const f = this.seat(p)?.role === 'walker' ? this.players.get(p)?.walk?.pose : undefined;
         if (f && !this.lives.down.has(p)) this.transmitter.start(f);
@@ -1136,6 +1139,41 @@ export class WorldSim {
     } else if (was) this.loot.drop(was, f.x, f.y, f.z);
   }
 
+  // where the hose of car id leaves it, or null: none, gone, wrecked or not standing apart from the traffic
+  private hoseFrom(id: number) {
+    const c = this.carById(id), pose = c?.detachedPose;
+    return c && pose && !this.wrecked({ kind: 'car', id }) ? hoseEnd(c, pose) : null;
+  }
+
+  // the hose in the player's hands put back, or the one whose end they stand beside taken up (sim/hose.ts)
+  private pullHose(p: PlayerId) {
+    const P = this.players.get(p), f = P?.walk?.pose;
+    if (!P || !f || P.seat?.role !== 'walker' || this.lives.down.has(p)) return;
+    const kit = this.kitOf(P);
+    if (kit.hose !== null) { kit.hose = null; return; }
+    const held = new Set([...this.players.values()].map((Q) => Q.kit?.hose));
+    let best: number | null = null, d: number = HOSE.reach;
+    for (const c of this.traffic.detachedCars) {
+      const e = held.has(c.id) ? null : this.hoseFrom(c.id), k = e ? Math.hypot(e.x - f.x, e.z - f.z) : Infinity;
+      if (e && k <= d && Math.abs(e.y - f.y) < 2.5) { best = c.id; d = k; }
+    }
+    kit.hose = best;
+  }
+
+  /** the car whose hose the player holds, or null */
+  hoseOf(player: PlayerId): number | null { return this.players.get(player)?.kit?.hose ?? null; }
+
+  // each hose held wound back onto its vehicle when its player leaves their feet or goes down, its vehicle is gone or
+  // wrecked, or it is walked out past its length (from where it leaves the vehicle to the hand)
+  private keepHoses() {
+    for (const [p, P] of this.players) {
+      const k = P.kit;
+      if (k?.hose == null) continue;
+      const f = P.walk?.pose, e = this.hoseFrom(k.hose);
+      if (!f || !e || P.seat?.role !== 'walker' || this.lives.down.has(p) || Math.hypot(e.x - f.x, e.y - f.y - HAND, e.z - f.z) > HOSE.length) k.hose = null;
+    }
+  }
+
   // the player's kit (an empty one when first asked for)
   private kitOf(P: PlayerState) { return P.kit ??= new Kit(); }
 
@@ -1156,6 +1194,7 @@ export class WorldSim {
         this.due.push({ kind: 'shot', weapon: w.id, player: by, ...(mounted && { mounted: true }), at: to(shot.at, 100), to: to(shot.to, 100), hit: shot.hit });
         if (shot.hit && shot.hit !== 'world' && w.fills) this.pour(shot.hit, w.fills);
         if (w.wets) this.fires.wet(shot.to, 1 / w.rate);
+        if (w.wets?.knock && shot.hit && shot.hit !== 'world' && this.lifeOf(shot.hit)?.kind === 'npc') this.knock(shot.hit, from, w.wets.knock);
         if (!w.damage) return;
         if (shot.hit && shot.hit !== 'world') this.hurtByHit(by, from, w.damage, shot.hit, 1, shot.head);
         break;
@@ -2531,6 +2570,8 @@ const CAR_REACH = 12, CRAFT_REACH = 8, COACH_REACH = 12;
 const FIRE_WAIT = 15;
 // what a player walks over is found within FIND m; a weapon to swap is reached within SWAP m
 const FIND = 1.2, SWAP = 2;
+// m above its feet a walker holds a hose
+const HAND = 1.2;
 // a vessel gives way to a craft this far (m) beside its hull too: it slows to a stop before it would scrape past
 const BESIDE = 2;
 // how far (m) past a blast's reach a body's foot may be and its box still be in reach (a bus's half length)

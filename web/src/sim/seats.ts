@@ -79,8 +79,12 @@ export function mountOf(seats: readonly SeatSpec[], seat: { role: Role; index: n
 
 /** where m is in the world on a vehicle at pose p (turned with its heading, and its nose's pitch if given: a hull's
  * pitch and roll are drawn, an aircraft's nose aims its gun) */
-export function mountPoint(m: Mount, p: Pose & { pitch?: number; roll?: number }): Vec3 {
-  const c = Math.cos(p.h), s = Math.sin(p.h), cp = Math.cos(p.pitch ?? 0), sp = Math.sin(p.pitch ?? 0), a = m.at;
+export const mountPoint = (m: Mount, p: Pose & { pitch?: number; roll?: number }): Vec3 => pointOn(m.at, p);
+
+/** where point a of a vehicle's frame (m: x to its left, y up from its base, z ahead) is in the world on a vehicle at
+ * pose p, as mountPoint */
+export function pointOn(a: Vec3, p: Pose & { pitch?: number; roll?: number }): Vec3 {
+  const c = Math.cos(p.h), s = Math.sin(p.h), cp = Math.cos(p.pitch ?? 0), sp = Math.sin(p.pitch ?? 0);
   const cr = Math.cos(p.roll ?? 0), sr = Math.sin(p.roll ?? 0);
   const x = a.x * cr - a.y * sr, up = a.x * sr + a.y * cr;
   const y = up * cp + a.z * sp, z = a.z * cp - up * sp;

@@ -107,7 +107,7 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     const d = B.drawState(c), w = d && wire.body(c.id, wireBody(d), tick);
     if (w) bodies.push([c.id, w]);
   }
-  const avatars: AvatarWire[] = [], hooks: SeenHook[] = [];
+  const avatars: AvatarWire[] = [], hooks: SeenHook[] = [], hoses: [PlayerId, number][] = [];
   for (const [id, owner] of sim.avatars) {
     const w = sim.players.get(owner)?.walk;
     if (!w || (S && !S.sees('avatar', id, w.pose.x, w.pose.z))) continue;
@@ -116,6 +116,8 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     const a = wire.avatar({ id, player: owner, pose: { ...w.pose, down }, prev: { ...w.prev, down } });
     if (a) avatars.push(a);
     if (owner !== player && w.line && !sim.lives.down.has(owner)) hooks.push({ player: owner, ...w.line });
+    const hose = sim.hoseOf(owner);
+    if (hose != null) hoses.push([owner, hose]);
   }
   const npcs: NpcWire[] = [];
   if (sim.npcs.all.size) {
@@ -185,6 +187,7 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
     boats,
     avatars, ...(npcs.length ? { npcs } : {}), drivers, passengers, crafts, events,
     ...(hooks.length ? { hooks } : {}),
+    ...(hoses.length ? { hoses } : {}),
     ...(pickups && { pickups }),
     ...(emptyStands && { emptyStands }),
     ...changed,

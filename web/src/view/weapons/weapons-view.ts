@@ -20,6 +20,8 @@ const KICK_BACK = 0.05, KICK_UP = 0.12, RECOIL_BACK = 14;
 const SWIM_MOVING = 0.5, STROKE = 0.9, STROKE_EASE = 4;
 // the gun in a figure's hand (view/avatars.ts Figure hand), set back so its pistol grip, not its middle, is in the fist
 const GRIP = new THREE.Vector3(0, 0.1, -0.1);
+// where a player's hands are held without a gun in them: m below the eyes, above the feet
+const HAND_BELOW_EYE = 0.5, HAND_ABOVE_FEET = 1.1;
 
 /** another player on foot as drawn (view/life.ts avatarsDrawn): arm, the slot in their hand; hand, their figure's
  * grip (none: not drawn as a figure, no gun) */
@@ -155,7 +157,17 @@ export class WeaponsView {
     this.stroke += ((swimming && across > SWIM_MOVING ? 1 : 0) - this.stroke) * (1 - Math.exp(-STROKE_EASE * dt));
     this.strokeAt = (this.strokeAt + 2 * Math.PI * STROKE * dt) % (2 * Math.PI);
     this.carry(avatars);
+    // (the page's own hands: the gun before the eyes, else below them)
+    const handOf = (player: string, m: readonly [number, number, number]) => {
+      if (player === C.player) return held?.weapon && held.weapon === this.handing ? this.ownMuzzle(m, held.camera) : eye.clone().setY(eye.y - HAND_BELOW_EYE);
+      const c = this.carried.get(player), a = avatars.find((x) => x.player === player);
+      if (c?.weapon === this.handing && c.obj.parent) { c.obj.updateWorldMatrix(true, false); return c.obj.localToWorld(new THREE.Vector3(...m)); }
+      return a ? new THREE.Vector3(a.pose.x, a.pose.y + HAND_ABOVE_FEET, a.pose.z) : null;
+    };
+    for (const v of this.views.values()) if (v.hands) { this.handing = v.id; v.hands(C, handOf); }
   }
+  // the weapon whose hands are asked for
+  private handing: WeaponId | null = null;
 
   private carry(avatars: readonly ArmedAvatar[]) {
     const here = new Set<string>();

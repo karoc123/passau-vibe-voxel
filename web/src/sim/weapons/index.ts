@@ -9,10 +9,12 @@ import { charge } from './charge/charge';
 import { crossbow } from './crossbow/crossbow';
 import { crowbar } from './crowbar/crowbar';
 import { doublebarrel } from './doublebarrel/doublebarrel';
+import { extinguisher } from './extinguisher/extinguisher';
 import { fists } from './fists/fists';
 import { flare } from './flare/flare';
 import { fuel } from './fuel/fuel';
 import { grenade } from './grenade/grenade';
+import { hose } from './hose/hose';
 import { katana } from './katana/katana';
 import { knife } from './knife/knife';
 import { launcher } from './launcher/launcher';
@@ -29,7 +31,7 @@ import { KIT_SLOTS } from '../contract/snapshot';
 import type { WeaponId } from '../contract/ids';
 import type { Weapon } from './weapon';
 
-const WEAPONS: readonly Weapon[] = [mg, assault, launcher, revolver, pumpgun, doublebarrel, crossbow, bow, semiauto, sniper, pistol, katana, knife, crowbar, bat, axe, sledgehammer, fists, flare, grenade, charge, fuel, water, bomb, heavyMg, autocannon];
+const WEAPONS: readonly Weapon[] = [mg, assault, launcher, revolver, pumpgun, doublebarrel, crossbow, bow, semiauto, sniper, pistol, katana, knife, crowbar, bat, axe, sledgehammer, fists, flare, grenade, charge, fuel, extinguisher, water, hose, bomb, heavyMg, autocannon];
 
 /** how far (m) round a shooter the host keeps the voxels loaded: a ray into a node not loaded meets nothing, so the
  * longest any weapon's shot gets */

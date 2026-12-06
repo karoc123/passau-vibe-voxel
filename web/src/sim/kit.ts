@@ -33,9 +33,17 @@ export class Kit {
   private wrap: { until: number; x: number; z: number } | null = null;
   /** tried out from the orbit view: its reserve never runs out (a reload still takes its time) */
   endless = false;
+  /** the car whose hose is in its player's hands (sim/hose.ts), or null: it stands in its utility slot's place, what
+   * that slot holds kept under it */
+  hose: number | null = null;
+
+  // the weapons under keys 1..3: the hose in the hands in the utility slot's place
+  private hands(): [WeaponId | null, WeaponId | null, WeaponId | null] {
+    return [this.held.primary, this.held.secondary, this.hose !== null ? 'hose' : this.held.utility];
+  }
 
   /** the weapon in key n's slot (1..3), or null: none */
-  weapon(n: number): Weapon | null { return weaponIn([this.held.primary, this.held.secondary, this.held.utility], n); }
+  weapon(n: number): Weapon | null { return weaponIn(this.hands(), n); }
 
   /** w into its slot at now (s of the sim's clock) with the rounds it was put down with (none: one found fresh, its
    * magazine full); the weapon it replaces as it is put down (null: none). The one place a weapon leaving a kit is
@@ -134,8 +142,8 @@ export class Kit {
 
   /** the kit as its player's page is told it (a reload as a flag: its time left would change the reads every tick) */
   wire(now: number): KitWire {
-    const out: KitWire = { held: [this.held.primary, this.held.secondary, this.held.utility], rounds: [] };
-    for (const id of out.held) {
+    const out: KitWire = { held: this.hands(), rounds: [] };
+    for (const id of Object.values(this.held)) {
       const w = id && weaponById(id), r = w && this.settle(w, now);
       if (r) out.rounds.push([id!, r.left, this.endless ? -1 : r.reserve, ...(r.readyAt > 0 ? [1] : [])] as KitWire['rounds'][number]);
     }
