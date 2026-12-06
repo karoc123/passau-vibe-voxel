@@ -671,7 +671,7 @@ export class StreetLife {
   private static label(o: Rideable) {
     if (o.kind !== 'car') return 'person';
     const t = vehicleOf(o);
-    return t.build.bike ? t.name.toLowerCase() : o.bus ? 'bus' : 'car';
+    return t.astride ? t.name.toLowerCase() : o.bus ? 'bus' : 'car';
   }
 
   /** where agent id of kind was drawn last (its pose, heading, pitch, roll; tools/), or undefined if it was not */

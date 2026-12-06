@@ -25,6 +25,8 @@ export interface CarBuild {
   pedal?: { power: number; drag: number };
   // a bike's rider is thrown off by this much speed lost head on (m/s; player-car.ts fallHead, FALL_HEAD by default)
   fall?: number;
+  // every wheel driven (the engine's force per wheel on all four), not the rear ones alone
+  awd?: boolean;
 }
 export interface Tune {
   stiffness?: number; compression?: number; relaxation?: number; downforce?: number; gripFront?: number; gripRear?: number;
@@ -92,6 +94,8 @@ export interface VehicleType {
   /** where its hose comes off it (m, its frame: x to its left, y up from its base, z ahead): pulled from there by a
    * player on foot (sim/hose.ts) */
   hose?: { x: number; y: number; z: number };
+  /** sat on rather than in (a motorbike, a bicycle, a quad): got on, called by its name */
+  astride?: true;
 }
 
 /** a lamp of a signal, a box in the vehicle's frame (m): its size and its bottom centre, as a Part's */
@@ -419,6 +423,7 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       tune: { gripFront: 2.4, gripRear: 2.3, com: 0.62, steer: 0.6, steerFall: 22, latG: 3.5, steerRamp: 0.25, downforce: 0.3 },
       bike: true,
     },
+    astride: true,
     model: [
       [0.14, 0.64, 0.64, 0, 0, 0.72, 'tyre'], [0.16, 0.64, 0.64, 0, 0, -0.72, 'tyre'],
       [0.32, 0.34, 0.62, 0, 0.3, 0, 'trim'], [0.06, 0.06, 1.3, 0, 0.32, 0, 'steel'],
@@ -442,6 +447,7 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       tune: { gripFront: 2.2, gripRear: 2.1, com: 0.6, steer: 0.65, steerFall: 12, latG: 2.5, steerRamp: 0.22, downforce: 0.2 },
       bike: true, pedal: { power: 2.6, drag: 0.0099 }, fall: 4.2,
     },
+    astride: true,
     model: [
       [0.06, 0.68, 0.68, 0, 0, 0.55, 'tyre'], [0.06, 0.68, 0.68, 0, 0, -0.55, 'tyre'],
       [0.05, 0.06, 0.1, 0, 0.3, 0.55, 'steel'], [0.05, 0.06, 0.1, 0, 0.3, -0.55, 'steel'],
@@ -450,6 +456,33 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
       [0.05, 0.3, 0.05, 0, 0.66, 0.5, 'steel'], [0.56, 0.05, 0.05, 0, 0.96, 0.48, 'trim'],
       [0.05, 0.3, 0.05, 0, 0.68, -0.14, 'steel'], [0.16, 0.06, 0.26, 0, 0.98, -0.16, 'trim'],
       [0.16, 0.08, 0.08, 0, 0.26, 0.04, 'steel'], [0.1, 0.06, 0.04, 0, 0.82, 0.6, 'head'], [0.08, 0.05, 0.03, 0, 0.62, -0.84, 'tail'],
+    ],
+  },
+  // a quad: four fat wheels close together under a light frame, sat astride, for the forest's and the fields' tracks a
+  // car is too wide or heavy for. Fun before realism (owner): every wheel driven and grippy, so it claws up raw ground
+  // stepping a metre every 1.6 m, where the off-roader stops; quick off the mark (0-50 in under 2 s), ~60 km/h; soft,
+  // lightly damped springs with long travel, so it bounces over a rough track; its weight carried low (com), or a
+  // landing off a terrace at speed rolled it over; a short wheelbase that turns on a few metres. Never in the traffic
+  quad: {
+    id: 'quad', name: 'Quad', len: 2.0,
+    chase: { back: 6.6, up: 2.9 },
+    build: {
+      half: { x: 0.5, y: 0.28, z: 0.92 }, mass: 330, wheels: wheels4(0.47, 0.62, -0.62), engine: 700, brake: 14, top: 16.5, ride: 0.82,
+      suspension: { radius: 0.3, rest: 0.42, travel: 0.4 },
+      tune: { stiffness: 22, compression: 2.2, relaxation: 2.6, com: 0.8, downforce: 0.15, gripFront: 2.4, gripRear: 2.5,
+        steer: 0.7, steerFall: 14, latG: 1.05, rollLever: 0.2 },
+      awd: true,
+    },
+    astride: true,
+    model: [
+      ...tyres(0.47, 0.62, -0.62, 0.26, 0.6, 0.58),
+      // the frame and footboards, the body over the engine, the mudguards over the wheels (the racks' rods on them too
+      // thin to be seen this far: drawn as plates they were steel where the near look is the mudguards' paint)
+      [0.46, 0.2, 1.5, 0, 0.3, 0, 'trim'], [0.22, 0.04, 0.5, 0.42, 0.36, 0, 'trim'], [0.22, 0.04, 0.5, -0.42, 0.36, 0, 'trim'],
+      [0.44, 0.26, 0.62, 0, 0.5, 0.2, 'paint'], [1.12, 0.08, 0.66, 0, 0.66, 0.64, 'paint'], [1.12, 0.08, 0.66, 0, 0.68, -0.62, 'paint'],
+      // the seat, the bars on their column
+      [0.34, 0.12, 0.66, 0, 0.76, -0.28, 'trim'], [0.06, 0.32, 0.06, 0, 0.7, 0.36, 'steel'], [0.72, 0.05, 0.05, 0, 1.0, 0.34, 'trim'],
+      ...lamps('head', 0.22, 0.6, 0.98, 0.14, 0.08), ...lamps('tail', 0.3, 0.66, -0.97, 0.12, 0.06),
     ],
   },
 };

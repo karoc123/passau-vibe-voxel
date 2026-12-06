@@ -33,15 +33,21 @@
 //   bicycle kerb  -- a footway's 0.15 m kerb square at 15 km/h: up on it, upright
 //   bicycle gap   -- a one-voxel gap in a wall (bollards, a narrow lane) at 12 km/h: it passes, the car does not
 //   bicycle wall  -- into a wall through the drive at 20 km/h: the rider comes off (a wall); at 8 km/h stays on
+// the quad also:
+//   quad hill   -- raw voxel stairs 1 m up every 1.6 m (62 %) from rest at 25 km/h: up them, not rolled over, every
+//                  wheel driven; the off-roader does not get up
+//   quad turn   -- full lock at 10 km/h: a circle under 0.6 of the car's
+//   quad bounce -- 1 m terraces 5 m long at 40 km/h: over them at speed, upright, bouncing more than the off-roader
 // and the mix:
 //   mix         -- the types over 400 000 ids (counted up as the traffic's, and as the flow's, 64 a road): driving,
 //                  each at its share within 10 % (MIX); parked, the same and the tractor, the Ape and the fire engine
-//                  at theirs (taken from the cars); none of those three or a bus ever driving, the armoured car never in it
+//                  at theirs (taken from the cars); none of those three or a bus ever driving, the armoured car and
+//                  the quad never in it
 // The default car's own scenarios stay tools/rapier-car.mjs's.
 // usage (in web/): node tools/vehicles.mjs [-v] [type ...]; one line a check, exit code 1 if one fails
 import { load } from './real-city.mjs';
 import { imp } from './lib.mjs';
-console.log('PLAN 94');
+console.log('PLAN 101');
 
 const args = process.argv.slice(2), verbose = args.includes('-v');
 const sc = await imp('checks/scenarios.ts');
@@ -53,7 +59,7 @@ const RAPIER = (await import('@dimforge/rapier3d-compat')).default;
 await RAPIER.init();
 
 // km/h: the top speed each type should reach on the flat
-const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], classic: [122, 132], police: [137, 147], electric: [185, 196], fireEngine: [96, 106], tractor: [24, 31], ape: [32, 39], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150], bicycle: [20, 26], armouredCar: [46, 50.5] };
+const TOP = { car: [70, 85], city: [84, 92], coupe: [160, 185], classic: [122, 132], police: [137, 147], electric: [185, 196], fireEngine: [96, 106], tractor: [24, 31], ape: [32, 39], van: [85, 100], camper: [65, 78], pickup: [95, 115], offroad: [96, 106], bus: [55, 65], moto: [130, 150], bicycle: [20, 26], quad: [55, 64], armouredCar: [46, 50.5] };
 // the share of the driving vehicles each type has (the rest cars), and of the parked those which never drive
 const MIX = { city: 1 / 10, van: 1 / 12, coupe: 1 / 14, pickup: 1 / 16, moto: 1 / 20, electric: 1 / 25, offroad: 1 / 30, camper: 1 / 56, classic: 1 / 60, police: 1 / 80 };
 const PARKED_ONLY = { tractor: 1 / 40, ape: 1 / 40, fireEngine: 1 / 80 };
@@ -142,6 +148,43 @@ function bicycle(b) {
   };
   const hard = hit(20), soft = hit(8);
   check('bicycle wall', hard.fell && hard.cause === 'wall' && !soft.fell, { at20: `${hard.fell ? 'off' : 'on'}/${hard.cause}`, at8: soft.fell ? 'off' : 'on' });
+}
+
+// the quad's own: a raw slope the off-roader gives up on, a tight turn, a bumpy track
+function quad(b) {
+  // raw voxel stairs, 1 m up every 1.6 m (62 %) for 12 m, from rest at a cruise of 25 km/h; past the top it brakes
+  const hill = sc.synthMap(2, (_x, z) => ({ g: 10 + Math.max(0, Math.min(12, Math.floor((z - 34) / 1.6))) }));
+  const climb = (build) => {
+    const q = new sc.Sim(hill, { x: 64, z: 28 }, 0, 0, build);
+    q.step(GAS);
+    const front = q.car.controller.wheelEngineForce(0);
+    q.run(20, (sim) => sim.log.at(-1).z > 61 ? { gas: 0, brake: 1, steer: 0, handbrake: true } : sc.cruise(25)(sim));
+    const top = q.log.find((l) => l.y > 21.5)?.t ?? -1, r = { top, y: q.log.at(-1).y, up: minUp(q.log), front };
+    q.dispose();
+    return r;
+  };
+  const Q = climb(b), off = climb(VEHICLES.offroad.build);
+  check('quad hill', Q.top >= 0 && Q.up > 0.5 && Q.front > 0 && off.top < 0,
+    { sTop: r2(Q.top), yEnd: r2(Q.y), minUp: Q.up, frontWheelForce: r2(Q.front), offroadYEnd: r2(off.y) });
+
+  // full lock at 10 km/h: a circle well inside the car's (a track's hairpin, turning round where a car shunts)
+  const tight = circle(b, 10), car = circle(VEHICLES.car.build, 10);
+  check('quad turn', tight.r < 0.6 * car.r && tight.up > 0.99, { r10: r2(tight.r), carR10: r2(car.r), up: tight.up });
+
+  // a track of 1 m terraces, 5 m up and 5 m down, at 40 km/h: on over them at speed, upright, bouncing more than the
+  // off-roader does (long soft springs on a light body)
+  const bumps = sc.synthMap(2, (_x, z) => ({ g: 10 + (z > 40 && z < 110 && z % 10 < 5 ? 1 : 0) }));
+  const ride = (build) => {
+    const q = new sc.Sim(bumps, { x: 64, z: 30 }, 0, 40 / 3.6, build);
+    q.run(9, sc.cruise(40));
+    const L = q.log.filter((l) => l.z > 46 && l.z < 104);
+    const r = { z: q.log.at(-1).z, up: minUp(q.log), kmh: Math.min(...L.map((l) => l.kmh)), vy: Math.max(...L.map((l) => Math.abs(l.vy))) };
+    q.dispose();
+    return r;
+  };
+  const R = ride(b), off4 = ride(VEHICLES.offroad.build);
+  check('quad bounce', R.z > 110 && R.up > 0.85 && R.kmh > 30 && R.vy > off4.vy,
+    { zEnd: r2(R.z), minUp: R.up, minKmh: r2(R.kmh), vyMax: r2(R.vy), offroadVyMax: r2(off4.vy) });
 }
 
 const ids = args.filter((a) => !a.startsWith('-'));
@@ -337,6 +380,7 @@ for (const [id, t] of Object.entries(VEHICLES)) {
         minWheels: Math.min(left.contact, right.contact) });
   }
   if (id === 'bicycle') bicycle(b);
+  if (id === 'quad') quad(b);
   if (id !== 'moto') continue;
   // full lock held at 10, 30, 60 km/h: the circle's radius (speed over yaw rate, its last 2 s), the yaw rate's 90 %
   // reached (s after the key), upright; 0-50 km/h against the car's; stopping from 50 km/h
@@ -420,8 +464,8 @@ for (const [id, t] of Object.entries(VEHICLES)) {
     ...Object.entries(MIX).filter(([t, p]) => !near(driven[t], p) || !near(parked[t], p)).map(([t]) => t),
     ...Object.entries(PARKED_ONLY).filter(([t, p]) => !near(parked[t], p)).map(([t]) => `parked ${t}`),
     ...[...Object.keys(PARKED_ONLY), 'bus'].filter((t) => driven[t]).map((t) => `driving ${t}`),
-    // (the armoured car is the menu's Debug's alone)
-    ...['armouredCar'].filter((t) => driven[t] || parked[t]).map((t) => `in the traffic ${t}`),
+    // (the armoured car is the menu's Debug's alone; the quad the player's alone, on its stands)
+    ...['armouredCar', 'quad'].filter((t) => driven[t] || parked[t]).map((t) => `in the traffic ${t}`),
   ];
   const pct = (n) => Object.entries(n).map(([t, p]) => `${t}:${(p * 100).toFixed(2)}`).join(',');
   check('mix', wrong.length === 0, { wrong: wrong.join(',') || 'none', driven: pct(driven), parked: pct(parked) });
