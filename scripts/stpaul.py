@@ -289,11 +289,11 @@ def _cornice(ctx, m, z, keep_off, others):
     return n
 
 
-def _windows(ctx, gg, m, sq, ax, eave, drop=5):
-    """a tall round-arched window in each bay of the long and the east faces: glass 3 m wide and 6 high and a middle
-    metre over it (the arch), its crown `drop` under the eaves, a sill and a keystone in the frame's colour; flush on a
-    face off the grid (a reveal there would be a hole in its steps), a metre in on one along it; none where something
-    stands in front, none on the front (the tower and its oval windows)"""
+def _windows(ctx, gg, m, sq, ax, eave, drop=5, tall=6):
+    """a tall round-arched window in each bay of the long and the east faces: glass 3 m wide and `tall` high and a
+    middle metre over it (the arch), its crown `drop` under the eaves, a sill and a keystone in the frame's colour;
+    flush on a face off the grid (a reveal there would be a hole in its steps), a metre in on one along it; none
+    where something stands in front, none on the front (the tower and its oval windows)"""
     from shapely.geometry import Point
     V, G, ids = ctx["V"], ctx["G"], ctx["ids"]
     n = 0
@@ -306,7 +306,7 @@ def _windows(ctx, gg, m, sq, ax, eave, drop=5):
                 continue
             g0 = max(G[h[0], h[1]] for h in hits)
             zt = eave - drop  # the arch's crown
-            zb = zt - 6
+            zb = zt - tall
             if zb < g0 + 3:
                 continue
             if any(h[3] is not None and V[z, h[3][0], h[3][1]] != 0 for h in hits for z in (zb, zt)):

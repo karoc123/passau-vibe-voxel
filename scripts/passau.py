@@ -9,6 +9,7 @@ import math
 
 import numpy as np
 
+import bartholomaeus
 import campus
 import dams
 import mariahilf
@@ -24,7 +25,7 @@ SET_PIECES = dict(dom=(675, 815, 1880, 2085), niederhaus=veste.CASTLES["niederha
                   poststeg=(810, 950, 968, 1048), **{k: d["box"] for k, d in dams.DAMS.items()},
                   **{k: d["box"] for k, d in station.PLACES.items()}, **{k: d["box"] for k, d in campus.PLACES.items()},
                   mariahilf=mariahilf.BOX, stpaul=stpaul.BOX, michael=michael.BOX,
-                  rathaus=rathaus.BOX)
+                  rathaus=rathaus.BOX, bartholomaeus=bartholomaeus.BOX)
 
 
 # the mapped streets and paths on the ground (and through a building), as a Project view of a bool raster: the set
@@ -858,7 +859,8 @@ def build(vol, g, pal, note, osm=None):
         _HAND[0][r0:r1, c0:c1] |= built
         _WALK[0][0].add(mariahilf.STEPS)
         _WALK[0][1][r0:r1, c0:c1] = np.maximum(_WALK[0][1][r0:r1, c0:c1], level)
-    for k, mod in (("stpaul", stpaul), ("michael", michael), ("rathaus", rathaus)):
+    for k, mod in (("stpaul", stpaul), ("michael", michael), ("rathaus", rathaus),
+                   ("bartholomaeus", bartholomaeus)):
         if here(k) and osm is not None:
             r0, r1, c0, c1 = mod.BOX
             ways = _WAYS[0][r0:r1, c0:c1] if _WAYS[0] is not None else np.zeros((r1 - r0, c1 - c0), bool)

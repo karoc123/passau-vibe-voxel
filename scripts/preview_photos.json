@@ -23,6 +23,17 @@
       {"file": "Glockenturm, St. Michael.jpg", "view": "ped2"}
     ]
   },
+  "bartholomaeus": {
+    "views": {"top": {"az": 250, "el": 28}, "ped": [185, 235]},
+    "photos": [
+      {"file": "St. Batholomäus (Passau-Ilzstadt) 02.JPG", "view": "n"},
+      {"file": "St. Batholomäus (Passau-Ilzstadt) 03.JPG", "view": "e"},
+      {"file": "Passau, Veste Oberhaus, Blick zur Kirche St. Bartholomäus.jpg", "view": "top"},
+      {"file": "Passau-Ilzstadt, St. Bartholomäus (1).jpg", "view": "s"},
+      {"file": "Passau-Ilzstadt, St. Bartholomäus (2).jpg", "view": "ped"},
+      {"file": "St. Batholomäus (Passau-Ilzstadt) 01.JPG", "view": "ped2"}
+    ]
+  },
   "rathaus": {
     "views": {"top": {"az": 200, "el": 28}, "ped": [330, 225]},
     "photos": [
