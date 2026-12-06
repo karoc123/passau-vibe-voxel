@@ -263,6 +263,9 @@ export class Daylight {
   // frame; whole: at once, in this frame
   redrawShadow(whole = false) { if (whole) this.whole = true; else this.dirty = true; }
 
+  /** the city's shadow map not yet what the casters now are: a map due or being drawn, or cells to patch */
+  get shadowDue() { return this.sun.castShadow && (this.whole || this.dirty || !!this.job || this.cellsDirty); }
+
   // Casters changed within these boxes (world space: tiles in or out, one distance level for another): what the
   // sun's map shows of them is drawn again, cell by cell (drawPatch), in this frame and the next, not the whole map.
   // A caster writes only the texels under its own box in the light's view, so its cells are all that change.

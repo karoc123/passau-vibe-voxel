@@ -23,6 +23,7 @@ import { BAIL_DROP, bailSpots, besideSolids, craftMeets, type Solid } from '../s
 import { letGo } from '../sim/walk-bounds';
 import { FootTouch } from '../touch/foot';
 import { HookLine } from '../view/hook-line';
+import { HOOK } from '../sim/hook';
 
 // Orbit, walk and ride share one set of keys (W/S forward and back, A/D turn or on foot step sideways, Shift faster; arrows forward, back, turn: move-keys.ts) and one gesture language for mouse, trackpad and touch:
 //   orbit: drag moves the map, right-drag turns and tilts, wheel zooms at the cursor, double-click flies there
@@ -160,6 +161,14 @@ export class Nav {
   hookShot() {
     const miss = this.onFoot && !this.held && this.walk ? this.foot.hookShot(this.walk) : null;
     if (miss) this.hookLine.cast(miss);
+  }
+
+  /** where the walk (the 1 m level only) must have its ground, null when nothing reads it: round the walker, as far as
+   * the hook reaches (city.ts keeps those tiles in) */
+  get ground() {
+    if (!this.onFoot) return null;
+    const { x, z } = this.foot.pos;
+    return { x, z, r: HOOK.range + HOOK.slack };
   }
 
 

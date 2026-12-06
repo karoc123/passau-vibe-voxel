@@ -53,7 +53,7 @@ const RINGS: [string, number][] = [['Buildings in view', 0], ['Buildings within 
 //   3. everything else, nearest to the view first, each building once all its tiles are in; each 1 m tile's foliage
 //      (trees and grass, tiles/1f) as soon as its base is in: in view the bases, then their foliage, then out of view
 //      the same; traffic once all is in
-export async function installCity({ streamer: S, uniforms: U, meta, scene, focus, camera, caption, budget, lamps, prepass, lod = { mode: 'auto', px: 1.2 }, occlusion = true, dist = 0, crop = null, pixelsHigh = () => innerHeight * Math.min(devicePixelRatio, 2) }: {
+export async function installCity({ streamer: S, uniforms: U, meta, scene, focus, camera, caption, budget, lamps, prepass, lod = { mode: 'auto', px: 1.2 }, occlusion = true, dist = 0, crop = null, ground = () => null, pixelsHigh = () => innerHeight * Math.min(devicePixelRatio, 2) }: {
   streamer: TileStreamer;
   uniforms: VoxelUniforms;
   meta: Meta;
@@ -71,6 +71,8 @@ export async function installCity({ streamer: S, uniforms: U, meta, scene, focus
   dist?: number;
   // the drawing buffer's height in pixels (the renderer's own: the resolution setting scales it)
   pixelsHigh?: () => number;
+  // where the walk must have its ground (nav.ts ground): the 1 m tiles within r of (x, z), whatever is drawn
+  ground?: () => { x: number; z: number; r: number } | null;
   // a tiny scene (?crop=, main.ts): only the 128 m tiles meeting this box of the map (metres x0, z0, x1, z1) are ever
   // in range, whatever the camera does; no far ground. For quick screenshots and checks (web/tools/shoot.mjs)
   crop?: [number, number, number, number] | null;
@@ -133,8 +135,8 @@ export async function installCity({ streamer: S, uniforms: U, meta, scene, focus
   // wanted, tilesNow, folNow: the tiles in range, of them those shown (inTile), and those with their foliage (folTile)
   let cut = dist, cutWas = -1, rangeList: number[] = [], wanted = 0, tilesNow = 0, folNow = 0, rangeGen = 0;
   const inRange = new Uint8Array(total), rangeAt = new Uint32Array(total), camAt = new THREE.Vector3();
-  const flat = (x0: number, z0: number, x1: number, z1: number) =>
-    Math.hypot(Math.max(x0 - camAt.x, 0, camAt.x - x1), Math.max(z0 - camAt.z, 0, camAt.z - z1));
+  const flat = (x0: number, z0: number, x1: number, z1: number, p: { x: number; z: number } = camAt) =>
+    Math.hypot(Math.max(x0 - p.x, 0, p.x - x1), Math.max(z0 - p.z, 0, p.z - z1));
   const enter = (i: number) => { inRange[i] = 1; wanted++; tilesNow += inTile[i]; folNow += folTile[i]; };
   const leave = (i: number) => {
     inRange[i] = 0; wanted--; tilesNow -= inTile[i]; folNow -= folTile[i];
@@ -265,7 +267,8 @@ export async function installCity({ streamer: S, uniforms: U, meta, scene, focus
   const setLod = (l: { mode: Lod; px: number }) => {
     lodOn = lods.length > 1 && l.mode !== 'off';
     pxCoarse = l.px; pxFine = l.px * 1.25; lodMin = l.mode === 'far' ? 2 : l.mode === 'far4' ? 4 : l.mode === 'far8' ? 8 : 1;
-    last = 0;
+    // (not settled until the next update has picked with it: a slow frame left the last pick's settled standing)
+    last = 0; settled = false;
   };
   interface LNode { s: number; tx: number; ty: number; key: string; x0: number; y0: number; x1: number; y1: number }
   const lnode = (s: number, tx: number, ty: number): LNode =>
@@ -346,19 +349,23 @@ export async function installCity({ streamer: S, uniforms: U, meta, scene, focus
     const ex = eye.x + lead.x, ez = eye.z + lead.y;
     const cam = camera as THREE.PerspectiveCamera;
     const focal = pixelsHigh() / 2 / Math.tan((cam.fov * Math.PI) / 360) * (cam.zoom || 1);
-    const next = new Set<string>(), B = budget();
+    const next = new Set<string>(), B = budget(), g = ground();
+    // (the walk reads the 1 m level only: its ground stays chosen, so loaded, kept, never freed as idle. Before, only
+    // the 15 s of stream.ts ensure held it; then a 1 m tile shown as 2 m was dropped and the hook found nothing to hold)
+    const grounds = (n: LNode) => !!g && flat(n.x0 * T, n.y0 * T, n.x1 * T, n.y1 * T, g) <= g.r;
     // the nodes to split, with the finer level's cell in pixels (w: the order of the splits); sum: the triangles chosen
     const open: Open[] = [];
     let sum = 0;
     const visit = (k: number, n: LNode) => {
       if (!nodeIn(n)) return;
       sum += cost(n);
-      if (k === 0 || n.s <= lodMin) { add(n); return; }
+      const hold = n.s > 1 && grounds(n);
+      if (k === 0 || (n.s <= lodMin && !hold)) { add(n); return; }
       const dist = Math.hypot(Math.max(n.x0 * T - eye.x, 0, eye.x - n.x1 * T), Math.max(-eye.y, 0, eye.y - meta.H), Math.max(n.y0 * T - eye.z, 0, eye.z - n.y1 * T));
       const ahead = Math.hypot(Math.max(n.x0 * T - ex, 0, ex - n.x1 * T), Math.max(-eye.y, 0, eye.y - meta.H), Math.max(n.y0 * T - ez, 0, ez - n.y1 * T));
       const was = finer.has(n.key), px = (focal * lods[k - 1]) / Math.max(ahead, 1), inView = nodeSeen(n);
       const w = px * (was ? 1.25 : 1) * (inView ? 1 : 0.5);
-      const floor = n.s > FLOOR_S && dist <= FLOOR_M;
+      const floor = (n.s > FLOOR_S && dist <= FLOOR_M) || hold;
       const pxSplit = !was && !inView && dist > OUT_M ? px / OUT_FAR : px;
       if (floor || n.s > PX_TOP || pxSplit > (was ? pxCoarse : pxFine)) heapUp(open, { n, k, w: (floor ? 2e9 : 0) + w, floor });
       else add(n);

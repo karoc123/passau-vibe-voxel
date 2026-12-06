@@ -25,6 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir } from './data-dir.mjs';
 import { imp } from './lib.mjs';
+import { settled } from './keeper.mjs';
 import { pageServer } from './page-gate.mjs';
 console.log('PLAN 12');
 const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
@@ -49,8 +50,7 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`${url}?${Q}`);
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 300000 });
-  await page.waitForFunction(() => { const c = window.__three.city(); return c?.complete && c?.settled && window.__streamer?.idle; }, null, { timeout: 300000, polling: 200 });
+  await settled(page);
   const seen = await page.evaluate(([views, seam, top, level]) => {
     const T = window.__three, group = window.__streamer.group, R = T.renderer, gl = R.getContext(), cam = T.camera;
     const SM = T.scene.children.find((o) => o.material?.isShaderMaterial).material.constructor;
@@ -108,12 +108,8 @@ try {
     await p.goto(`${url}?${LQ}&date=${date}`);
     await p.waitForFunction(() => window.__ready === true, null, { timeout: 300000 });
     await p.evaluate(() => { if (window.__life) window.__life.group.visible = false; });
-    // (the shadow map is redrawn a while after the city settles: city.ts, main.ts stillDue)
-    const settle = async () => {
-      await p.waitForTimeout(300);
-      await p.waitForFunction(() => { const c = window.__three.city(); return c?.complete && c?.settled && window.__streamer?.idle; }, null, { timeout: 300000, polling: 200 });
-      await p.waitForTimeout(1000);
-    };
+    // (the city settled with the distance levels just set, and the shadow map drawn of what it shows: main.ts still)
+    const settle = () => settled(p);
     const grab = async (name) => { const b = await p.screenshot(shots ? { path: path.join(shots, `${name}.png`) } : {}); return b.toString('base64'); };
     const hidden = async (name) => {
       await p.evaluate(() => { window.__streamer.group.visible = false; });
