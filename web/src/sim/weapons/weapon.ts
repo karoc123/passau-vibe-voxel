@@ -115,6 +115,9 @@ export interface Weapon {
    * it meets knock m back, stunned a moment, unharmed (a player it meets is only splashed). A dropped load of water
    * (the bucket's): worth s s of a stream, spread over r m, knocking every one on foot within r */
   wets?: { readonly knock: number; readonly s?: number; readonly r?: number };
+  /** m/s its shot leaves at, lobbed: aimed at a point from a mount, it is raised to the low arc that comes down there
+   * (sim/weapons/projectile.ts lob), not pointed straight at it (the fire boat's water cannon) */
+  lobs?: number;
   /** the share of its craft's water bucket a shot of it lets go (none left: no shot; sim/craft/bucket.ts) */
   empties?: number;
   /** a shot of it that came down burns there for s s, the zombies within lure m going to it (the flare gun) */

@@ -684,6 +684,7 @@ for (const [id, vt, X, type = vt, Z = 200] of cabins.filter((vt) => CABIN_AT[vt]
     } else {
       const starts = {
         boat: [470, 30, 0, G - 1],
+        fireBoat: [440, 40, 0, G - 1],
         gyroplane: [X, Z, 0, G + GYROPLANE.GEAR.height, { ground: true }],
         // (out of the row: its wings are wider than the others' spacing)
         bomberPlane: [X, Z + 40, 0, G + BOMBER.GEAR.height, { ground: true }],

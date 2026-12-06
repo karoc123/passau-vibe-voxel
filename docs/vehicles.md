@@ -64,6 +64,10 @@ the mode is `nav/boat.ts`. The river boats (`view/boats.ts`) neither collide wit
 Choose **Jet ski** in the same menu for one rider. It uses the boat controls, accelerates to about 76 km/h, and
 leans into much tighter turns. Its bow lifts when you accelerate.
 
+Choose **Fire boat** for the speedboat in fire service red, up to 54 km/h. C moves you to its water cannon (or a
+second player takes that seat): aim at a fire on a bank and fire; the water goes up in an arc and comes down where
+you aim, out to about 80 m, and three seconds of it put a fire out. It knocks enemies on foot back, unharmed.
+
 ## Plane
 
 Choose **Plane** among the menu's **Vehicles** (from the map view) to fly a small floatplane from where the camera is, or **Plane on

@@ -129,6 +129,7 @@ export const show: CraftShow<'fireHelicopter'> = {
   name: 'Fire helicopter',
   icon: 'helicopter',
   chase: { back: 20 * S, up: 7 * S, look: -2 * S, drop: 0 },
-  help: ['W/S nose down and up · A/D turn · {KeyZ}/{KeyV} sideways · Space climb · Shift descend · dip the bucket into the river to fill it · left mouse or {KeyG} drop the water on a fire · E get out',
+  // (the bucket's two among the first five: the key strip shows those only)
+  help: ['W/S nose down and up · A/D turn · Space climb · dip the bucket into the river to fill it · left mouse or {KeyG} drop the water on a fire · Shift descend · {KeyZ}/{KeyV} sideways · E get out',
     'Left stick: forward, back and turn. Right stick: climb, descend, slide. Hover low over the river to fill the bucket, then Drop over a fire.'],
 };

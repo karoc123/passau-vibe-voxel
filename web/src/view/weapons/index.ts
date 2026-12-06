@@ -16,6 +16,7 @@ import { katanaView } from './katana/katana-view';
 import { launcherView } from './launcher/launcher-view';
 import { mgView } from './mg/mg-view';
 import { autocannonView, heavyMgView } from './mounted/mounted-view';
+import { monitorView } from './monitor/monitor-view';
 import { pumpgunView } from './pumpgun/pumpgun-view';
 import { revolverView } from './revolver/revolver-view';
 import { sniperView } from './sniper/sniper-view';
@@ -29,4 +30,4 @@ import { semiautoView } from './semiauto/semiauto-view';
 import { sledgehammerView } from './sledgehammer/sledgehammer-view';
 import type { WeaponView } from './weapon-view';
 
-export const WEAPON_VIEWS: readonly (() => WeaponView)[] = [mgView, assaultView, launcherView, revolverView, pumpgunView, doublebarrelView, crossbowView, bowView, semiautoView, sniperView, pistolView, katanaView, knifeView, crowbarView, batView, axeView, sledgehammerView, fistsView, flareView, grenadeView, chargeView, fuelView, extinguisherView, waterView, hoseView, bucketView, bombView, heavyMgView, autocannonView];
+export const WEAPON_VIEWS: readonly (() => WeaponView)[] = [mgView, assaultView, launcherView, revolverView, pumpgunView, doublebarrelView, crossbowView, bowView, semiautoView, sniperView, pistolView, katanaView, knifeView, crowbarView, batView, axeView, sledgehammerView, fistsView, flareView, grenadeView, chargeView, fuelView, extinguisherView, waterView, hoseView, monitorView, bucketView, bombView, heavyMgView, autocannonView];
