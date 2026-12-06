@@ -458,39 +458,39 @@ const SITUATIONS = [
     await P.evaluate(() => window.__crafts.find((c) => c.id === 'drive').enter());
     return T(P, () => window.__sim.seat()?.role === 'driver' && window.__sim.driver() && !window.__sim.driver().waiting && window.__three.nav.craft?.id === 'drive', null, 120000);
   }, touch: ['#handbrake-button', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['drive', /steer.*handbrake/i, /stick|thumb/i] },
-  { name: 'on a passenger\'s seat of the car', into: nextSeat, touch: ['#board-button', '#seat-button', '#view-button'], help: ['passenger', /look/i, /look/i] },
-  { name: 'back at the wheel of the car', into: toWheel, touch: ['#handbrake-button', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['drive', /steer.*handbrake/i, /stick|thumb/i] },
+  { name: 'on a passenger\'s seat of the car', after: 'at the wheel of a car', into: nextSeat, touch: ['#board-button', '#seat-button', '#view-button'], help: ['passenger', /look/i, /look/i] },
+  { name: 'back at the wheel of the car', after: 'on a passenger\'s seat of the car', into: toWheel, touch: ['#handbrake-button', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['drive', /steer.*handbrake/i, /stick|thumb/i] },
   { name: 'the hovercraft', into: fromMenu('Hovercraft', 'hovercraft'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['hovercraft', /thrust/i, /stick/i] },
   { name: 'the jetpack', into: fromMenu('Jetpack', 'jetpack'), touch: ['#board-button'], charge: true, help: ['jetpack', /thrust/i, /stick/i] },
   { name: 'the wingsuit', into: fromMenu('Wingsuit', 'wingsuit'), thumb: suitJumps, touch: ['#board-button', '#jump-button'], help: ['wingsuit', /jump.*paraglider/i, /jump.*paraglider/i] },
   { name: 'the skateboard', into: fromMenu('Skateboard', 'skateboard'), touch: ['#board-button'], help: ['skateboard', /push.*ollie.*grind/i, /stick.*ollie/i] },
   { name: 'the helicopter', into: enter('helicopter'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['helicopter', /climb/i, /stick/i] },
-  { name: 'on foot beside the helicopter', into: async (P) => { await P.keyboard.press('KeyE'); return (await afoot(P)) && T(P, () => document.querySelector('#board-button:not([hidden])'), null, 20000); }, thumb: weaponSwaps,
+  { name: 'on foot beside the helicopter', after: 'the helicopter', into: async (P) => { await P.keyboard.press('KeyE'); return (await afoot(P)) && T(P, () => document.querySelector('#board-button:not([hidden])'), null, 20000); }, thumb: weaponSwaps,
     touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button', '#board-button'], help: ['walk', ...FOOT_HELP] },
   { name: 'the fire helicopter', into: fromMenu('Fire helicopter', 'fireHelicopter'), touch: ['#board-button', '#seat-button', '#drop-button'], fuel: true, help: ['fireHelicopter', /bucket/i, /bucket/i] },
   { name: 'the military helicopter', into: fromMenu('Military helicopter', 'gunship'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['gunship', /climb/i, /stick/i] },
-  { name: 'at the military helicopter\'s gun', into: nextSeat, heat: true, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
-  { name: 'on the military helicopter\'s bench', into: async (P) => (await nextSeat(P)) && nextSeat(P), thumb: viewSwaps, touch: ['#board-button', '#seat-button', '#view-button'], help: ['passenger', /look/i, /look/i] },
+  { name: 'at the military helicopter\'s gun', after: 'the military helicopter', into: nextSeat, heat: true, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
+  { name: 'on the military helicopter\'s bench', after: 'at the military helicopter\'s gun', into: async (P) => (await nextSeat(P)) && nextSeat(P), thumb: viewSwaps, touch: ['#board-button', '#seat-button', '#view-button'], help: ['passenger', /look/i, /look/i] },
   { name: 'the airship', into: fromMenu('Airship', 'airship', 'airship', { x: 773, z: 688 }),
     touch: ['#board-button', '#seat-button'], fuel: true, help: ['airship', /climb/i, /stick/i] },
-  { name: 'at the airship launcher', into: nextSeat, thumb: (P) => holdFires(P, 'launch'),
+  { name: 'at the airship launcher', after: 'the airship', into: nextSeat, thumb: (P) => holdFires(P, 'launch'),
     touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'at the boat\'s wheel', into: enter('boat', 'boat', BOAT), thumb: resetPuts, touch: ['#boat-drift-button', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['boat', /steer.*drift/i, /stick|thumb/i] },
-  { name: 'at the boat\'s gun', into: nextSeat, heat: true, thumb: holdFires, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
+  { name: 'at the boat\'s gun', after: 'at the boat\'s wheel', into: nextSeat, heat: true, thumb: holdFires, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'the jet ski', into: fromMenu('Jet ski', 'boat', 'jetski'), touch: ['#boat-drift-button', '#board-button'],
     reset: true, fuel: true, help: ['jetski', /steer.*drift/i, /stick|thumb/i] },
   { name: 'the fire boat', into: fromMenu('Fire boat', 'boat', 'fireBoat'), touch: ['#boat-drift-button', '#board-button', '#seat-button'],
     reset: true, fuel: true, help: ['fireBoat', /steer.*drift/i, /stick|thumb/i] },
+  { name: 'at the fire boat\'s water cannon', after: 'the fire boat', into: nextSeat, thumb: (P) => holdFires(P, 'launch'), touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'the kayak', into: fromMenu('Kayak', 'boat', 'kayak'), touch: ['#boat-drift-button', '#board-button'],
     reset: true, help: ['kayak', /paddle.*steer/i, /thumb.*paddle/i] },
-  { name: 'at the fire boat\'s water cannon', into: nextSeat, thumb: (P) => holdFires(P, 'launch'), touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'the Zille', into: fromMenu('Zille', 'boat', 'zille'), touch: ['#boat-drift-button', '#board-button', '#seat-button'],
     reset: true, fuel: true, help: ['zille', /steer.*drift/i, /stick|thumb/i] },
   { name: 'the gyroplane on a meadow', into: async (P, touch) =>
     (await fromMenu('Gyroplane', 'plane', 'gyroplane', { x: 773, z: 688 })(P, touch)) &&
       T(P, () => window.__sim.craftOf()?.core.flight.state === 'ground', null, 5000),
     touch: ['#plane-throttle', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['gyroplane', /steer.*lift off/i, /throttle/i] },
-  { name: 'on the gyroplane rear seat', into: async (P) => (await nextSeat(P)) && T(P, () => {
+  { name: 'on the gyroplane rear seat', after: 'the gyroplane on a meadow', into: async (P) => (await nextSeat(P)) && T(P, () => {
     const p = window.__three.nav.mapPose();
     return p && [p.x, p.y, p.z, p.h].every(Number.isFinite);
   }, null, 5000), thumb: viewSwaps, touch: ['#board-button', '#seat-button', '#view-button'],
@@ -499,13 +499,13 @@ const SITUATIONS = [
   { name: 'the jet', into: plane('jet', 1), touch: ['#plane-throttle', '#board-button'], reset: true, fuel: true, help: ['jet', /throttle/i, /throttle/i] },
   { name: 'the combat plane', into: plane('fighter', 2), heat: true, thumb: fighterFires, touch: ['#plane-throttle', '.plane-fire', '#board-button'], reset: true, fuel: true, help: ['fighter', /fire/i, /fire/i] },
   // (E high up: beside the plane falling, then the paraglider open over the player)
-  { name: 'under the paraglider', into: async (P) => {
+  { name: 'under the paraglider', after: 'the combat plane', into: async (P) => {
     await P.keyboard.press('KeyE');
     for (let i = 0; i < 8 && !(await T(P, () => window.__three.nav.craft?.id === 'paraglider', null, 2500)); i++) await P.keyboard.press('KeyX');
     return inCraft(P, 'paraglider', 'paraglider');
   }, touch: ['#hook-button', '#hook-button-left', '#board-button'], help: ['paraglider', /steer.*hook/i, /hook/i] },
   { name: 'the drone before it flies', into: enter('fpv', 'drone', { x: SQUARE.x, y: 40, z: SQUARE.z, h: 0 }), touch: ['#board-button'], help: ['fpv', /throttle/i, /throttle/i] },
-  { name: 'the drone flying', into: async (P, touch) => { await P.evaluate((how) => window.__crafts.find((c) => c.id === 'fpv').arm(how), touch ? 'touch' : 'keyboard'); return T(P, () => document.querySelector('.fpv-mode.flying'), null, 20000); },
+  { name: 'the drone flying', after: 'the drone before it flies', into: async (P, touch) => { await P.evaluate((how) => window.__crafts.find((c) => c.id === 'fpv').arm(how), touch ? 'touch' : 'keyboard'); return T(P, () => document.querySelector('.fpv-mode.flying'), null, 20000); },
     touch: ['#board-button'], help: ['fpv', /throttle/i, /throttle/i] },
 ];
 
@@ -516,6 +516,15 @@ const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 // a kind's situations on pages side by side, a page starting at each of these (each starts from the map, needing
 // nothing of the one before it): one after the other on one page the touch kind's took 85 s
 const STARTS = ['the map', 'the hovercraft', 'the floatplane'];
+// (a situation going on from the one before it on the page, a seat switched or a step out, names that one: the kayak
+// put between the fire boat and its cannon left C pressed in a kayak, which has no other seat)
+const picks = (S) => !only || only.split(',').includes(S.name);
+for (const [i, S] of SITUATIONS.entries()) {
+  const before = SITUATIONS[i - 1];
+  if (S.after && (before?.name !== S.after || STARTS.includes(S.name)))
+    throw new Error(`layout: '${S.name}' goes on from '${S.after}', but follows ${STARTS.includes(S.name) ? 'a new page' : `'${before?.name}'`}`);
+  if (S.after && picks(S) && !picks(before)) throw new Error(`layout: '${S.name}' goes on from '${S.after}': --only names both`);
+}
 async function run(kind) {
   const touch = kind === 'touch', [, w0, h0] = SIZES[kind][0], groups = [];
   for (const S of SITUATIONS.filter((S) => !only || only.split(',').includes(S.name))) {

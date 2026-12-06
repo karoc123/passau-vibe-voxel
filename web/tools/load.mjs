@@ -206,7 +206,9 @@ if (!isMainThread) {
   // edits each tick must not grow with them; with a list of the edited boxes the tick's p50 went ~6 -> 10 ms), and the
   // volley's ticks (p99 under two ticks: a crater's nodes edited and their colliders made again, each crater; 3.6 ms
   // a crater once, a volley's tick ~200 ms). Measured 2026-11-27 with 16 players: p50 ~5 before and after, p95 ~8,
-  // p99 ~10, volley p99 ~25.
+  // p99 ~10, volley p99 ~25. 2026-12-06 on a machine at a load of 40-70 on 20 cores, every tick ~4 times as long: p50
+  // ~22 before, ~17 after, p95 ~28, p99 ~37, volley p99 86-105 (the crafts standing near each with a collision of
+  // its own, made again at each crater's edit, and the ways asked again at each, it was 275-309 so loaded).
   const CRATERS = 1500, VOLLEY = 16, WINDOW = 8, FIRE_P95 = 33, FIRE_P99 = 50, GROW = 1.3, VOLLEY_P99 = 66;
   async function sustained() {
     const { frameOf, mapToGrid, cellToAbsZ } = await load('core/layers.ts'), frame = frameOf(meta);

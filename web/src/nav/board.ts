@@ -38,6 +38,13 @@ import type { Nav } from './nav';
 const REACH = 3;
 // a player down is offered for a revive a step inside the host's reach, as REACH is; the transmitter too
 const REVIVE_REACH = HEALTH.revive.reach - 0.5, START_TRANSMITTER = START_REACH - 0.5, HOSE_REACH = HOSE.reach - 0.5;
+// the host's ticks seen without the answer to a seat asked for after which it is given up (a new session lost it):
+// counted in the host's ticks as the page sees them, not in the page's time, as a page or host slowed down gets its
+// answer late but still gets it; given up by the clock (3 s), a seat the host gave 5.7 s on was never taken up, the
+// player seated on the host and on foot on the page
+const ANSWER_TICKS = 90;
+// (a new session's ticks may start anew, below the one asked at)
+const unanswered = (tick: number, at: number) => tick < at || tick - at > ANSWER_TICKS;
 // (one is got into only where the host placed it, before its flight)
 const NOT_BOARDED = 'paraglider';
 // what is worn or stood on, not sat in (a suit in the air opens the paraglider), by its type; what getting on and
@@ -57,9 +64,9 @@ export interface Target { ref: EntityRef; role: Role; label: string; dist: numbe
 export class Boarding {
   /** what E gets into now (on foot), or null */
   target: Target | null = null;
-  // the seat asked for and when (performance.now): its answer awaited
+  // the seat asked for and when (the host's tick as last seen): its answer awaited
   private pending: { t: Target; at: number } | null = null;
-  // the seat switch asked for: the seat it was asked from and when
+  // the seat switch asked for: the seat it was asked from and when (as pending's)
   private changing: { from: Seat; at: number } | null = null;
   // the player down E revives now (on foot), and the one E is held for
   private downed: { player: string; label: string } | null = null;
@@ -129,7 +136,7 @@ export class Boarding {
     if (!t || !sim || this.pending) return false;
     sim.results('enterSeat', t.role);
     sim.send({ kind: 'enterSeat', entity: t.ref, role: t.role });
-    this.pending = { t, at: performance.now() };
+    this.pending = { t, at: sim.tick };
     this.target = null;
     return true;
   }
@@ -147,13 +154,13 @@ export class Boarding {
     if (P && sim) {
       const r = sim.results('enterSeat', P.t.role);
       if (r.length) { this.pending = null; this.answered(P.t, r); }
-      else if (performance.now() - P.at > 3000) this.pending = null;
+      else if (unanswered(sim.tick, P.at)) this.pending = null;
     }
     const C = this.changing;
     if (C && sim) {
       const r = sim.results('changeSeat');
       if (r.length) { this.changing = null; this.changed(C.from, r[r.length - 1]); }
-      else if (performance.now() - C.at > 3000) this.changing = null;
+      else if (unanswered(sim.tick, C.at)) this.changing = null;
     }
     this.target = nav.onFoot && !this.pending ? this.find() : null;
     this.downed = nav.onFoot && !nav.held ? this.findDown() : null;
@@ -184,7 +191,7 @@ export class Boarding {
     if (!sim || !from) return false;
     sim.results('changeSeat');
     sim.send({ kind: 'changeSeat' });
-    this.changing = { from, at: performance.now() };
+    this.changing = { from, at: sim.tick };
     return true;
   }
 
