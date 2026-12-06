@@ -506,7 +506,7 @@ async function boot() {
   daylight.theta = (meta.theta_deg || 0) * Math.PI / 180;
   dayWeather.start(climate, qs, session.start.time);
   city = await installCity({ streamer, uniforms, meta, scene, focus, camera, caption, budget, lamps, prepass, lod: { mode: gfx.now.lod, px: gfx.now.lodpx }, occlusion: gfx.now.occl, dist: gfx.now.dist || DIST_MAX,
-    crop: cropOf(qs.get('crop') === 'fit' && fo ? String(Math.ceil(fo.reach + 128)) : qs.get('crop'), controls.target, meta.origin), pixelsHigh: () => post.height });
+    crop: cropOf(qs.get('crop') === 'fit' && fo ? String(Math.ceil(fo.reach + 128)) : qs.get('crop'), controls.target, meta.origin), pixelsHigh: () => post.height, ground: () => nav.ground });
   viewDistance.reset(); // (the view distance handed to the city on the next frame)
   if (qs.has('showroom')) {
     const [ox, oz] = meta.origin ?? [0, 0];
@@ -855,7 +855,7 @@ renderer.setAnimationLoop(frameLoop({
     else if (nav.craft?.mounted) weapons?.drawHeld(renderer, camera, nav.craft.mounted, daylight.night, true);
     renderMs = performance.now() - tr0;
     if (daylight.redraws + daylight.patches !== redraws) busy = true;
-    autoRes?.end(now, { ready: !!city?.complete && city.settled && !!streamer?.idle && !stillDue && !document.hidden, disturbed: busy });
+    autoRes?.end(now, { ready: still() && !document.hidden, disturbed: busy });
     busy = false;
     barRect ??= bar.rect;
     const tu0 = performance.now();
@@ -871,7 +871,7 @@ hook('__menu', { menu, prefs, fps: () => perf.fps, tags: nameTags });
 
 hook('__three', { THREE, camera, controls, nav, bar, scene, renderer, flyTo: goTo.flyTo, setHour: dayWeather.setHour, setDay: dayWeather.setDay, setWeather: dayWeather.setWeather, map, daylight, post, budget,
   // the detail, as the visitor would set it (tools)
-  level: () => gfx.now.detail, setLevel: (l: number) => { const c = { detail: Math.max(0, Math.min(1, l)) }; gfx.set(c); applyGfx(c); gfxPanel.show(); }, city: () => city, prepass: () => prepass, gfx,
+  level: () => gfx.now.detail, setLevel: (l: number) => { const c = { detail: Math.max(0, Math.min(1, l)) }; gfx.set(c); applyGfx(c); gfxPanel.show(); }, city: () => city, prepass: () => prepass, gfx, still,
   // any graphics setting, as the visitor would set it (tools)
   setGfx: (c: Partial<Gfx>) => { gfx.set(c); applyGfx(c); gfxPanel.show(); } });
 
@@ -904,3 +904,6 @@ function stillChanged() {
 
 // busy: this frame changed the settings or redrew the shadow map (autores.ts leaves it out)
 let busy = false, stillDue = false, redrawnAt = 0;
+// the picture final for what the camera sees: every tile chosen in and shown, nothing meshing, the shadow map drawn of
+// what is shown (a shot taken before, in a January sun's long shadows, was 20 of 255 darker or not)
+function still() { return !!city?.complete && city.settled && !!streamer?.idle && !stillDue && !daylight.shadowDue; }

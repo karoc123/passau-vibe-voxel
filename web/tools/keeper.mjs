@@ -75,11 +75,9 @@ export async function warm(url, k) {
   finally { await b.close(); }
 }
 
-// the world page (index.html) loaded whole and settled, what moves held still: two shots of it compare
-export const settled = (page, timeout = 300000) => page.waitForFunction(() => {
-  const c = window.__three?.city();
-  return window.__ready === true && c?.complete && c?.settled && window.__streamer?.idle;
-}, null, { timeout, polling: 100 });
+// the world page (index.html) loaded whole and settled (main.ts still: its shadow map drawn too), what moves held
+// still: two shots of it compare
+export const settled = (page, timeout = 300000) => page.waitForFunction(() => window.__ready === true && window.__three.still(), null, { timeout, polling: 100 });
 export const holdStill = (page) => page.evaluate(() => {
   const T = window.__three, u = T.daylight.uniforms.uTime;
   Object.defineProperty(u, 'value', { get: () => 100, set() {} });
