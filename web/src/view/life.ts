@@ -313,8 +313,8 @@ export class StreetLife {
     // the meshes and the instance a car of type id at (x, y, z) is drawn as, none when its type's are full
     const slot = (id: VehicleId, open: boolean, x: number, y: number, z: number): [VehicleMeshes, number] | null => {
       const N = M.near[id];
-      const d2 = N ? (x - eye.x) ** 2 + (eye.y === undefined ? 0 : (y - eye.y) ** 2) + (z - eye.z) ** 2 : Infinity;
-      if (N && d2 < nearMetres(N.gap, fov) ** 2) {
+      const d2 = (x - eye.x) ** 2 + (eye.y === undefined ? 0 : (y - eye.y) ** 2) + (z - eye.z) ** 2;
+      if (d2 < nearMetres(N.gap, fov) ** 2) {
         if (open && nno[id] < OPEN_CARS) return [N.open, nno[id]++];
         if (!open) {
           let a = D2.get(id);
@@ -330,7 +330,7 @@ export class StreetLife {
     // traffic's ids, a far or a stand's car, under an id of the frame's own, below 0)
     let unnamed = 0;
     const armed = (type: VehicleId, V: VehicleMeshes, id: number, x: number, y: number, z: number, along: number) => {
-      if (!TRUCK_GUNS[type] || (V !== M.near[type]?.open && V !== M.near[type]?.closed)) return;
+      if (!TRUCK_GUNS[type] || (V !== M.near[type].open && V !== M.near[type].closed)) return;
       this.gunCars.push({ kind: 'car', id: id < 0 ? -++unnamed : id, type, pos: { x, y, z }, q: q.clone(), along });
     };
     const draw = (c: Car, d: Drawn, lean = 0) => {
@@ -390,7 +390,6 @@ export class StreetLife {
       setCount(no[id], O.body, O.dark, O.head, O.tail, O.pane);
       O.body.visible = O.dark.visible = O.head.visible = O.tail.visible = O.pane.visible = no[id] > 0;
       const N = M.near[id];
-      if (!N) continue;
       setCount(nn[id], N.closed.body, N.closed.dark, N.closed.head, N.closed.tail);
       N.closed.body.visible = N.closed.dark.visible = N.closed.head.visible = N.closed.tail.visible = nn[id] > 0;
       setCount(nno[id], N.open.body, N.open.dark, N.open.head, N.open.tail, N.open.pane);

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 
 import type { VehicleId } from '../sim/contract/ids';
-import { SEATS } from '../sim/seats';
+import { mountOf, SEATS } from '../sim/seats';
 import { PALETTE, VEHICLES, type Part } from '../sim/vehicles';
-import { Kit, superellipsoid } from './kit';
-import type { GunLook } from './crafts/craft-look';
+import { superellipsoid } from './kit';
+import { parts as gunParts, type GunLook } from './crafts/craft-look';
 import {
-  AMBER, beacons, cabin, CHROME, ends, flare, GLASS, inside, mirror, MIRROR, PAINT, PLATE, RIM, ROLES, RUBBER, seams, shell, SILVER, STEEL,
+  AMBER, beacons, cabin, CHROME, ends, flare, GLASS, inside, mirror, MIRROR, PAINT, parts, PLATE, RIM, ROLES, RUBBER, seams, shell, SILVER, STEEL,
   TRIM, TYRE, wheel, type Look, type Parts, type Post, type Role,
 } from './near-parts';
 
@@ -18,8 +18,8 @@ const lamp = (k: Parts, role: Role, w: number, h: number, x: number, y: number, 
 };
 
 /** the van (5.2 x 1.96 x 2.1 m): a high-roofed transporter, windows in the cab and the back doors, a sliding door */
-function van(open: boolean): Look {
-  const k = new Kit<Role>(), glass: Role = open ? 'pane' : 'dark';
+function van(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), glass: Role = open ? 'pane' : 'dark';
   const WHEELS = [1.75, -1.7], WR = 0.33, BELT = 1.25, TOP = 1.9;
   shell(k, [[2.5, 0.32], [2.6, 0.42], [2.6, 0.86], [2.48, 0.98], [1.9, BELT], [-2.55, BELT], [-2.6, 1.2], [-2.6, 0.42], [-2.52, 0.32]],
     1.96, { wheels: WHEELS, r: WR, arch: 0.43, sill: 0.3 }, 0.05);
@@ -49,8 +49,8 @@ function van(open: boolean): Look {
 
 /** the camper van (6.4 x 2.18 x 2.9 m): a cab in front of a living box, its bed over the cab, a window in its side and
  * back, its stripes */
-function camper(open: boolean): Look {
-  const k = new Kit<Role>(), glass: Role = open ? 'pane' : 'dark';
+function camper(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), glass: Role = open ? 'pane' : 'dark';
   const WHEELS = [2.0, -1.83], WR = 0.36, CAB = 1.55, LIVE = 1.75, BOX = 1.27, TOP = 2.33;
   shell(k, [[3.08, 0.34], [3.2, 0.44], [3.2, 0.94], [3.06, 1.08], [2.82, CAB], [BOX, CAB], [BOX, LIVE], [-3.15, LIVE], [-3.2, 1.7],
     [-3.2, 0.44], [-3.14, 0.34]], 2.17, { wheels: WHEELS, r: WR, arch: 0.46, sill: 0.34 }, 0.05);
@@ -91,8 +91,8 @@ function camper(open: boolean): Look {
 
 /** the fire engine (7.1 x 2.3 x 3.2 m): a crew cab, the body behind it with its lockers' shutters, the ladder and the
  * water cannon on its roof, the beacons on the cab */
-function fireEngine(open: boolean): Look {
-  const k = new Kit<Role>(), glass: Role = open ? 'pane' : 'dark';
+function fireEngine(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), glass: Role = open ? 'pane' : 'dark';
   const WHEELS = [2.45, -2.04], WR = 0.47, BELT = 1.9, TOP = 2.5, ROOF = 0.2, BODY = 2.54, BACK = -3.5;
   shell(k, [[3.42, 0.42], [3.56, 0.56], [3.56, 1.3], [3.5, BELT], [1.0, BELT], [1.0, 1.2], [0.86, 1.2], [0.86, BODY], [-3.44, BODY], [BACK, 2.48],
     [BACK, 0.5], [-3.44, 0.42]], 2.28, { wheels: WHEELS, r: WR, arch: 0.58, sill: 0.42 }, 0.05);
@@ -125,12 +125,13 @@ function fireEngine(open: boolean): Look {
   k.box('dark', 2.2, 0.16, 0.18, 0, 0.58, BACK - 0.05, TRIM, { bevel: 0.03 });
   k.box('dark', 0.5, 0.11, 0.02, 0, 0.9, BACK - 0.012, PLATE);
   if (open) inside(k, BELT, 1.05, 1.05, 3.3, SEATS.car.fireEngine);
+  if (!fine) atRest(k, 'fireEngine', FIRE_MONITOR);
   return k.build(ROLES, ends(3.1, -3.2, 0.4, 0.03));
 }
 
 /** the bus (12 x 2.5 x 2.9 m): a low-floor city bus, its window band, its doors on the right, its destination sign */
-function bus(open: boolean): Look {
-  const k = new Kit<Role>(), glass: Role = open ? 'pane' : 'dark';
+function bus(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), glass: Role = open ? 'pane' : 'dark';
   const WHEELS = [3.6, -3.0], WR = 0.45, BELT = 1.2, TOP = 2.4, F = 6.0, R = -6.0;
   shell(k, [[F - 0.08, 0.3], [F, 0.38], [F, BELT], [R, BELT], [R, 0.38], [R + 0.08, 0.3]], 2.5, { wheels: WHEELS, r: WR, arch: 0.56, sill: 0.3 }, 0.05);
   // the window band's pillars, from the front back: the windscreen's frame, then a pane between each two
@@ -169,8 +170,8 @@ function bus(open: boolean): Look {
 const RING = Object.freeze({ x: 0, y: 2.36, z: -0.82 });
 /** the armoured car (5.6 x 2.36 x 2.9 m): an angled hull over a narrow belly, its wheels under the fenders, vision blocks
  * for windows, a turret ring on its roof (its turret, an MG behind a shield: TURRET) */
-function armouredCar(open: boolean): Look {
-  const k = new Kit<Role>(), glass: Role = open ? 'pane' : 'dark';
+function armouredCar(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), glass: Role = open ? 'pane' : 'dark';
   const WHEELS = [1.75, -1.75], WR = 0.56, ROOF = 2.36;
   const H = (pts: [number, number, number][]) => k.hull('body', pts.flatMap(([x, y, z]) => [{ x, y, z }, { x: -x, y, z }]), PAINT);
   // the belly, the fenders' deck, the glacis, the crew's box with its sloped sides
@@ -203,6 +204,7 @@ function armouredCar(open: boolean): Look {
   k.add('dark', new THREE.CircleGeometry(0.22, 10).rotateY(Math.PI).translate(0, 1.3, -2.945), 0x3b3f2c);
   // the turret's ring in the roof (the turret on it turns with the aim: TURRET)
   k.rod('dark', { x: RING.x, y: ROOF - 0.02, z: RING.z }, { x: RING.x, y: ROOF + 0.03, z: RING.z }, 0.72, 0.72, 14, TRIM);
+  if (!fine) atRest(k, 'armouredCar', TURRET);
   return k.build(ROLES);
 }
 
@@ -229,8 +231,8 @@ const TURRET: GunLook = {
 const TRACTOR_RIM = 0xd8b02a;
 /** the tractor (4.1 x 1.9 x 2.7 m): its bonnet and grille, big lugged rear wheels under their fenders, the seat under a
  * roof on four posts, the exhaust */
-function tractor(): Look {
-  const k = new Kit<Role>();
+function tractor(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open);
   const t = VEHICLES.tractor.build.wheels, RF = t[0].radius!, RR = t[2].radius!, ZF = t[0].z, ZR = t[2].z, X = t[0].x;
   // the frame and the engine under the bonnet
   k.box('dark', 0.8, 0.5, 3.7, 0, 0.9, -0.02, 0x2a2b2d, { bevel: 0.04 });
@@ -247,7 +249,8 @@ function tractor(): Look {
   k.box('dark', 0.46, 0.12, 0.46, 0, 1.49, -1.05, 0x1c1c1e, { bevel: 0.03 });
   k.box('dark', 0.43, 0.34, 0.1, 0, 1.68, -1.27, 0x1c1c1e, { rx: -0.15, bevel: 0.03 });
   k.rod('dark', { x: 0, y: 1.5, z: -0.15 }, { x: 0, y: 1.9, z: -0.5 }, 0.03, 0.03, 6, TRIM);
-  k.add('dark', new THREE.TorusGeometry(0.19, 0.022, 4, 12).rotateX(Math.PI / 2 - 0.85).translate(0, 1.92, -0.52), TRIM);
+  // (the wheel's rim is 4 cm thick, wide as it is: coarse, under a pixel)
+  if (fine) k.add('dark', new THREE.TorusGeometry(0.19, 0.022, 4, 12).rotateX(Math.PI / 2 - 0.85).translate(0, 1.92, -0.52), TRIM);
   k.box('dark', 1.3, 0.04, 1.3, 0, 1.18, -0.75, 0x55585c);
   // the cab's roof on its posts
   k.box('body', 1.62, 0.1, 1.3, 0, 2.67, -0.77, PAINT, { bevel: 0.03 });
@@ -270,8 +273,8 @@ function tractor(): Look {
 }
 
 /** the Ape (3.2 x 1.3 x 1.76 m): a three-wheeler, its cab round the one front wheel, a low load bed behind */
-function ape(open: boolean): Look {
-  const k = new Kit<Role>(), glass: Role = open ? 'pane' : 'dark';
+function ape(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), glass: Role = open ? 'pane' : 'dark';
   const BELT = 1.06, TOP = 1.6, FRONT = 1.38;
   shell(k, [[FRONT, 0.58], [1.5, 0.66], [1.53, 0.86], [FRONT, BELT], [0.09, BELT], [0.09, 0.58]], 1.01, { wheels: [], r: 0, arch: 1, sill: 0.58 }, 0.05);
   cabin(k, { belt: BELT, top: TOP, side: 0.5, lean: 0.06, roof: 0.15, glass, posts: [
@@ -302,8 +305,8 @@ function ape(open: boolean): Look {
 
 /** the motorbike (2.2 x 0.72 x 1.1 m): its wheels with their spokes, forks, the tank and seat, the engine and exhaust,
  * the headlamp and bars; its rider of the traffic's on it (gone when opened: a player rides it) */
-function moto(open: boolean): Look {
-  const k = new Kit<Role>(), R = 0.32;
+function moto(open: boolean, fine: boolean): Look {
+  const k = parts(fine, open), R = 0.32;
   const WHEEL_Z = [0.72, -0.72];
   for (const z of WHEEL_Z) {
     wheel(k, 1, 0, z, R, 0.13, { rim: SILVER, face: 0x26282b, spokes: 6 });
@@ -322,7 +325,7 @@ function moto(open: boolean): Look {
   k.rod('dark', { x: -0.14, y: 0.36, z: 0.15 }, { x: -0.18, y: 0.32, z: -0.3 }, 0.035, 0.035, 6, CHROME);
   k.rod('dark', { x: -0.18, y: 0.32, z: -0.3 }, { x: -0.18, y: 0.48, z: -0.88 }, 0.05, 0.06, 8, CHROME);
   // the tank, the seat, the tail, the front mudguard and the fairing round the headlamp
-  k.hull('body', superellipsoid({ x: 0, y: 0.76, z: 0.2 }, { x: 0.19, y: 0.14, z: 0.32 }, 2.5, { y: [0.66, 1] }, 6, 10), PAINT);
+  k.hull('body', superellipsoid({ x: 0, y: 0.76, z: 0.2 }, { x: 0.19, y: 0.14, z: 0.32 }, 2.5, { y: [0.66, 1] }, fine ? 6 : 3, fine ? 10 : 6), PAINT);
   k.box('dark', 0.28, 0.08, 0.66, 0, 0.78, -0.36, 0x1c1c1e, { bevel: 0.03 });
   k.hull('body', [-1, 1].flatMap((sx) => [{ x: sx * 0.12, y: 0.62, z: -0.5 }, { x: sx * 0.13, y: 0.74, z: -0.55 }, { x: sx * 0.07, y: 0.78, z: -0.95 },
     { x: sx * 0.06, y: 0.66, z: -0.92 }]), PAINT);
@@ -361,7 +364,30 @@ const FIRE_MONITOR: GunLook = {
   },
 };
 
+// Coarse, a gun is part of the look, straight along its mount's middle: the turning one (view/mount-guns.ts) is
+// drawn on the fine look alone.
+function atRest(k: Parts, type: VehicleId, look: GunLook) {
+  const root = new THREE.Group(), turn = new THREE.Group(), lift = new THREE.Group();
+  turn.position.set(look.pivot.x, look.pivot.y, look.pivot.z);
+  turn.rotation.y = mountOf(SEATS.car[type], { role: 'passenger', index: look.seat })?.yaw ?? 0;
+  lift.position.set(look.trunnion.x, look.trunnion.y, look.trunnion.z);
+  root.add(turn);
+  turn.add(lift);
+  const unit = new THREE.CylinderGeometry(1, 1, 1, k.sides(10)).rotateX(Math.PI / 2);
+  look.build(gunParts(), turn, lift, (parent, hex, r, x, y, z0, z1) => {
+    const mesh = new THREE.Mesh(unit, new THREE.MeshBasicMaterial({ color: hex }));
+    mesh.position.set(x, y, (z0 + z1) / 2);
+    mesh.scale.set(r, r, Math.abs(z1 - z0));
+    parent.add(mesh);
+    return mesh;
+  });
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    if (o instanceof THREE.Mesh) k.add('dark', o.geometry.clone().applyMatrix4(o.matrixWorld), (o.material as THREE.MeshBasicMaterial).color.getHex());
+  });
+}
+
 /** the cars' guns that turn with their gunners' aim (view/mount-guns.ts), by type */
 export const TRUCK_GUNS: Partial<Record<VehicleId, readonly GunLook[]>> = { armouredCar: [TURRET], fireEngine: [FIRE_MONITOR] };
 
-export const NEAR_TRUCKS: Partial<Record<VehicleId, (open: boolean) => Look>> = { van, camper, fireEngine, bus, armouredCar, tractor, ape, moto };
+export const NEAR_TRUCKS = { van, camper, fireEngine, bus, armouredCar, tractor, ape, moto };

@@ -6,9 +6,8 @@ import { modelHalf, VEHICLE_IDS, VEHICLES } from '../sim/vehicles';
 import { shipLook } from './boats';
 import { craftShow } from './crafts';
 import { typeMeshes, vehicleMats, type VehicleMats } from './meshes';
-import { NEAR_LOOKS } from './near-cars';
 
-// ?showroom: the vehicles with a finer look near the camera, each beside its far look, round the view's first target,
+// ?showroom: the vehicles' looks near the camera, each beside its far look, round the view's first target,
 // so that the two levels are judged side by side in the game's own light: each road vehicle's finer look closed, opened
 // (as one a player sits in) and its far look in a row facing +z, the types in rows of COLS from the target back (their
 // order in sim/vehicles.ts), the aircraft behind them; the boats and the river's ships behind those, or round a point
@@ -54,7 +53,7 @@ export class Showroom {
 
   constructor(at: THREE.Vector3, water: THREE.Vector3 | null) {
     const mats = vehicleMats(new THREE.MeshBasicMaterial({ color: 0xfff3dd }));
-    const types = VEHICLE_IDS.filter((id) => NEAR_LOOKS[id]);
+    const types = VEHICLE_IDS;
     let row = 0;
     for (let i = 0; i < types.length; i += COLS) {
       const ids = types.slice(i, i + COLS), depth = Math.max(...ids.map((id) => VEHICLES[id].len)) + GAP;
