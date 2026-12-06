@@ -31,6 +31,7 @@ import type { Kind, TrafficData } from './sim/types';
 import { unpackTraffic } from './sim/traffic-pack';
 import { TileStreamer } from './stream';
 import { checkBuild, CLIENT_FILES, dataUrl, HOST_FILES } from './core/data-contract';
+import { railsFrom, setRails } from './sim/rails';
 import type { Meta, View } from './core/meta';
 import type { FloodInfo, Place } from './types';
 import { dayOfYear } from './sun';
@@ -482,12 +483,16 @@ async function boot() {
   prepass.enabled = gfx.now.prepass;
   world = nav.world = streamer.world;
   nav.walk = streamer.walk;
-  if (qs.get('streets') !== '0') {
+  {
     const st = streamer, un = uniforms;
-    // (lines.json, the tracks and the pitches' lines: none in data from before them)
-    const lines = fetchJson<{ lines: number[][] }>(dataUrl(CLIENT_FILES.lines)).catch(() => ({ lines: [] }));
-    fetchJson<{ ways: number[][] }>(dataUrl(CLIENT_FILES.streets)).then(async (d) => { streets = new Streets(scene, d, st, model, un, await lines); })
-      .catch(() => { /* (data from before the drawn street network: none) */ });
+    // (lines.json, the tracks and the pitches' lines: none in data from before them; the drawn street network too.
+    // Their rails are read whether drawn or not: the page predicts the skateboard ridden on them as the host does)
+    const lines = fetchJson<{ lines: number[][] }>(dataUrl(HOST_FILES.lines)).catch(() => ({ lines: [] }));
+    fetchJson<{ ways: number[][] }>(dataUrl(HOST_FILES.streets)).catch(() => ({ ways: [] })).then(async (d) => {
+      const l = await lines;
+      setRails(meta, railsFrom(d, l));
+      if (qs.get('streets') !== '0' && d.ways.length) streets = new Streets(scene, d, st, model, un, l);
+    });
   }
   // the moving casters: street life (the cars and the motorbike driven are its own), and nav.actors' boat,
   // floatplane and jet (the FPV drone has no model)

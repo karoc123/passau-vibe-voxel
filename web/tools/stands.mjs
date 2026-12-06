@@ -81,7 +81,9 @@ const drawnAt = (view) => view.group.children.flatMap((m) => Array.from({ length
 const STAND_CRAFTS = ['helicopter', 'fireHelicopter', 'boat', 'fireBoat', 'hovercraft', 'floatplane', 'fighter', 'paraglider', 'wingsuit'];
 const GO = { helicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, fireHelicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, hovercraft: { turn: 0, drive: 1, lift: 0, side: 0 }, paraglider: { turn: 0, drive: 0, lift: 0, side: 0 },
   wingsuit: { turn: 0, drive: 1, lift: 0, side: 0 },
-  boat: { throttle: 1, steer: 0, drift: false }, fireBoat: { throttle: 1, steer: 0, drift: false }, floatplane: { turn: 0, pitch: 0, throttle: 1 }, fighter: { turn: 0, pitch: 0, throttle: 1 } };
+  boat: { throttle: 1, steer: 0, drift: false }, fireBoat: { throttle: 1, steer: 0, drift: false }, floatplane: { turn: 0, pitch: 0, throttle: 1 }, fighter: { turn: 0, pitch: 0, throttle: 1 }, skateboard: { turn: 0, drive: 1, lift: 0, side: 0 } };
+// (beside a quiet street's road: none on the synthetic map, which has no roads)
+const STREET_CRAFTS = ['skateboard'];
 
 {
   const G = 6, rough = (x) => x >= 768, river = (x, z) => !rough(x) && z >= 200 && z < 290, cliff = (x, z) => x >= 400 && x < 520 && z >= 300;
@@ -285,7 +287,7 @@ else {
   const stuck = landed.filter((s) => { const up = sweepUp(s); return up === 'loading' || up.hit; });
   check(landed.length > 0 && stuck.length === 0, `${landed.length} helicopters, hovercraft and paragliders stocked stand clear of the voxels (${stuck.map((s) => `${s.type} at ${s.spot.x}, ${s.spot.z}`).join('; ') || 'none stuck'})`);
   const moved = [];
-  for (const type of STAND_CRAFTS) {
+  for (const type of [...STAND_CRAFTS, ...STREET_CRAFTS]) {
     const s = stocked.filter((t) => t.type === type && sim.crafts.get(t.vehicle))
       .sort((a, b) => Math.hypot(a.spot.x - ober.x, a.spot.z - ober.y) - Math.hypot(b.spot.x - ober.x, b.spot.z - ober.y))[0];
     if (!s) { moved.push(`${type} none stocked`); continue; }

@@ -31,8 +31,8 @@ export interface CraftPackage<K extends CraftType = CraftType, L = unknown, C ex
   readonly aloft?: (core: C) => boolean;
   /** worn, not sat in (put on and taken off): a pack is left where it is taken off, flying on out of the air (the
    * jetpack); a suit in the air is stowed as the paraglider opens out of it over its wearer, flying on as they flew
-   * (the wingsuit). Absent: sat in */
-  readonly worn?: 'pack' | 'suit';
+   * (the wingsuit); a board is stood on, stepped on and off (the skateboard). Absent: sat in */
+  readonly worn?: 'pack' | 'suit' | 'board';
 }
 
 /** p as declared (its law and core inferred from it) */

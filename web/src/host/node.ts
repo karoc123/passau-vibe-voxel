@@ -57,12 +57,14 @@ export const nodePorts = (model: WorldModel): HostPorts => ({
   physicsLoader: async () => lifePhysics,
 });
 
-/** the world's data in <dir>: meta.json, traffic.json (unpacked), boats.json and stands.json (null if not there) */
+/** the world's data in <dir>: meta.json, traffic.json (unpacked), boats.json, stands.json, streets.json and lines.json
+ * (none if not there) */
 export function readHostData(dir: string): HostData {
   const maybe = <T>(p: string) => (fs().existsSync(at(dir, p)) ? json<T>(dir, p) : null);
   return {
     meta: json<Meta>(dir, HOST_FILES.meta), traffic: unpackTraffic(json<TrafficData>(dir, HOST_FILES.traffic)),
     boats: maybe<BoatData>(HOST_FILES.boats), stands: maybe<StandsFile>(HOST_FILES.stands),
+    rails: { streets: maybe<{ ways: number[][] }>(HOST_FILES.streets) ?? { ways: [] }, lines: maybe<{ lines: number[][] }>(HOST_FILES.lines) ?? { lines: [] } },
   };
 }
 

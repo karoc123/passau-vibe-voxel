@@ -4,21 +4,29 @@ import type { CraftMotionState, CraftStep } from '../contract/crafts';
 import type { CraftInput } from '../contract/inputs';
 import type { Sweep } from './sweep';
 import { HOOK, reelTo } from '../hook';
+import type { Rails } from '../rails';
 
 type HoverAircraft = 'helicopter' | 'fireHelicopter' | 'gunship' | 'airship';
-export type CraftKind = 'hovercraft' | HoverAircraft | 'paraglider' | 'jetpack' | 'wingsuit';
+export type CraftKind = 'hovercraft' | HoverAircraft | 'paraglider' | 'jetpack' | 'wingsuit' | 'skateboard';
 /** Whether the craft has powered steering and height control from a standstill. */
 export const hoverAircraft = (kind: CraftKind): kind is HoverAircraft => kind === 'helicopter' || kind === 'fireHelicopter' || kind === 'gunship' ||
   kind === 'airship';
 /** whether its pilot works its height (Space/Shift, the right stick up and down): a thumb on each stick, none left
  * for the camera's */
-export const liftControl = (kind: CraftKind) => hoverAircraft(kind) || kind === 'jetpack';
+export const liftControl = (kind: CraftKind) => hoverAircraft(kind) || kind === 'jetpack' || kind === 'skateboard';
 // (its input, CraftInput: contract/inputs.ts)
 export interface CraftMotionWorld {
   /** the ground's top (or the water's) at x, z; under: or that of the highest solid thing ending at or below it */
   surface(x: number, z: number, under?: number): { height: number; water: boolean } | null;
   sweep(p: Vec3, d: Vec3, fromHeading: number, toHeading: number): Sweep;
   landing(p: Vec3): Sweep;
+  /** the board's: what it rolls on at x, z, the highest surface at or below y; null: not loaded */
+  ride?(x: number, z: number, y: number): number | null;
+  /** the board's: the rails it grinds (null: none known) */
+  readonly rails?: Rails | null;
+  /** the board's: the top of a rail standing h over the ground at x, z; NaN: something stands there (no rail is
+   * drawn), null: not loaded */
+  railTop?(x: number, z: number, h: number): number | null;
 }
 // (what a step did, CraftStep: contract/crafts.ts)
 
@@ -34,6 +42,8 @@ export const HOVER_HEIGHT = 2.0;
 export const GLIDER_HEIGHT = 0.48;
 /** the jetpack's and the wingsuit's: the motion's point over its wearer's soles (the middle of a figure, sim/figure.ts) */
 export const JET_HEIGHT = 0.7;
+/** the skateboard's: the motion's point over the wheels' contact (its rider's middle, standing on the deck) */
+export const SKATE_HEIGHT = 0.8;
 export const AIRSHIP_SIZE = frozen({
   gondolaHalfWidth: 1.24, gondolaHalfLength: 2.75, gondolaBottom: -1.05, gondolaTop: 1.12,
   envelopeCenter: 4.65, envelopeRadius: 3.10, envelopeHalfLength: 8.00,
@@ -50,6 +60,15 @@ const JET_LIT = 0.1;
 // ends in a fall that gathers speed again, never a loop
 const STALL = 0.45, STALL_SPAN = 0.4;
 const G = 9.81;
+// the board: what it rolls up onto without a jump (a cap's step; a voxel of 1 m is a wall), what it follows down without
+// leaving the ground (a slope's step at speed), the probes' foot over the wheels (a wall lower than that is seen by
+// the surface ahead), and how far ahead of its middle it looks for one
+const SKATE_STEP = 0.45, SKATE_SNAP = 0.3, SKATE_KNEE = 1.05, SKATE_NOSE = 0.3;
+// a rail it lands on: within this across its line, its top this far over the feet and under them a step before, the
+// speed along it at least, the board within this of its line for a grind (rad) or of across it for a slide
+const RAIL_REACH = 0.45, RAIL_OVER = 0.3, RAIL_UNDER = 0.12, RAIL_SPEED = 1.5, GRIND_ANGLE = 0.6, SLIDE_ANGLE = 1.3;
+// on a rail: off it slower than this; a jump off it sideways at this with the turn held
+const RAIL_STALL = 0.8, RAIL_HOP = 2.2;
 
 // Arcade laws, not simulators: each craft has momentum, and what it does when the controls are let go is the calm
 // thing (the helicopter hovers, the hovercraft glides on, the glider flies straight). The numbers are each craft's
@@ -99,7 +118,16 @@ export interface WingsuitLaw {
    * diving, from `pullFrom` m/s */
   readonly pull: number; readonly path: number; readonly pullFrom: number;
 }
-interface Laws { helicopter: HoverLaw; fireHelicopter: HoverLaw; gunship: HoverLaw; airship: HoverLaw; hovercraft: HovercraftLaw; paraglider: GliderLaw; jetpack: JetpackLaw; wingsuit: WingsuitLaw }
+/** the skateboard's: push m/s² from a standstill, less towards pushTop m/s (none past it); brake m/s², back m/s
+ * rolled backwards; roll m/s² it loses rolling, drag /m of the speed's square, top m/s it never passes (downhill);
+ * carve rad/s turning at a standstill, less with the speed, carveResponse /s; spin rad/s turned in the air; ollie m/s
+ * up, gravity m/s²; grind and slide m/s² lost on a rail along it and with the board across */
+export interface SkateLaw {
+  readonly push: number; readonly pushTop: number; readonly brake: number; readonly back: number; readonly roll: number;
+  readonly drag: number; readonly top: number; readonly carve: number; readonly carveResponse: number; readonly spin: number;
+  readonly ollie: number; readonly gravity: number; readonly grind: number; readonly slide: number;
+}
+interface Laws { helicopter: HoverLaw; fireHelicopter: HoverLaw; gunship: HoverLaw; airship: HoverLaw; hovercraft: HovercraftLaw; paraglider: GliderLaw; jetpack: JetpackLaw; wingsuit: WingsuitLaw; skateboard: SkateLaw }
 /** one kind's numbers */
 export type SpecialLaw<K extends CraftKind = CraftKind> = Laws[K];
 
@@ -118,6 +146,8 @@ export class CraftMotion {
   pitch = 0; // drawn: + the nose up
   grounded = false; // a helicopter on its skids
   throttle = 0; // drawn: the hovercraft's fans, the jetpack's flame, the thrust asked (0..1, either way) eased
+  trick = 0; // the skateboard's (contract/crafts.ts CraftMotionState)
+  armed = false; // the skateboard's: its jump let go since it last popped
   private readonly delta = vec3();
   private readonly raised = vec3();
 
@@ -128,21 +158,21 @@ export class CraftMotion {
 
   /** its state on the wire (contract/crafts.ts); not: delta, raised (the steps') */
   save(): CraftMotionState {
-    const { heading, yaw, bank, pitch, grounded, throttle } = this;
-    return { p: { ...this.p }, velocity: { ...this.velocity }, heading, yaw, bank, pitch, grounded, throttle };
+    const { heading, yaw, bank, pitch, grounded, throttle, trick, armed } = this;
+    return { p: { ...this.p }, velocity: { ...this.velocity }, heading, yaw, bank, pitch, grounded, throttle, trick, armed };
   }
 
   restore(s: CraftMotionState) {
     copy(this.p, s.p); copy(this.velocity, s.velocity);
     this.heading = s.heading; this.yaw = s.yaw; this.bank = s.bank; this.pitch = s.pitch; this.grounded = s.grounded;
-    this.throttle = s.throttle;
+    this.throttle = s.throttle; this.trick = s.trick; this.armed = s.armed;
   }
 
   reset(p: Vec3, heading: number, speed = 0) {
     set(this.p, p.x, p.y, p.z);
     this.heading = heading;
-    this.yaw = this.bank = this.pitch = this.throttle = 0;
-    this.grounded = false;
+    this.yaw = this.bank = this.pitch = this.throttle = this.trick = 0;
+    this.grounded = this.armed = false;
     set(this.velocity, Math.sin(heading) * speed, 0, Math.cos(heading) * speed);
   }
 
@@ -152,6 +182,7 @@ export class CraftMotion {
     if (this.kind === 'hovercraft') return this.hovercraft(input, dt, world);
     if (this.kind === 'jetpack') return this.jetpack(input, dt, world, flown);
     if (this.kind === 'wingsuit') return this.wingsuit(input, dt, world, flown);
+    if (this.kind === 'skateboard') return this.skateboard(input, dt, world, flown);
     return this.paraglider(input, dt, world);
   }
 
@@ -377,6 +408,128 @@ export class CraftMotion {
     return met;
   }
 
+  // Ridden: pushed on (W), braked (S), carved (A/D); a press of the jump pops an ollie, the jump's other way held
+  // rolling a manual (the nose up, no speed lost to the wheels). Landed on a rail from above it grinds along it (the
+  // board along) or slides (across) until the rail ends, it stalls or it jumps off. It rolls on the surface as drawn
+  // and over steps no higher than a cap's; a voxel's is a wall unless it is jumped. Left alone it rolls to a stop.
+  private skateboard(input: CraftInput, dt: number, world: CraftMotionWorld, flown: boolean): CraftStep {
+    const S = this.cfg as SkateLaw;
+    // (a press pops once: held, it does not pop again on landing)
+    const pressed = flown && input.lift > 0.5, pop = pressed && this.armed;
+    if (pressed) this.armed = false;
+    else if (input.lift < 0.3) this.armed = true;
+    if (this.trick === 1 || this.trick === 2) return this.grind(S, input, dt, world, pop);
+    if (this.grounded && !pop) return this.roll(S, input, dt, world, flown);
+    if (this.grounded) this.popUp(S);
+    return this.air(S, input, dt, world);
+  }
+
+  private popUp(S: SkateLaw) {
+    this.velocity.y = S.ollie;
+    this.grounded = false;
+    this.trick = 0;
+    this.pitch = 0.25;
+  }
+
+  private feet() { return this.p.y - SKATE_HEIGHT; }
+
+  // the water under it reached: in it (its rider swims)
+  private wet(world: CraftMotionWorld): CraftStep | null {
+    const under = world.surface(this.p.x, this.p.z);
+    if (!under) return 'loading';
+    return under.water && this.feet() <= under.height + 0.05 ? 'splash' : null;
+  }
+
+  private roll(S: SkateLaw, input: CraftInput, dt: number, world: CraftMotionWorld, flown: boolean): CraftStep {
+    const v = this.velocity, p = this.p, ride = world.ride!;
+    if (this.turn(flown ? input.turn * S.carve / (1 + this.speed / 8) : 0, S.carveResponse, dt, world) === 'loading') return 'loading';
+    const s = Math.sin(this.heading), c = Math.cos(this.heading), feet = this.feet();
+    // the wheels hold: the speed goes where the board points
+    let vf = v.x * s + v.z * c;
+    const ahead = ride(p.x + s * 0.5, p.z + c * 0.5, feet + SKATE_STEP), behind = ride(p.x - s * 0.5, p.z - c * 0.5, feet + SKATE_STEP);
+    if (ahead === null || behind === null) return 'loading';
+    const manual = flown && input.lift < -0.5 && vf > 1;
+    this.trick = manual ? 3 : 0;
+    let a = -G * Math.max(-0.6, Math.min(0.6, ahead - behind)), push = 0;
+    if (flown && input.drive > 0 && !manual) a += (push = input.drive) * S.push * Math.max(0, 1 - vf / S.pushTop);
+    if (flown && input.drive < 0 && vf > 0.2) a += input.drive * S.brake;
+    // (the wheels' and the air's loss: none in a manual, so one held is a way to carry the speed)
+    const loss = (manual ? 0 : S.roll) + S.drag * vf * vf;
+    const was = vf;
+    vf += (a - Math.sign(vf) * loss) * dt;
+    if (flown && input.drive < 0 && vf <= 0.2) vf = follow(vf, input.drive * S.back, 3, dt);
+    else if (was !== 0 && Math.sign(vf) !== Math.sign(was) && Math.abs(a) <= loss) vf = 0; // stopped by the wheels
+    else if (was === 0 && Math.abs(a) <= S.roll) vf = 0;
+    vf = Math.max(-S.top, Math.min(S.top, vf));
+    set(v, vf * s, 0, vf * c);
+    const x0 = p.x, z0 = p.z;
+    const met = this.slide(world, dt);
+    if (met === 'loading') return met;
+    const low = this.low(world, x0, z0, feet);
+    if (low === 'loading') return low;
+    const blocked = met.length > 0 || low;
+    const g = ride(p.x, p.z, feet + SKATE_STEP);
+    if (g === null) return 'loading';
+    if (g >= feet - SKATE_SNAP) p.y = g + SKATE_HEIGHT;
+    else { this.grounded = false; this.trick = 0; }
+    const wet = this.wet(world);
+    if (wet) return wet;
+    this.throttle = follow(this.throttle, push, 6, dt);
+    this.pitch = follow(this.pitch, manual ? 0.3 : 0, 8, dt);
+    this.bank = follow(this.bank, 0.3 * (flown ? input.turn : 0) * Math.min(1, this.speed / 5), 6, dt);
+    return blocked ? 'blocked' : 'moving';
+  }
+
+  private air(S: SkateLaw, input: CraftInput, dt: number, world: CraftMotionWorld): CraftStep {
+    const v = this.velocity, p = this.p, ride = world.ride!;
+    if (this.turn(input.turn * S.spin, S.carveResponse, dt, world) === 'loading') return 'loading';
+    const before = this.feet();
+    v.y = Math.max(-55, v.y - S.gravity * dt);
+    const x0 = p.x, z0 = p.z;
+    const met = this.slide(world, dt);
+    if (met === 'loading') return met;
+    const feet = this.feet();
+    const low = this.low(world, x0, z0, Math.max(before, feet));
+    if (low === 'loading') return low;
+    const rail = v.y <= 0 ? this.railUnder(world, before, feet) : null;
+    if (rail === 'loading') return rail;
+    if (rail) return 'moving';
+    const g = ride(p.x, p.z, Math.max(before, feet) + SKATE_STEP);
+    if (g === null) return 'loading';
+    if (feet <= g) {
+      p.y = g + SKATE_HEIGHT;
+      v.y = 0;
+      this.grounded = true;
+      // landed: the speed along the board kept (landed across it, lost); landed backwards, the rider turns about
+      let vf = v.x * Math.sin(this.heading) + v.z * Math.cos(this.heading);
+      if (vf < 0) { this.heading += Math.PI; vf = -vf; }
+      set(v, vf * Math.sin(this.heading), 0, vf * Math.cos(this.heading));
+      this.yaw = 0;
+    }
+    const wet = this.wet(world);
+    if (wet) return wet;
+    this.throttle = follow(this.throttle, 0, 6, dt);
+    this.pitch = follow(this.pitch, 0, 4, dt);
+    this.bank = follow(this.bank, 0, 4, dt);
+    return low || met.some((a) => Math.abs(a) !== 2) ? 'blocked' : 'moving';
+  }
+
+  // Moved from x0, z0: a step ahead too high to roll up and lower than the probes' foot (they start a metre over the
+  // wheels, so a capped top never catches the board) stops it along the axis it met it in. true: it did
+  private low(world: CraftMotionWorld, x0: number, z0: number, feet: number): boolean | 'loading' {
+    const p = this.p, v = this.velocity;
+    let met = false;
+    for (const k of ['x', 'z'] as const) {
+      const d = p[k] - (k === 'x' ? x0 : z0);
+      if (!d) continue;
+      const nx = k === 'x' ? p.x + Math.sign(d) * SKATE_NOSE : p.x, nz = k === 'z' ? p.z + Math.sign(d) * SKATE_NOSE : p.z;
+      const t = world.ride!(nx, nz, feet + SKATE_KNEE);
+      if (t === null) return 'loading';
+      if (t > feet + SKATE_STEP) { p[k] = k === 'x' ? x0 : z0; v[k] = 0; met = true; }
+    }
+    return met;
+  }
+
   // Worn as the jetpack is, with no thrust: on its feet it walks, and Space jumps (a step off an edge with a run-up);
   // in the air its wings carry it at a lift and a drag that grow with the square of the speed, so a fall turns into
   // speed ahead and the speed into a glide, flying where it points (the speed across turned with the heading, as the
@@ -434,5 +587,120 @@ export class CraftMotion {
     this.pitch = follow(this.pitch, flying ? -Math.PI / 2 + Math.max(-0.6, Math.min(0.6, way + 0.25)) : 0, 6, dt);
     this.bank = follow(this.bank, flying ? 0.6 * input.turn : 0, 4, dt);
     return met.some((a) => Math.abs(a) !== 2) ? 'blocked' : 'moving';
+  }
+
+  // the nearest rail under the board coming down onto it, taken: on it, along it (null: none near, or the world
+  // knows no rails)
+  private railUnder(world: CraftMotionWorld, before: number, feet: number): boolean | 'loading' | null {
+    const rails = world.rails, p = this.p, v = this.velocity;
+    if (!rails || !world.railTop) return null;
+    const hs = Math.sin(this.heading), hc = Math.cos(this.heading);
+    let best = -1, bestD = RAIL_REACH, bt = 0, btop = 0;
+    for (const i of rails.near(p.x, p.z, RAIL_REACH)) {
+      const q = 5 * i, x0 = rails.seg[q], z0 = rails.seg[q + 1], dx = rails.seg[q + 2] - x0, dz = rails.seg[q + 3] - z0, l2 = dx * dx + dz * dz;
+      // (past its ends it is not under the board: off the end of a rail it would be caught again at once)
+      const t = ((p.x - x0) * dx + (p.z - z0) * dz) / l2, d = Math.hypot(x0 + dx * t - p.x, z0 + dz * t - p.z);
+      if (t < 0 || t > 1 || d >= bestD) continue;
+      const l = Math.sqrt(l2);
+      if (Math.abs(v.x * dx + v.z * dz) / l < RAIL_SPEED) continue;
+      if (Math.acos(Math.min(1, Math.abs(hs * dx + hc * dz) / l)) > SLIDE_ANGLE) continue;
+      const top = world.railTop(x0 + dx * t, z0 + dz * t, rails.seg[q + 4]);
+      if (top === null) return 'loading';
+      if (!(feet <= top + RAIL_OVER && before >= top - RAIL_UNDER)) continue;
+      best = i; bestD = d; bt = t; btop = top;
+    }
+    if (best < 0) return null;
+    const q = 5 * best, x0 = rails.seg[q], z0 = rails.seg[q + 1], dx = rails.seg[q + 2] - x0, dz = rails.seg[q + 3] - z0, l = Math.hypot(dx, dz);
+    const along = (v.x * dx + v.z * dz) / l, ux = dx / l * Math.sign(along), uz = dz / l * Math.sign(along);
+    set(this.p, x0 + dx * bt, btop + SKATE_HEIGHT, z0 + dz * bt);
+    set(v, ux * Math.abs(along), 0, uz * Math.abs(along));
+    this.trick = Math.acos(Math.min(1, Math.abs(hs * ux + hc * uz))) <= GRIND_ANGLE ? 1 : 2;
+    this.board(ux, uz);
+    this.grounded = true;
+    this.yaw = 0;
+    return true;
+  }
+
+  // the board on a rail going ux, uz: along it grinding, across it sliding (the side it came across from kept)
+  private board(ux: number, uz: number) {
+    const along = Math.atan2(ux, uz);
+    if (this.trick === 1) { this.heading = along; return; }
+    const off = Math.atan2(Math.sin(this.heading - along), Math.cos(this.heading - along));
+    this.heading = along + (off >= 0 ? Math.PI / 2 : -Math.PI / 2);
+  }
+
+  // on a rail: along it, on into the next where it goes on, losing the grind's or the slide's and gaining or losing
+  // the slope's; off it at its end, stalled, at a wall or where something stands on it, or jumped off
+  private grind(S: SkateLaw, input: CraftInput, dt: number, world: CraftMotionWorld, pop: boolean): CraftStep {
+    const rails = world.rails, v = this.velocity, p = this.p;
+    if (!rails || !world.railTop) return this.leave(0);
+    let seg = -1, bestD = 0.2;
+    for (const i of rails.near(p.x, p.z, 0.25)) {
+      const q = 5 * i, x0 = rails.seg[q], z0 = rails.seg[q + 1], dx = rails.seg[q + 2] - x0, dz = rails.seg[q + 3] - z0, l2 = dx * dx + dz * dz;
+      const t = Math.max(0, Math.min(1, ((p.x - x0) * dx + (p.z - z0) * dz) / l2)), d = Math.hypot(x0 + dx * t - p.x, z0 + dz * t - p.z);
+      if (d < bestD && Math.abs(v.x * dx + v.z * dz) / Math.sqrt(l2) > 0.9 * this.speed) { seg = i; bestD = d; }
+    }
+    if (seg < 0) return this.leave(0);
+    let speed = this.speed;
+    const ux = v.x / (speed || 1), uz = v.z / (speed || 1);
+    if (pop) {
+      // jumped off: up, and to the side the turn is held to (right of the way it goes: -uz, ux)
+      const side = RAIL_HOP * input.turn;
+      this.heading = Math.atan2(ux, uz);
+      set(v, v.x - uz * side, S.ollie, v.z + ux * side);
+      this.trick = 0;
+      this.grounded = false;
+      this.pitch = 0.25;
+      return 'moving';
+    }
+    let q = 5 * seg;
+    let x0 = rails.seg[q], z0 = rails.seg[q + 1], dx = rails.seg[q + 2] - x0, dz = rails.seg[q + 3] - z0, l = Math.hypot(dx, dz);
+    const dir = Math.sign(v.x * dx + v.z * dz) || 1;
+    let t = Math.max(0, Math.min(1, ((p.x - x0) * dx + (p.z - z0) * dz) / (l * l)));
+    // the slope along the way it goes: the rail's top half a metre either side
+    const h = rails.seg[q + 4];
+    const fore = world.railTop(p.x + ux * 0.5, p.z + uz * 0.5, h), aft = world.railTop(p.x - ux * 0.5, p.z - uz * 0.5, h);
+    if (fore === null || aft === null) return 'loading';
+    const slope = Number.isFinite(fore) && Number.isFinite(aft) ? Math.max(-0.6, Math.min(0.6, fore - aft)) : 0;
+    speed = Math.min(S.top, speed + (-G * slope - (this.trick === 2 ? S.slide : S.grind)) * dt);
+    if (speed < RAIL_STALL) return this.leave(speed, ux, uz);
+    // along it, on into the next segment past its end
+    let go = speed * dt;
+    for (let n = 0; n < 4 && go > 0; n++) {
+      const left = (dir > 0 ? 1 - t : t) * l;
+      if (go <= left) { t += dir * go / l; go = 0; break; }
+      go -= left;
+      const next = rails.link[2 * seg + (dir > 0 ? 1 : 0)];
+      t = dir > 0 ? 1 : 0;
+      if (next < 0) break;
+      seg = next; q = 5 * seg;
+      x0 = rails.seg[q]; z0 = rails.seg[q + 1]; dx = rails.seg[q + 2] - x0; dz = rails.seg[q + 3] - z0; l = Math.hypot(dx, dz);
+      // (linked end to start: the next goes on the same way)
+      t = dir > 0 ? 0 : 1;
+    }
+    const nx = x0 + dx * t, nz = z0 + dz * t, nux = dx / l * dir, nuz = dz / l * dir;
+    // the way there through the probes (a wall, a post across it)
+    set(v, (nx - p.x) / dt, 0, (nz - p.z) / dt);
+    const met = this.slide(world, dt);
+    if (met === 'loading') return met;
+    set(v, nux * speed, 0, nuz * speed);
+    if (met.length || go > 0) return this.leave(speed, nux, nuz);
+    const top = world.railTop(p.x, p.z, rails.seg[q + 4]);
+    if (top === null) return 'loading';
+    if (!Number.isFinite(top)) return this.leave(speed, nux, nuz);
+    p.y = top + SKATE_HEIGHT;
+    this.board(nux, nuz);
+    this.throttle = follow(this.throttle, 0, 6, dt);
+    this.pitch = follow(this.pitch, 0, 6, dt);
+    this.bank = follow(this.bank, 0.08 * input.turn, 6, dt);
+    return 'moving';
+  }
+
+  // off the rail, on in the air the way it went (a little up: the trucks leave it)
+  private leave(speed: number, ux = 0, uz = 0): CraftStep {
+    if (ux || uz) { this.heading = Math.atan2(ux, uz); set(this.velocity, ux * speed, 0.5, uz * speed); }
+    this.trick = 0;
+    this.grounded = false;
+    return 'moving';
   }
 }

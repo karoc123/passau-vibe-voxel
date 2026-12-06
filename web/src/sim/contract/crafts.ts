@@ -61,6 +61,9 @@ export interface CraftMotionState {
   heading: number; yaw: number; bank: number; pitch: number;
   grounded: boolean;
   throttle: number;
+  /** the skateboard's trick under way (0: none, 1: a grind along a rail, 2: a slide with the board across it, 3: a
+   * manual) and whether a new press of its jump pops it (let go since the last); the others' 0, false */
+  trick: number; armed: boolean;
 }
 /** their core (sim/craft/special-core.ts): the motion, what its last step did, as drawn at the world tick's start */
 export interface SpecialCoreState extends PowerState {
