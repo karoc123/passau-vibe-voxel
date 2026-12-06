@@ -36,9 +36,8 @@ function strike(kmh) {
 function draw(d, e) {
   const traffic = d.traffic;
   traffic.ground = { surface: () => GROUND, support: () => GROUND };
-  // (the sim has no other players and no far traffic; the mirror lists them, draws it)
+  // (the sim has no other players; the mirror lists them)
   traffic.avatars ??= [];
-  traffic.farCars ??= () => {};
   let tick = 0;
   const client = { get tick() { return tick; }, get time() { return { tick }; }, traffic, hooks: () => [], eventsSince: (t) => (t < e.tick && tick >= e.tick ? [e] : []), avatars: () => [], drivers: () => [], passengers: () => [], crafts: () => [], craftOf: () => null, player: null };
   // (the torso's instances: the people walking first, none here, so the person knocked down is the first)

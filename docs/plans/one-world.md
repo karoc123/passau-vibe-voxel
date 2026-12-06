@@ -234,6 +234,24 @@ What the architecture changes:
    draws what it is sent. Done when: the movers check is green; in a two-page session both pages show the same car
    ids on a street 1 km from both; the camera ring and `farCars` are gone; `load` and `drive-bytes` stay under their
    limits.
+   *Built (2026-12-06):* a leg is a whole car kept in its road's lane lists beside the agents, so promoting and
+   demoting moves it between two lists and keeps everything else. The roster is filled once from the hour's flow; then
+   births keep the hour's count (1500 m from every player where possible) and deaths happen at a road's end out of
+   sight. The overload's car share scales that count, so thinning takes cars out of the whole city. Legs keep their
+   gap and stop at what an edit left in their lane. Their next road comes from the seeded random numbers, so a host
+   replays alike. Demotion waits while a car turns, passes or has a body. A leg over a gap falls along its heading
+   and lands on the first solid under it, stopping at a hole's far wall. The host sends every car within 1500 m to
+   every player, as exact as a pixel at its distance: its slack lets the worst stray, along and across, stay within one
+   pixel, and a far car is not resent for its brake lights alone. The page draws only what it is sent; a far road's
+   cars are drawn only in view (the camera ring, `farCars` and the page's flow are gone).
+   Numbers: movers is a new check that replaces `flow`, with 7 checks. It compares 29 091 cars against the host,
+   worst at 37% of the allowance; 78 cars were promoted and 80 demoted; two pages 1071 m apart hold the same ids on
+   the 6 streets about 1 km from both. drive-bytes: 10.4 kB/s mean, 18.4 kB/s worst second (limits 20 and 50).
+   load: 13.1 kB/s mean, 17.9 kB/s peak per player, tick p95 27.9 ms (budget 33).
+   Gates changed: `flow` is gone, its train half in movers (step 8 folds it); `overload` thins the roster's count;
+   `fly-stream` names the road cull. The roster's random draws change the scenes the gates replay. In `life-edit`
+   that exposed a car with a body passing a wreck 0.15 m off and grazing it, so a car out of the traffic is now
+   passed with 0.3 m more room.
 7. **Trains.** The timetable writes legs on the host, cut at a break; the page evaluates legs with the code it has.
    Done when: on the synthetic world a train meets a blown span, alike on the host and two pages, in the movers
    check; no coach's middle is inside a solid voxel in an hour of timetable.

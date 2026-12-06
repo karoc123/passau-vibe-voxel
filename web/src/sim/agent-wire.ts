@@ -51,6 +51,12 @@ export const DRIFT = 0.1;
 export const URGENT = 0.25;
 // the speed's error counts over the ticks until the next sample can go
 const AHEAD = AGENT_TICKS * STEP;
+/** a pixel's size (m) a metre off, on a 1080 px high screen at 74° (ADR 0042's one-pixel rule) */
+export const PIXEL = 2 * Math.tan(37 * Math.PI / 180) / 1080;
+/** by how much a car d m from the player may stray further than DRIFT and URGENT allow (1: no more): as far as keeps
+ * its worst stray (URGENT's along the road and DRIFT's across it) within a pixel there, as nothing on screen tells
+ * that apart */
+export const carSlack = (d: number) => Math.max(1, d * PIXEL / (URGENT + DRIFT));
 
 /** a car's or person's way position at tick, reckoned from its sample (s at tick at, at v; dir: a person's along their
  * way; wait: standing) */
@@ -64,10 +70,10 @@ interface CarSent {
 interface PersonSent { gen: number; s: number; tick: number; e: number; dir: number; wait: boolean; v: number; lat: number; col: string }
 
 // whether a sample (s, v) is due at tick against the last one sent (h): it drifts past URGENT by the next tick, or past
-// DRIFT by the next chance on a tick that is one
-const drifts = (h: { s: number; v: number; tick: number }, s: number, v: number, tick: number) => {
+// DRIFT by the next chance on a tick that is one (both times k for one further off: carSlack)
+const drifts = (h: { s: number; v: number; tick: number }, s: number, v: number, tick: number, k = 1) => {
   const now = Math.abs(reckon(h.s, h.v, h.tick, tick) - s), dv = Math.abs(v - h.v);
-  return now + dv * STEP > URGENT || (tick % AGENT_TICKS === 0 && now + dv * AHEAD > DRIFT);
+  return now + dv * STEP > URGENT * k || (tick % AGENT_TICKS === 0 && now + dv * AHEAD > DRIFT * k);
 };
 
 /** how far (m; a quaternion's part, rad) a body's pose may move between two ticks and still be at rest, and stray from
@@ -267,16 +273,20 @@ export class AgentWire {
     return w;
   }
 
-  car(c: CarState, tick: number): CarWire | null {
+  /** car c at tick as the client is sent it (null: its copy holds); k: its slack (carSlack). One with slack is not sent
+   * for its brake lights alone (under a pixel) nor for a sideways move within DRIFT * k */
+  car(c: CarState, tick: number, k = 1): CarWire | null {
     const s = round(c.s, CM), v = round(c.v, CM), off = round(c.off, CM), prevOff = round(c.prevOff, CM), prev2Off = round(c.prev2Off ?? 0, CM);
-    const len = round(c.len, CM), prev2 = c.prev2 ?? -1, next2 = c.next2 ?? -1, h = this.cars.get(c.id), move = `${c.shift ?? ''}/${c.turn ?? ''}`;
+    // (no string made for the most of them, neither shifting nor turning: thousands of cars a tick)
+    const len = round(c.len, CM), prev2 = c.prev2 ?? -1, next2 = c.next2 ?? -1, h = this.cars.get(c.id), move = c.shift || c.turn ? `${c.shift ?? ''}/${c.turn ?? ''}` : '/';
     const known = h && h.len === len && h.bus === c.bus && h.vt === c.vt && h.col === c.col;
     const way = known && h.e === c.e && h.lane === c.lane && h.prev === c.prev && h.prevOff === prevOff && h.prev2 === prev2
       && h.prev2Off === prev2Off && h.next === c.next && h.next2 === next2 && h.move === move;
     const base: CarWire = [c.id, s, v, c.brake];
     if (h && known && way) {
       h.gen = this.gen;
-      if (!drifts(h, s, v, tick) && (tick % AGENT_TICKS !== 0 || (h.brake === c.brake && h.off === off))) return null;
+      const still = k > 1 ? Math.abs(h.off - off) <= DRIFT * k : h.brake === c.brake && h.off === off;
+      if (!drifts(h, s, v, tick, k) && (tick % AGENT_TICKS !== 0 || still)) return null;
       h.s = s; h.v = v; h.brake = c.brake; h.tick = tick;
       if (h.off === off) return base;
       h.off = off;
