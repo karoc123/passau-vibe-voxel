@@ -3,7 +3,8 @@ import { FLARE_BURN, FLARE_SECONDS } from '../../../sim/weapons/flare/flare';
 import { setCount } from '../../meshes';
 import { ProjectileView } from '../projectile-view';
 import { Sparks } from '../sparks';
-import { boxModel, type WeaponView } from '../weapon-view';
+import type { WeaponView } from '../weapon-view';
+import { FLARE_MUZZLE, flarePistolModel } from './flare-model';
 
 // A flare is seen from afar by its glow, its embers and its smoke: a cartridge tumbling on its arc with a trail, then a
 // beacon where it came down, flickering, throwing embers up, a red-tinted plume rising off it, fading out at its end.
@@ -56,7 +57,7 @@ export function flareView(): WeaponView {
   const r = (k: number) => (Math.random() - 0.5) * k;
 
   return {
-    id: 'flare', group, recoil: 0.6, model: pistolModel, fire: { muzzle: [0, 0.034, 0.234], flash: 'flare' },
+    id: 'flare', group, recoil: 0.6, model: flarePistolModel, fire: { muzzle: FLARE_MUZZLE, flash: 'flare' },
     event(e) {
       if (e.kind === 'launch') {
         // (a slot taken again: flying from the start)
@@ -186,22 +187,3 @@ class Smoke {
     this.mesh.visible = n > 0;
   }
 }
-
-// a break-action flare pistol: a dark grip, trigger guard and frame, a short fat barrel with a signal-orange muzzle
-// band, hammer and sight
-const pistolModel = () => boxModel([
-  [0x232529, [0, -0.068, -0.025], [0.036, 0.115, 0.052]],
-  [0x1a1c20, [0, -0.128, -0.03], [0.04, 0.014, 0.058]],
-  [0x2c2f35, [0, 0.005, 0.035], [0.044, 0.036, 0.13]],
-  [0x232529, [0, -0.038, 0.032], [0.016, 0.01, 0.052]],
-  [0x232529, [0, -0.024, 0.056], [0.016, 0.034, 0.01]],
-  [0x8a8d94, [0, -0.02, 0.024], [0.01, 0.024, 0.012]],
-  [0x3a3d45, [0, 0.008, 0.095], [0.052, 0.026, 0.028]],
-  [0xd94218, [0, 0.034, 0.115], [0.058, 0.062, 0.19]],
-  [0xff6b2b, [0, 0.034, 0.215], [0.072, 0.074, 0.032]],
-  [0x141518, [0, 0.034, 0.232], [0.034, 0.034, 0.004]],
-  [0x3a3d45, [0, 0.038, -0.032], [0.018, 0.032, 0.022]],
-  [0xff6b2b, [0, 0.056, -0.04], [0.016, 0.012, 0.02]],
-  [0x232529, [0, 0.069, 0.028], [0.028, 0.012, 0.016]],
-  [0xff6b2b, [0, 0.073, 0.205], [0.014, 0.016, 0.022]],
-]);

@@ -4,24 +4,10 @@ import { CHARGE_SECONDS } from '../../../sim/weapons/charge/charge';
 import { Blasts } from '../blast-view';
 import { ProjectileView } from '../projectile-view';
 import { Throws } from '../throw-view';
-import { boxModel, type PoseOf, type WeaponEvent, type WeaponView } from '../weapon-view';
+import { chargeModel, remoteModel } from './charge-model';
+import { type PoseOf, type WeaponEvent, type WeaponView } from '../weapon-view';
 
 const SET = 8, BLASTS = 4, BLINK_HZ = 2;
-
-// a block of explosive in olive wrap, taped, a detonator with a red lamp
-const chargeModel = () => boxModel([
-  [0x5d6440, [0, 0, 0.06], [0.16, 0.1, 0.22]],
-  [0x2b2d33, [0, 0, 0.02], [0.17, 0.105, 0.025]],
-  [0x2b2d33, [0, 0, 0.12], [0.17, 0.105, 0.025]],
-  [0x3a3d45, [0, 0.065, 0.06], [0.05, 0.03, 0.06]],
-  [0xff2a1a, [0, 0.085, 0.06], [0.015, 0.012, 0.015]],
-]);
-// the remote in the hand while a charge is out: a grey box, its aerial and red button
-const remoteModel = () => boxModel([
-  [0x3a3d45, [0, 0, 0.04], [0.06, 0.03, 0.11]],
-  [0x16171a, [0.02, 0.01, 0.13], [0.008, 0.008, 0.09]],
-  [0xd0201a, [0, 0.02, 0.03], [0.025, 0.012, 0.025]],
-]);
 
 /** the demolition charge's look: thrown under arm (the hand's throw), flying along the host's arc, stuck where it came
  * down (on a vehicle riding with it as the page draws the vehicle), its lamp blinking, until it goes off (a fireball
@@ -29,7 +15,7 @@ const remoteModel = () => boxModel([
 export function chargeView(): WeaponView {
   const group = new THREE.Group();
   const set = Array.from({ length: SET }, () => {
-    const mesh = chargeModel(), lamp = mesh.children[4] as THREE.Mesh;
+    const mesh = chargeModel(), lamp = mesh.getObjectByName('charge-lamp') as THREE.Mesh;
     lamp.material = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
     mesh.name = 'charge-set';
     mesh.visible = false;

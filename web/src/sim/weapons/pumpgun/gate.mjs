@@ -71,7 +71,7 @@ const held = () => {
   return ghost.scene.getObjectByName('pumpgun-foregrip');
 };
 const neutral = held().position.z, idle = held().parent.rotation.x;
-check(carry && carry.position.z === neutral && held().children.length > 3 && held().parent.children.length === carry.parent.children.length,
+check(carry && carry.position.z === neutral && held().geometry.userData.parts > 3 && held().geometry === carry.geometry && held().parent.children.length === carry.parent.children.length,
   'the held and carried models have a distinct ribbed foregrip');
 
 for (const c of [A, F, W, X]) fire(c);

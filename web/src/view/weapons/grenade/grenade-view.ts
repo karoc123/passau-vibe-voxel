@@ -3,18 +3,10 @@ import { GRENADE_FUSE } from '../../../sim/weapons/grenade/grenade';
 import { Blasts } from '../blast-view';
 import { ProjectileView } from '../projectile-view';
 import { Throws } from '../throw-view';
-import { boxModel, type WeaponView } from '../weapon-view';
+import type { WeaponView } from '../weapon-view';
+import { grenadeModel } from './grenade-model';
 
 const GRENADES = 8, BLASTS = 8;
-
-// an olive body, ribbed, its fuse head and lever on top
-const grenadeModel = () => boxModel([
-  [0x4b5a32, [0, 0, 0.04], [0.075, 0.09, 0.075]],
-  [0x3c4828, [0, 0, 0.04], [0.085, 0.03, 0.085]],
-  [0x8a8d94, [0, 0.06, 0.04], [0.03, 0.03, 0.03]],
-  [0x9aa0a6, [0.03, 0.03, 0.04], [0.012, 0.09, 0.02]],
-  [0xc9b36a, [-0.025, 0.07, 0.04], [0.025, 0.006, 0.006]],
-]);
 
 /** the hand grenade's look: thrown along the host's arc, bouncing as the host says (each bounce a launch of its own),
  * lying still where it came to rest, a fireball and smoke where it goes off */

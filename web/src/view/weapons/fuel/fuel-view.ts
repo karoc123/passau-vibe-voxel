@@ -1,12 +1,6 @@
 import * as THREE from 'three';
-import { boxModel, type WeaponView } from '../weapon-view';
-
-// a red jerrycan with its spout
-const canModel = () => boxModel([
-  [0xb3241c, [0, -0.06, 0.08], [0.11, 0.3, 0.22]],
-  [0x2b2d33, [0, 0.11, 0.0], [0.03, 0.04, 0.12]],
-  [0x9aa0a6, [0, 0.12, 0.2], [0.03, 0.03, 0.09]],
-]);
+import type { WeaponView } from '../weapon-view';
+import { fuelModel } from './fuel-model';
 
 // how long a pour is drawn (s): the can's rate is two a second
 const POUR = 0.45;
@@ -22,7 +16,7 @@ export function fuelView(): WeaponView {
   });
   let next = 0;
   return {
-    id: 'fuel', group, model: canModel, fire: { by: 'pour' },
+    id: 'fuel', group, model: fuelModel, fire: { by: 'pour' },
     event(e) {
       if (e.kind !== 'shot') return;
       const s = streams[next++ % streams.length], a = new THREE.Vector3().copy(e.at), b = new THREE.Vector3().copy(e.to);
