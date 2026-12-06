@@ -34,6 +34,7 @@ const CS = CRAFT_SCALE.helicopter, UP = new THREE.Vector3(0, 1, 0);
 const VIEW: Record<string, { back: number; up: number; look: number }> = {
   hovercraft: { back: 22, up: 7.5, look: 1.8 },
   helicopter: { back: 17 * CS, up: 6 * CS, look: 1.2 * CS },
+  fireHelicopter: { back: 20 * CS, up: 7 * CS, look: -2 * CS },
   gunship: { back: 22, up: 7.5, look: 1.5 },
   airship: { back: 24, up: 6.5, look: 3.1 },
   boat: { back: 9.5, up: 3.4, look: 1 },

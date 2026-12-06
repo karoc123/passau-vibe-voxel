@@ -1,6 +1,8 @@
 import type { Help } from '../ui/help';
 import * as THREE from 'three';
 import { clamp } from '../core/num';
+import { el } from '../util';
+import type { Mount } from '../sim/seat-spec';
 import { ChaseRig, clearShare, followAngle } from './chase-rig';
 import { CraftLink, lookTouch, type CraftContext, type CraftSpot, type PlayerCraft } from './craft';
 import type { CraftView } from '../client/sim-client';
@@ -10,6 +12,8 @@ import { CRAFT_TYPES, craftOf } from '../sim/crafts';
 import { craftLook, craftShow } from '../view/crafts';
 import type { CraftInput } from '../sim/contract/inputs';
 import { NO_CRAFT_INPUT } from '../sim/craft/special-core';
+import type { Bucket } from '../sim/craft/bucket';
+import type { Vec3 } from '../core/vec';
 import { gameKey, gamepad, HeldKeys, inFocus, onFocusLoss, padAxis, PAUSED } from './input';
 import { ModePanel } from './mode-panel';
 import type { TileButton } from '../ui/garage';
@@ -23,7 +27,8 @@ import { HOOK, hookAim, holdAt, type HookHold } from '../sim/hook';
 // helicopter and the hovercraft stay in the world (board: back in); the paraglider, once landed or left, goes. A
 // paraglider the host placed on high ground is boarded as they are: the host launches it over its drop.
 
-const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyZ', 'KeyV']);
+const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyZ', 'KeyV', 'KeyG']);
+const DOWN = 10;
 class SpecialCraft implements PlayerCraft {
   readonly view = 'own';
   readonly boards: readonly CraftKind[];
@@ -36,6 +41,10 @@ class SpecialCraft implements PlayerCraft {
   // the craft in the world sim while the player is in it (its client, its own collision)
   protected readonly link: CraftLink<CraftKind>;
   private readonly keys = new HeldKeys(KEYS);
+  // the pilot's own mount (the fire helicopter's bucket release), its trigger held (the left button's, the touch
+  // button's; G), the touch button
+  private readonly gun: Mount | null;
+  private trigger = false;
   private readonly pos = new THREE.Vector3();
   private readonly offset = new THREE.Vector3();
   private readonly look = new THREE.Vector3();
@@ -63,12 +72,22 @@ class SpecialCraft implements PlayerCraft {
       if (this.phase === 'off') this.enter();
       else nav.flyUp();
     });
+    this.gun = craftOf(id).seats.find((s) => s.role === 'pilot')?.mount ?? null;
+    if (this.gun) {
+      const b = el('button', 'thumb-touch', 'Drop');
+      b.id = 'drop-button';
+      canvas.addEventListener('mousedown', (e) => { if (this.phase === 'on' && e.button === 0) this.trigger = true; });
+      addEventListener('mouseup', (e) => { if (e.button === 0) this.trigger = false; });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); this.trigger = true; });
+      for (const end of ['pointerup', 'pointercancel'] as const) b.addEventListener(end, () => { this.trigger = false; });
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
     this.telemetry = this.panel.line('telemetry');
     this.telemetry.classList.add('craft-telemetry');
     addEventListener('keydown', (e) => {
       if (this.phase === 'on' && gameKey(e) && this.keys.press(e)) e.preventDefault();
     });
-    onFocusLoss(() => this.touch.clear());
+    onFocusLoss(() => { this.touch.clear(); this.trigger = false; });
     this.draw();
   }
 
@@ -108,6 +127,7 @@ class SpecialCraft implements PlayerCraft {
     this.ctx.nav.hookLine.show(null);
     this.start = null;
     this.model.hide();
+    this.trigger = false;
     this.touch.setActive(false);
     this.keys.clear();
     this.rig.end();
@@ -235,7 +255,7 @@ class SpecialCraft implements PlayerCraft {
   }
 
   private render(dt: number) {
-    const c = this.craft!, collision = this.link.col!, m = c.core.drawn(this.link.alpha), cfg = craftShow(this.id).chase, group = this.model.group;
+    const c = this.craft!, collision = this.link.col!, m = c.core.drawn(this.link.alpha), cfg = craftShow(this.id).chase, group = this.model.anchor ?? this.model.group;
     this.model.draw(c, { dt, alpha: this.link.alpha, night: this.ctx.env.night(), now: performance.now() });
     this.camYaw = followAngle(this.camYaw, m.h, 4, dt);
     this.offset.set(-Math.sin(this.camYaw) * cfg.back, cfg.up, -Math.cos(this.camYaw) * cfg.back);
@@ -248,11 +268,26 @@ class SpecialCraft implements PlayerCraft {
     const line = this.ctx.nav.hookLine;
     line.show(this.hook || line.flying ? group.position : null, this.hook, dt);
     this.ctx.target.copy(cam.position).addScaledVector(cam.getWorldDirection(this.look), 10);
+    this.drop(c, dt);
+  }
+
+  // the bucket let go while the trigger is held: from where it hangs, straight down (the host lets it go from where
+  // it has the bucket)
+  private drop(c: CraftView, dt: number) {
+    const m = this.gun, core = c.core as { bucket?: Bucket | null; motion?: { p: Vec3; velocity: Vec3; heading: number } }, b = core.bucket;
+    if (!m || !b || !core.motion) return;
+    const { p, velocity, heading } = core.motion, from = { x: 0, y: 0, z: 0 };
+    b.where(p, velocity, heading, from);
+    const held = inFocus() && (this.trigger || this.keys.any('KeyG') > 0 || !!gamepad()?.buttons[0]?.pressed);
+    this.ctx.nav.arms.update(dt, this.link.sim, heading, -Math.PI / 2, this.ctx.camera, held && b.load > 0,
+      { weapon: m.weapon, from, to: () => ({ x: from.x, y: from.y - DOWN, z: from.z }) });
   }
 
   private draw() {
     const active = this.phase !== 'off', on = this.phase === 'on';
     this.panel.active = active;
+    // (one shell for each craft type: only the one with the Drop says whether it is shown)
+    if (this.gun) document.body.classList.toggle('craft-drop', on);
     this.panel.el.hidden = this.id === 'paraglider' && !active && !this.panel.saying;
     this.action.el.hidden = this.id === 'paraglider' && !active;
     this.action.el.disabled = !active && (!this.ctx.nav.canStartCraft || !this.link.sim);
@@ -266,10 +301,12 @@ class SpecialCraft implements PlayerCraft {
       on && result === 'blocked' ? 'Obstacle ahead' :
       on && hoverAircraft(this.id) && core?.motion.grounded ? (this.id === 'airship' ? 'On the ground: Space to take off' : 'On the skids: Space to take off') : this.panel.saying);
     if (!on || !core) return;
-    const { p, speed } = core.motion;
+    const { p, speed, velocity, heading } = core.motion, b = (core as { bucket?: Bucket | null }).bucket;
     const height = this.id === 'hovercraft' ? null : this.link.col?.surface(p.x, p.z)?.top;
+    const at = { x: 0, y: 0, z: 0 }, dipped = !!b && (b.where(p, velocity, heading, at), b.dipped(at));
     ModePanel.text(this.telemetry, `${Math.round(speed * 3.6)} km/h` +
-      (height == null ? '' : ` · ${Math.max(0, Math.round(p.y - height))} m above surface`));
+      (height == null ? '' : ` · ${Math.max(0, Math.round(p.y - height))} m above surface`) +
+      (!b ? '' : dipped && b.load < 1 ? ` · Filling the bucket… ${Math.round(b.load * 100)} %` : ` · Bucket ${Math.round(b.load * 100)} %`));
   }
 }
 

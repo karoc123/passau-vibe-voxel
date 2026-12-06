@@ -1,4 +1,4 @@
-// The helicopters, the hovercraft, the paraglider and the jetpack as WorldSim steps them (craft-core.ts): their motion
+// The helicopters (the fire helicopter's bucket with it: bucket.ts), the hovercraft, the paraglider and the jetpack as WorldSim steps them (craft-core.ts): their motion
 // (craft-motion.ts CraftMotion) at 1/60 s (two a world tick), through their probes (craft-collision.ts
 // craftWorld). A landing on foot or on the water (the paraglider's) ends it: it steps no more, and its pilot hears of it
 // (events: 'landed', 'splash'). An empty seat: hands off (the helicopter let down onto its skids, flying on meanwhile). Drawn between the
@@ -11,6 +11,7 @@ import type { CraftStep, SpecialCoreState, SpecialEvent } from '../contract/craf
 import type { CraftInput } from '../contract/inputs';
 import type { CraftCore } from './craft-core';
 import { Tank, type TankTuning } from '../tank';
+import { Bucket, type BucketTuning } from './bucket';
 import { craftWorld, CRAFT_RADIUS } from './craft-collision';
 import { CraftMotion, hoverAircraft, type CraftKind, type CraftMotionWorld, type SpecialLaw } from './craft-motion';
 import type { VoxelCollision } from './voxel-collision';
@@ -33,15 +34,18 @@ export class SpecialCore implements CraftCore<CraftInput, SpecialEvent, SpecialD
   readonly neutral: CraftInput;
   readonly events: SpecialEvent[] = [];
   readonly tank: Tank;
+  /** its water bucket on its line (the fire helicopter's), or null: none */
+  readonly bucket: Bucket | null;
   /** what the last step did ('blocked': met a wall; 'loading': waited for a tile) */
   result: CraftStep = 'moving';
   private worlds = new WeakMap<VoxelCollision, CraftMotionWorld>();
   // drawn: where it was at the world tick's start
   private readonly from: SpecialDrawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, bank: 0 };
 
-  // fuel: its tank's numbers (none: it has none, the paraglider)
-  constructor(readonly kind: CraftKind, cfg: SpecialLaw, fuel: TankTuning | null) {
+  // fuel: its tank's numbers (none: it has none, the paraglider); bucket: its bucket's, if it carries one
+  constructor(readonly kind: CraftKind, cfg: SpecialLaw, fuel: TankTuning | null, bucket?: BucketTuning) {
     this.tank = new Tank(fuel);
+    this.bucket = bucket ? new Bucket(bucket) : null;
     this.motion = new CraftMotion(kind, cfg);
     this.reach = { radius: CRAFT_RADIUS[kind] };
     this.neutral = hoverAircraft(kind) ? LET_DOWN : NO_CRAFT_INPUT;
@@ -75,6 +79,8 @@ export class SpecialCore implements CraftCore<CraftInput, SpecialEvent, SpecialD
     // (an empty seat is the engine off; a helicopter off its skids works to hold itself up)
     else if (input !== this.neutral) this.tank.burn(Math.max(Math.abs(input.drive), Math.abs(input.side), Math.abs(input.lift), hoverAircraft(this.kind) && !this.motion.grounded ? HOVER : 0), dt);
     this.result = this.motion.step(input, dt, this.world(col), input !== this.neutral);
+    const m = this.motion;
+    this.bucket?.step(m.p, m.velocity, m.heading, dt, this.world(col));
     if (this.result === 'landed' || this.result === 'splash') { this.events.push(this.result); return false; }
     return this.result !== 'loading';
   }
@@ -103,9 +109,9 @@ export class SpecialCore implements CraftCore<CraftInput, SpecialEvent, SpecialD
     if (vn < 0) { v.x -= vn * n.x; v.z -= vn * n.z; }
   }
 
-  // (the helicopter alone: a skid's step onto a deck; the hovercraft and the paraglider meet a deck as a wall)
+  // (the helicopters on skids alone: a skid's step onto a deck; the hovercraft and the paraglider meet a deck as a wall)
   stand(rise: number) {
-    if (this.kind !== 'helicopter' || this.ended) return false;
+    if ((this.kind !== 'helicopter' && this.kind !== 'fireHelicopter') || this.ended) return false;
     const m = this.motion;
     m.p.y += rise;
     if (m.velocity.y < 0) m.velocity.y = 0;
@@ -119,9 +125,12 @@ export class SpecialCore implements CraftCore<CraftInput, SpecialEvent, SpecialD
     m.heading += dh;
   }
 
-  save(): SpecialCoreState { return { motion: this.motion.save(), result: this.result, from: { ...this.from }, ...this.tank.save() }; }
+  save(): SpecialCoreState {
+    return { motion: this.motion.save(), result: this.result, from: { ...this.from }, ...this.tank.save(), ...(this.bucket && { bucket: this.bucket.save() }) };
+  }
   load(s: SpecialCoreState) {
     this.motion.restore(s.motion);
+    if (this.bucket && s.bucket) this.bucket.restore(s.bucket);
     this.result = s.result;
     this.tank.load(s);
     Object.assign(this.from, s.from);

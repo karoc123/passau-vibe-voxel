@@ -77,8 +77,8 @@ const drawnAt = (view) => view.group.children.flatMap((m) => Array.from({ length
   return new THREE.Vector3().setFromMatrixPosition(t);
 }));
 // the craft types a stand stocks, and each one's input to be off (full ahead, climbing)
-const STAND_CRAFTS = ['helicopter', 'boat', 'hovercraft', 'floatplane', 'fighter', 'paraglider'];
-const GO = { helicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, hovercraft: { turn: 0, drive: 1, lift: 0, side: 0 }, paraglider: { turn: 0, drive: 0, lift: 0, side: 0 },
+const STAND_CRAFTS = ['helicopter', 'fireHelicopter', 'boat', 'hovercraft', 'floatplane', 'fighter', 'paraglider'];
+const GO = { helicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, fireHelicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, hovercraft: { turn: 0, drive: 1, lift: 0, side: 0 }, paraglider: { turn: 0, drive: 0, lift: 0, side: 0 },
   boat: { throttle: 1, steer: 0, drift: false }, floatplane: { turn: 0, pitch: 0, throttle: 1 }, fighter: { turn: 0, pitch: 0, throttle: 1 } };
 
 {

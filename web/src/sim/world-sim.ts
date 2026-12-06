@@ -46,6 +46,7 @@ import type { StandSpot } from './stands-file';
 import type { Craft, CraftWorld } from './craft/craft-core';
 import { makeCore, type CoreOf } from './crafts';
 import { PlaneCore } from './craft/plane-core';
+import { SpecialCore } from './craft/special-core';
 import { CEILING, VoxelCollision } from './craft/voxel-collision';
 import type { CommandResult, CraftSpot, PlayerCommand, Refusal, View } from './contract/commands';
 import type { CraftEventOf } from './contract/crafts';
@@ -86,7 +87,7 @@ import { BodyTable, carBody, craftBody, footBody, personBody } from './body-tabl
 import type { World } from '../core/world';
 import { newPilot, think as fly, type Pilot } from './pilot-mind';
 import { newGunner, think as aimGun, type Gunner } from './gunner-mind';
-import type { Vec3 } from '../core/vec';
+import { vec3, type Vec3 } from '../core/vec';
 import { Tank } from './tank';
 import { FLOAT } from './swim';
 import { lifeKey, Lives, type Life } from './health';
@@ -948,7 +949,10 @@ export class WorldSim {
     const road = s.entity.kind === 'car' && !this.wrecked(s.entity) ? this.carById(s.entity.id)?.detachedPose : undefined;
     const base = road ?? (m.nose && c?.core instanceof PlaneCore ? c.core.nose : c?.core.pose);
     if (!base) return null;
-    const from = mountPoint(m, base), t = cmd.to;
+    // (water falls from the bucket wherever it swings)
+    const core = c?.core instanceof SpecialCore ? c.core : null, bucket = w.empties ? core?.bucket : null;
+    const from = bucket && core ? vec3() : mountPoint(m, base), t = cmd.to;
+    if (bucket && core) bucket.where(core.motion.p, core.motion.velocity, core.motion.heading, from);
     let { h, pitch } = cmd;
     if (t && Number.isFinite(t.x) && Number.isFinite(t.y) && Number.isFinite(t.z) && Math.hypot(t.x - from.x, t.z - from.z) > 1) {
       h = Math.atan2(t.x - from.x, t.z - from.z);
@@ -967,6 +971,7 @@ export class WorldSim {
     if (a.kit && !a.kit.ready(a.w, this.clock)) { a.kit.reload(a.w, this.clock); return; }
     if (!(P.trigger ??= new Trigger()).pull(a.w, this.clock)) return;
     if (a.gun && !this.heated(a.gun, a.w)) return;
+    if (a.w.empties && !this.bucketOf(a.own)?.empty(a.w.empties)) return;
     if (a.w.sets && a.kit) { this.setCharge(player, a.w, a.w.sets.crater, a.kit, a.own, a.from, a.dir); return; }
     a.kit?.spend(a.w, this.clock);
     // (a blow drawn back lands its windup later, from where the player is then, along the aim it was struck at)
@@ -1102,6 +1107,29 @@ export class WorldSim {
     return Math.abs((car ?? this.carById(e.id))?.v ?? 0);
   }
 
+  // water come down at `at` from `from` (a stream's end, worth `s` s of it; a load's, as wets says), what it met hit:
+  // the fires there wetted (sim/fires.ts), an enemy on foot it met knocked back (a load spread over r: each one within
+  // r, away from where it came down). Whether it met a fire
+  private wet(wets: NonNullable<Weapon['wets']>, s: number, at: Vec3, from: Vec3, hit: Shot['hit']) {
+    const met = this.fires.wet(at, wets.s ?? s, wets.r);
+    const r = wets.r;
+    if (!wets.knock) return met;
+    if (r) {
+      const on: EntityRef[] = [];
+      this.table.within(NOBODY, [at.x - r, at.z - r, at.x + r, at.z + r], (b) => {
+        if (Math.hypot(b.x - at.x, b.z - at.z) <= r && Math.abs(b.y - at.y) < r && this.lifeOf(b.entity)?.kind === 'npc') on.push(b.entity);
+      });
+      for (const e of on) this.knock(e, at, wets.knock);
+    } else if (hit && hit !== 'world' && this.lifeOf(hit)?.kind === 'npc') this.knock(hit, from, wets.knock);
+    return met;
+  }
+
+  // the water bucket of the craft own, if it carries one
+  private bucketOf(own: EntityRef) {
+    const core = own.kind === 'craft' ? this.crafts.get(own.id)?.core : undefined;
+    return core instanceof SpecialCore ? core.bucket : null;
+  }
+
   // the body on foot hit (an NPC, a player walking) knocked d m back, away from `from`, never into a wall; an NPC
   // stunned a moment: no blow of its own before it has its feet again
   private knock(hit: EntityRef, from: Vec3, d: number) {
@@ -1209,8 +1237,7 @@ export class WorldSim {
       case 'ray':
         this.due.push({ kind: 'shot', weapon: w.id, player: by, ...(mounted && { mounted: true }), at: to(shot.at, 100), to: to(shot.to, 100), hit: shot.hit });
         if (shot.hit && shot.hit !== 'world' && w.fills) this.pour(shot.hit, w.fills);
-        if (w.wets) this.fires.wet(shot.to, 1 / w.rate);
-        if (w.wets?.knock && shot.hit && shot.hit !== 'world' && this.lifeOf(shot.hit)?.kind === 'npc') this.knock(shot.hit, from, w.wets.knock);
+        if (w.wets) this.wet(w.wets, 1 / w.rate, shot.to, from, shot.hit);
         if (!w.damage) return;
         if (shot.hit && shot.hit !== 'world') this.hurtByHit(by, from, w.damage, shot.hit, 1, shot.head);
         break;
@@ -1281,10 +1308,11 @@ export class WorldSim {
         this.burst(at, BOMBER_BOMB);
       } else if (effect.kind === 'blast') this.explode(f.player, f.weapon, f.id, at, effect.radius, f.damage);
       else {
+        const w = weaponById(f.weapon), wet = w?.wets ? this.wet(w.wets, 1 / w.rate, at, f.p.at, hit) : false;
         this.due.push({ kind: 'projectileEnd', weapon: f.weapon, player: f.player, projectile: f.id,
-          at: to(at, 100), from: to(f.p.at, 100), hit });
+          at: to(at, 100), from: to(f.p.at, 100), hit, ...(wet && { wet: true as const }) });
         if (hit && hit !== 'world') this.hurtByHit(f.player, f.p.at, f.damage, hit, 1, head);
-        const burns = hit && weaponById(f.weapon)?.burns;
+        const burns = hit && w?.burns;
         if (burns) this.foes.lure(at, burns.lure, this.clock, this.clock + burns.s);
       }
       return false;

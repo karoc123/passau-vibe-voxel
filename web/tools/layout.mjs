@@ -46,7 +46,7 @@ const CONTROLS = 'button, input, select, summary, a[href], [role=slider], #minim
 const DISPLAYS = '#health, #arms .slots, #arms .crosshair, #help, #bar .mode-active .mode-detail, #perf, #round';
 // the touch buttons there are (a new one is named here, and in the situations it belongs to)
 const TOUCH_BUTTONS = ['#jump-button', '#hook-button', '#board-button', '#seat-button', '#handbrake-button',
-  '#boat-drift-button', '#plane-throttle', '.plane-fire', '#hook-button-left', '#view-button', '#reload-button', '#bandage-button', '#crouch-button'];
+  '#boat-drift-button', '#plane-throttle', '.plane-fire', '#hook-button-left', '#view-button', '#reload-button', '#bandage-button', '#crouch-button', '#drop-button'];
 
 const { url, browser, another } = await pageServer(dataDir, { headed });
 // (each page in a Chrome of its own, the first in the one pageServer gave: a Chrome draws its pages one after another)
@@ -459,6 +459,7 @@ const SITUATIONS = [
   { name: 'the helicopter', into: enter('helicopter'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['helicopter', /climb/i, /stick/i] },
   { name: 'on foot beside the helicopter', into: async (P) => { await P.keyboard.press('KeyE'); return (await afoot(P)) && T(P, () => document.querySelector('#board-button:not([hidden])'), null, 20000); }, thumb: weaponSwaps,
     touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button', '#board-button'], help: ['walk', ...FOOT_HELP] },
+  { name: 'the fire helicopter', into: fromMenu('Fire helicopter', 'fireHelicopter'), touch: ['#board-button', '#seat-button', '#drop-button'], fuel: true, help: ['fireHelicopter', /bucket/i, /bucket/i] },
   { name: 'the military helicopter', into: fromMenu('Military helicopter', 'gunship'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['gunship', /climb/i, /stick/i] },
   { name: 'at the military helicopter\'s gun', into: nextSeat, heat: true, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'on the military helicopter\'s bench', into: async (P) => (await nextSeat(P)) && nextSeat(P), thumb: viewSwaps, touch: ['#board-button', '#seat-button', '#view-button'], help: ['passenger', /look/i, /look/i] },

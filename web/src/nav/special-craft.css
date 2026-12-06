@@ -1,2 +1,5 @@
 #bar .special-craft .craft-telemetry { font-variant-numeric: tabular-nums; font-weight: 600; }
 #bar .special-craft .mode-status:empty { display: none; }
+/* the fire helicopter's Drop over the right thumb's rest, where the hook is on foot */
+#drop-button { right: calc(var(--tx) + (var(--c1) - var(--c2)) / 2); bottom: var(--hy); width: var(--c2); height: var(--c2); font-size: 13px; }
+@media (pointer: coarse) { body.craft-drop:not(.noui) #drop-button { display: grid; place-items: center; } }

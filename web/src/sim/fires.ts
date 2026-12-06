@@ -42,13 +42,17 @@ export class Fires {
     return f;
   }
 
-  /** a stream of s s ending at `at`: the fires it wets, those wet for OUT_S put out */
-  wet(at: Vec3, s: number) {
+  /** a stream of s s ending at `at` (r: m round it it spreads, a stream's own by default): the fires it wets, those
+   * wet for OUT_S put out. Whether it met a fire */
+  wet(at: Vec3, s: number, r = WET_R) {
+    let met = false;
     for (const f of this.all.values()) {
-      if (Math.hypot(at.x - f.x, at.y - f.y, at.z - f.z) > WET_R) continue;
+      if (Math.hypot(at.x - f.x, at.y - f.y, at.z - f.z) > r) continue;
+      met = true;
       f.wet += s;
       if (f.wet >= OUT_S - 1e-9) this.all.delete(f.id);
     }
+    return met;
   }
 
   /** at clock (s), every HARM_S: each fire on a wreck moved to where the wreck is (place; null: gone, out with it),
