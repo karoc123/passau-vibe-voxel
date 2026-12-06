@@ -6,6 +6,7 @@ import { farFrom, pt } from '../sim/path';
 import { lerp, wrapAngle } from '../util';
 import { ACTIVE_CELL, ACTIVE_R, activeKey, PED_POP_R, STEP, type CarPose } from '../sim/road-net';
 import type { SimClient } from '../client/sim-client';
+import { bodyHits } from '../client/incoming';
 import { Trains } from './trains';
 import { Boats, type Eye } from './boats';
 import { Avatars, HIPS, type Seated } from './avatars';
@@ -153,10 +154,8 @@ export class StreetLife {
     for (const e of events) {
       const d = e.kind === 'dropped' && this.drawnPeople.get(e.person);
       if (d) this.addFallen(e.col, e.bike, d, d.h, 0, 1, 0, 0);
-      // (a body hit is seen on the body: an avatar flinches and flashes, both bleed; an enemy's blow too)
-      if (e.kind === 'shot' && e.hit && e.hit !== 'world') this.struck(e.hit, e.at, e.to);
-      else if (e.kind === 'swing') for (const h of e.hits) this.struck(h, e.at);
-      else if (e.kind === 'impact' && e.by?.kind === 'avatar') this.struck(e.entity, e.at);
+      // (a body hit is seen on the body: an avatar flinches and flashes, both bleed)
+      for (const b of bodyHits(e)) this.struck(b.hit, b.from, b.to);
     }
     for (const e of events) {
       if (e.kind !== 'struck') continue;

@@ -362,10 +362,11 @@ body[data-nav=orbit] #health, body.noui #health { display: none; }
   #health { left: calc(14px + var(--sl)); bottom: calc(14px + var(--sb)); transform: none; }
   body:not([data-nav=orbit]) #help { bottom: calc(76px + var(--sb)); }
 }
-/* where fire comes from (ui/incoming.ts): arcs of a ring round the middle, each turned towards its shooter */
-#incoming { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+/* where fire comes from (ui/incoming.ts): arcs at the screen's edge towards their shooters, over the HUD (under the
+   full map and the menu) so no bar or button hides one */
+#incoming { position: fixed; inset: var(--st) var(--sr) var(--sb) var(--sl); z-index: 7; pointer-events: none; overflow: hidden; }
 body[data-nav=orbit] #incoming, body.noui #incoming { display: none; }
-#incoming i { position: absolute; left: 50%; top: 50%; width: min(64vmin, 520px); aspect-ratio: 1; box-sizing: border-box; border-radius: 50%;
+#incoming i { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: min(64vmin, 520px); aspect-ratio: 1; box-sizing: border-box; border-radius: 50%;
   border: 3px solid transparent; border-top-color: #ffe2b0; opacity: 0; filter: drop-shadow(0 0 3px rgba(0,0,0,.6)); }
 #incoming i.hit { border-width: 12px; border-top-color: #e8402a; }
 #health-tint { position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0;
