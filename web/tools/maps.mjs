@@ -7,14 +7,15 @@
 // map draw the other player, labelled, where they are. The zone (sim/zone.ts) put down and cleared from the menu: held by
 // both pages, its wall in A's world, its ring on both full maps, who came in and went out told to the pages. Flags: a
 // right click on A's full map and a tap held on B's put one each where clicked, neither a waypoint; both pages hold
-// both, both full maps and B's minimap draw them; 30 s on they are gone from both.
+// both, both full maps and B's minimap draw them; 30 s on they are gone from both. Neither page stalls 3 s or more
+// after a full map closes (the world drawn under it queued frames a slow GPU drew only once it closed: 9-96 s).
 // usage (in web/): node tools/maps.mjs [-v] [--headed]; prints PASS/FAIL lines
 import fs from 'node:fs';
 import path from 'node:path';
 import { imp } from './lib.mjs';
 import { pageServer } from './page-gate.mjs';
 import { dataDir, web } from './data-dir.mjs';
-console.log('PLAN 31');
+console.log('PLAN 32');
 
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP maps: no ${dataDir}/meta.json`); process.exit(0); }
 const verbose = process.argv.includes('-v'), headed = process.argv.includes('--headed');
@@ -38,6 +39,13 @@ const camAt = (x, z) => `${x + ox},70,${z + oz + 60},${x + ox},14,${z + oz}`;
 const open = async (name, cam, b) => {
   const page = await b.newPage({ viewport: { width: 960, height: 640 } });
   page.on('pageerror', (e) => console.log(`  ${name} page error: ${e.message}`));
+  // (the longest wait between two frames since __longest was last set to 0)
+  await page.addInitScript(() => {
+    let t = performance.now();
+    window.__longest = 0;
+    const f = (now) => { window.__longest = Math.max(window.__longest, now - t); t = now; requestAnimationFrame(f); };
+    requestAnimationFrame(f);
+  });
   await page.goto(`${url}?server=ws://127.0.0.1:${hostPort}&cam=${cam}&crop=256&res=0.5&shadow=0&ao=0&bloom=0&taa=0&refl=0&weather=clear&hour=13`);
   await page.waitForFunction(() => window.__map && window.__sim?.player && window.__crafts && window.__life?.group.visible, null, { timeout: 300000 });
   return page;
@@ -52,6 +60,7 @@ await A.waitForFunction(() => window.__three.nav.onFoot, null, { timeout: 60000 
 await B.evaluate((at) => window.__crafts.find((c) => c.id === 'boat').enter(at), BOAT);
 await B.waitForFunction(() => window.__sim.craftOf()?.placed, null, { timeout: 60000 });
 await A.waitForTimeout(1500);
+await Promise.all([A, B].map((p) => p.evaluate(() => { window.__longest = 0; })));
 const [pa, pb] = await Promise.all([A, B].map((p) => p.evaluate(() => window.__sim.player)));
 log(`A is ${pa}, B is ${pb}`);
 
@@ -306,6 +315,9 @@ await Promise.all([A, B].map(async (p) => { if (!(await p.isVisible('#fullmap'))
 const cloth = [];
 for (const page of [A, B]) for (const f of fa) cloth.push((await clothOn(page, '#fullmap .marks', await page.evaluate(({ x, z }) => window.__map.full.toScreen(x, z), f))).slice(0, 3));
 check(!wrong(pb, endB).length && !cloth.some(yellow), `30 s after B's, no flag held or drawn: ${JSON.stringify(wrong(pb, endB).slice(0, 4))}, rgb ${cloth.join(' | ')}`);
+
+const longest = await Promise.all([A, B].map((p) => p.evaluate(() => window.__longest)));
+check(longest.every((ms) => ms < 3000), `neither page stalled, its full map opened and closed again and again: the longest frame ${longest.map((ms) => (ms / 1000).toFixed(1)).join(' s on A, ')} s on B`);
 
 await Promise.all(browsers.map((b) => b.close()));
 const ok = results.every(Boolean);
