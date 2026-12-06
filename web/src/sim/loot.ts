@@ -52,7 +52,7 @@ const ROUNDED = new Set(CARRIED.filter((w) => (w.kit !== 'utility' && w.magazine
 const WEIGHTS: readonly [Item, number][] = [
   ['bandage', 20],
   ...[...ROUNDED].map((id): [Item, number] => [`ammo:${id}`, id === 'launcher' ? 4 : 8]),
-  ...CARRIED.map((w): [Item, number] => [w.id, ({ mg: 5, assault: 4, launcher: 2.5, revolver: 7, pistol: 7, pumpgun: 6, doublebarrel: 5, crossbow: 5, bow: 4, semiauto: 3.5, sniper: 3, katana: 2.5, sledgehammer: 2.5, grenade: 5, fuel: 4 } as Record<string, number>)[w.id] ?? 3]),
+  ...CARRIED.map((w): [Item, number] => [w.id, ({ mg: 5, assault: 4, launcher: 2.5, revolver: 7, pistol: 7, pumpgun: 6, doublebarrel: 5, crossbow: 5, bow: 4, semiauto: 3.5, sniper: 3, katana: 2.5, sledgehammer: 2.5, grenade: 5, fuel: 4, extinguisher: 4 } as Record<string, number>)[w.id] ?? 3]),
 ];
 const TOTAL = WEIGHTS.reduce((s, [, n]) => s + n, 0);
 // the share of spots holding something at density 1, so that a footway holds PER_100M items per 100 m with the

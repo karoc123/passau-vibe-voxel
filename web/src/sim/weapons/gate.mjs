@@ -10,7 +10,7 @@
 // usage (in web/): node src/sim/weapons/gate.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink } from '../../../tools/lib.mjs';
-console.log('PLAN 26');
+console.log('PLAN 28');
 
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');
@@ -26,6 +26,7 @@ const { WEAPON_VIEWS } = await imp('src/view/weapons/index.ts');
 const { MountGuns, gunLooks } = await imp('src/view/mount-guns.ts');
 const { laid } = await imp('src/sim/seats.ts');
 const { aimDir } = await imp('src/sim/weapons/weapon.ts');
+const { hoseEnd } = await imp('src/sim/hose.ts');
 
 const fail = [], check = (ok, s) => (ok ? console.log(`PASS ${s}`) : (console.log(`FAIL ${s}`), fail.push(s)));
 const traffic = () => ({ roads: [], peds: [], ctrls: [] }), sim = new WorldSim(traffic());
@@ -66,17 +67,26 @@ const onModel = (v) => {
 const off = views.filter((v) => !onModel(v)).map((v) => v.id);
 check(off.length === 0, `every muzzle is at its model's front (off: ${off.join(', ') || 'none'})`);
 
-// on foot: each weapon of a kit fired by a shooter facing +x (each on a row of their own, out of the others' fire), seen on their own page and on an observer's beside them
+// on foot: each weapon of a kit fired by a shooter facing +x (each on a row of their own, out of the others' fire), seen on their own page and on an observer's beside them;
+// the hose too, pulled off a fire engine parked behind them
 const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.05, 1000);
 const rows = [];
 let n = 0;
 for (const v of views) {
   const w = weaponById(v.id);
-  if (!w?.kit) continue;
-  const z0 = 60 * n++, x0 = 0, slot = KIT_SLOTS.indexOf(w.kit) + 1;
+  if (!w?.kit && v.id !== 'hose') continue;
+  const z0 = 60 * n++, x0 = 0, slot = w.kit ? KIT_SLOTS.indexOf(w.kit) + 1 : 3;
   const A = add(`shooter-${v.id}`, x0, z0, Math.PI / 2), O = add(`observer-${v.id}`, x0 + 3, z0 + 4, Math.PI);
   A.send({ kind: 'request', request: { kind: 'walk', pose: { x: x0, y: 0, z: z0, h: Math.PI / 2, moving: false, arm: v.id } } });
-  if (v.id !== 'fists') A.send({ kind: 'request', request: { kind: 'arm', weapon: v.id } });
+  if (v.id === 'hose') {
+    // (its end 1.5 m behind the shooter, the engine beyond)
+    const off = hoseEnd({ vt: 'fireEngine', bus: false }, { x: 0, y: 0, z: 0, h: Math.PI / 2 }), x = x0 - 1.5 - off.x, z = z0 - off.z;
+    sim.traffic.detachedCars.push({ kind: 'car', id: 900 + n, e: 0, lane: 0, s: 0, ds: 0, off: 0, dOff: 0, prev: -1, prevOff: 0, next: -1,
+      len: 8, bus: false, vt: 'fireEngine', col: '#888888', brake: 0, v: 0, wait: 0, why: 'free', by: null, block: null,
+      geo: { px: 0, py: 0, cx: x, cy: z, z: 0, fx: 0, fy: 1 }, detachedPose: { x, y: 0, z, h: Math.PI / 2, pitch: 0, roll: 0 } });
+    tick(2);
+    A.send({ kind: 'hose' });
+  } else if (v.id !== 'fists') A.send({ kind: 'request', request: { kind: 'arm', weapon: v.id } });
   tick(4);
   const ownScene = new THREE.Scene(), seenScene = new THREE.Scene(), own = new WeaponsView(ownScene, A), seen = new WeaponsView(seenScene, O);
   camera.position.set(x0, 1.6, z0);

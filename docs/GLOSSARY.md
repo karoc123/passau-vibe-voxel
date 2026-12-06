@@ -113,7 +113,13 @@ The words the owner and the code use for the same thing. One name per thing; use
   the zone's. Not "area", "region" or "trigger".
 - **Fire**: a point that burns, flames and smoke, harming whoever stands in it; lit by a host control (in the sandbox
   from the menu's Debug), and every wreck burns. The fire engine's water cannon puts one out in a few seconds; it does
-  not spread. Not "blaze"; to **light** one (the control's name: "fire" is a weapon's shot).
+  not spread, and so do the hose and the fire extinguisher. Not "blaze"; to **light** one (the control's name: "fire"
+  is a weapon's shot).
+- **Hose**: pulled off a fire engine's tail by a player on foot (E), in their hands in place of what their utility slot
+  holds, drawn sagging from the engine to the nozzle; it winds back when put back, let go, walked out past 40 m, or
+  its player leaves their feet. Its stream, like the water cannon's, knocks enemies on foot back unharmed. Not "pipe".
+- **Fire extinguisher**: a utility-slot item found as loot that sprays powder at fires for a few seconds and is gone
+  once empty. Not "extinguisher gun".
 - **Air strike**: a circle marked by a blinking red ring on the ground, then 5 s later bombs bursting in it one after
   another, each a crater; called by a host control (in the sandbox from the menu's Debug). No plane is drawn. Not
   "bombardment" or "airstrike".

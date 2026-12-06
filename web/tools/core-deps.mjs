@@ -187,6 +187,7 @@ const LAYERS = [
   ['sim/hook.ts', 'shared'], // (the grappling hook's reel: in the page's walk and in the paraglider's motion, both ends')
   ['sim/figure.ts', 'shared'], // (the figure's size: drawn by the page, walked and shot at on the host)
   ['sim/seats.ts', 'shared'], // (a model's seats: the host holds them, the page offers and draws them)
+  ['sim/hose.ts', 'shared'], // (the fire engine's hose: the host holds it, the page offers and draws it)
   ['sim/player-name.ts', 'shared'], // (a chosen name cleaned: by the page and by the host)
   ['sim/tank.ts', 'shared'], // (a vehicle's power: the host's and the copy a page runs ahead)
   ['sim/supply-drop.ts', 'shared'], // (a drop's plane and crate: where the host lands it, where the page draws them)

@@ -125,6 +125,8 @@ export interface SimClient {
   /** the crafts put down in the world, piloted or left (any player may enter one left: enterSeat) */
   crafts(): readonly CraftView[];
   hooks(): readonly SeenHook[];
+  /** the hoses pulled off vehicles by players seen, the player's own too: [player, car] */
+  hoses(): readonly (readonly [PlayerId, number])[];
   /** what happened to the player's craft since the last call, oldest first (the craft events of it) */
   craftEvents(): CraftEventOf[];
   /** an edit command of the player's whose answer is the level-1 nodes it changed, once applied (in the first tick
@@ -552,6 +554,7 @@ export class MirrorSimClient implements SimClient {
   }
   crafts(): readonly CraftView[] { return [...this.craftList.values()]; }
   hooks(): readonly SeenHook[] { return this.drawn?.hooks ?? []; }
+  hoses() { return this.drawn?.hoses ?? []; }
   drivers(): readonly [number, PlayerId][] { return this.last?.drivers ?? []; }
   passengers() {
     const all = this.last?.passengers ?? [], own = this.ownAim, me = this.last?.player.id, seat = this.seat();

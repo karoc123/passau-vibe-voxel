@@ -16,12 +16,15 @@ const LOOKS: Record<FlashKind, Look> = {
   puff: { r: 0, puff: 0xcfc6b4, puffR: 0.04, grow: 0.6, puffS: 0.18 },
   spray: { r: 0, puff: 0xe4f6ff, puffR: 0.08, grow: 1.6, puffS: 0.25 },
 };
+// the own puff's size and drift: its muzzle is drawn a hand's width from the eyes, not at arm's length (a spray's puff
+// at full size there hides half the screen)
+const OWN_PUFF = 0.3;
 const OWN_S = 0.05, THEIR_S = 0.12, MOUNT_S = 0.08, MOUNT_L = 0.52, MOUNT_R = 0.12;
 // a flash from afar is never thinner than FAR_W of its distance from the eye (a few pixels): fire is traced to its gun
 const FAR_W = 0.0025;
 const FLASHES = 24, FORWARD = new THREE.Vector3(0, 0, 1);
 
-interface Flash { glow: THREE.Mesh; puff: THREE.Mesh; look: Look; t: number; age: number; r: number; mounted: boolean; dir: THREE.Vector3 }
+interface Flash { glow: THREE.Mesh; puff: THREE.Mesh; look: Look; t: number; age: number; r: number; mounted: boolean; dir: THREE.Vector3; k: number }
 
 /** every weapon's muzzle flash: one pool, drawn where WeaponsView says a muzzle is (the own in the hand, another's in
  * its figure's hand, a mount's on its vehicle). Each mesh is named `<weapon>-muzzle-flash` while it shows */
@@ -41,7 +44,7 @@ export class MuzzleFlashes {
       const puff = new THREE.Mesh(ball, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.6 }));
       glow.visible = puff.visible = false;
       this.group.add(glow, puff);
-      this.flashes.push({ glow, puff, look: LOOKS.fire, t: 0, age: 0, r: 0, mounted: false, dir: new THREE.Vector3() });
+      this.flashes.push({ glow, puff, look: LOOKS.fire, t: 0, age: 0, r: 0, mounted: false, dir: new THREE.Vector3(), k: 1 });
     }
   }
 
@@ -52,6 +55,7 @@ export class MuzzleFlashes {
     f.look = L;
     f.mounted = mounted && !!L.glow;
     f.age = 0;
+    f.k = own ? OWN_PUFF : 1;
     f.t = own ? OWN_S : mounted ? MOUNT_S : THEIR_S;
     f.dir.copy(dir);
     f.r = f.mounted ? MOUNT_R : L.r * (0.85 + Math.random() * 0.3);
@@ -71,8 +75,9 @@ export class MuzzleFlashes {
     f.puff.visible = !!L.puff;
     if (L.puff) {
       (f.puff.material as THREE.MeshBasicMaterial).color.setHex(L.puff);
-      f.puff.position.copy(at).addScaledVector(dir, L.puffR * 1.5);
-      f.puff.scale.setScalar(L.puffR);
+      // (the own from the muzzle: a puff ahead of it a hand's width from the eyes is seen far off it on the screen)
+      f.puff.position.copy(at).addScaledVector(dir, own ? 0 : L.puffR * 1.5);
+      f.puff.scale.setScalar(L.puffR * f.k);
     }
     this.size(f, 0);
   }
@@ -87,8 +92,8 @@ export class MuzzleFlashes {
         const L = f.look, k = f.age / L.puffS;
         if (k >= 1) f.puff.visible = false;
         else {
-          f.puff.scale.setScalar(L.puffR + L.grow * f.age);
-          f.puff.position.addScaledVector(f.dir, dt * 0.8);
+          f.puff.scale.setScalar((L.puffR + L.grow * f.age) * f.k);
+          f.puff.position.addScaledVector(f.dir, dt * 0.8 * f.k);
           (f.puff.material as THREE.MeshBasicMaterial).opacity = 0.6 * (1 - k);
         }
       }

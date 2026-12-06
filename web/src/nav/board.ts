@@ -10,6 +10,8 @@ import type { Picked } from '../view/life';
 import type { PlayerCraft } from './craft';
 import type { PassengerMode } from './passenger';
 import { HEALTH } from '../sim/health';
+import { HOSE, hoseEnd } from '../sim/hose';
+import { weaponById } from '../sim/weapons';
 import { gameKey } from './input';
 import type { Nav } from './nav';
 
@@ -21,7 +23,9 @@ import type { Nav } from './nav';
 // weapon offered or gets in, whichever is nearer; in any vehicle it gets out onto foot beside it (Nav.getOut; out of
 // an aircraft high up: under a paraglider), so no vehicle's own keys have E. Beside another player down, E held
 // revives them before anything else (the host times it and brings them back: sim/health.ts revive). Beside the
-// transmitter not yet started E starts it (sim/transmitter.ts); in its area the button tells how far it has sent. Under the paraglider E folds it away; X
+// transmitter not yet started E starts it (sim/transmitter.ts); in its area the button tells how far it has sent. Beside
+// where a fire engine's hose leaves it E pulls the hose into the hands, and puts it back there; held further off, E lets
+// go of it when there is nothing else to do (sim/hose.ts). Under the paraglider E folds it away; X
 // only opens one in the air on foot (a jump, a fall, on the hook's line).
 // C changes seats in any vehicle with more than one, to the next free one in its seats' order (sim/seats.ts: the
 // controls, then each gun, then the plain seats, round again), so one player alone can man the controls and a gun; on
@@ -31,7 +35,7 @@ import type { Nav } from './nav';
 // m from its sides: a step inside the host's Tuning.walk.board, so a walk the host has not yet taken is no refusal
 const REACH = 3;
 // a player down is offered for a revive a step inside the host's reach, as REACH is; the transmitter too
-const REVIVE_REACH = HEALTH.revive.reach - 0.5, START_TRANSMITTER = START_REACH - 0.5;
+const REVIVE_REACH = HEALTH.revive.reach - 0.5, START_TRANSMITTER = START_REACH - 0.5, HOSE_REACH = HOSE.reach - 0.5;
 // (one is got into only where the host placed it, before its flight)
 const NOT_BOARDED = 'paraglider';
 // the craft that is worn, not sat in: put on and taken off
@@ -78,8 +82,11 @@ export class Boarding {
       if (this.downed) return `${E}${key ? 'hold to revive' : 'Hold to revive'} ${this.downed.label}`;
       const w = this.offered();
       if (w) return `${E}${key ? 'take' : 'Take'} ${w.weapon.name}${w.rounds ? ` · ${w.rounds.left}/${w.rounds.reserve}` : ''}`;
+      const h = this.hoseHere();
+      if (h) return `${E}${key ? h.held ? 'put' : 'pull' : h.held ? 'Put' : 'Pull'} the hose${h.held ? ' back' : ''}`;
       if (this.transmitterHere()) return `${E}${key ? 'start' : 'Start'} the transmitter`;
       if (t?.craft?.type === WORN && !along) return `${E}${key ? 'put' : 'Put'} on ${t.label}`;
+      if (!t && this.holdsHose()) return `${E}${key ? 'let' : 'Let'} go of the hose`;
       return t ? `${E}${gun ? (key ? 'take' : 'Take') + ' the' : along ? (key ? 'ride' : 'Ride') + ' along in' : (key ? 'get' : 'Get') + ' in'} ${t.label}` : this.pending ? 'Getting in…'
         : nav.canOpen ? (key ? 'X: open paraglider' : 'Open paraglider') : this.sending();
     }
@@ -100,7 +107,9 @@ export class Boarding {
       return true;
     }
     if (key !== 'KeyX' && this.offered()) { nav.arms.take(); return true; }
+    if (key !== 'KeyX' && this.hoseHere() && sim) { this.hose(); return true; }
     if (key !== 'KeyX' && this.transmitterHere() && sim) { sim.send({ kind: 'transmit' }); return true; }
+    if (key === 'KeyE' && !t && this.holdsHose()) { this.hose(); return true; }
     // (the button gets in where there is something to get into, as E)
     if (key === 'KeyX' || (!key && !t)) return nav.openWing();
     if (!t || !sim || this.pending) return false;
@@ -175,6 +184,32 @@ export class Boarding {
     const taken = new Set(sim.passengers().filter(([kind, id]) => kind === e.kind && id === e.id).map(([, , , i]) => i));
     const controls = c ? c.pilot !== null : sim.drivers().some(([id]) => id === e.id);
     return seatsAfter(vehicleSeats(e.kind, type), s).some((q) => q.role === 'passenger' ? !taken.has(q.index) : !controls);
+  }
+
+  // whether the hose of a vehicle is in the player's hands
+  private holdsHose() { return this.nav.sim?.kit()?.held[2] === 'hose'; }
+
+  // the hose E pulls or puts back: where it leaves a vehicle standing apart from the traffic within reach on foot, the
+  // nearest (held: the one held, its end within reach), nearer than what E would get into; null: none
+  private hoseHere(): { held: boolean } | null {
+    const nav = this.nav, sim = nav.sim, me = nav.mapPose(), held = this.holdsHose();
+    if (!sim) return null;
+    const mine = held ? sim.hoses().find(([p]) => p === sim.player)?.[1] : undefined, taken = new Set(sim.hoses().map(([, car]) => car));
+    const apart = new Set(sim.traffic.detachedCars.map((c) => c.id));
+    for (const { pose, agent, picked } of nav.life?.near('car', me, 20) ?? []) {
+      const id = picked.ref.id;
+      if (agent.kind !== 'car' || (held ? id !== mine : taken.has(id) || !apart.has(id))) continue;
+      const e = hoseEnd(agent, pose), d = e ? Math.hypot(e.x - me.x, e.z - me.z) : Infinity;
+      if (d <= HOSE_REACH && Math.abs(e!.y - me.y) < 2.5 && (held || d <= (this.target?.dist ?? Infinity) + 1)) return { held };
+    }
+    return null;
+  }
+
+  // the hose pulled, or the one held put back (the host decides which); the hand on it as it comes
+  private hose() {
+    const nav = this.nav, w = weaponById('hose');
+    if (!this.holdsHose() && w) nav.arms.expect(w, 3);
+    nav.sim?.send({ kind: 'hose' });
   }
 
   // the transmitter E starts: one not yet started within reach on foot

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { SimClient } from '../../client/sim-client';
 import type { SimEvent } from '../../sim/contract/events';
 import type { EntityRef, WeaponId } from '../../sim/contract/ids';
 import type { FlashKind } from './muzzle-flash';
@@ -39,6 +40,9 @@ export interface WeaponView {
   readonly handAtMount?: true;
   /** what draws a vehicle where (what of it rides on one is drawn with it) */
   ride?(poseOf: PoseOf): void;
+  /** each frame, after the others' guns are put in their hands: handOf(player, m), where point m of this weapon's model
+   * (the hand's frame) is drawn in that player's hands, about their hands when they hold another (null: not drawn) */
+  hands?(client: SimClient, handOf: (player: string, m: readonly [number, number, number]) => THREE.Vector3 | null): void;
   /** Apply a player's active attack to the weapon model in their hand. */
   pose?(player: string, model: THREE.Object3D, held: boolean): void;
 }

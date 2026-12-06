@@ -189,6 +189,9 @@ export interface Snapshot extends Partial<SentWhenChanged> {
   passengers: Passenger[];
   /** Lines currently out on visible players. Absence means all lines are in. */
   hooks?: SeenHook[];
+  /** the hoses pulled off vehicles (sim/hose.ts) by players seen, the session's own too, by the car they come off
+   * (none: all wound on) */
+  hoses?: [player: PlayerId, car: number][];
   /** the ids of the stands (stands.json) the host has nothing at, used and not yet refilled: the page draws none
    * there; sent when they changed */
   emptyStands?: number[];

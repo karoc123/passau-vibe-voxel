@@ -48,9 +48,10 @@ export class Arms {
     this.slot = slot;
   }
 
-  /** the weapon asked for (the orbit menu's) into the hand as soon as the host has put it in the kit */
-  expect(weapon: Weapon) {
-    if (weapon.kit) this.wanted = { slot: KIT_SLOTS.indexOf(weapon.kit) + 1, id: weapon.id };
+  /** the weapon asked for (the orbit menu's; the hose, under key slot) into the hand as soon as the host has put it in
+   * the kit */
+  expect(weapon: Weapon, slot = weapon.kit && KIT_SLOTS.indexOf(weapon.kit) + 1) {
+    if (slot) this.wanted = { slot, id: weapon.id };
   }
 
   /** the next slot with a weapon in it (step 1) or the one before (-1), round */

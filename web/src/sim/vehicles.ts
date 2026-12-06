@@ -84,6 +84,9 @@ export interface VehicleType {
   rider?: readonly Part[];
   /** blue lights its driver switches on and off with its siren: the lamps, flashing in turn, and their parts in model */
   signal?: Signal;
+  /** where its hose comes off it (m, its frame: x to its left, y up from its base, z ahead): pulled from there by a
+   * player on foot (sim/hose.ts) */
+  hose?: { x: number; y: number; z: number };
 }
 
 /** a lamp of a signal, a box in the vehicle's frame (m): its size and its bottom centre, as a Part's */
@@ -223,6 +226,8 @@ export const VEHICLES: Record<VehicleId, VehicleType> = {
   },
   fireEngine: {
     id: 'fireEngine', name: 'Fire engine', len: 7.42, paint: '#c92d23', signal: FIRE_SIGNAL.signal,
+    // (at its tail, low on its right, under the rear bar)
+    hose: { x: -0.7, y: 1.05, z: -3.62 },
     chase: { back: 13, up: 5.2 },
     build: {
       half: { x: 1.16, y: 1.29, z: 3.56 }, mass: 5800, wheels: wheels4(1.02, 2.45, -2.04),

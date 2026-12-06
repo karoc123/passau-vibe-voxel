@@ -64,6 +64,8 @@ export type SimCommand = PlayerCommand;
  *                 reach of where the host has the walker
  *   take          the weapon lying nearest the player on foot (sim/loot.ts) swapped for the one in its slot, that one
  *                 put down where they stand (what is of use is taken by walking over it, unasked)
+ *   hose          the hose in the player's hands put back; else the hose of the vehicle (sim/hose.ts) whose end is
+ *                 within HOSE.reach of where the host has the walker taken up, in the utility slot's place
  *   signal        switch the blue lights and siren of the car at whose wheel the player is, if it has them
  *   horn          sound the horn of the car at whose wheel the player is: the zombies round it come
  *   flag          a flag put on the map at x, z for every player to see (a flag event; the page holds it a while)
@@ -84,6 +86,7 @@ export type PlayerCommand =
   | { kind: 'bandage' }
   | { kind: 'revive'; held: boolean }
   | { kind: 'take' }
+  | { kind: 'hose' }
   | { kind: 'transmit' }
   | { kind: 'signal'; car: number }
   | { kind: 'horn'; car: number }

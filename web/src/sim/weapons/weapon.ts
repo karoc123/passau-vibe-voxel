@@ -80,7 +80,8 @@ export interface Fan { readonly reach: number; readonly arc: number; readonly ra
 
 export interface Weapon {
   id: WeaponId;
-  /** the slot of a player's kit it is carried in (none: a mount's alone) */
+  /** the slot of a player's kit it is carried in (none: a mount's alone, or the hose's, in the hands in place of the
+   * utility slot: sim/hose.ts) */
   kit?: KitSlot;
   /** what the page shows the player */
   name: string;
@@ -110,8 +111,9 @@ export interface Weapon {
   drops?: true;
   /** the share of a full tank it pours into a vehicle it hits (the fuel can) */
   fills?: number;
-  /** a shot of it wets the fires where it ends, by its share of a second (the water cannon: sim/fires.ts) */
-  wets?: true;
+  /** a shot of it wets the fires where it ends, by its share of a second (sim/fires.ts), and knocks an enemy on foot
+   * it meets knock m back, stunned a moment, unharmed (a player it meets is only splashed) */
+  wets?: { readonly knock: number };
   /** a shot of it that came down burns there for s s, the zombies within lure m going to it (the flare gun) */
   burns?: { readonly s: number; readonly lure: number };
   /** thrown (its fire a projectile that sticks), then set off by its next fire wherever it stuck: a blast of its
