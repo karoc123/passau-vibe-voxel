@@ -56,6 +56,8 @@ Wikimedia Commons photographs, each module naming the titles it used (none of th
   (CC BY 3.0), Aconcagua (CC BY-SA 3.0), Cmcmcm1 (CC BY-SA 4.0), Rosa-Maria Rinkl (CC BY-SA 4.0).
 - Altes Rathaus tower (`scripts/rathaus.py`): Radler59 (CC BY-SA 4.0), Andreas Praefcke (CC BY 3.0), Tsungam
   (CC BY-SA 4.0), Aisano (CC BY-SA 4.0), Lothar Mueller (CC BY-SA 4.0).
+- St. Bartholomäus in the Ilzstadt (`scripts/bartholomaeus.py`): MoatlNdb (CC BY 3.0), Cmcmcm1 (CC BY-SA 4.0),
+  Dguendel (CC BY 3.0), Aisano (CC BY-SA 3.0).
 - Veste Oberhaus and Niederhaus (`scripts/veste.py`): Carsten Steger (CC BY-SA 4.0), Dguendel (CC BY 3.0), Flocci
   Nivis (CC BY 4.0), Gras-Ober (CC BY-SA 3.0), H.Helmlechner (CC BY-SA 4.0), High Contrast (CC BY 3.0 de), Jojoo64
   (CC BY-SA 4.0), Radler59 (CC BY-SA 4.0), Rolf Kranz (CC BY-SA 4.0), Rosa-Maria Rinkl (CC BY-SA 4.0), Willi
