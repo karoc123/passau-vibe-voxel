@@ -24,7 +24,7 @@ export const INJURED = 50;
 const found = (w: Weapon) => 2 * (w.magazine?.size ?? 0);
 
 export class Kit {
-  readonly held: Record<KitSlot, WeaponId | null> = { primary: null, melee: null, utility: null };
+  readonly held: Record<KitSlot, WeaponId | null> = { primary: null, secondary: null, utility: null };
   private readonly rounds = new Map<WeaponId, Rounds>();
   bandages = 0;
   /** hurt by a blow under INJURED: slower till a bandage is done */
@@ -35,7 +35,7 @@ export class Kit {
   endless = false;
 
   /** the weapon in key n's slot (1..3), or null: none */
-  weapon(n: number): Weapon | null { return weaponIn([this.held.primary, this.held.melee, this.held.utility], n); }
+  weapon(n: number): Weapon | null { return weaponIn([this.held.primary, this.held.secondary, this.held.utility], n); }
 
   /** w into its slot at now (s of the sim's clock) with the rounds it was put down with (none: one found fresh, its
    * magazine full); the weapon it replaces as it is put down (null: none). The one place a weapon leaving a kit is
@@ -134,7 +134,7 @@ export class Kit {
 
   /** the kit as its player's page is told it (a reload as a flag: its time left would change the reads every tick) */
   wire(now: number): KitWire {
-    const out: KitWire = { held: [this.held.primary, this.held.melee, this.held.utility], rounds: [] };
+    const out: KitWire = { held: [this.held.primary, this.held.secondary, this.held.utility], rounds: [] };
     for (const id of out.held) {
       const w = id && weaponById(id), r = w && this.settle(w, now);
       if (r) out.rounds.push([id!, r.left, this.endless ? -1 : r.reserve, ...(r.readyAt > 0 ? [1] : [])] as KitWire['rounds'][number]);

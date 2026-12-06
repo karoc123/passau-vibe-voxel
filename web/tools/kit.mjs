@@ -46,7 +46,7 @@ const events = (c, kind, since) => c.eventsSince(since).filter((e) => e.kind ===
 const rounds = (c, id) => c.kit()?.rounds.find(([w]) => w === id);
 const hp = (c) => c.health(`player:${c.player}`)?.hp ?? 100;
 
-// a new player: bare hands in the melee slot, nothing to fire
+// a new player: bare hands in the secondary slot, nothing to fire
 let t = sim.tick;
 A.send({ kind: 'fire', slot: 1, h: 0, pitch: 0 });
 A.send({ kind: 'fire', slot: 3, h: 0, pitch: 0 });
@@ -154,11 +154,13 @@ check(walked && hp(A) < before && !A.kit()?.bandaging && A.kit()?.bandages === 1
 // every carried weapon's model in the hand (the same one a figure carries and a pickup shows): built of enough parts
 // for its kind to read at a glance, at its kind's size, merged into a draw or three and its geometry built once
 {
-  const MIN = { primary: { parts: 25, long: [0.5, 1.8] }, melee: { parts: 8, long: [0.8, 1.7] }, utility: { parts: 12, long: [0.1, 0.5] } };
+  // (the secondary slot holds a blade, a knife to a sledgehammer, or a sidearm)
+  const MIN = { primary: { parts: 25, long: [0.5, 1.8] }, blade: { parts: 8, long: [0.25, 1.7] }, sidearm: { parts: 25, long: [0.2, 0.5] }, utility: { parts: 12, long: [0.1, 0.5] } };
+  const kind = (w) => w.kit !== 'secondary' ? w.kit : w.swing ? 'blade' : 'sidearm';
   const views = WEAPON_VIEWS.map((f) => f()), bad = [];
   const meshes = (o) => { const out = []; o?.traverse((m) => m.isMesh && out.push(m)); return out; };
   for (const w of CARRIED) {
-    const v = views.find((x) => x.id === w.id), a = v?.model?.(), b = v?.model?.(), min = MIN[w.kit];
+    const v = views.find((x) => x.id === w.id), a = v?.model?.(), b = v?.model?.(), min = MIN[kind(w)];
     const ms = meshes(a), parts = ms.reduce((n, m) => n + (m.geometry.userData.parts ?? 0), 0);
     const long = a ? Math.max(...new THREE.Box3().setFromObject(a).getSize(new THREE.Vector3()).toArray()) : 0;
     const shared = ms.length > 0 && meshes(b).every((m, i) => m.geometry === ms[i]?.geometry);

@@ -57,7 +57,7 @@ tick(4);
 const sword = weaponById('katana');
 // (a blow lands its windup after the pull)
 const LAND = 1 + Math.ceil(sword.swing.windup / STEP);
-check(sword?.kit === 'melee' && S.kit()?.held[1] === 'katana', 'the katana is carried in the melee slot (key 2)');
+check(sword?.kit === 'secondary' && S.kit()?.held[1] === 'katana', 'the katana is carried in the secondary slot (key 2)');
 const start = sim.tick, swing = (c, h = 0, pitch = 0) => c.send({ kind: 'fire', slot: 2, h, pitch });
 const attacks = (c, player = S.player, since = start) => c.eventsSince(since).filter((e) => e.kind === 'swing' && e.player === player);
 const hurt = (c) => c.health(`player:${c.player}`)?.hp ?? 100;

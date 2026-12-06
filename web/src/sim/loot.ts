@@ -47,12 +47,12 @@ const TOP = 1.5;
 export const DROPPED = 300;
 
 // What is found, by weight: rounds and weapons often, the guns most, the strongest a little rarer, bandages less.
-// A gun found lies with rounds for it (ROUNDED: those with rounds of their own to find).
-const ROUNDED = new Set(CARRIED.filter((w) => w.kit === 'primary' || w.id === 'flare').map((w) => w.id));
+// A gun found lies with rounds for it (ROUNDED: those with rounds of their own to find: the guns, the bow, the flare gun).
+const ROUNDED = new Set(CARRIED.filter((w) => (w.kit !== 'utility' && w.magazine) || w.id === 'flare').map((w) => w.id));
 const WEIGHTS: readonly [Item, number][] = [
   ['bandage', 20],
   ...[...ROUNDED].map((id): [Item, number] => [`ammo:${id}`, id === 'launcher' ? 4 : 8]),
-  ...CARRIED.map((w): [Item, number] => [w.id, ({ mg: 5, launcher: 2.5, revolver: 8, pumpgun: 6, crossbow: 5, sniper: 3, katana: 2.5, grenade: 5, fuel: 4 } as Record<string, number>)[w.id] ?? 3]),
+  ...CARRIED.map((w): [Item, number] => [w.id, ({ mg: 5, assault: 4, launcher: 2.5, revolver: 7, pistol: 7, pumpgun: 6, doublebarrel: 5, crossbow: 5, bow: 4, semiauto: 3.5, sniper: 3, katana: 2.5, sledgehammer: 2.5, grenade: 5, fuel: 4 } as Record<string, number>)[w.id] ?? 3]),
 ];
 const TOTAL = WEIGHTS.reduce((s, [, n]) => s + n, 0);
 // the share of spots holding something at density 1, so that a footway holds PER_100M items per 100 m with the
@@ -60,7 +60,7 @@ const TOTAL = WEIGHTS.reduce((s, [, n]) => s + n, 0);
 const SHARE = PER_100M * SPACING / 100 / (1 + WEIGHTS.reduce((s, [item, n]) => s + (ROUNDED.has(item) ? n : 0), 0) / TOTAL);
 
 // A supply crate's strong weapons: of those that fire, the ones that hit hardest (sim/supply-drop.ts)
-const STRONG: readonly Item[] = ['mg', 'launcher', 'pumpgun'];
+const STRONG: readonly Item[] = ['mg', 'assault', 'launcher', 'pumpgun'];
 
 /** what a supply crate holds, by u (0..1): one of the strong weapons with rounds for it twice, and bandages */
 export function crateLoad(u: number): Item[] {
