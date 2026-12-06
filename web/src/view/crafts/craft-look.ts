@@ -27,7 +27,7 @@ export interface CraftLook<K extends CraftType = CraftType> {
 }
 
 /** the icon of the health bar of the vehicle the player is in */
-type CraftIcon = 'boat' | 'plane' | 'helicopter' | 'gun' | 'pack';
+type CraftIcon = 'boat' | 'plane' | 'helicopter' | 'gun' | 'pack' | 'wing' | 'board';
 /** a shell's help: its keys ('key what · key what'), what the thumbs do */
 export type CraftHelp = readonly [keys: string, touch: string];
 /** a plane's chase camera: back and up from it, how far ahead it looks (m), how fast it follows its path and its roll
@@ -40,7 +40,8 @@ interface SpecialChase { back: number; up: number; look: number; drop: number }
 interface FamilyShow {
   boat: unknown; drone: unknown; stand: unknown;
   plane: { help: CraftHelp; chase: PlaneChase };
-  special: { help: CraftHelp; chase: SpecialChase };
+  /** group: the garage's it is offered in (none: the air's) */
+  special: { help: CraftHelp; chase: SpecialChase; group?: 'Road' };
 }
 
 /** what a craft is to the page: a new look of it, what the menu, the panel and the bar call it, its bar's icon, and

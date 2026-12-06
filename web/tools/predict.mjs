@@ -14,7 +14,7 @@
 // turning in front of it; a car of the traffic driving across), the page's corrections stay small.
 // usage (in web/): node tools/predict.mjs [--log]; prints PASS lines, or FAIL and exit 1
 import { imp } from './lib.mjs';
-console.log('PLAN 37');
+console.log('PLAN 43');
 
 const { makeWorld } = await imp('checks/world.ts');
 const { WorldModel } = await imp('src/world/model.ts');
@@ -144,6 +144,10 @@ const CASES = [
   { type: 'jet', spot: { x: 128, y: G + 150, z: 20, h: 0, speed: 50 }, angle: 'bank', still: { turn: 0, pitch: 0, throttle: 0.6 }, stick: { turn: 1, pitch: 0, throttle: 0.6 }, off: 0.15 },
   // (walked, then lifted off turning, then held in the air: its charge and its feet as the host has them)
   { type: 'jetpack', spot: { x: 128, y: G + 0.7, z: 160, h: 0 }, angle: 'h', still: { turn: 0, drive: 1, lift: 0, side: 0 }, stick: { turn: 1, drive: 1, lift: 1, side: 0 }, off: 0.15 },
+  // (high up at its glide's speed, then turned: its flight's way as the host has it)
+  { type: 'wingsuit', spot: { x: 40, y: G + 120, z: 128, h: Math.PI / 2, speed: 30 }, angle: 'h', still: { turn: 0, drive: 0, lift: 0, side: 0 }, stick: { turn: 1, drive: 0, lift: 0, side: 0 }, off: 0.15 },
+  // (pushed, then carved: on its wheels, as the host rolls it)
+  { type: 'skateboard', spot: { x: 128, y: G + 0.8, z: 120, h: 0 }, angle: 'h', still: { turn: 0, drive: 1, lift: 0, side: 0 }, stick: { turn: 1, drive: 1, lift: 0, side: 0 }, off: 0.15 },
 ];
 
 for (const K of CASES) {

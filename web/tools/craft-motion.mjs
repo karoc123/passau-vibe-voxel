@@ -3,10 +3,12 @@
 // value of its own, a client's copy loaded from save() (structured-cloned) holds the same but for what core-state.ts
 // lists as not on the wire, draws and stands where the core does, and save() shares no object with the core.
 // The jetpack's core worn: up onto a roof, its charge's seconds of thrust and on its feet back, empty or unlit falling.
+// The wingsuit worn: off the tower into a glide, about 6:1 at about 30 m/s hands off, faster diving, a flare's climb,
+// a skid down onto the ground no crash and a wall met at speed one (the host's rule: the speed a tick loses).
 // Run from web/ with node tools/craft-motion.mjs.
 import { load } from './real-city.mjs';
 import { imp } from './lib.mjs';
-console.log('PLAN 78');
+console.log('PLAN 99');
 
 const { makeWorld, fetchedCollision } = await imp('checks/world.ts');
 const { craftWorld, CRAFT_RADIUS, SPAWN_HEIGHT } = await load('sim/craft/craft-collision.ts');
@@ -246,6 +248,200 @@ check('paraglider reports a water landing', run(glider, 4, { drive: -1 }) === 's
   let topY = 0;
   wear(2, { drive: 1 }, () => (topY = Math.max(topY, m.p.y), false));
   check(`jetpack walks up a kerb a voxel high (over it to z ${m.p.z.toFixed(1)}, up to y ${topY.toFixed(2)})`, m.p.z > 56 && topY > FOOT + 0.9);
+}
+
+// the wingsuit as the host steps it, worn
+{
+  const { makeCore } = await load('sim/crafts/index.ts'), { DEFAULT_TUNING } = await load('sim/tuning.ts');
+  const col = fetchedCollision(meta, { radius: CRAFT_RADIUS.wingsuit });
+  for (const [x, z] of [[100, 60], [64, 64], [16, 64], [64, 100]]) {
+    for (let i = 0; i < 1000 && !col.surface(x, z); i++) {
+      col.prefetch({ x, y: 0, z }, { x: 0, y: 0, z: 0 });
+      await new Promise((done) => setTimeout(done, 5));
+    }
+  }
+  const core = makeCore('wingsuit', DEFAULT_TUNING.crafts), m = core.motion, safe = craftOf('wingsuit').health.safe;
+  const FOOT = 6 + SPAWN_HEIGHT.wingsuit, ROOF = 20 + SPAWN_HEIGHT.wingsuit, TICK = 3;
+  const speed = () => Math.hypot(m.velocity.x, m.velocity.y, m.velocity.z);
+  // steps while until() is false, at most `seconds`: the most velocity a host's tick (TICK steps) lost or turned
+  // (and the steps of the tick it stopped in, its tick taken to its end)
+  const wear = (seconds, input = {}, until = () => false) => {
+    let most = 0, was = { ...m.velocity }, n = 0;
+    const tick = () => {
+      most = Math.max(most, Math.hypot(m.velocity.x - was.x, m.velocity.y - was.y, m.velocity.z - was.z));
+      was = { ...m.velocity };
+    };
+    for (; n < Math.round(seconds / dt) && !until(); n++) {
+      core.step({ ...neutral, ...input }, dt, col);
+      if (n % TICK === TICK - 1) tick();
+    }
+    for (; n % TICK; n++) core.step({ ...neutral, ...input }, dt, col);
+    tick();
+    return most;
+  };
+  // walked off the tower's west edge (x 100), hands off once in the air, down onto the road
+  core.reset({ x: 104, y: ROOF, z: 60, h: -Math.PI / 2 });
+  wear(0.5);
+  check(`wingsuit stands on the roof, its wings folded (y ${m.p.y.toFixed(2)}, wings ${m.throttle.toFixed(2)})`,
+    m.grounded && Math.abs(m.p.y - ROOF) < 0.05 && m.throttle < 0.05);
+  wear(2, { drive: 1 }, () => !m.grounded);
+  let fastest = 0;
+  const landing = wear(8, {}, () => (fastest = Math.max(fastest, speed()), m.grounded));
+  const out = 100 - m.p.x;
+  check(`wingsuit walked off a roof 14 m up glides out and touches down unhurt (${out.toFixed(0)} m out, at most ${(fastest * 3.6).toFixed(0)} km/h, a tick's loss ${landing.toFixed(1)} m/s, safe ${safe})`,
+    m.grounded && out > 25 && landing < safe && Math.abs(m.p.y - FOOT) < 0.1);
+  wear(3);
+  check(`wingsuit skids out on its feet and stands (at ${speed().toFixed(2)} m/s, wings ${m.throttle.toFixed(2)})`, speed() < 0.5 && m.throttle < 0.1);
+  // Space for a moment (the touch Jump's 150 ms): off its feet, up and ahead, and down again
+  let high = 0, off = false;
+  const z0 = m.p.z, x0 = m.p.x;
+  wear(0.15, { lift: 1 }, () => (off ||= !m.grounded, false));
+  wear(3, {}, () => (high = Math.max(high, m.p.y - FOOT), off ||= !m.grounded, off && m.grounded));
+  check(`wingsuit jumps on Space held a moment (off its feet ${off}, ${high.toFixed(2)} m up, ${Math.hypot(m.p.x - x0, m.p.z - z0).toFixed(1)} m on, down again ${m.grounded})`,
+    off && high > 0.8 && m.grounded);
+  // hands off high up: the glide settles
+  const glide = (input, from = 30) => {
+    core.reset({ x: 4, y: 110, z: 64, h: Math.PI / 2, speed: from });
+    m.velocity.y = -from / 6;
+    wear(1, input);
+    const x0 = m.p.x, y0 = m.p.y;
+    wear(2, input);
+    return { ratio: (m.p.x - x0) / (y0 - m.p.y), kmh: speed() * 3.6, sink: (y0 - m.p.y) / 2 };
+  };
+  const flat = glide({}), dive = glide({ drive: 1 });
+  check(`wingsuit glides about 6:1 at about 108 km/h hands off (${flat.ratio.toFixed(1)}:1 at ${flat.kmh.toFixed(0)} km/h)`,
+    flat.ratio > 5 && flat.ratio < 7 && flat.kmh > 95 && flat.kmh < 120);
+  check(`wingsuit dives faster and steeper on W (${dive.ratio.toFixed(1)}:1 at ${dive.kmh.toFixed(0)} km/h, sinking ${dive.sink.toFixed(1)} m/s against ${flat.sink.toFixed(1)})`,
+    dive.kmh > flat.kmh + 15 && dive.ratio < 4);
+  // out of a dive's speed S flares: a climb, the speed paid for it, never over the top
+  core.reset({ x: 4, y: 100, z: 64, h: Math.PI / 2, speed: 45 });
+  m.velocity.y = -12;
+  let top = 0, steepest = -Infinity;
+  wear(2.5, { drive: -1 }, () => (top = Math.max(top, m.p.y), steepest = Math.max(steepest, Math.atan2(m.velocity.y, Math.hypot(m.velocity.x, m.velocity.z))), false));
+  check(`wingsuit flares into a climb on S, not a loop (up to ${(top - 100).toFixed(1)} m over where it started, climbing at most ${steepest.toFixed(2)} rad, ${(speed() * 3.6).toFixed(0)} km/h left)`,
+    top > 101 && steepest < Math.PI / 3 && m.velocity.x > 0);
+  // the turn: the way turns with it
+  core.reset({ x: 30, y: 100, z: 64, h: Math.PI / 2, speed: 30 });
+  wear(1.5, { turn: 1 });
+  check(`wingsuit turns on D in the air (heading ${m.heading.toFixed(2)}, its way along it)`,
+    m.heading < Math.PI / 2 - 1 && Math.abs(Math.atan2(m.velocity.x, m.velocity.z) - m.heading) < 0.1);
+  // a wall at speed: stopped there, the tick's loss a crash
+  core.reset({ x: 64, y: 14, z: 60, h: 0, speed: 30 });
+  m.velocity.y = -5;
+  const wall = wear(2, {}, () => m.grounded);
+  check(`wingsuit flown into a wall at 108 km/h stops at it and crashes (a tick's loss ${wall.toFixed(0)} m/s, at z ${m.p.z.toFixed(1)})`,
+    wall > safe + 10 && m.p.z < 90);
+}
+
+// The skateboard on a street of its own: a ledge a voxel high across it, a low wall's rail (0.6 m) along it, and the
+// rails as the host reads them off a street (its kerbs) and a few barriers (a fence none).
+{
+  const { SKATE_HEIGHT } = await load('sim/craft/craft-motion.ts'), { railsFrom, Rails } = await load('sim/rails.ts');
+  const { meta: skate } = await makeWorld({ size: [128, 128], ground: () => 6, boxes: [{ x0: 40, x1: 90, z0: 60, z1: 62, y0: 6, y1: 7, mat: 'wall' }] });
+  const col = fetchedCollision(skate, { radius: CRAFT_RADIUS.skateboard });
+  for (let i = 0; i < 1000 && !(col.surface(64, 64) && col.surface(20, 100)); i++) {
+    col.prefetch({ x: 64, y: 0, z: 64 }, { x: 0, y: 0, z: 0 });
+    await new Promise((done) => setTimeout(done, 5));
+  }
+  const rails = new Rails();
+  rails.add([20, 20], [20, 50], 0.6);
+  // (the rails as the host gets them; given here, as the module that keeps them per map may be another copy)
+  const world = Object.create(craftWorld('skateboard', col), { rails: { value: rails } });
+  const m = new CraftMotion('skateboard', law('skateboard')), S = law('skateboard'), ROAD = 6 + SKATE_HEIGHT;
+  const ride = (seconds, input = {}, until = () => false) => {
+    let n = 0, r;
+    for (; n < Math.round(seconds / dt) && !until(); n++) r = m.step({ ...neutral, ...input }, dt, world, true);
+    return { t: n * dt, r };
+  };
+  const along = () => Math.abs(m.velocity.x * Math.cos(m.heading) - m.velocity.z * Math.sin(m.heading));
+  // (a press of the jump: let go first, so it pops)
+  const ollie = () => { ride(dt); ride(dt, { lift: 1 }); };
+
+  m.reset({ x: 64, y: ROAD, z: 10 }, 0);
+  ride(3, { drive: 1 });
+  const pushed = m.speed;
+  check(`skateboard pushed on the flat for 3 s rolls at about a run's pace, on its wheels (${pushed.toFixed(1)} m/s, ${S.pushTop} at most; y ${m.p.y.toFixed(2)})`,
+    pushed > 6 && pushed < S.pushTop && m.grounded && Math.abs(m.p.y - ROAD) < 0.01);
+  ride(3);
+  const coasted = m.speed;
+  ride(2, { drive: -1 }, () => m.speed < 0.2);
+  const braked = m.speed;
+  ride(1);
+  check(`skateboard let go coasts on (${pushed.toFixed(1)} to ${coasted.toFixed(1)} m/s in 3 s), braked stops (${braked.toFixed(2)} m/s), stopped stays put`,
+    coasted > pushed - 1.6 && coasted < pushed - 0.6 && braked < 0.2 && m.speed < 0.01);
+
+  m.reset({ x: 64, y: ROAD, z: 20 }, 0, 6);
+  ride(1, { turn: 1 });
+  check(`skateboard carved turns at speed, the wheels holding (heading ${m.heading.toFixed(2)} rad in 1 s, ${along().toFixed(3)} m/s across it)`,
+    Math.abs(m.heading) > 1.2 && along() < 0.05 && m.speed > 4);
+
+  m.reset({ x: 64, y: ROAD, z: 50 }, 0, 6);
+  let met = false;
+  ride(3, {}, () => { met ||= m.velocity.z === 0; return false; });
+  check(`skateboard rolled into a ledge a voxel high stops at it (at z ${m.p.z.toFixed(2)}, y ${m.p.y.toFixed(2)})`,
+    met && m.p.z < 60 && m.p.z > 59 && Math.abs(m.p.y - ROAD) < 0.01 && m.speed < 0.01);
+
+  m.reset({ x: 64, y: ROAD, z: 50 }, 0, 7);
+  ride(1.1);
+  ollie();
+  let top = 0;
+  ride(1.5, {}, () => { top = Math.max(top, m.p.y - ROAD); return m.grounded && m.p.y > ROAD + 0.5; });
+  const onLedge = m.p.y, onZ = m.p.z;
+  ride(1);
+  check(`skateboard ollies onto the ledge (up ${top.toFixed(2)} m, ${S.ollie} m/s up at ${S.gravity} m/s²; on it at y ${onLedge.toFixed(2)}, z ${onZ.toFixed(1)}), and drops off its back to the road (y ${m.p.y.toFixed(2)})`,
+    top > 1.1 && top < 1.3 && Math.abs(onLedge - ROAD - 1) < 0.01 && onZ > 60 && onZ < 62 && m.p.z > 62 && m.grounded && Math.abs(m.p.y - ROAD) < 0.01);
+
+  m.reset({ x: 64, y: ROAD, z: 20 }, 0, 6);
+  ride(2, { lift: -1 });
+  const manual = m.speed, trick = m.trick;
+  m.reset({ x: 64, y: ROAD, z: 20 }, 0, 6);
+  ride(2);
+  check(`skateboard held in a manual carries its speed (${manual.toFixed(2)} m/s after 2 s, rolling ${m.speed.toFixed(2)}; trick ${trick})`,
+    trick === 3 && manual > m.speed + 0.4 && manual > 5.6);
+
+  // along the rail, 0.2 m to its side, popped onto it
+  m.reset({ x: 20.2, y: ROAD, z: 24 }, 0, 6);
+  ollie();
+  ride(1, {}, () => m.trick !== 0);
+  const z0 = m.p.z, grind = m.trick, onRail = m.p.y - ROAD;
+  ride(3);
+  const after = m.speed, stillOn = m.trick === 1 && Math.abs(m.p.x - 20) < 1e-6;
+  check(`skateboard popped onto a low wall's rail grinds along it (trick ${grind}, its feet ${onRail.toFixed(2)} m up, on it at x ${m.p.x.toFixed(3)} 3 s on; ${after.toFixed(2)} m/s, ${(m.p.z - z0).toFixed(1)} m along)`,
+    grind === 1 && Math.abs(onRail - 0.6) < 0.01 && stillOn && after > 6 - 3 * S.grind - 0.4 && after < 6 - 3 * S.grind + 0.1);
+  ride(4, {}, () => m.trick === 0);
+  const end = m.p.z;
+  ride(1.5);
+  check(`skateboard leaves the rail at its end (off at z ${end.toFixed(2)}) and lands rolling on the road (y ${m.p.y.toFixed(2)})`,
+    end > 49.9 && end < 50.3 && m.grounded && m.trick === 0 && Math.abs(m.p.y - ROAD) < 0.01 && m.speed > 1);
+
+  m.reset({ x: 20.2, y: ROAD, z: 24 }, 0, 6);
+  ollie();
+  ride(1, {}, () => m.trick !== 0);
+  ride(0.5);
+  ride(dt);
+  ride(dt, { lift: 1, turn: 1 });
+  const hop = m.trick;
+  ride(1.5, {}, () => m.grounded);
+  check(`skateboard grinding jumps off the rail to the side held (trick ${hop}, landed at x ${m.p.x.toFixed(2)}, the road's height)`,
+    hop === 0 && m.grounded && m.p.x < 19.4 && Math.abs(m.p.y - ROAD) < 0.01);
+
+  // across the rail at 45 degrees: popped onto it, a slide (the board across), stopping sooner
+  m.reset({ x: 17.3, y: ROAD, z: 30 }, Math.PI / 4, 6);
+  ollie();
+  ride(1, {}, () => m.trick !== 0);
+  const slid = m.trick, across = Math.abs(Math.sin(m.heading)), at0 = m.p.z;
+  ride(4, {}, () => m.trick === 0);
+  check(`skateboard come onto the rail across it slides (trick ${slid}, the board ${across.toFixed(2)} across), and stalls off sooner (${(m.p.z - at0).toFixed(1)} m along)`,
+    slid === 2 && across > 0.99 && m.p.z - at0 > 1 && m.p.z - at0 < 6);
+
+  // a street with sidewalks both sides (8 m wide) crossing another at its middle node; a guard rail and a fence
+  const r = railsFrom({ ways: [[32, 3, 0, 0, 400, 0, 400, 0], [32, 3, 400, -400, 0, 400, 0, 400]] }, { lines: [[4, 0, 0, 0, 1000], [3, 500, 0, 0, 1000]] });
+  const kerbs = [], barriers = [];
+  for (let i = 0; i < r.count; i++) (r.seg[5 * i + 4] < 0.2 ? kerbs : barriers).push(r.seg.slice(5 * i, 5 * i + 5));
+  const westOff = kerbs.filter((s) => s[1] === s[3] && Math.max(s[0], s[2]) < 40).map((s) => Math.abs(s[1]).toFixed(2));
+  check(`rails off the streets: the kerbs 4.1 m either side of an 8 m street, none round its crossing; a guard rail, no fence (${kerbs.length} kerbs, west at ${westOff.join(', ')}; ${barriers.length} barriers)`,
+    kerbs.length === 8 && westOff.length === 2 && westOff.every((o) => o === '4.10') && kerbs.every((s) => Math.min(Math.hypot(s[0] - 40, s[1]), Math.hypot(s[2] - 40, s[3])) > 6.4)
+    && barriers.length === 1 && barriers[0][4] === 0.75);
 }
 
 // the wire state: each craft type

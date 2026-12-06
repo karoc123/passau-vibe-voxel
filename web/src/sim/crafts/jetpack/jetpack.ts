@@ -2,7 +2,7 @@ import { frozen } from '../../../core/frozen';
 import { JET_HEIGHT, type JetpackLaw } from '../../craft/craft-motion';
 import { SpecialCore } from '../../craft/special-core';
 import { HIPS_UP } from '../../figure';
-import { at, seats } from '../../seat-spec';
+import { seats, standing } from '../../seat-spec';
 import { tough } from '../../toughness';
 import { craft } from '../craft';
 
@@ -28,7 +28,8 @@ export const jetpack = craft({
   // its wearer and the pack, light (what meets it pushes it aside, as a walker is)
   solid: { light: [{ hx: 0.25, hz: 0.3, fwd: -0.05, y0: -JET_HEIGHT, top: 1.4 }] },
   // its wearer stands (legs hanging straight), the hips as on foot over the soles
-  seats: seats('pilot', at(0, HIPS_UP - JET_HEIGHT, 0, 0)),
+  seats: seats('pilot', standing(HIPS_UP - JET_HEIGHT)),
   air: true,
   aloft: (c) => !c.motion.grounded,
+  worn: 'pack',
 });

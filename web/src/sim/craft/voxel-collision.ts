@@ -101,7 +101,7 @@ export class VoxelCollision {
   private nextPrefetch = 0;
   private detach: (() => void) | undefined;
 
-  constructor(meta: Meta, model: WorldModel, private readonly now: () => number, { radius = RADIUS, horizon = HORIZON }: CollisionOptions = {}) {
+  constructor(readonly meta: Meta, model: WorldModel, private readonly now: () => number, { radius = RADIUS, horizon = HORIZON }: CollisionOptions = {}) {
     this.radius = radius;
     this.horizon = horizon;
     this.width = meta.W;
@@ -201,6 +201,27 @@ export class VoxelCollision {
       for (let j = offsets[i]; j < offsets[i + 1]; j += 3) {
         const t = data[j] + data[j + 1];
         if (t > top && t <= y && !this.passable[data[j + 2]]) top = t;
+      }
+    }
+    return top;
+  }
+
+  /** what a board rolls on: the highest surface in the column at or below y (a run's cap where it has one, as
+   * drawn), the ground's at least; null: not loaded */
+  rideTop(x: number, z: number, y: number) {
+    const ix = Math.floor(x), iz = Math.floor(z);
+    const tile = this.built.at(ix, iz) ? this.tileAt(ix, iz) : undefined;
+    if (!tile) return null;
+    const i = this.column(ix, iz), fx = x - ix, fz = z - iz, caps = tile.caps;
+    const at = (t: number) => caps ? surfaceAt(caps, i, t, fx, fz) : t;
+    const ground = tile.ground[i];
+    let top = at(ground);
+    for (const { offsets, data } of [tile.base, tile.foliage]) {
+      for (let j = offsets[i]; j < offsets[i + 1]; j += 3) {
+        const t = data[j] + data[j + 1];
+        if (t <= ground || this.passable[data[j + 2]]) continue;
+        const s = at(t);
+        if (s > top && s <= y) top = s;
       }
     }
     return top;

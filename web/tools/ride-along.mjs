@@ -23,7 +23,7 @@ import { imp } from './lib.mjs';
 import { pageServer } from './page-gate.mjs';
 import { dataDir, web } from './data-dir.mjs';
 const part = process.argv.find((a) => a.startsWith('--aircraft='))?.slice(11).split(',') ?? null;
-if (!part) console.log('PLAN 94');
+if (!part) console.log('PLAN 100');
 
 if (!fs.existsSync(path.join(dataDir, 'meta.json'))) { console.log(`SKIP ride-along: no ${dataDir}/meta.json`); process.exit(0); }
 const verbose = process.argv.includes('-v'), headed = process.argv.includes('--headed');
@@ -42,7 +42,8 @@ const { vehicleOf } = await imp('src/sim/vehicles.ts');
 const { SEATS } = await imp('src/sim/seats.ts');
 const { AIRCRAFT } = await imp('src/nav/craft.ts');
 const { craftMeets, reach, craftReach } = await imp('src/sim/solids.ts');
-const { GLIDER_HEIGHT } = await imp('src/sim/craft/craft-motion.ts'), GLIDE = (await imp('src/sim/crafts/index.ts')).craftOf('paraglider').tuning.law;
+const { craftOf } = await imp('src/sim/crafts/index.ts');
+const { GLIDER_HEIGHT } = await imp('src/sim/craft/craft-motion.ts'), GLIDE = craftOf('paraglider').tuning.law;
 // (two aircraft a part, each in a process, host and Chrome of its own, their checks this gate's; the last aircraft
 // here, as it leaves P under the paraglider for the sections after it)
 const ours = part ?? AIRCRAFT.slice(-1);
@@ -302,6 +303,7 @@ const AIRCRAFT_ENTRY = {
   fighter: { button: /^Combat plane$/ },
   bomberPlane: { button: /^Bomber plane$/ },
   jetpack: { button: /^Jetpack$/, ground: true },
+  wingsuit: { button: /^Wingsuit$/, ground: true },
 };
 const unknown = AIRCRAFT.filter((t) => !AIRCRAFT_ENTRY[t]);
 if (!part && unknown.length) check(false, `every aircraft has its button in this gate (missing: ${unknown.join(', ')})`);
@@ -357,7 +359,9 @@ const LOW = 7;
 const dryCrash = { x: 7950, y: 23, z: 2742, h: Math.PI / 2 };
 for (const type of ours) {
   // X low in the air, where no canopy fits: P is beside the aircraft's boxes at its height in that frame (read in the
-  // frame X is taken, against the aircraft as the page has it), not on the street under it, and falls onto it
+  // frame X is taken, against the aircraft as the page has it), not on the street under it, and falls onto it. Out of
+  // a suit (the wingsuit) the canopy opens where its wearer is as on foot, low as it is: the one way out up there
+  const suit = craftOf(type).worn === 'suit';
   const lowIn = await enter(type), lc = lowIn && sim.crafts.get(sim.seat(pid)?.entity.id);
   // (X in the frame the page first has it there: a plane is 40 m on within half a second, over other ground; put there
   // again if the page drew no frame in that while, as on a loaded machine)
@@ -380,11 +384,13 @@ for (const type of ours) {
   }, null, { timeout: 20000 }).then((h) => h.jsonValue(), () => null);
   const landed = !!down;
   if (out && out.onFoot && !down) log(`not down: ${JSON.stringify(await P.evaluate(() => { const n = window.__three.nav, f = n.foot; return { mode: n.mode, seat: window.__sim.seat(), feet: f.feet, vy: f.vy, on: f.on?.id ?? null, sup: n.world.support(f.pos.x, f.pos.z, f.feet + 0.5), swim: f.swimming, x: f.pos.x, z: f.pos.z }; }))}, host seat ${JSON.stringify(sim.seat(pid))}`);
-  check(!!out && out.ok && out.onFoot && clearOf && Math.abs(out.feet - boxes[0].y) < 1.1 && out.feet - out.ground > 2 && landed,
+  if (suit) check(!!out && out.ok && out.shell === 'paraglider' && await underCanopy() && !sim.crafts.has(lc.id),
+    `X ${LOW} m up in the ${type}: P under the paraglider opened there, the ${type} stowed (${out ? `shell ${out.shell}, the ${type} ${sim.crafts.has(lc.id) ? 'left in the world' : 'gone'}` : `not in it low (in ${lowIn})`})`);
+  else check(!!out && out.ok && out.onFoot && clearOf && Math.abs(out.feet - boxes[0].y) < 1.1 && out.feet - out.ground > 2 && landed,
     `X ${LOW} m up in the ${type}: P beside it at its height, outside its boxes (${clearOf}), falling, then down (${down}): ${out ? `feet ${out.feet.toFixed(1)}, the ${type}'s foot ${boxes[0]?.y.toFixed(1)}, the ground ${out.ground.toFixed(1)}, on foot ${out.onFoot}, shell ${out.shell}` : `not in it low (in ${lowIn})`}`);
   // (the aircraft left taken away once P is down: a helicopter let down there stood under the next one's way out, and
   // its roof was landed on, 4 m over the street)
-  if (lc) sim.removeCraft(lc.id);
+  if (lc && sim.crafts.has(lc.id)) sim.removeCraft(lc.id);
   // A plane crashed (put by the host in the air too slow to fly: it drops nose first; the floatplane over the river, the
   // others over the street): its wreck stays there and the page has P on foot beside it, hurt and standing, in the
   // river swimming -- not back in the air at a safe point (owner 2026-11-29)
@@ -454,7 +460,9 @@ for (const type of ours) {
   const w0 = wing(), l0 = left ? left.core.pose : null, apart = w0 && l0 ? Math.hypot(w0.x - l0.x, w0.z - l0.z) : 0, need = craftReach(type) + craftReach('paraglider');
   const flight = glides ? await flies() : { ok: false, why: 'not under one' };
   check(flight.ok, `the paraglider out of the ${type} flies: ${flight.why}`);
-  check(glides && !!left && left.pilot === null && apart > need, `E high in the ${type} (${p ? `${p.y.toFixed(0)} m` : 'not in it'}): P under an open paraglider beside it (${apart.toFixed(1)} m apart, their reach ${need.toFixed(1)}), the ${type} flying on empty (${JSON.stringify(await P.evaluate(() => [window.__three.nav.craft?.id, window.__sim.seat()?.role]))})`);
+  // (a suit is stowed as the canopy opens over its wearer: nothing left flying beside it)
+  if (suit) check(glides && id != null && !left, `E high in the ${type} (${p ? `${p.y.toFixed(0)} m` : 'not in it'}): P under an open paraglider, the ${type} stowed (${left ? 'left in the world' : 'gone'}; ${JSON.stringify(await P.evaluate(() => [window.__three.nav.craft?.id, window.__sim.seat()?.role]))})`);
+  else check(glides && !!left && left.pilot === null && apart > need, `E high in the ${type} (${p ? `${p.y.toFixed(0)} m` : 'not in it'}): P under an open paraglider beside it (${apart.toFixed(1)} m apart, their reach ${need.toFixed(1)}), the ${type} flying on empty (${JSON.stringify(await P.evaluate(() => [window.__three.nav.craft?.id, window.__sim.seat()?.role]))})`);
 }
 if (part) { await browser.close(); link.close?.(); done(results.every(Boolean) ? 0 : 1); }
 

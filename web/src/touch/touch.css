@@ -18,7 +18,7 @@ body[data-mode=plane] { --tx: calc(10px + var(--sr) + 56px + 12px); }
   border: 1px solid rgba(255,255,255,.55); border-radius: 50%; background: rgba(16,17,20,.45); color: #fff; font: 600 22px Inter, system-ui, sans-serif;
   touch-action: none; -webkit-user-select: none; user-select: none; }
 #jump-button:active { background: rgba(255,255,255,.28); border-color: #fff; }
-@media (pointer: coarse) { body[data-mode=walk]:not(.noui) #jump-button { display: grid; place-items: center; } }
+@media (pointer: coarse) { body:is([data-mode=walk], [data-mode=wingsuit]):not(.noui) #jump-button { display: grid; place-items: center; } }
 .hook-touch, .thumb-touch { display: none; position: fixed; z-index: 4; padding: 0; border: 1px solid rgba(255,255,255,.55);
   border-radius: 50%; background: rgba(16,17,20,.4); color: #fff; font: 600 20px Inter, system-ui, sans-serif; touch-action: manipulation;
   -webkit-user-select: none; user-select: none; }

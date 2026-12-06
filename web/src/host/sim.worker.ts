@@ -63,7 +63,9 @@ async function init(m: Extract<ToWorker, { kind: 'init' }>, post: Post) {
     fetchJson<StandsFile>(dataUrl(HOST_FILES.stands, m.base)).catch(() => null)]);
   const model = modelAt(meta.tiles.N, m.base), world = query(meta, model);
   const boats = fetchJson<BoatData>(dataUrl(HOST_FILES.boats, m.base));
-  const server = hostSim({ meta, traffic: unpackTraffic(raw), boats, stands }, browserPorts(model), { ...hostStart(m.query), world });
+  const rails = Promise.all([fetchJson<{ ways: number[][] }>(dataUrl(HOST_FILES.streets, m.base)).catch(() => ({ ways: [] })),
+    fetchJson<{ lines: number[][] }>(dataUrl(HOST_FILES.lines, m.base)).catch(() => ({ lines: [] }))]).then(([streets, lines]) => ({ streets, lines }));
+  const server = hostSim({ meta, traffic: unpackTraffic(raw), boats, stands, rails }, browserPorts(model), { ...hostStart(m.query), world });
   server.trackEdits();
   server.onDispose(world.dispose);
   const s = session = server.connect();

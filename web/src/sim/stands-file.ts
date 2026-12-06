@@ -5,7 +5,7 @@ import type { CraftSpot } from './contract/commands';
 import type { CraftType, VehicleId } from './contract/ids';
 
 /** the finder's version (sim/stand-finder.ts), bumped when it decides otherwise: a file of another is found again */
-export const FINDER_VERSION = 8;
+export const FINDER_VERSION = 10;
 
 /** a stand as the file holds it: its type, spot (m, rad), a car's paint (c: a car), a floatplane's on the water (w), a
  * plane's on its wheels (g) */

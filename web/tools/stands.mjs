@@ -1,11 +1,12 @@
 // Placed vehicles (sim/stands.ts), through the real host (host/node.ts nodeHost, a client per player over a CloneLink).
 // On a synthetic world (a flat field, a river with banks, a cliff over it, a rough far end with no room for anything),
-// its stands found by the host itself (no stands.json): a player on foot finds a helicopter, speedboat, fire boat, kayak, hovercraft, floatplane, combat plane and paraglider stocked near them, each sent
+// its stands found by the host itself (no stands.json): a player on foot finds a helicopter, speedboat, fire boat, kayak, hovercraft, floatplane, combat plane, paraglider and wingsuit stocked near them, each sent
 // once and then not again while it stands; a player 1.35 km off is sent none, and none is stocked near them. The
 // helicopter is boarded, flown off and left: it stays, and its stand refills out of the player's sight; a second
 // player rides along in the speedboat beside its pilot, a third finds its seat taken; the paraglider's pilot is
 // launched off its cliff; bicycles stand on the river's bank, facing along it. With every player gone far, the untouched vehicles go at once and the used ones once the
-// keeping has run out. On the real data (when there): cars and crafts stocked round the cathedral, off the roads (no
+// keeping has run out. On the real data (when there): cars and crafts stocked round the cathedral, a wingsuit up on
+// the cathedral itself (30 m and more over its square), off the roads (no
 // car of the traffic stops for one), a car taken from its stand, nothing sent again of what stands; every craft
 // type taken from a stand there and round the Veste Oberhaus moves off it, the ones stocked on land clear of the voxels;
 // each airfield's planes taken from their stands lift off before their strip's end and climb away.
@@ -77,9 +78,12 @@ const drawnAt = (view) => view.group.children.flatMap((m) => Array.from({ length
   return new THREE.Vector3().setFromMatrixPosition(t);
 }));
 // the craft types a stand stocks, and each one's input to be off (full ahead, climbing)
-const STAND_CRAFTS = ['helicopter', 'fireHelicopter', 'boat', 'fireBoat', 'kayak', 'hovercraft', 'floatplane', 'fighter', 'paraglider'];
+const STAND_CRAFTS = ['helicopter', 'fireHelicopter', 'boat', 'fireBoat', 'kayak', 'hovercraft', 'floatplane', 'fighter', 'paraglider', 'wingsuit'];
 const GO = { helicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, fireHelicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, hovercraft: { turn: 0, drive: 1, lift: 0, side: 0 }, paraglider: { turn: 0, drive: 0, lift: 0, side: 0 },
-  boat: { throttle: 1, steer: 0, drift: false }, fireBoat: { throttle: 1, steer: 0, drift: false }, kayak: { throttle: 1, steer: 0, drift: false }, floatplane: { turn: 0, pitch: 0, throttle: 1 }, fighter: { turn: 0, pitch: 0, throttle: 1 } };
+  wingsuit: { turn: 0, drive: 1, lift: 0, side: 0 },
+  boat: { throttle: 1, steer: 0, drift: false }, fireBoat: { throttle: 1, steer: 0, drift: false }, kayak: { throttle: 1, steer: 0, drift: false }, floatplane: { turn: 0, pitch: 0, throttle: 1 }, fighter: { turn: 0, pitch: 0, throttle: 1 }, skateboard: { turn: 0, drive: 1, lift: 0, side: 0 } };
+// (beside a quiet street's road: none on the synthetic map, which has no roads)
+const STREET_CRAFTS = ['skateboard'];
 
 {
   const G = 6, rough = (x) => x >= 768, river = (x, z) => !rough(x) && z >= 200 && z < 290, cliff = (x, z) => x >= 400 && x < 520 && z >= 300;
@@ -225,17 +229,19 @@ else {
   const P = players(host, () => structuredClone(raw)), A = P.add('a');
   walk(A, spot.x, 0, spot.y);
   for (let i = 0; i < 40 && !sim.physics; i++) await P.tick(10);
-  // (a block's finder starts again when a node it reads is not in yet: until none is stocked any more)
+  // (a block's finder starts again when a node it reads is not in yet: until none is stocked any more and none searched)
   for (let i = 0, n = -1; i < 20; i++) {
     await P.tick(30);
     const m = [...sim.stands.all()].filter((s) => s.vehicle !== null).length;
-    if (m === n) break;
+    if (m === n && !sim.stands.searching) break;
     n = m;
   }
   const stands = [...sim.stands.all()], near = stands.filter((s) => s.vehicle !== null);
   const cars = near.filter((s) => s.kind === 'car'), crafts = near.filter((s) => s.kind === 'craft');
   if (verbose) for (const s of near) console.log(s.type, s.spot.x.toFixed(0), s.spot.z.toFixed(0), s.spot.y.toFixed(1));
-  check(cars.length > 0 && crafts.length > 0, `round the cathedral: ${cars.length} cars by the road and ${crafts.length} crafts (${[...new Set(crafts.map((s) => s.type))].join(', ')})`);
+  const suit = crafts.find((s) => s.type === 'wingsuit' && Math.hypot(s.spot.x - spot.x, s.spot.z - spot.y) < 100 && s.spot.y - (spot.g ?? 25) > 30);
+  check(cars.length > 0 && crafts.length > 0 && !!suit,
+    `round the cathedral: ${cars.length} cars by the road and ${crafts.length} crafts (${[...new Set(crafts.map((s) => s.type))].join(', ')}), a wingsuit up on it (${suit ? `${(suit.spot.y - (spot.g ?? 25)).toFixed(0)} m over its square` : 'none'})`);
   // (the traffic's cars stopped for something standing in their way: none for a stand's vehicle)
   let blocked = 0;
   const met = new Set();
@@ -281,7 +287,7 @@ else {
   const stuck = landed.filter((s) => { const up = sweepUp(s); return up === 'loading' || up.hit; });
   check(landed.length > 0 && stuck.length === 0, `${landed.length} helicopters, hovercraft and paragliders stocked stand clear of the voxels (${stuck.map((s) => `${s.type} at ${s.spot.x}, ${s.spot.z}`).join('; ') || 'none stuck'})`);
   const moved = [];
-  for (const type of STAND_CRAFTS) {
+  for (const type of [...STAND_CRAFTS, ...STREET_CRAFTS]) {
     const s = stocked.filter((t) => t.type === type && sim.crafts.get(t.vehicle))
       .sort((a, b) => Math.hypot(a.spot.x - ober.x, a.spot.z - ober.y) - Math.hypot(b.spot.x - ober.x, b.spot.z - ober.y))[0];
     if (!s) { moved.push(`${type} none stocked`); continue; }

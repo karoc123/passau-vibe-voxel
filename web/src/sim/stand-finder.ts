@@ -9,7 +9,7 @@ import type { CraftType, VehicleId } from './contract/ids';
 import type { Berth } from './boat-traffic';
 import { findSpawn, type BoatPose, type BoatTuning } from './craft/boat-motion';
 import { craftWorld, SPAWN_HEIGHT } from './craft/craft-collision';
-import type { CraftKind } from './craft/craft-motion';
+import { SKATE_HEIGHT, type CraftKind } from './craft/craft-motion';
 import { CRAFT_TYPES, craftOf } from './crafts';
 import type { VoxelCollision } from './craft/voxel-collision';
 import { CAR_COLOURS } from './flow';
@@ -49,6 +49,8 @@ export const NOT_IN = new Error('stands: a node not in');
 // a column is open where nothing but grass stands on its ground (m); level within LEVEL m of the middle; the room's
 // probes ROOM_STEP m apart
 const OPEN = 0.3, LEVEL = 0.6, ROOM_STEP = 2;
+// a step a walker takes up or down (m: the walk's and the worn crafts')
+const STEP = 1.05;
 
 /** Landing room: the height of the ground at (x, z) if a disc of r m round it is level, dry and open (no roof, tree or
  * bridge over it), else null. A craft set down there fits whatever its heading */
@@ -59,6 +61,19 @@ function landingRoom(c: Columns, x: number, z: number, r: number): number | null
     if (dx * dx + dz * dz > r * r) continue;
     const q = c.at(x + dx, z + dz);
     if (!q || q.water >= 0 || q.top - q.ground > OPEN || Math.abs(q.top - o.top) > LEVEL) return null;
+  }
+  return o.top;
+}
+
+/** Footing: the height at (x, z) if the 3 m square round it is dry and each metre of it open ground or a building's top
+ * (BUILT m over its own ground: no tree's crown), within a step (STEP m) of the middle, else null. Where one stands in
+ * what one wears: a roof's ridge or a tower's top as well as the ground */
+function footing(c: Columns, x: number, z: number): number | null {
+  const o = c.at(x, z);
+  if (!o) return null;
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    const q = c.at(x + dx, z + dz);
+    if (!q || q.water >= 0 || (q.top - q.ground > OPEN && q.top - q.ground < BUILT) || Math.abs(q.top - o.top) > STEP) return null;
   }
   return o.top;
 }
@@ -101,9 +116,10 @@ const SEAPLANES = CRAFT_TYPES.filter(seaplane).map((t) => {
 
 // What a block holds at most, and how far apart (m, between spots) two stands are kept. One craft of a class a block
 // is a few in sight of a player; a squad of four finds a second speedboat in the next block along the river.
-const CAP: Record<string, number> = { boat: 1, fireBoat: 1, kayak: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, fireHelicopter: 1, paraglider: 1, jetpack: 1, car: 3, bicycle: 2 };
-// (the planes an airfield puts on their wheels: their wings' half span and a margin)
-const ROOM: Record<string, number> = { boat: 6, fireBoat: 6, kayak: 3, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, car: 4, bicycle: 1.5,
+const CAP: Record<string, number> = { boat: 1, fireBoat: 1, kayak: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, fireHelicopter: 1, paraglider: 1, jetpack: 1, wingsuit: 1, skateboard: 1, car: 3, bicycle: 2 };
+// (the planes an airfield puts on their wheels: their wings' half span and a margin; the wingsuit a craft's reach, the
+// room a stand is stocked only with no other craft in: a roof's jump right beside the canopy's would leave that empty)
+const ROOM: Record<string, number> = { boat: 6, fireBoat: 6, kayak: 3, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, wingsuit: 8, skateboard: 3, car: 4, bicycle: 1.5,
   gyroplane: 5, jet: 5, bomberPlane: 10 };
 // Each class's finder: the probes' spacing (m), and its numbers. The helicopter's room is the rotor's reach and a
 // margin; a hovercraft's its skirt's half length and a margin, with water within SHORE m; a speedboat within BANK m
@@ -115,13 +131,20 @@ const ROOM: Record<string, number> = { boat: 6, fireBoat: 6, kayak: 3, floatplan
 // one, and within the 50 m one charge climbs); a fire helicopter's landing room as the helicopter's, with open water
 // within RIVER_NEAR m (its bucket filled a short hop off); a bicycle's promenade: open water within RIVER m but not BIKE_SHORE (the
 // rivers' banks, and with them most of the old town between them, not the quay's edge), its stand every BIKE_EVERY m
-// of open ground off the carriageways, facing along the bank where CLEAR m ahead is dry.
+// of open ground off the carriageways, facing along the bank where CLEAR m ahead is dry; a wingsuit's jump: from the
+// ground or a roof (the Dom's towers, the Veste's ridge) SUIT_BACK m short of an edge found within SUIT_EDGE m, a 1 in 4 line
+// clear over SUIT_RUN m and at least DROP m down at its end (the suit's own glide is steeper than the canopy's, and a
+// roof is where it is meant to be worn).
 const HELI_ROOM = 8, HELI_BIG = 14, HOVER_ROOM = 7, SHORE = 30, BANK = 20, RUN = 220, RUN_MAX = 300, SIDE = 24, SIDE_MAX = 60;
 const DROP_RUN = 120, DROP = 30, GLIDE = 0.25, EDGE = 24, BACK = 4, CAR_VERGE = 1.5 + 2.4, CAR_ROAD = 14, CAR_EVERY = 25;
 // an airfield's strip kept clear of every other stand (m): either side of it, and past its ends under the climb-out
 const STRIP_SIDE = 25, STRIP_ENDS = 150;
 const TALL = 30, BUILT = 25, FOOT_NEAR = 3, FOOT_FAR = 14, RIVER_NEAR = 60, FIRE_BOAT_EVERY = 3;
 const RIVER = 80, BIKE_EVERY = 8, BIKE_SHORE = 6, CLEAR = 24;
+const SUIT_EDGE = 8, SUIT_BACK = 2, SUIT_RUN = 60, SUIT_SETTLED = 8;
+// a skateboard's: on the pavement BOARD_OUT m past a parked car's verge, beside a road no faster than BOARD_ROAD m/s
+// (a quiet street's kerbs to grind, not an arterial's), the slowest first
+const BOARD_OUT = 1.5, BOARD_ROAD = 10;
 
 /** what the finder reads besides the voxels: the traffic's roads, the river boats' landing stages (boats.json: a
  * speedboat beside one first), the speedboat's tuning (where its hull fits), the airfields (meta.json: their planes'
@@ -354,6 +377,37 @@ export class StandFinder {
     }
     pick('craft', 'jetpack', packs);
 
+    // the wingsuit: the highest jump, off a roof or the ground, its spot a step back from the edge (a flat roof has
+    // many: only the best few are settled, a sweep each)
+    const jumps: { x: number; y: number; z: number; h: number; end: number }[] = [];
+    for (const [xg, zg] of grid(4)) {
+      if (late()) yield;
+      const top = footing(C, xg, zg);
+      if (top === null) continue;
+      for (const h of dirs) {
+        const sx = Math.sin(h), sz = Math.cos(h);
+        let edge = 0;
+        for (let d = 1; d <= SUIT_EDGE && !edge; d += 1) { const q = C.at(xg + sx * d, zg + sz * d); if (!q) break; if (q.top < top - 2) edge = d; }
+        if (edge <= SUIT_BACK) continue;
+        const x = xg + sx * (edge - SUIT_BACK), z = zg + sz * (edge - SUIT_BACK), y = offRoad(x, z, 1) ? footing(C, x, z) : null;
+        if (y === null) continue;
+        let ok = true, end = 0;
+        for (let d = SUIT_BACK + 1; d <= SUIT_RUN && ok; d += 3) {
+          const q = C.at(x + sx * d, z + sz * d);
+          ok = !!q && q.top <= y - 1 - GLIDE * (d - SUIT_BACK);
+          if (q) end = y - q.top;
+        }
+        if (ok && end >= DROP) jumps.push({ x, y, z, h, end });
+      }
+    }
+    const suits: Cand[] = [];
+    for (const j of jumps.sort((a, b) => b.end - a.end)) {
+      if (suits.length >= SUIT_SETTLED) break;
+      const at = settle('wingsuit', j.x, j.z, j.h, j.y);
+      if (at !== null) suits.push({ spot: { x: j.x, y: at, z: j.z, h: j.h }, score: -j.end });
+    }
+    pick('craft', 'wingsuit', suits);
+
     // cars: on the verge of the slower roads, level, along the road
     const cars: Cand[] = [], pt = { x: 0, y: 0, z: 0 }, ahead = { x: 0, y: 0, z: 0 };
     const B = this.roadBounds();
@@ -391,6 +445,29 @@ export class StandFinder {
       if (water > BIKE_SHORE && water <= RIVER && h !== null) bikes.push({ spot: { x, y: top, z, h }, score: water + 6 * hash(x * 13 + z) });
     }
     pick('car', 'bicycle', bikes, CAP.bicycle, (c) => ({ col: CAR_COLOURS[Math.floor(hash(c.spot.x * 7 + c.spot.z) * 1e6) % CAR_COLOURS.length] }));
+
+    // the skateboard: on the pavement of a quiet street, along it
+    const boards: Cand[] = [];
+    for (let i = 0; i < W.roads.length; i++) {
+      const e = W.roads[i];
+      if (e.v > BOARD_ROAD) continue;
+      const off = laneOffset(e, e.lanes - 1) + CAR_VERGE + BOARD_OUT, reach = MITRE * Math.abs(off);
+      if (B[4 * i] > x1 + reach || B[4 * i + 1] > z1 + reach || B[4 * i + 2] < x0 - reach || B[4 * i + 3] < z0 - reach) continue;
+      for (let s = CAR_EVERY / 2; s < e.L - CAR_EVERY / 2; s += CAR_EVERY) {
+        if (late()) yield;
+        at(e, s, off, pt);
+        if (pt.x < x0 || pt.y < z0 || pt.x >= x1 || pt.y >= z1) continue;
+        at(e, s + 1, off, ahead);
+        const h = Math.atan2(ahead.x - pt.x, ahead.y - pt.y), top = offRoad(pt.x, pt.y, 1) ? landingRoom(C, pt.x, pt.y, 1) : null;
+        // (on its wheels, as it rides: its probes stand a metre over them, and a sweep down would sink it to there)
+        if (top === null || Math.abs(top - pt.z) > LEVEL || Math.min(pt.x - x0, pt.y - z0, x1 - pt.x, z1 - pt.y) < CRAFT_REACH) continue;
+        const ride = col.rideTop(pt.x, pt.y, top + 0.5);
+        if (ride === null) throw NOT_IN;
+        const y = ride + SKATE_HEIGHT + GAP;
+        boards.push({ spot: { x: pt.x, y, z: pt.y, h }, score: e.v + hash(e.i * 173 + s) });
+      }
+    }
+    pick('craft', 'skateboard', boards);
     return out;
   }
 

@@ -18,7 +18,8 @@ import type { Car, Kind, Rideable } from '../sim/types';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import { VEHICLE_IDS, VEHICLES, vehicleOf } from '../sim/vehicles';
 import type { StandsView } from './stands-view';
-import type { EntityRef, VehicleId } from '../sim/contract/ids';
+import type { CraftType, EntityRef, VehicleId } from '../sim/contract/ids';
+import { craftOf } from '../sim/crafts';
 import type { CoachPose } from '../sim/coaches';
 import { MAX_CARS, WRECK_COL } from '../sim/contract/agents';
 import { wreckSmoke } from './wreck-smoke';
@@ -63,6 +64,7 @@ const CRANK_M = 4.8;
 // a radian), so a kayak spun round shows its paddle working
 const STROKE_M = 4, TURN_M = 1.6;
 const SEAT_EULER = new THREE.Euler(0, 0, 0, 'YXZ'), SEAT_BASIS = new THREE.Matrix4(), SEAT_LEFT = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 
 // a person (and their bike) fallen: where they are (their feet; thrown: their middle), which way they were shoved (unit
 // dx, dz) how fast, for how long (vy: vertical speed, thrown or falling into an edited hole; land: when it met the ground)
@@ -459,17 +461,21 @@ export class StreetLife {
   private sitting(): readonly Seated[] {
     const C = this.client, out = this.seatedNow;
     out.length = 0;
-    const sit = (kind: 'car' | 'craft', id: number, player: string, place: (type: string) => SeatPlace | null) => {
+    const sit = (kind: 'car' | 'craft', id: number, player: string, place: (type: string) => SeatPlace | null, spread?: number) => {
       if (!this.drawnSeated(player)) return;
       const v = this.vehicleDrawn(kind, id), p = v && place(v.type);
       if (!v || !p) return;
-      out.push({ player, q: v.q, legs: p.legs, at: new THREE.Vector3(p.x, p.y - HIPS, p.z * v.along).applyQuaternion(v.q).add(v.pos),
+      const q = p.turn ? new THREE.Quaternion().setFromAxisAngle(UP, p.turn).premultiply(v.q) : v.q;
+      out.push({ player, q, legs: p.legs, at: new THREE.Vector3(p.x, p.y - HIPS, p.z * v.along).applyQuaternion(v.q).add(v.pos),
         pedal: kind === 'car' && VEHICLES[v.type as VehicleId]?.build.pedal ? this.cranks(`car${id}`, v.pos, null, CRANK_M) : undefined,
-        paddle: p.paddle ? this.cranks(`${kind}${id}`, v.pos, v.q, STROKE_M) : undefined });
+        paddle: p.paddle ? this.cranks(`${kind}${id}`, v.pos, v.q, STROKE_M) : undefined, spread });
     };
     for (const [kind, id, player, index] of C.passengers()) sit(kind, id, player, (type) => placeOf(vehicleSeats(kind, type), { role: 'passenger', index }));
     for (const [car, player] of C.drivers()) sit('car', car, player, (type) => placeOf(vehicleSeats('car', type), { role: 'driver', index: 0 }));
-    for (const c of C.crafts()) if (c.pilot !== null) sit('craft', c.id, c.pilot, (type) => placeOf(vehicleSeats('craft', type), { role: 'pilot', index: 0 }));
+    // (a suit's wings as spread as its motion has them: the throttle drawn, the one the page runs ahead if its own)
+    const own = C.craftOf(), wings = (c: { id: number; type: CraftType; core: unknown }) => craftOf(c.type).worn !== 'suit' ? undefined
+      : ((own?.id === c.id ? own : c).core as { motion?: { throttle: number } }).motion?.throttle;
+    for (const c of C.crafts()) if (c.pilot !== null) sit('craft', c.id, c.pilot, (type) => placeOf(vehicleSeats('craft', type), { role: 'pilot', index: 0 }), wings(c));
     return out;
   }
 

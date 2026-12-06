@@ -6,7 +6,7 @@ import { CHEST, FIGURE_SCALE as S, FIGURE_TOP } from '../sim/figure';
 import { FLOAT } from '../sim/swim';
 import { weaponById } from '../sim/weapons';
 import type { WeaponId } from '../sim/contract/ids';
-import { ARM, flinch, GEO, HIP, HIT_RED, LABEL_UP, LEAN, RUN, SHOULDER, STEP_M, STEP_V, swingAt, V_MAX, V_S, WALK, type Struck } from './figure-frame';
+import { ARM, flinch, GEO, HIP, HIT_RED, LABEL_UP, LEAN, RUN, SHOULDER, STEP_M, STEP_V, swingAt, V_MAX, V_S, WALK, WING_ARMS, WING_LEGS, type Struck } from './figure-frame';
 import { Blood } from './blood';
 import { CrowdView } from './enemies/crowd-view';
 import { ENEMY_LOOKS } from './enemies';
@@ -99,6 +99,7 @@ class Figure {
   pose(d: Drawn, swim: boolean, armed: boolean, down: boolean, t: number) {
     const G = this.group, B = this.body, [l, r] = this.legs, [al, ar] = this.arms, hit = flinch(d, d.h, t, SW.hit);
     for (const m of this.mats) m.emissive.copy(HIT_RED).multiplyScalar(0.6 * hit.k);
+    al.rotation.z = ar.rotation.z = 0;
     if (down) { // on its back along its heading, the limbs splayed
       G.position.set(d.x, d.y + 0.15 * S, d.z);
       G.quaternion.setFromEuler(SW.e.set(-Math.PI / 2, d.h, 0, 'YXZ'));
@@ -141,8 +142,11 @@ class Figure {
     // (pedalling: the legs swung in turn about their reach, a crank's turn a turn of the swing)
     const pedal = s.pedal === undefined ? 0 : PEDAL_SWING * Math.sin(s.pedal);
     l.rotation.x = -s.legs + pedal; r.rotation.x = -s.legs - pedal;
-    al.rotation.x = ar.rotation.x = -0.6;
-    al.rotation.z = 0;
+    // (in a wingsuit the arms and legs spread to its wings as far as they are spread)
+    const w = s.spread ?? 0;
+    l.rotation.z = WING_LEGS * w; r.rotation.z = -WING_LEGS * w;
+    al.rotation.x = ar.rotation.x = -0.6 * (1 - w);
+    al.rotation.z = WING_ARMS * w; ar.rotation.z = -WING_ARMS * w;
     this.paddle.visible = s.paddle !== undefined;
     if (s.paddle !== undefined) {
       // a stroke a side in turn: the shaft rolled so the one blade dips to the water, swept from ahead to aft as it
@@ -151,7 +155,7 @@ class Figure {
       this.paddle.rotation.set(0, PADDLE_SWEEP * sweep, PADDLE_ROLL * roll, 'YXZ');
       al.rotation.x = -PADDLE_REACH - PADDLE_ARM * roll; ar.rotation.x = -PADDLE_REACH + PADDLE_ARM * roll;
       al.rotation.z = 0.25; ar.rotation.z = -0.25;
-    } else ar.rotation.z = 0;
+    }
     this.hand.rotation.x = -ar.rotation.x;
   }
 
@@ -160,8 +164,9 @@ class Figure {
 
 /** a player drawn sitting in a vehicle (sim/seats.ts): their feet's point as if standing (the hips HIP over it), the
  * vehicle's turn, the legs' reach forward (rad); pedal: the cranks' angle (rad) of one pedalling (a bicycle's rider);
- * paddle: the stroke's phase (rad) of one paddling (a kayak's) */
-export interface Seated { player: string; at: THREE.Vector3; q: THREE.Quaternion; legs: number; pedal?: number; paddle?: number }
+ * spread: how far the limbs are spread to a wingsuit's wings (0..1); paddle: the stroke's phase (rad) of one
+ * paddling (a kayak's) */
+export interface Seated { player: string; at: THREE.Vector3; q: THREE.Quaternion; legs: number; pedal?: number; spread?: number; paddle?: number }
 // rad: how far a pedalling leg swings either side of its seat's reach
 const PEDAL_SWING = 0.45;
 // the paddle: how far its shaft rolls (rad: a blade at the water from the figure's chest), sweeps round, the arms'
