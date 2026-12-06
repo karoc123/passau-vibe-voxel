@@ -4006,7 +4006,8 @@ def ground_rgb(ctx):
     EXPORT_IDS = dict(face_ids={i for i, e in enumerate(pal.entries) if e[3] == M_CLOCK},
                              fol_ids={i for i, e in enumerate(pal.entries) if e[3] == M_LEAF} | set(WOOD_IDS),
                              grass_ids={i for i, e in enumerate(pal.entries) if e[3] == M_GRASS}, bare_id=C["bare"],
-                             wall_ids=[i for i, e in enumerate(pal.entries) if e[3] in tiles.WALL_MATS])
+                             wall_ids=[i for i, e in enumerate(pal.entries) if e[3] in tiles.WALL_MATS],
+                             water_ids={i for i, e in enumerate(pal.entries) if e[3] == M_WATER})
     vars(ctx).update(CORE_OUT=CORE_OUT, EXPORT_IDS=EXPORT_IDS)
 
 
