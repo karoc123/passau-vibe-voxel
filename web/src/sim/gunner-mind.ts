@@ -1,5 +1,5 @@
 // An NPC at a gun that stands (the anti-aircraft gun): it cannot walk, so it only picks a target its mount reaches,
-// waits its reaction time and fires bursts while it sees it, a lookout's numbers. No three.js, no DOM
+// waits its reaction time and fires bursts while it sees it, by its own numbers (Tuning.gunner). No three.js, no DOM
 // (tools/core-deps.mjs).
 import type { Vec3 } from '../core/vec';
 import type { PlayerId } from './contract/ids';

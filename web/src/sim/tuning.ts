@@ -14,6 +14,7 @@
 // - fuel: how long a car's tank lasts (sim/tank.ts FUEL): WorldSim, the own car
 // - npc: an enemy's own numbers (NPC below, kept here as stands: its code, sim/npc-mind.ts, is the domain's): WorldSim
 // - lookout: a lookout's (LOOKOUT below, likewise): WorldSim
+// - gunner: an anti-aircraft gun's NPC's (GUNNER below, likewise; its code: sim/gunner-mind.ts): WorldSim
 // - spawners: when a spawner is manned, how big its squad, when it is refilled, its planes (SPAWNERS below, likewise): Spawners
 // - pilot: an enemy plane's pilot's (PILOT below, likewise; its code: sim/pilot-mind.ts): WorldSim
 // A tool that varies tuning builds a copy ({ ...RIDE, stiffness: 40 }) and passes it, as tools/rapier-car.mjs --set
@@ -55,6 +56,10 @@ const NPC: NpcTuning = frozen({ sight: 60, react: 0.6, burst: 3, pause: 0.9, spr
 // shots land: a helicopter 20 s in its sight 150 m off loses about half its health, the owner's starting point. Its
 // react is the warning, time to turn away before the first burst. It never leaves its place: no leash)
 const LOOKOUT: NpcTuning = frozen({ sight: 250, react: 2, burst: 4, pause: 2, spread: 0.006, spreadPerM: 0.00008, leash: 0, hear: 150 });
+// The anti-aircraft gun's NPC: a lookout's eyes and aim, but its gun hits 35 where the lookout's MG hit 10, so shorter
+// bursts and longer pauses keep its harm a second where the lookout's was (~17: 4 x 10 per 2.3 s; owner Q112). A
+// player at the gun keeps its full strength.
+const GUNNER: NpcTuning = frozen({ ...LOOKOUT, burst: 2, pause: 3.8 });
 
 /** wake: m from a player within which a spawner is manned; sleep: m no player may be within for its NPCs to be taken
  * away (their number kept); unseen: m no player may be within for one to be put down; refill: s after its first loss
@@ -82,11 +87,12 @@ export interface PilotTuning {
   readonly climb: number; readonly climbFor: number; readonly clear: number; readonly attackClear: number; readonly lost: number;
   readonly leaveAfter: number; readonly fuelLeave: number; readonly spread: number; readonly spreadPerM: number;
 }
-// A pass is ~25-35 s, ~3 s of it fire: the pause is the player's chance. It appears past the crafts' send radius
+// A pass is ~25-35 s, ~2 s of it fire: the pause is the player's chance. (The nose gun's 8 x 20 a second against the
+// MG's 10 x 10 it once had: 1.9 s keeps a pass's harm at the old 3 s's, owner Q112.) It appears past the crafts' send radius
 // (1050 m) so no page sees it pop in. (Its stray is up to ~1.4 m at 200 m: a man in the open takes two to four hits
 // a pass)
 const PILOT: PilotTuning = frozen({ sight: 900, leash: 900, appear: 1100, circle: 400, cruise: 150, runIn: 110, setup: 650,
-  fireFrom: 250, fireFor: 3, breakAt: 120, climb: 0.3, climbFor: 7, clear: 40, attackClear: 12, lost: 20, leaveAfter: 60,
+  fireFrom: 250, fireFor: 1.9, breakAt: 120, climb: 0.3, climbFor: 7, clear: 40, attackClear: 12, lost: 20, leaveAfter: 60,
   fuelLeave: 0.25, spread: 0.005, spreadPerM: 0.00001 });
 
 export interface Tuning {
@@ -99,16 +105,17 @@ export interface Tuning {
   readonly fuel: FuelTuning;
   readonly npc: NpcTuning;
   readonly lookout: NpcTuning;
+  readonly gunner: NpcTuning;
   readonly spawners: SpawnerTuning;
   readonly pilot: PilotTuning;
 }
 
 /** the parts the page runs as the host does, so the host sends them in its hello: the crafts' motion laws and tanks
  * (a mirror's and a prediction's cores are made with them) and the cars' ride and tank (the driver's own car run
- * ahead). Not the host's own (presence, walk, health, stands, npc, lookout, spawners, pilot): they would only lengthen every hello */
+ * ahead). Not the host's own (presence, walk, health, stands, npc, lookout, gunner, spawners, pilot): they would only lengthen every hello */
 export type ClientTuning = Pick<Tuning, 'ride' | 'crafts' | 'fuel'>;
 
 export const DEFAULT_TUNING: Tuning = frozen({ ride: RIDE, crafts: CRAFT_TUNING,
   presence: PRESENCE, walk: WALK_BOUNDS, health: HEALTH, stands: STANDS, fuel: FUEL,
-  npc: NPC, lookout: LOOKOUT, spawners: SPAWNERS, pilot: PILOT });
+  npc: NPC, lookout: LOOKOUT, gunner: GUNNER, spawners: SPAWNERS, pilot: PILOT });
 

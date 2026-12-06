@@ -2226,7 +2226,7 @@ export class WorldSim {
     if (this.occupants.has(key)) return this.gunners.has(c.id) ? c.id : null;
     const name = `npc${this.nextAvatar++}`;
     this.occupants.set(key, name);
-    this.gunners.set(c.id, { name, hp: this.tuning.health.npc.max, mind: newGunner(this.tuning.lookout, squad), trigger: new Trigger() });
+    this.gunners.set(c.id, { name, hp: this.tuning.health.npc.max, mind: newGunner(this.tuning.gunner, squad), trigger: new Trigger() });
     return c.id;
   }
 
@@ -2237,7 +2237,7 @@ export class WorldSim {
 
   // each gun's NPC's tick: its target among the players its mount reaches in a clear line within its sight, its shot
   private aimGuns() {
-    const k = this.tuning.lookout, m = mountOf(SEATS.craft.aaGun, GUN_SEAT)!, w = weaponById(m.weapon)!;
+    const k = this.tuning.gunner, m = mountOf(SEATS.craft.aaGun, GUN_SEAT)!, w = weaponById(m.weapon)!;
     let prey: { player: PlayerId; at: Vec3 }[] | null = null;
     for (const [id, g] of [...this.gunners]) {
       const c = this.crafts.get(id);
