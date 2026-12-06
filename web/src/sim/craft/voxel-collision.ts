@@ -254,6 +254,20 @@ export class VoxelCollision {
     return -1;
   }
 
+  /** the palette id of the highest voxel at (x, z), the foliage's grass and leaves too, -1 none; null: not loaded (what
+   * the sun shines on: a crown, a roof, a meadow's grass, a ploughed field) */
+  topPal(x: number, z: number) {
+    const ix = Math.floor(x), iz = Math.floor(z);
+    const tile = this.built.at(ix, iz) ? this.tileAt(ix, iz) : undefined;
+    if (!tile) return null;
+    const i = this.column(ix, iz);
+    let top = -Infinity, id = -1;
+    for (const { offsets, data } of [tile.base, tile.foliage]) {
+      for (let j = offsets[i]; j < offsets[i + 1]; j += 3) if (data[j] + data[j + 1] > top) { top = data[j] + data[j + 1]; id = data[j + 2]; }
+    }
+    return id;
+  }
+
   surface(x: number, z: number) {
     const ix = Math.floor(x), iz = Math.floor(z);
     const tile = this.built.at(ix, iz) ? this.tileAt(ix, iz) : undefined; // (not built: as off the map)

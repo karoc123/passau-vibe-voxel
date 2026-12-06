@@ -36,6 +36,11 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Bomber plane**: a twin-engined plane on wheels: its pilot flies, the **bomb sight** in its glazed nose (a gunner's
   seat) drops its bombs. From the sandbox it starts in the air. `bomberPlane` in code. Not "bomber" alone (the zombie
   that bursts).
+- **Glider**: a one-seat plane with long wings and no engine: it glides about 30 to 1 at 90 km/h and lands on its
+  skid and wheel on flat open ground. It stands at the grass strips, where the **winch** (Space) pulls it up its
+  cable to about 300 m and lets it go (by itself at the top, or Shift). From the sandbox it starts in the air. Not
+  "sailplane". A **thermal** is a column of rising air over sunny ground (fields, villages, bare land), never over
+  woods or water, the same at every season and hour; circled tightly it lifts the glider, elsewhere the air sinks.
 - **Armoured car**: a car on four big wheels for four, up to 50 km/h: the driver, the **turret** (a heavy machine gun)
   on its roof (a gunner's seat, turning with its aim), two seats. Bullets and blades do it no harm, a blast does.
   Reached from the menu's Vehicles. `armouredCar` in code. Not "tank" (it has no tracks) or "APC".

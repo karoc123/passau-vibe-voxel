@@ -6,8 +6,10 @@ import type { PlaneEvent } from '../src/sim/contract/crafts';
 import type { PlaneInput } from '../src/sim/contract/inputs';
 import type { Check } from './check';
 import { BoxWorld } from './world';
+import { MAT, type PaletteEntry } from '../src/core/materials';
+import { Thermals, type SunColumns, type Thermal } from '../src/sim/thermals';
 
-const GYROPLANE = craftOf('gyroplane').tuning.law;
+const GYROPLANE = craftOf('gyroplane').tuning.law, GLIDER = craftOf('glider').tuning.law;
 
 // Headless checks of the plane's flight (plane-flight.ts; web/tools/plane.mjs). A synthetic world of boxes (ground,
 // hills, walls, roofs, a river whose water is the ground's top as in the voxels: world.ts BoxWorld), swept as
@@ -422,6 +424,86 @@ export function runPlaneChecks(c: PlaneConfig = PLANE): Check[] {
     }
     const pending = f.state === 'crashed' ? 1 : 0;
     add('fuzz', !bad && crashes > 0 && crashes === lying + pending, { minutes: 10, crashes, lying, perMinute: r1(crashes / 10), ...(bad ? { bad } : {}) });
+  }
+  return out;
+}
+
+// The glider (glider.ts) in a synthetic world whose air comes from the thermals (thermals.ts) over its ground: bare
+// earth everywhere but a river. It glides about 30:1 in still air, the winch takes it up to its release height, a
+// pilot circling in a field's thermal climbs, the same circles over the river sink, and it lands and stops.
+class SoaringWorld extends BoxWorld implements SunColumns {
+  readonly palette: PaletteEntry[] = [[160, 140, 110, MAT.SOIL], [60, 90, 110, MAT.WATER]];
+  readonly thermals = new Thermals(this);
+  still = false;
+  topPal(x: number, z: number) { return this.water(x, z)! >= 0 ? 1 : 0; }
+  air(x: number, y: number, z: number) { return this.still ? 0 : this.thermals.rise(x, y, z); }
+}
+
+export function runGliderChecks(): Check[] {
+  const c = GLIDER, w = new SoaringWorld(6000, 3000, 173, 10, c.RADIUS);
+  w.add({ x0: 0, x1: 6000, z0: 2400, z1: 2800, kind: 'terrain', water: true, top: w.ground });
+  const out: Check[] = [];
+  const add = (name: string, pass: boolean, detail: Record<string, unknown>) => out.push({ name, pass, detail });
+  // a pilot holding a speed with the stick (nose up when fast) and a bank with the other hand
+  const pilot = (v: number, turn: number) => (f: PlaneFlight): PlaneInput => ({ pitch: Math.max(-1, Math.min(1, (f.v - v) * 0.5)), turn, throttle: 0 });
+
+  // still air, hands off: it settles at its trim speed and glides about 30:1
+  {
+    const f = new PlaneFlight(c);
+    w.still = true;
+    f.reset({ x: 300, y: 600, z: 1500, heading: Math.PI / 2, speed: c.TRIM_SPEED });
+    fly(f, w, 20, () => HANDS_OFF(0));
+    const x0 = f.p.x, y0 = f.p.y;
+    const r = fly(f, w, 60, () => HANDS_OFF(0));
+    w.still = false;
+    const ratio = (f.p.x - x0) / (y0 - f.p.y);
+    add('glider_glides_30_to_1', ratio > 26 && ratio < 34 && Math.abs(f.v - c.TRIM_SPEED) < 3 && !r.events.length,
+      { ratio: r1(ratio), kmh: kmh(f.v), sink: r1((y0 - f.p.y) / 60) });
+  }
+
+  // the winch: at its stand, the lever up hooks it on; it climbs to its release height and lets go by itself
+  {
+    const f = new PlaneFlight(c), y0 = w.ground + c.GEAR!.height;
+    f.reset({ x: 200, y: y0, z: 1500, heading: Math.PI / 2, ground: true });
+    const idle = fly(f, w, 2, () => HANDS_OFF(0));
+    const r = fly(f, w, 60, () => HANDS_OFF(1), (_, e) => e.some((x) => x.type === 'release'));
+    const gain = f.p.y - y0, took = r.events.findIndex((e) => e.type === 'takeoff');
+    add('glider_winch_launch', f.state === 'air' && !idle.events.length && r.events[0]?.type === 'winch' && took > 0 &&
+        r.events.some((e) => e.type === 'release') && gain > c.WINCH!.height * 0.85 && gain < c.WINCH!.height * 1.1 && !f.tow && f.v > c.V_STALL,
+      { events: r.events.map((e) => e.type).join(','), gain_m: r1(gain), kmh: kmh(f.v), run_m: r1(f.p.x - 200) });
+  }
+
+  // circling at 45 deg round a field's thermal's core climbs; the same circles over the river sink
+  {
+    let t: Thermal | null = null;
+    for (let i = 1; i < 14 && !t; i++) for (let j = 1; j < 5 && !t; j++) {
+      const q = w.thermals.at(i * 400 + 200, j * 400 + 200);
+      if (q?.w) t = q;
+    }
+    if (!t) throw new Error('no thermal over the bare earth');
+    const circle = (x: number, z: number, y: number) => {
+      const f = new PlaneFlight(c);
+      // (turning right from heading +z, rolling in, it circles round a centre 48 m to its -x and 22 m ahead)
+      f.reset({ x: x + 48, y: y + 300, z: z - 22, heading: 0, speed: 22 });
+      fly(f, w, 15, pilot(22, 0.9));
+      const y0 = f.p.y, r = fly(f, w, 60, pilot(22, 0.9));
+      return { rate: (f.p.y - y0) / 60, air: f.air, ok: f.state === 'air' && !r.events.length };
+    };
+    const up = circle(t.x, t.z, t.ground), down = circle(t.x, 2600, w.ground);
+    add('glider_climbs_in_a_thermal', up.ok && up.rate > 0.8, { climb: r1(up.rate), core: r1(t.w), radius: r1(t.r) });
+    add('glider_sinks_outside', down.ok && down.rate < -0.9 && down.rate > -2, { climb: r1(down.rate), air: r1(down.air) });
+  }
+
+  // landing: hands off from 40 m it comes down at its trim speed, touches down and slides to a stop on its skid
+  {
+    const f = new PlaneFlight(c), y0 = w.ground + c.GEAR!.height;
+    f.reset({ x: 300, y: w.ground + 40, z: 1200, heading: Math.PI / 2, speed: c.TRIM_SPEED });
+    const r = fly(f, w, 80, () => HANDS_OFF(0), (q) => q.state !== 'air');
+    const v = f.v, at = f.p.x;
+    const stop = fly(f, w, 20, () => ({ pitch: -1, turn: 0, throttle: 0 }));
+    add('glider_lands', r.events.some((e) => e.type === 'groundTouchdown') && f.state === 'ground' && f.v < 0.05 &&
+        Math.abs(f.p.y - y0) < 0.02 && !stop.events.length && f.p.x - at < 150,
+      { touchdown_kmh: kmh(v), slide_m: r1(f.p.x - at) });
   }
   return out;
 }

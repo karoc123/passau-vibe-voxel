@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import { imp, sessionLink, synthData, wallTick } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
 import { web } from './data-dir.mjs';
-console.log('PLAN 33');
+console.log('PLAN 35');
 
 const { nodeHost, readHostData, nodeModel } = await imp('src/host/node.ts');
 const { VoxelCollision } = await imp('src/sim/craft/voxel-collision.ts');
@@ -352,6 +352,37 @@ else {
       flown.push(`${pl.t} ${ok ? '' : 'NOT '}off at ${off === null ? '-' : off.toFixed(0)} m, 30 m up at ${at.toFixed(0)} m (${fl.state}${crash ? ` into ${crash.what}` : ''})`);
     }
     check(flown.length > 0 && flown.every((m) => !m.includes('NOT')), `${f.name} (${f.kind}, ${len.toFixed(0)} m): each plane taken from its stand lifts off before the strip's end and climbs away whole (${flown.join(', ')})`);
+    // A grass strip's glider, at its end facing down it: taken, the lever up, hands off, the winch pulls it up and
+    // lets it go at its release height, whole
+    if (f.kind !== 'grass') continue;
+    A.c.send({ kind: 'leaveSeat' });
+    walk(A, mx - uz * 40, f.y, mz + ux * 40);
+    let s;
+    for (let i = 0; i < 40 && !s; i++) {
+      await P.tick(15);
+      s = [...sim.stands.all()].find((t) => t.type === 'glider' && t.vehicle !== null && Math.abs(along(t.spot) - len / 2) <= len / 2);
+    }
+    if (!s) { check(false, `${f.name}: a glider stocked at its strip`); continue; }
+    const id = s.vehicle, p0 = { ...sim.crafts.get(id).core.pose }, q = beside(craftBox('glider', p0));
+    walk(A, q.x, p0.y, q.z);
+    await P.tick(5);
+    A.c.send({ kind: 'enterSeat', entity: { kind: 'craft', id }, role: 'pilot' });
+    await P.tick(3);
+    const c = sim.crafts.get(id), fl = c.core.flight, law = c.core.cfg, kinds = [];
+    let top = 0, since = sim.tick;
+    for (let i = 0; i < 60 / STEP && sim.crafts.get(id) === c && fl.state !== 'crashed'; i++) {
+      A.c.send({ kind: 'seatInput', role: 'pilot', input: { turn: 0, pitch: 0, throttle: 1 } });
+      await P.tick(1);
+      top = Math.max(top, fl.p.y - f.y);
+      // (the page keeps its last events only: read as they come)
+      const got = A.c.eventsSince(since);
+      kinds.push(...got.filter((e) => e.kind === 'craft').map((e) => e.e.type));
+      if (got.length) since = got[got.length - 1].tick;
+      if (kinds.includes('release')) break;
+    }
+    const whole = sim.crafts.get(id) === c && fl.state === 'air' && sim.lives.hp(`craft:${id}`) === undefined;
+    check(whole && kinds[0] === 'winch' && kinds.includes('release') && top > law.WINCH.height * 0.8,
+      `${f.name}: its glider taken from the strip's end is winched up ${top.toFixed(0)} m and let go whole (${kinds.join(', ')}; ${fl.state})`);
   }
   host.dispose();
 

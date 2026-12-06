@@ -12,6 +12,7 @@ import { VoxelCollision } from '../src/sim/craft/voxel-collision';
 import { fetchedCollision, makeWorld } from './world';
 import { WorldModel } from '../src/world/model';
 import { fetchGzip } from '../src/fetch';
+import { THERMALS, Thermals, type Thermal } from '../src/sim/thermals';
 
 // The plane on the real data (web/tools/plane.mjs, which serves the node files from public/data/tiles to fetch): the
 // real VoxelCollision with the plane's radius and horizon, its water (waterColumn) as the viewer reads it. The Danube's line is
@@ -330,4 +331,103 @@ export async function runJetRealChecks(meta: Meta, c: PlaneConfig): Promise<Chec
   } finally {
     col.release();
   }
+}
+
+// The glider on the real data, its air the thermals over the real ground (collisionWorld): round the gliding field at
+// Außernreuth some thermal within reach of the winch's height is strong, and circling in it climbs; over the Danube the
+// air sinks and the same circles come down.
+export async function runGliderRealChecks(meta: Meta): Promise<Check[]> {
+  const c = craftOf('glider').tuning.law, col = fetchedCollision(meta, { radius: c.RADIUS, horizon: c.HORIZON });
+  try {
+    const w = collisionWorld(col, meta.H), th = new Thermals(col);
+    // a cell's thermal once its ground round the core is all in: the tiles round the cell's middle hold its core, those
+    // round its core all its ground (the collision keeps only the tiles round the last point asked for)
+    const cell = async (x: number, z: number) => {
+      const C = THERMALS.CELL, cx = (Math.floor(x / C) + 0.5) * C, cz = (Math.floor(z / C) + 0.5) * C;
+      const at = async (px: number, pz: number) => {
+        col.prefetch(new Vector3(px, 0, pz), new Vector3(), true);
+        return known(col, px, pz, () => col.ready ? th.at(x, z) : null);
+      };
+      const t = await at(cx, cz);
+      return at(t.x, t.z);
+    };
+    const circle = async (x: number, z: number, y: number) => {
+      const f = new PlaneFlight(c), speed = (q: PlaneFlight): PlaneInput => ({ pitch: Math.max(-1, Math.min(1, (q.v - 22) * 0.5)), turn: 0.9, throttle: 0 });
+      // (the tiles round the core asked for first, as the host's prefetch would have: over the voxels' top the flight
+      // itself waits for none)
+      col.prefetch(new Vector3(x, 0, z), new Vector3(), true);
+      await known(col, x, z, () => col.ready || null);
+      // (as plane-checks' glider_climbs_in_a_thermal: its circle's centre on the core)
+      f.reset({ x: x + 48, y: y + 300, z: z - 22, heading: 0, speed: 22 });
+      await run(f, w, col, 15, speed, () => false);
+      const y0 = f.p.y, r = await run(f, w, col, 60, speed, () => false);
+      return { rate: (f.p.y - y0) / 60, ok: f.state === 'air' && !r.events.length };
+    };
+    // the strongest thermal within 1.6 km of the strip's middle
+    const field = (meta.airfields ?? []).find((a) => a.name.includes('Außernreuth'));
+    if (!field) throw new Error('no airfield at Außernreuth');
+    const mx = (field.start[0] + field.end[0]) / 2, mz = (field.start[1] + field.end[1]) / 2, C = THERMALS.CELL;
+    let best: Thermal | null = null, n = 0;
+    for (let x = mx - 1600; x <= mx + 1600; x += C) for (let z = mz - 1600; z <= mz + 1600; z += C) {
+      if (x < 0 || z < 0 || x >= meta.W || z >= meta.D) continue;
+      const t = await cell(x, z);
+      if (t.w) n++;
+      if (Math.hypot(t.x - mx, t.z - mz) < 1600 && t.w > (best?.w ?? 0)) best = t;
+    }
+    const up = best ? await circle(best.x, best.z, best.ground) : null;
+    // a stretch of the Danube with no thermal reaching over it (a cell's core on its bank may)
+    const line = await danube(col);
+    let wet: { x: number; z: number; water: number } | null = null;
+    for (const q of line.filter((p) => p.x > 1500 && p.width > 120)) {
+      await cell(q.x, q.z);
+      if ([[0, 0], [60, 0], [-60, 0], [0, 60], [0, -60]].every(([a, b]) => th.rise(q.x + a, q.water + 300, q.z + b) < 0)) { wet = q; break; }
+    }
+    const down = wet ? await circle(wet.x, wet.z, wet.water) : null;
+    return [
+      { name: 'glider_thermal_at_the_field', pass: !!best && best.w > 2.5 && !!up?.ok && up.rate > 0.5,
+        detail: { core: best ? `${Math.round(best.x)},${Math.round(best.z)}` : 'none', w: r1(best?.w ?? 0), climb: r1(up?.rate ?? 0), cells_with_one: n } },
+      { name: 'glider_sinks_over_the_danube', pass: !!down?.ok && down.rate < -0.9,
+        detail: { at: wet ? `${Math.round(wet.x)},${Math.round(wet.z)}` : 'none', climb: r1(down?.rate ?? 0) } },
+    ];
+  } finally { col.release(); }
+}
+
+// The glider's landing on a terraced field (a synthetic voxel world through the real VoxelCollision, still air): bare
+// grass in sharp 1 m terraces up and down along its way and a terrace's edge under one wing. Come in slow and nearly
+// level, it touches down and slides to a stop over them; a steep dive into them, a slide into a wall, into a tree's
+// crown or into a 3 m bank is still a crash.
+export async function runGliderTerraceChecks(): Promise<Check[]> {
+  const c = craftOf('glider').tuning.law, STEPS = [0, 0, 1, 2, 1, 2, 3, 2, 1, 2, 3, 3, 2, 1, 0, 1, 2];
+  const ground = (x: number, z: number) => 10 + STEPS[Math.min(STEPS.length - 1, Math.floor(x / 12))] + (x >= 36 && z >= 42 && z < 50 ? 1 : 0) + (x >= 84 && z < 30 ? 3 : 0);
+  const { meta, collision } = await makeWorld({
+    size: [200, 120], ground, surface: () => 'grass',
+    boxes: [{ x0: 84, x1: 85, z0: 60, z1: 90, y0: ground(84, 75), y1: ground(84, 75) + 4, mat: 'wall' }],
+    foliage: [{ x0: 84, x1: 88, z0: 98, z1: 112, y0: ground(84, 105) + 1, y1: ground(84, 105) + 8, mat: 'leaf' }],
+  });
+  const col = fetchedCollision(meta, { radius: c.RADIUS, horizon: c.HORIZON });
+  try {
+    const w: PlaneWorld = { ...collisionWorld(col, meta.H), air: () => 0 }, h = c.GEAR!.height;
+    const fly = async (x: number, z: number, agl: number, speed: number, input: (f: PlaneFlight) => PlaneInput) => {
+      await known(col, x, z, () => w.surface(x, z));
+      const f = new PlaneFlight(c);
+      f.reset({ x, y: ground(x, z) + h + agl, z, heading: Math.PI / 2, speed, ground: agl === 0 });
+      let still = 0;
+      const r = await run(f, w, col, 40, input, (q) => q.state === 'crashed' || (q.state === 'ground' && q.v === 0 && ++still > 60));
+      const crash = r.events.find((e) => e.type === 'crash') as { what: string; kmh: number } | undefined;
+      return { f, crash, touch: r.events.some((e) => e.type === 'groundTouchdown') };
+    };
+    // nearly level at 68 km/h from 3 m, then the stick forward (the brake) once down
+    const landed = await fly(8, 40.5, 3, 19, (q) => ({ turn: 0, throttle: 0, pitch: q.state === 'air' ? holdPath(q, -3 * Math.PI / 180) : -1 }));
+    const lf = landed.f, onFloor = Math.abs(lf.p.y - (ground(lf.p.x, lf.p.z) + h));
+    const steep = await fly(8, 40.5, 30, 30, (q) => ({ turn: 0, throttle: 0, pitch: holdPath(q, -30 * Math.PI / 180) }));
+    const wall = await fly(60, 75, 0, 13, () => ({ turn: 0, throttle: 0, pitch: 0 }));
+    const tree = await fly(60, 105, 0, 13, () => ({ turn: 0, throttle: 0, pitch: 0 }));
+    const bank = await fly(60, 15, 0, 13, () => ({ turn: 0, throttle: 0, pitch: 0 }));
+    return [
+      { name: 'glider_terrace_landing', pass: !landed.crash && landed.touch && lf.state === 'ground' && lf.v === 0 && onFloor < 0.05 && lf.p.x > 40,
+        detail: { state: lf.state, at_x: r1(lf.p.x), floor_off: r1(onFloor), ...(landed.crash ? { crash: landed.crash.what, kmh: landed.crash.kmh } : {}) } },
+      { name: 'glider_still_crashes', pass: steep.crash?.what === 'terrain' && wall.crash?.what === 'structure' && tree.crash?.what === 'foliage' && bank.crash?.what === 'terrain',
+        detail: { steep: steep.crash?.what ?? steep.f.state, wall: wall.crash?.what ?? wall.f.state, tree: tree.crash?.what ?? tree.f.state, bank: bank.crash?.what ?? bank.f.state } },
+    ];
+  } finally { col.release(); collision.release(); }
 }

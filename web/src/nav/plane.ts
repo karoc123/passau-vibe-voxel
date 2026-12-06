@@ -368,6 +368,9 @@ export class PlaneMode implements PlayerCraft {
       else if (e.type === 'groundTouchdown') this.panel.say('On the ground', 2000);
       else if (e.type === 'takeoff') this.panel.say('Airborne', 1500);
       else if (e.type === 'bump') this.panel.say('Bump', 1200);
+      else if (e.type === 'winch') this.panel.say('On the winch', 2000);
+      // (the lever back with the cable: pushed up again at the stand, it hooks on again)
+      else if (e.type === 'release') { this.throttle = 0; this.panel.say('Cable released: circle where the air rises', 3000); }
     }
   }
 
@@ -477,13 +480,17 @@ export class PlaneMode implements PlayerCraft {
       !on || !f ? '' :
       !inFocus() ? PAUSED :
       f.waiting ? 'Waiting for the next collision tile…' :
-      f.stalled ? 'Stall! Nose down or more throttle' :
-      f.atEdge ? 'Map edge: turn back' : '');
+      f.stalled ? (f.cfg.THRUST ? 'Stall! Nose down or more throttle' : 'Stall! Nose down') :
+      f.atEdge ? 'Map edge: turn back' :
+      f.cfg.WINCH && f.state === 'ground' && f.v < 0.5 && !f.tow ? 'At the stand: hold Space to be winched up' : '');
     ModePanel.text(P.status, msg);
     if (!on || !f || !c) { this.telemetry.textContent = ''; return; }
     const su = this.link.col?.surface(f.p.x, f.p.z);
     const where = f.state === 'water' ? 'on the water' : f.state === 'ground' ? 'on the ground' : su ? `${Math.round(f.p.y - f.cfg.RADIUS - su.ground)} m AGL` : `${Math.round(f.p.y)} m`;
     const g = f.cfg.AEROBATIC && f.state === 'air' ? ` · ${f.load.toFixed(1)} g` : '';
-    ModePanel.text(this.telemetry, `${Math.round(f.v * 3.6)} km/h · ${where}${g} · throttle ${pct}%`);
+    // (no engine: the climb or sink the variometer shows, the air's with the glide's, instead of the lever)
+    const climb = f.v * Math.sin(f.gamma) + f.air;
+    const lever = f.cfg.SOARS ? (f.tow ? ' · on the winch' : f.state === 'air' ? ` · ${climb >= 0 ? 'climb +' : 'sink '}${Math.abs(climb).toFixed(1)} m/s` : '') : ` · throttle ${pct}%`;
+    ModePanel.text(this.telemetry, `${Math.round(f.v * 3.6)} km/h · ${where}${g}${lever}`);
   }
 }

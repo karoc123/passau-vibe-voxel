@@ -17,9 +17,9 @@ export type BoatEvent = { kind: 'bump'; speed: number } | { kind: 'carried'; ris
 export type SpecialEvent = 'landed' | 'splash';
 /** the drone's (sim/craft/drone-core.ts): a hit at speed (m/s into what it met) */
 export interface DroneEvent { kind: 'impact'; hit: ImpactKind; speed: number }
-/** the floatplane's, the jet's and the combat plane's (sim/craft/plane-flight.ts) */
+/** the floatplane's, the jet's and the combat plane's (sim/craft/plane-flight.ts); the glider's winch hooked on, let go */
 export type PlaneEvent =
-  | { type: 'skim' | 'touchdown' | 'groundTouchdown' | 'takeoff' | 'bump' }
+  | { type: 'skim' | 'touchdown' | 'groundTouchdown' | 'takeoff' | 'bump' | 'winch' | 'release' }
   | { type: 'crash'; what: string; kmh: number }
   | { type: 'respawn'; throttle: number };
 
@@ -86,7 +86,8 @@ export interface DroneCoreState extends PowerState {
 
 /** the plane's flight (sim/craft/plane-flight.ts PlaneFlight): its pose and attitude (fw, lu: the aerobatic law's path
  * and lift directions), rates, airspeed, engine, state, what its panel shows, its clock, how often it jumped; crashed:
- * the speed its wreck drops at and whether it lies on what was under it (a page running it ahead drops it alike) */
+ * the speed its wreck drops at and whether it lies on what was under it (a page running it ahead drops it alike); a
+ * glider's winch and the air it flies in */
 export interface PlaneFlightState {
   p: Vec3;
   heading: number; gamma: number; bank: number;
@@ -97,6 +98,8 @@ export interface PlaneFlightState {
   t: number; jumps: number;
   fw: Vec3; lu: Vec3;
   drop: number; lying: boolean;
+  /** a glider's: the winch's pull left (s, 0: none), the height it was hooked on at, the air's rise last step (m/s) */
+  tow: number; towY: number; air: number;
 }
 /** the floatplane's, the jet's and the combat plane's core (sim/craft/plane-core.ts): the flight, as drawn at the world tick's start */
 export interface PlaneCoreState extends PowerState {

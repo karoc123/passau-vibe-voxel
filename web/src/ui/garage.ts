@@ -21,7 +21,7 @@ const LINES: Record<VehicleId | CraftType, string> = {
   ape: 'tiny, slow', van: 'heavy, slow, soft', camper: 'a house on wheels', pickup: 'a load bed behind', offroad: 'off-road',
   bus: 'long and heavy', moto: 'quick, leans into turns', bicycle: 'pedalled, footways and park paths', quad: 'forest and field tracks, steep climbs', armouredCar: 'a turret MG, shrugs off bullets',
   boat: 'a speedboat', jetski: 'quick, nimble', fireBoat: 'a water cannon for fires', zille: 'slow and steady, room for nine', kayak: 'paddled, slow: close under the banks, carried over weirs',
-  floatplane: 'a light plane', gyroplane: 'slow, open rotor', jet: 'very fast', fighter: 'armed, a machine gun',
+  floatplane: 'a light plane', gyroplane: 'slow, open rotor', glider: 'no engine: winched up, climbs in rising air', jet: 'very fast', fighter: 'armed, a machine gun',
   bomberPlane: 'four seats: one flies, one drops bombs, two ride',
   drone: 'acro, quick to crash', hovercraft: 'over land and water', helicopter: 'hovers anywhere', fireHelicopter: 'a water bucket for fires', gunship: 'armed, hovers',
   airship: 'slow and high', paraglider: 'glides down', jetpack: 'worn: hops onto roofs, recharges on your feet',

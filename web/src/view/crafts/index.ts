@@ -10,6 +10,7 @@ import { show as fireBoat } from './fire-boat/fire-boat-look';
 import { show as fireHelicopter } from './fire-helicopter/fire-helicopter-look';
 import { show as fighter } from './fighter/fighter-look';
 import { show as floatplane } from './floatplane/floatplane-look';
+import { show as glider } from './glider/glider-look';
 import { show as gunship } from './gunship/gunship-look';
 import { show as gyroplane } from './gyroplane/gyroplane-look';
 import { show as helicopter } from './helicopter/helicopter-look';
@@ -25,7 +26,7 @@ import { show as zille } from './zille/zille-look';
 import { wrecked } from './wreck';
 
 const SHOWS: { readonly [K in CraftType]: CraftShow<K> } = {
-  boat, jetski, fireBoat, zille, kayak, hovercraft, helicopter, fireHelicopter, paraglider, jetpack, wingsuit, skateboard, drone, floatplane, gyroplane, jet, fighter, bomberPlane, gunship, airship, aaGun,
+  boat, jetski, fireBoat, zille, kayak, hovercraft, helicopter, fireHelicopter, paraglider, jetpack, wingsuit, skateboard, drone, floatplane, gyroplane, glider, jet, fighter, bomberPlane, gunship, airship, aaGun,
 };
 
 /** every craft type with a look */

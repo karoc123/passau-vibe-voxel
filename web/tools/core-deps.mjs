@@ -186,6 +186,7 @@ const LAYERS = [
   ['sim/rails.ts', 'shared'], // (what a skateboard grinds: its core runs on the host and ahead on the page)
   ['sim/walk.ts', 'shared'], ['sim/swim.ts', 'shared'], ['sim/walker.ts', 'shared'], // (the walk: the page's player's and the host's NPCs')
   ['sim/hook.ts', 'shared'], // (the grappling hook's reel: in the page's walk and in the paraglider's motion, both ends')
+  ['sim/thermals.ts', 'shared'], // (the glider's rising air: its flight runs on the host and ahead on the page)
   ['sim/figure.ts', 'shared'], // (the figure's size: drawn by the page, walked and shot at on the host)
   ['sim/seats.ts', 'shared'], // (a model's seats: the host holds them, the page offers and draws them)
   ['sim/hose.ts', 'shared'], // (the fire engine's hose: the host holds it, the page offers and draws it)

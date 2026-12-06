@@ -14,6 +14,7 @@ import { fighter } from './fighter/fighter';
 import { fireBoat } from './fire-boat/fire-boat';
 import { fireHelicopter } from './fire-helicopter/fire-helicopter';
 import { floatplane } from './floatplane/floatplane';
+import { glider } from './glider/glider';
 import { gunship } from './gunship/gunship';
 import { gyroplane } from './gyroplane/gyroplane';
 import { helicopter } from './helicopter/helicopter';
@@ -29,7 +30,7 @@ import { zille } from './zille/zille';
 
 const CRAFTS = {
   // (in the panels' order)
-  boat, jetski, fireBoat, zille, kayak, floatplane, jet, fighter, bomberPlane, gyroplane, hovercraft, helicopter, fireHelicopter, gunship, airship, paraglider, jetpack, wingsuit, skateboard, drone, aaGun,
+  boat, jetski, fireBoat, zille, kayak, floatplane, jet, fighter, bomberPlane, gyroplane, glider, hovercraft, helicopter, fireHelicopter, gunship, airship, paraglider, jetpack, wingsuit, skateboard, drone, aaGun,
 } satisfies { readonly [K in CraftType]: { readonly type: K; readonly family: CraftFamilies[K] } };
 type Crafts = typeof CRAFTS;
 
