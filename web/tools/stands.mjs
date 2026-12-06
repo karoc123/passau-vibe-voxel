@@ -1,10 +1,10 @@
 // Placed vehicles (sim/stands.ts), through the real host (host/node.ts nodeHost, a client per player over a CloneLink).
 // On a synthetic world (a flat field, a river with banks, a cliff over it, a rough far end with no room for anything),
-// its stands found by the host itself (no stands.json): a player on foot finds a helicopter, speedboat, fire boat, Zille, hovercraft, floatplane, combat plane, paraglider and wingsuit stocked near them, each sent
+// its stands found by the host itself (no stands.json): a player on foot finds a helicopter, speedboat, fire boat, Zille, kayak, hovercraft, floatplane, combat plane, paraglider and wingsuit stocked near them, each sent
 // once and then not again while it stands; a player 1.35 km off is sent none, and none is stocked near them. The
 // helicopter is boarded, flown off and left: it stays, and its stand refills out of the player's sight; a second
 // player rides along in the speedboat beside its pilot, a third finds its seat taken; the paraglider's pilot is
-// launched off its cliff; bicycles stand on the river's bank, facing along it. With every player gone far, the untouched vehicles go at once and the used ones once the
+// launched off its cliff; bicycles stand on the river's bank, facing along it; the quad on the track through the meadow, facing along it. With every player gone far, the untouched vehicles go at once and the used ones once the
 // keeping has run out. On the real data (when there): cars and crafts stocked round the cathedral, a wingsuit up on
 // the cathedral itself (30 m and more over its square), off the roads (no
 // car of the traffic stops for one), a car taken from its stand, nothing sent again of what stands; every craft
@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import { imp, sessionLink, synthData, wallTick } from './lib.mjs';
 import { DATA, hasData } from './real-city.mjs';
 import { web } from './data-dir.mjs';
-console.log('PLAN 32');
+console.log('PLAN 33');
 
 const { nodeHost, readHostData, nodeModel } = await imp('src/host/node.ts');
 const { VoxelCollision } = await imp('src/sim/craft/voxel-collision.ts');
@@ -78,16 +78,20 @@ const drawnAt = (view) => view.group.children.flatMap((m) => Array.from({ length
   return new THREE.Vector3().setFromMatrixPosition(t);
 }));
 // the craft types a stand stocks, and each one's input to be off (full ahead, climbing)
-const STAND_CRAFTS = ['helicopter', 'fireHelicopter', 'boat', 'fireBoat', 'zille', 'hovercraft', 'floatplane', 'fighter', 'paraglider', 'wingsuit'];
+const STAND_CRAFTS = ['helicopter', 'fireHelicopter', 'boat', 'fireBoat', 'zille', 'kayak', 'hovercraft', 'floatplane', 'fighter', 'paraglider', 'wingsuit'];
 const GO = { helicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, fireHelicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, hovercraft: { turn: 0, drive: 1, lift: 0, side: 0 }, paraglider: { turn: 0, drive: 0, lift: 0, side: 0 },
   wingsuit: { turn: 0, drive: 1, lift: 0, side: 0 },
-  boat: { throttle: 1, steer: 0, drift: false }, fireBoat: { throttle: 1, steer: 0, drift: false }, zille: { throttle: 1, steer: 0, drift: false }, floatplane: { turn: 0, pitch: 0, throttle: 1 }, fighter: { turn: 0, pitch: 0, throttle: 1 } };
+  boat: { throttle: 1, steer: 0, drift: false }, fireBoat: { throttle: 1, steer: 0, drift: false }, zille: { throttle: 1, steer: 0, drift: false }, kayak: { throttle: 1, steer: 0, drift: false }, floatplane: { turn: 0, pitch: 0, throttle: 1 }, fighter: { turn: 0, pitch: 0, throttle: 1 }, skateboard: { turn: 0, drive: 1, lift: 0, side: 0 } };
+// (beside a quiet street's road: none on the synthetic map, which has no roads)
+const STREET_CRAFTS = ['skateboard'];
 
 {
   const G = 6, rough = (x) => x >= 768, river = (x, z) => !rough(x) && z >= 200 && z < 290, cliff = (x, z) => x >= 400 && x < 520 && z >= 300;
+  // (a meadow with an earth track 4 m wide through it, and nothing else of the field green)
+  const meadow = (x, z) => x >= 520 && x < 620 && z < 190, track = (x, z) => x >= 560 && x < 564 && z >= 10 && z < 180;
   const { dir, data } = await synthData({ size: [2048, 384],
     ground: (x, z) => rough(x) ? G + ((x * 7 + z * 13) % 3) : river(x, z) ? G - 1 : cliff(x, z) ? 60 : G,
-    surface: (x, z) => river(x, z) ? 'water' : 'earth' });
+    surface: (x, z) => river(x, z) ? 'water' : track(x, z) ? 'track' : meadow(x, z) ? 'grass' : 'earth' });
   const host = nodeHost(dir, { world: 'tiles', physics: { bodies: false }, tuning }, data), sim = host.sim;
   const P = players(host, () => ({ roads: [], peds: [], ctrls: [] }));
   const A = P.add('a'), B = P.add('b');
@@ -108,6 +112,11 @@ const GO = { helicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, fireHelicopter
   const bikeCar = bikes.map((s) => s.vehicle !== null && sim.carById(s.vehicle)).find(Boolean);
   check(bikes.length > 0 && bikes.every(bank) && bikeCar?.vt === 'bicycle',
     `bicycles stand by the river facing along it (${bikes.length}: ${bikes.slice(0, 4).map((s) => `${s.spot.x.toFixed(0)},${s.spot.z.toFixed(0)}`).join(' ')}), one stocked as a bicycle (${bikeCar?.vt ?? 'none'})`);
+  // (the quad: on the meadow's track, never on the bare field, facing along the track)
+  const quads = stands.filter((s) => s.type === 'quad'), onTrack = (s) => track(s.spot.x, s.spot.z) && Math.abs(Math.sin(s.spot.h)) < 0.05;
+  const quadCar = quads.map((s) => s.vehicle !== null && sim.carById(s.vehicle)).find(Boolean);
+  check(quads.length > 0 && quads.every(onTrack) && quadCar?.vt === 'quad',
+    `the quad stands on the meadow's track facing along it (${quads.map((s) => `${s.spot.x.toFixed(0)},${s.spot.z.toFixed(0)} ${(s.spot.h * 180 / Math.PI).toFixed(0)}°`).join(' ')}), stocked as a quad (${quadCar?.vt ?? 'none'})`);
   const seen = new Set(A.c.crafts().map((c) => c.type));
   check(types.every((t) => seen.has(t)), `the player's page has them (${[...seen].join(', ')})`);
   check(stands.every((s) => s.spot.x < 768) && B.c.crafts().length === 0 && sum(B.sent) === 0,
@@ -285,7 +294,7 @@ else {
   const stuck = landed.filter((s) => { const up = sweepUp(s); return up === 'loading' || up.hit; });
   check(landed.length > 0 && stuck.length === 0, `${landed.length} helicopters, hovercraft and paragliders stocked stand clear of the voxels (${stuck.map((s) => `${s.type} at ${s.spot.x}, ${s.spot.z}`).join('; ') || 'none stuck'})`);
   const moved = [];
-  for (const type of STAND_CRAFTS) {
+  for (const type of [...STAND_CRAFTS, ...STREET_CRAFTS]) {
     const s = stocked.filter((t) => t.type === type && sim.crafts.get(t.vehicle))
       .sort((a, b) => Math.hypot(a.spot.x - ober.x, a.spot.z - ober.y) - Math.hypot(b.spot.x - ober.x, b.spot.z - ober.y))[0];
     if (!s) { moved.push(`${type} none stocked`); continue; }
@@ -296,8 +305,9 @@ else {
     A.c.send({ kind: 'enterSeat', entity: { kind: 'craft', id }, role: 'pilot' });
     await P.tick(3);
     for (let i = 0; i < 90; i++) { A.c.send({ kind: 'seatInput', role: 'pilot', input: GO[type] }); await P.tick(1); }
-    const p1 = sim.crafts.get(id)?.core.pose, d = p1 ? Math.hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z) : 0;
-    moved.push(`${type} ${A.c.seat()?.entity.id === id && d > 8 ? '' : 'NOT '}off, ${d.toFixed(0)} m`); if (verbose) console.log(type, JSON.stringify(s.spot), JSON.stringify(p1), JSON.stringify(A.c.seat()), JSON.stringify(sim.crafts.get(id)?.core.save?.()).slice(0, 600));
+    // (the kayak, paddled, makes 12 km/h after a few strokes: half the others' way in the time)
+    const p1 = sim.crafts.get(id)?.core.pose, d = p1 ? Math.hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z) : 0, off = type === 'kayak' ? 4 : 8;
+    moved.push(`${type} ${A.c.seat()?.entity.id === id && d > off ? '' : 'NOT '}off, ${d.toFixed(0)} m`); if (verbose) console.log(type, JSON.stringify(s.spot), JSON.stringify(p1), JSON.stringify(A.c.seat()), JSON.stringify(sim.crafts.get(id)?.core.save?.()).slice(0, 600));
   }
   check(moved.every((m) => !m.includes('NOT') && !m.includes('none')), `every craft type taken from its stand moves off it in 3 s (${moved.join(', ')})`);
 

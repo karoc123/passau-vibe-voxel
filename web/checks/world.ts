@@ -45,6 +45,8 @@ export const PAL = {
   deck: [188, 184, 176, MAT.SOLID], // concrete #bdbab2
   water: [60, 96, 112, MAT.WATER],
   leaf: [64, 120, 48, MAT.LEAF],
+  grass: [96, 136, 64, MAT.GRASS],
+  track: [164, 136, 104, MAT.SOLID], // a field track's earth #a58a66
 } as const;
 export type Surface = keyof typeof PAL;
 const IDS = Object.fromEntries(Object.keys(PAL).map((k, i) => [k, i])) as Record<Surface, number>;

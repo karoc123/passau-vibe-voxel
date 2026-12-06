@@ -12,8 +12,10 @@ export interface Mount { readonly weapon: WeaponId; readonly at: Readonly<Vec3>;
 
 /** where the one in a seat sits in the vehicle's look: the hips' point in its frame (x to its left, y up from its
  * origin, z ahead, metres as drawn: a scaled look's numbers times its scale) and how far forward the legs reach from
- * hanging (rad) */
-export interface SeatPlace { readonly x: number; readonly y: number; readonly z: number; readonly legs: number }
+ * hanging (rad); paddle: the one in it paddles */
+export interface SeatPlace { readonly x: number; readonly y: number; readonly z: number; readonly legs: number;
+  /** the one in it turned this far from the vehicle's nose (rad, + to the left): standing on a board across it */
+  readonly turn?: number; readonly paddle?: true }
 
 /** a seat of an entity's model: its role and which of that role's seats (0: the first); its place (none: nobody is
  * drawn in it, the vehicle flown from afar); it may have a mount (a passenger's with one is a gunner's) */
@@ -28,6 +30,8 @@ const SIT = 1.35;
 // the seat view's eyes over the hips (seatEye): a grown-up's, the figure's
 const GROWN_EYE_UP = 0.75, EYE_UP = GROWN_EYE_UP * FIGURE_SCALE, LIFT = GROWN_EYE_UP - EYE_UP, EYE_AHEAD = 0.16;
 export const at = (x: number, y: number, z: number, legs = SIT): SeatPlace => Object.freeze({ x, y: y + LIFT, z, legs });
+// a place the one in it paddles from (a double-bladed paddle in the hands, stroking as the craft goes)
+export const paddled = (p: SeatPlace): SeatPlace => Object.freeze({ ...p, paddle: true });
 /** the place of one standing in what they wear (the jetpack, the wingsuit): the hips at y over its origin as on foot,
  * the legs straight, not lifted as a sitter is (their soles on its feet) */
 export const standing = (y: number): SeatPlace => Object.freeze({ x: 0, y, z: 0, legs: 0 });

@@ -8,29 +8,32 @@ import type { Check } from './check';
 import { makeWorld } from './world';
 import type { VoxelCollision } from '../src/sim/craft/voxel-collision';
 
-const JETSKI = craftOf('jetski').tuning.law, ZILLE = craftOf('zille').tuning.law;
+const JETSKI = craftOf('jetski').tuning.law, KAYAK = craftOf('kayak').tuning.law, ZILLE = craftOf('zille').tuning.law;
 
 // Headless checks of the player's boat (boat-motion.ts; web/tools/boat.mjs). On a synthetic world written as real node
 // files (world.ts makeWorld) and read by the real VoxelCollision: a channel of water at 4 m (x 16..240,
 // z 40..216) in land at 8 m, a bridge with its deck 6 m over the water (x 170..180) and one only 1 m over it (x 60..64,
-// z 40..80, a footbridge too low), a pier in the water (x 120..124, z 150..156). Then on the real data (runRealChecks,
-// tools/boat.mjs gives it the tiles): put in near the Altstadt, under the Schanzlbrücke, into the Danube's north bank.
+// z 40..80, a footbridge too low), a pier in the water (x 120..124, z 150..156), a wall across the channel at x 226
+// with a gap 2 m wide (z 127..129). Beyond the north bank, pools at 7 m: one past 4 m of land (x 30..90), one behind a
+// house (x 200..236); beyond the south bank one past 20 m of land (x 100..140, z 0..20). Then on the real data (runRealChecks,
+// tools/boat.mjs gives it the tiles): put in near the Altstadt, under the Schanzlbrücke, into the Danube's north bank;
+// the kayak over the Ilz's weir below its reservoir, up and down.
 
 const STEP = 1 / 120;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const deg = (a: number) => Math.round(a * 180 / Math.PI);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-interface Run { steps: number; events: number; maxBump: number; offWater: number; loading: number }
+interface Run { steps: number; events: number; maxBump: number; offWater: number; loading: number; carried: number[] }
 
 // `seconds` of `input` (or input(t)); every step the outline checked on the water
 function drive(b: BoatMotion, w: BoatWorld, input: BoatInput | ((t: number) => BoatInput), seconds: number, each?: (b: BoatMotion) => void): Run {
-  const run: Run = { steps: 0, events: 0, maxBump: 0, offWater: 0, loading: 0 };
+  const run: Run = { steps: 0, events: 0, maxBump: 0, offWater: 0, loading: 0, carried: [] };
   for (let t = 0; t < seconds; t += STEP) {
     const ev = b.step(typeof input === 'function' ? input(t) : input, STEP, w);
     if (ev === 'loading') { run.loading++; continue; }
     run.steps++;
-    for (const e of ev) { run.events++; run.maxBump = Math.max(run.maxBump, e.speed); }
+    for (const e of ev) { run.events++; if (e.kind === 'bump') run.maxBump = Math.max(run.maxBump, e.speed); else run.carried.push(e.rise); }
     if (b.fits(w, b.x, b.z, b.h) !== true) run.offWater++;
     each?.(b);
   }
@@ -51,9 +54,14 @@ async function loadAll(c: VoxelCollision, meta: Meta) {
 
 export async function runBoatChecks(): Promise<Check[]> {
   const inChannel = (x: number, z: number) => x >= 16 && x < 240 && z >= 40 && z < 216;
+  const inPool = (x: number, z: number) => (x >= 30 && x < 90 && z >= 220 && z < 250) || (x >= 200 && x < 236 && z >= 224 && z < 250)
+    || (x >= 100 && x < 140 && z < 20);
   const w = await makeWorld({
-    size: [256, 256], ground: (x, z) => (inChannel(x, z) ? 4 : 8), surface: (x, z) => (inChannel(x, z) ? 'water' : 'road'),
+    size: [256, 256], ground: (x, z) => (inChannel(x, z) ? 4 : inPool(x, z) ? 7 : 8),
+    surface: (x, z) => (inChannel(x, z) || inPool(x, z) ? 'water' : 'road'),
     boxes: [
+      { x0: 200, x1: 236, z0: 216, z1: 222, y0: 8, y1: 16, mat: 'wall' }, // a house between the channel and a pool
+      { x0: 226, x1: 228, z0: 40, z1: 127, y0: 4, y1: 10, mat: 'wall' }, { x0: 226, x1: 228, z0: 129, z1: 216, y0: 4, y1: 10, mat: 'wall' },
       { x0: 170, x1: 180, z0: 0, z1: 256, y0: 10, y1: 11, mat: 'deck' }, // a bridge, 6 m over the water
       { x0: 60, x1: 64, z0: 40, z1: 80, y0: 5, y1: 6, mat: 'deck' }, // a footbridge 1 m over it: too low
       { x0: 120, x1: 124, z0: 150, z1: 156, y0: 4, y1: 10, mat: 'wall' }, // a pier
@@ -234,6 +242,52 @@ export async function runBoatChecks(): Promise<Check[]> {
       out.push({ name: 'boat_reset', pass: un && b.speed === 0 && b.vx === 0 && b.fits(c, b.x, b.z, b.h) === true, detail: { x: r2(b.x), z: r2(b.z), h_deg: deg(b.h) } });
     }
 
+    // The kayak: slow; through the gap and under the footbridge the boat cannot pass; round on the spot; carried over the
+    // strip of land to the pool and back, never over a house, wide land, nor a motorboat
+    {
+      const k = new BoatMotion(KAYAK);
+      k.reset({ x: 24, y: 4, z: 110, h: Math.PI / 2 });
+      let t90 = -1, t = 0;
+      const run = drive(k, c, GAS, 12, (q) => { t += STEP; if (t90 < 0 && q.speed >= 0.9 * KAYAK.vmax) t90 = t; });
+      out.push({ name: 'kayak_slow', pass: k.kmh > 10 && k.kmh < 14 && k.kmh < BOAT.vmax * 3.6 / 4 && t90 > 1.5 && t90 < 6 && run.offWater === 0,
+        detail: { kmh: r2(k.kmh), t90: r2(t90), boat_kmh: r2(BOAT.vmax * 3.6) } });
+
+      const through = (cfg: typeof KAYAK, x: number, z: number, seconds: number) => {
+        const b = new BoatMotion(cfg);
+        b.reset({ x, y: 4, z, h: Math.PI / 2 });
+        let maxX = 0;
+        const run = drive(b, c, GAS, seconds, (q) => { maxX = Math.max(maxX, q.x); });
+        return { maxX: r2(maxX), off: run.offWater };
+      };
+      const gap = through(KAYAK, 214, 128, 10), gapBoat = through(BOAT, 214, 128, 4);
+      const low = through(KAYAK, 50, 60, 10), lowBoat = through(BOAT, 50, 60, 4);
+      out.push({ name: 'kayak_narrow_and_low', pass: gap.maxX > 232 && gapBoat.maxX < 227 && low.maxX > 68 && lowBoat.maxX < 60 && gap.off + low.off === 0,
+        detail: { gap_x: gap.maxX, boat_gap_x: gapBoat.maxX, footbridge_x: low.maxX, boat_footbridge_x: lowBoat.maxX } });
+
+      const spin = new BoatMotion(KAYAK);
+      spin.reset({ x: 60, y: 4, z: 128, h: 0 });
+      const sr = drive(spin, c, { throttle: 0, steer: 1, drift: false }, 3);
+      let turned = 0, prev = spin.h;
+      drive(spin, c, { throttle: 0, steer: 1, drift: false }, 3, (q) => { turned += Math.abs(wrap(q.h - prev)); prev = q.h; });
+      const moved = Math.hypot(spin.x - 60, spin.z - 128);
+      out.push({ name: 'kayak_turn_on_spot', pass: turned > Math.PI / 2 && moved < 0.5 && sr.offWater === 0,
+        detail: { turned_deg_in_3s: deg(turned), moved_m: r2(moved) } });
+
+      const carry = (cfg: typeof KAYAK, x: number, z: number, y: number, h: number) => {
+        const b = new BoatMotion(cfg);
+        b.reset({ x, y, z, h });
+        const run = drive(b, c, GAS, 8);
+        return { z: r2(b.z), y: r2(b.y), carried: run.carried.map(r2), off: run.offWater };
+      };
+      const up = carry(KAYAK, 60, 205, 4, 0), down = carry(KAYAK, 60, 235, 7, Math.PI);
+      out.push({ name: 'kayak_carried_over', pass: up.z > 222 && up.y === 7 && up.carried.length === 1 && up.carried[0] === 3
+          && down.z < 214 && down.y === 4 && down.carried[0] === -3 && up.off + down.off === 0,
+        detail: { up_z: up.z, up_y: up.y, up_rise: up.carried.join(','), down_z: down.z, down_y: down.y, down_rise: down.carried.join(',') } });
+      const house = carry(KAYAK, 218, 205, 4, 0), wide = carry(KAYAK, 120, 45, 4, Math.PI), motor = carry(BOAT, 60, 205, 4, 0);
+      out.push({ name: 'kayak_not_carried', pass: [house, wide, motor].every((r) => r.carried.length === 0 && r.y === 4 && r.off === 0),
+        detail: { house_z: house.z, wide_z: wide.z, motorboat_z: motor.z, carried: house.carried.length + wide.carried.length + motor.carried.length } });
+    }
+
     // downstream from the river's points: along them, towards the eck, east beyond it
     {
       const river = Array.from({ length: 20 }, (_, k) => [k * 24, 100 + k * 6]).flat();
@@ -301,17 +355,37 @@ export async function runRealChecks(c: VoxelCollision, meta: Meta, river: number
       out.push({ name: 'real_bank', pass: run.offWater === 0 && run.events > 0, detail: { bumps: run.events, hardest_kmh: r2(run.maxBump * 3.6), z: r2(q.z) } });
     } else out.push({ name: 'real_bank', pass: false, detail: { start: false } });
   }
+  // The kayak at the weir that holds the Ilz's reservoir (its water at 14 m, the river below at 11, ~12 m of dam and a
+  // footbridge over its crest between): paddled into it, carried up; and from the reservoir, carried down
+  {
+    const [ox, oz] = meta.origin ?? [0, 0];
+    const KAYAK = craftOf('kayak').tuning.law;
+    const over = async (gx: number, gz: number, h: number) => {
+      await need(gx - ox, gz - oz);
+      const at = findSpawn(c, gx - ox, gz - oz, h, 4, KAYAK);
+      if (!at) return { y0: null, y: null, rise: '' };
+      const k = new BoatMotion(KAYAK);
+      k.reset({ ...at, h });
+      const run = await driveReal(k, c, need, GAS, 10);
+      return { y0: at.y, y: k.y, rise: run.carried.map(r2).join(','), off: run.offWater };
+    };
+    // (the project grid)
+    const up = await over(1556, -1012, -Math.PI / 4), down = await over(1536, -992, Math.PI * 3 / 4);
+    out.push({ name: 'real_kayak_weir', pass: up.y0 === 11 && up.y === 14 && up.rise === '3' && down.y0 === 14 && down.y === 11 && down.rise === '-3' && up.off === 0 && down.off === 0,
+      detail: { up_from: up.y0, up_to: up.y, down_from: down.y0, down_to: down.y } });
+  }
   return out;
 }
 
 async function driveReal(b: BoatMotion, c: VoxelCollision, need: (x: number, z: number) => Promise<void>, input: BoatInput | ((t: number) => BoatInput), seconds: number, each?: (b: BoatMotion) => void) {
-  let run: Run = { steps: 0, events: 0, maxBump: 0, offWater: 0, loading: 0 };
+  let run: Run = { steps: 0, events: 0, maxBump: 0, offWater: 0, loading: 0, carried: [] };
   for (let t = 0; t < seconds; t += 1) {
     await need(b.x, b.z);
     const t0 = t;
     const part = drive(b, c, typeof input === 'function' ? (s: number) => input(t0 + s) : input, 1, each);
     if (part.loading) throw new Error('collision tiles not in');
-    run = { steps: run.steps + part.steps, events: run.events + part.events, maxBump: Math.max(run.maxBump, part.maxBump), offWater: run.offWater + part.offWater, loading: 0 };
+    run = { steps: run.steps + part.steps, events: run.events + part.events, maxBump: Math.max(run.maxBump, part.maxBump), offWater: run.offWater + part.offWater, loading: 0,
+      carried: [...run.carried, ...part.carried] };
   }
   return run;
 }

@@ -2,6 +2,7 @@
 // time, so any map gets them without a hand list; never on a carriageway (the traffic would stop for it). Run once per
 // data build over every block (tools/bake-stands.mjs: stands.json), and by the host for a block when the build has
 // none (sim/stands.ts). The same code both ways, so a stand baked is the one the host would find. No three.js, no DOM.
+import { MAT, paletteId } from '../core/materials';
 import { hash } from '../core/num';
 import type { Airfield, Meta } from '../core/meta';
 import type { CraftSpot } from './contract/commands';
@@ -9,7 +10,7 @@ import type { CraftType, VehicleId } from './contract/ids';
 import type { Berth } from './boat-traffic';
 import { findSpawn, type BoatPose, type BoatTuning } from './craft/boat-motion';
 import { craftWorld, SPAWN_HEIGHT } from './craft/craft-collision';
-import type { CraftKind } from './craft/craft-motion';
+import { SKATE_HEIGHT, type CraftKind } from './craft/craft-motion';
 import { CRAFT_TYPES, craftOf } from './crafts';
 import type { VoxelCollision } from './craft/voxel-collision';
 import { CAR_COLOURS } from './flow';
@@ -41,6 +42,8 @@ interface Column { ground: number; top: number; water: number }
  * a node is not in */
 interface Columns {
   at(x: number, z: number): Column | null;
+  /** what the ground's top voxel is: its palette id's class (GroundKind), null where at() is */
+  kind(x: number, z: number): GroundKind | null;
   openWater(x: number, z: number): boolean | null;
 }
 /** thrown by a finder that met a node not in (its collision not ready) */
@@ -78,8 +81,29 @@ function footing(c: Columns, x: number, z: number): number | null {
   return o.top;
 }
 
+// What the ground is laid with, as the quad's stand reads it: a track's earth or gravel (scripts/voxelize.py paints an
+// OSM track or path so: no other data of the tracks reaches the game), or nature (grass, a field, the forest's floor,
+// leaves), or anything else (a street, a yard, a roof)
+const GroundKind = { OTHER: 0, TRACK: 1, NATURE: 2 } as const;
+type GroundKind = typeof GroundKind[keyof typeof GroundKind];
+const kinds = new WeakMap<Meta['palette'], Uint8Array>();
+function kindsOf(palette: Meta['palette']) {
+  let k = kinds.get(palette);
+  if (!k) {
+    k = new Uint8Array(palette.length);
+    for (const hex of TRACK_COLOURS) { const i = paletteId(palette, hex); if (i >= 0) k[i] = GroundKind.TRACK; }
+    palette.forEach((p, i) => { if (!k![i] && (NATURE_MATS.includes(p[3]) || NATURE_COLOURS.some((hex) => paletteId(palette, hex) === i))) k![i] = GroundKind.NATURE; });
+    kinds.set(palette, k);
+  }
+  return k;
+}
+// a track's earth and gravel; the forest's floor, a ploughed field's and a stubble field's (scripts/voxelize.py)
+const TRACK_COLOURS = ['#a58a66', '#d8ccb5'], NATURE_COLOURS = ['#8e7455', '#93865a'];
+const NATURE_MATS: number[] = [MAT.GRASS, MAT.LEAF, MAT.SOIL];
+
 /** the columns of a craft's collision within box [x0, z0, x1, z1) */
 function collisionColumns(col: VoxelCollision, box: readonly [number, number, number, number]): Columns {
+  const K = kindsOf(col.palette);
   const contains = (x: number, z: number) =>
     x >= box[0] && z >= box[1] && x < box[2] && z < box[3] && col.built.at(Math.floor(x), Math.floor(z));
   return {
@@ -88,6 +112,12 @@ function collisionColumns(col: VoxelCollision, box: readonly [number, number, nu
       const s = col.surface(x, z), w = s && col.waterColumn(x, z, -1e9, -1e9);
       if (!s || !w) throw NOT_IN;
       return { ground: s.ground, top: s.top, water: w.water };
+    },
+    kind(x, z) {
+      if (!contains(x, z)) return null;
+      const p = col.groundPal(x, z);
+      if (p === null) throw NOT_IN;
+      return p < 0 ? GroundKind.OTHER : (K[p] ?? GroundKind.OTHER) as GroundKind;
     },
     openWater(x, z) {
       if (!contains(x, z)) return null;
@@ -116,10 +146,10 @@ const SEAPLANES = CRAFT_TYPES.filter(seaplane).map((t) => {
 
 // What a block holds at most, and how far apart (m, between spots) two stands are kept. One craft of a class a block
 // is a few in sight of a player; a squad of four finds a second speedboat in the next block along the river.
-const CAP: Record<string, number> = { boat: 1, fireBoat: 1, zille: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, fireHelicopter: 1, paraglider: 1, jetpack: 1, wingsuit: 1, car: 3, bicycle: 2 };
+const CAP: Record<string, number> = { boat: 1, fireBoat: 1, zille: 1, kayak: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, fireHelicopter: 1, paraglider: 1, jetpack: 1, wingsuit: 1, skateboard: 1, car: 3, bicycle: 2, quad: 1 };
 // (the planes an airfield puts on their wheels: their wings' half span and a margin; the wingsuit a craft's reach, the
 // room a stand is stocked only with no other craft in: a roof's jump right beside the canopy's would leave that empty)
-const ROOM: Record<string, number> = { boat: 6, fireBoat: 6, zille: 8, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, wingsuit: 8, car: 4, bicycle: 1.5,
+const ROOM: Record<string, number> = { boat: 6, fireBoat: 6, zille: 8, kayak: 3, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, wingsuit: 8, skateboard: 3, car: 4, bicycle: 1.5, quad: 2.5,
   gyroplane: 5, jet: 5, bomberPlane: 10 };
 // Each class's finder: the probes' spacing (m), and its numbers. The helicopter's room is the rotor's reach and a
 // margin; a hovercraft's its skirt's half length and a margin, with water within SHORE m; a speedboat within BANK m
@@ -144,6 +174,14 @@ const TALL = 30, BUILT = 25, FOOT_NEAR = 3, FOOT_FAR = 14, RIVER_NEAR = 60, FIRE
 const ZILLE_EVERY = 2, ZILLE_BERTH = 55, ZILLE_TRIES = 12, ZILLE = craftOf('zille').tuning.law;
 const RIVER = 80, BIKE_EVERY = 8, BIKE_SHORE = 6, CLEAR = 24;
 const SUIT_EDGE = 8, SUIT_BACK = 2, SUIT_RUN = 60, SUIT_SETTLED = 8;
+// a skateboard's: on the pavement BOARD_OUT m past a parked car's verge, beside a road no faster than BOARD_ROAD m/s
+// (a quiet street's kerbs to grind, not an arterial's), the slowest first
+const BOARD_OUT = 1.5, BOARD_ROAD = 10;
+// A quad's track: a strip of a track's ground (GroundKind) at least TRACK_RUN m on either side along it and no wider
+// than twice TRACK_SIDE m (a track, not a yard or a field of earth), QUAD_ROAD m off every carriageway (out where the
+// cars do not go), with nature round it (at least WILD of RING probes NATURE_R m out: the forest's and the fields'
+// tracks, not a park's gravel walk in town); its stand every QUAD_EVERY m, facing along it
+const QUAD_EVERY = 6, TRACK_RUN = 9, TRACK_SIDE = 3.5, QUAD_ROAD = 20, NATURE_R = 14, RING = 16, WILD = 0.6;
 
 /** what the finder reads besides the voxels: the traffic's roads, the river boats' landing stages (boats.json: a
  * speedboat beside one first), the speedboat's tuning (where its hull fits), the airfields (meta.json: their planes'
@@ -270,6 +308,34 @@ export class StandFinder {
     if (other) for (const c of boats.filter((c) => c.score >= 0).sort((a, b) => a.score - b.score).slice(0, ZILLE_TRIES))
       boat(findSpawn(col, c.spot.x, c.spot.z, c.spot.h, 6, ZILLE), c.score, zilles, ZILLE);
     pick('craft', 'zille', zilles);
+
+    // the kayak: close under a bank (where it goes and the speedboat does not), the nearer the better, along it with
+    // open water ahead either way; the narrow Ilz has banks everywhere, so a block along it has one
+    const kayaks: Cand[] = [];
+    // (open water ahead and astern: a reach of river, not a garden pond on a hill)
+    const roomy = (p: BoatPose) => {
+      const sx = Math.sin(p.h), sz = Math.cos(p.h);
+      for (let d = -KAYAK_RUN; d <= KAYAK_RUN; d += 2) for (const a of [-KAYAK_SIDE, 0, KAYAK_SIDE])
+        if (!wet(p.x + sx * d + sz * a, p.z + sz * d - sx * a)) return false;
+      return true;
+    };
+    for (const [x, z] of grid(KAYAK_EVERY)) {
+      if (late()) yield;
+      if (!wet(x, z)) continue;
+      let land = Infinity, ax = 0, az = 0;
+      for (const h of dirs) for (let d = 1; d <= KAYAK_BANK; d += 1) {
+        if (!dry(x + Math.sin(h) * d, z + Math.cos(h) * d)) continue;
+        land = Math.min(land, d); ax += Math.sin(h) / d; az += Math.cos(h) / d;
+        break;
+      }
+      if (land > KAYAK_BANK) continue;
+      const along = Math.atan2(ax, az) + Math.PI / 2;
+      for (const h of [along, along + Math.PI]) {
+        const p = findSpawn(col, x, z, h, 1, KAYAK);
+        if (p && C.at(p.x, p.z) && roomy(p)) { kayaks.push({ spot: { x: p.x, y: p.y, z: p.z, h: p.h }, score: land }); break; }
+      }
+    }
+    pick('craft', 'kayak', kayaks);
 
     // the seaplanes: the longest straight run of open water with room either side, each its own stand clear of the
     // others'
@@ -427,6 +493,67 @@ export class StandFinder {
       if (water > BIKE_SHORE && water <= RIVER && h !== null) bikes.push({ spot: { x, y: top, z, h }, score: water + 6 * hash(x * 13 + z) });
     }
     pick('car', 'bicycle', bikes, CAP.bicycle, (c) => ({ col: CAR_COLOURS[Math.floor(hash(c.spot.x * 7 + c.spot.z) * 1e6) % CAR_COLOURS.length] }));
+
+    // the skateboard: on the pavement of a quiet street, along it
+    const boards: Cand[] = [];
+    for (let i = 0; i < W.roads.length; i++) {
+      const e = W.roads[i];
+      if (e.v > BOARD_ROAD) continue;
+      const off = laneOffset(e, e.lanes - 1) + CAR_VERGE + BOARD_OUT, reach = MITRE * Math.abs(off);
+      if (B[4 * i] > x1 + reach || B[4 * i + 1] > z1 + reach || B[4 * i + 2] < x0 - reach || B[4 * i + 3] < z0 - reach) continue;
+      for (let s = CAR_EVERY / 2; s < e.L - CAR_EVERY / 2; s += CAR_EVERY) {
+        if (late()) yield;
+        at(e, s, off, pt);
+        if (pt.x < x0 || pt.y < z0 || pt.x >= x1 || pt.y >= z1) continue;
+        at(e, s + 1, off, ahead);
+        const h = Math.atan2(ahead.x - pt.x, ahead.y - pt.y), top = offRoad(pt.x, pt.y, 1) ? landingRoom(C, pt.x, pt.y, 1) : null;
+        // (on its wheels, as it rides: its probes stand a metre over them, and a sweep down would sink it to there)
+        if (top === null || Math.abs(top - pt.z) > LEVEL || Math.min(pt.x - x0, pt.y - z0, x1 - pt.x, z1 - pt.y) < CRAFT_REACH) continue;
+        const ride = col.rideTop(pt.x, pt.y, top + 0.5);
+        if (ride === null) throw NOT_IN;
+        const y = ride + SKATE_HEIGHT + GAP;
+        boards.push({ spot: { x: pt.x, y, z: pt.y, h }, score: e.v + hash(e.i * 173 + s) });
+      }
+    }
+    pick('craft', 'skateboard', boards);
+    // quads: on a forest's or a field's track, along it, the wilder round it the better
+    const quads: Cand[] = [];
+    const track = (x: number, z: number) => C.kind(x, z) === GroundKind.TRACK;
+    // (its wheels each on the voxel the middle stands on: landingRoom's coarse probes miss a 1 m stair under one, and
+    // a quad left on it stands tilted and rolls over as it sets off)
+    const level = (x: number, z: number, h: number, top: number) => {
+      const ax = Math.sin(h), az = Math.cos(h);
+      for (let a = -1.5; a <= 1.5; a += 0.75) for (let b = -1; b <= 1; b += 0.5) {
+        const q = C.at(x + ax * a + az * b, z + az * a - ax * b);
+        if (!q || Math.abs(q.top - top) > LEVEL) return false;
+      }
+      return true;
+    };
+    for (const [x, z] of grid(QUAD_EVERY)) {
+      if (late()) yield;
+      if (!track(x, z)) continue;
+      // (the axis the strip runs along: track ahead and behind, none either side of it)
+      const h = [0, 1, 2, 3].map((k) => k * Math.PI / 4).find((a) => {
+        const ax = Math.sin(a), az = Math.cos(a);
+        for (let d = 3; d <= TRACK_RUN; d += 3) if (!track(x + ax * d, z + az * d) || !track(x - ax * d, z - az * d)) return false;
+        for (let d = -6; d <= 6; d += 6) {
+          const px = x + ax * d, pz = z + az * d;
+          if (track(px + az * TRACK_SIDE, pz - ax * TRACK_SIDE) || track(px - az * TRACK_SIDE, pz + ax * TRACK_SIDE)) return false;
+        }
+        return true;
+      });
+      if (h === undefined || !offRoad(x, z, QUAD_ROAD)) continue;
+      let wild = 0;
+      for (let k = 0; k < RING; k++) {
+        const a = 2 * Math.PI * k / RING;
+        if (C.kind(x + Math.sin(a) * NATURE_R, z + Math.cos(a) * NATURE_R) === GroundKind.NATURE) wild++;
+      }
+      const top = wild >= WILD * RING ? landingRoom(C, x, z, 1.5) : null;
+      if (top === null || !level(x, z, h, top)) continue;
+      const r = hash(x * 11 + z * 3);
+      quads.push({ spot: { x, y: top, z, h: r < 0.5 ? h : h + Math.PI }, score: -wild / RING + 0.3 * r });
+    }
+    pick('car', 'quad', quads, CAP.quad, (c) => ({ col: CAR_COLOURS[Math.floor(hash(c.spot.x * 5 + c.spot.z) * 1e6) % CAR_COLOURS.length] }));
     return out;
   }
 
@@ -473,6 +600,10 @@ export class StandFinder {
 const SETTLE = 1.5, GAP = 0.02;
 // a speedboat's open water ahead (m) and either side of its keel (its beam and a margin)
 const BOAT_RUN = 24, BOAT_SIDE = 2.5;
+// a kayak's: probes every KAYAK_EVERY m, land within KAYAK_BANK m of one (under the bank, not mid-river), and open
+// water KAYAK_RUN m ahead and astern and KAYAK_SIDE m either side of its keel (paddled off at once, either way)
+const KAYAK_EVERY = 6, KAYAK_BANK = 6, KAYAK_RUN = 16, KAYAK_SIDE = 1;
+const KAYAK = craftOf('kayak').tuning.law as BoatTuning;
 // the farthest a special craft's probes reach from its middle (m: the helicopter's tail cube)
 const CRAFT_REACH = 8;
 // the roads sampled every ROAD_STEP m into cells of ROAD_CELL m, out to ROAD_REACH m past a block (a stand's room

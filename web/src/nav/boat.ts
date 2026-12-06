@@ -30,9 +30,10 @@ const KEYS: ReadonlySet<string> = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Arro
 const STEER_CURVE = 1.7; // the touch stick's steering: |x|^STEER_CURVE (as the car's)
 const SPAWN_REACH = 48; // m round the river point nearest the focus searched for a spot the hull fits
 const GIVE_UP_MS = 8000;
-// the chase camera: behind and over the boat (at least BACK, a long hull's stern as far clear as a speedboat's),
-// looking at a point ahead of it
-const BACK = 9.5, BACK_PAST_STERN = 6.3, UP = 3.4, AHEAD = 8;
+// the chase camera: behind and over the boat, looking at a point ahead of it, at least past behind its stern (a long
+// hull's stern as far clear as a speedboat's); closer and lower behind a paddled one, so the paddler fills the picture
+// and the banks it creeps along stay in it
+const CHASE = { motor: { back: 9.5, past: 6.3, up: 3.4, ahead: 8 }, paddled: { back: 5.6, past: 0, up: 2.5, ahead: 5 } };
 const INTRO_MS = 900;
 
 type Phase = 'off' | 'finding' | 'on';
@@ -42,6 +43,8 @@ const WATERCRAFT = CRAFT_TYPES.filter((t): t is Watercraft => craftOf(t).family 
 const name = (type: Watercraft) => craftShow(type).name;
 // (a gun on one: its gunner's seat a press of C away)
 const GUN = Object.fromEntries(WATERCRAFT.map((t) => [t, craftOf(t).seats.some((q) => q.mount)])) as Record<Watercraft, boolean>;
+// (paddled: its controls' seat says so; the help speaks of paddling and of being carried over)
+const PADDLED = Object.fromEntries(WATERCRAFT.map((t) => [t, !!craftOf(t).seats[0]?.place?.paddle])) as Record<Watercraft, boolean>;
 
 export class BoatMode implements PlayerCraft {
   readonly id = 'boat';
@@ -136,6 +139,7 @@ export class BoatMode implements PlayerCraft {
     const c = this.phase === 'on' ? this.link.frame() : null;
     if (c) {
       for (const e of this.link.events()) {
+        if (e.kind === 'carried') { this.panel.say(e.rise > 0.5 ? 'Carried up over the weir' : e.rise < -0.5 ? 'Carried down past the weir' : 'Carried over', 1500); continue; }
         this.panel.say(e.speed > 5 ? 'Crash!' : 'Bump!', 600);
         this.shakeUntil = performance.now() + 450;
         this.shakeA = clamp(e.speed / 20, 0.08, 0.5);
@@ -202,6 +206,8 @@ export class BoatMode implements PlayerCraft {
 
   get help(): Help {
     const type = this.link.type, gun = GUN[type] ? ' · C: to the gun' : '';
+    if (PADDLED[type]) return { id: type, keys: 'W/S paddle forward and back · A/D steer, on the spot too · Space sweep · paddle on into a weir or a bank to be carried over · T unstick · E get out',
+      touch: "Left thumb: drag up to paddle, down to back-paddle, sideways to steer. Drag on the right to look round. Hold the right button for a sweep stroke. Keep paddling into a weir or a bank to be carried over to the water beyond." };
     return { id: type, keys: `W/S throttle and reverse · A/D steer · Space drift${gun} · T unstick · E get out`,
       touch: "Left thumb: drag up for throttle, down to reverse, sideways to steer. Drag on the right to look round. Hold the right button to drift. The menu's Back to a safe spot puts you back on open water." };
   }
@@ -232,8 +238,9 @@ export class BoatMode implements PlayerCraft {
     this.camYaw = followAngle(this.camYaw, d.h, 3.2, dt);
     this.camY += (m.y - this.camY) * follow(3, dt);
     const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw), base = this.camY;
+    const { back: BACK, past: PAST, up: UP, ahead: AHEAD } = PADDLED[this.link.type] ? CHASE.paddled : CHASE.motor;
     const eye = new THREE.Vector3(d.x, base + 1.6, d.z);
-    const back = Math.max(BACK, m.cfg.length / 2 + BACK_PAST_STERN);
+    const back = Math.max(BACK, m.cfg.length / 2 + PAST);
     const off = new THREE.Vector3(-fx * back, UP - 1.6, -fz * back);
     const pos = this.pos.copy(eye).addScaledVector(off, clearShare(this.link.col!.sweep(eye, off), off, 0.25, 0.4));
     if (now < this.shakeUntil) shake(pos, this.shakeA * (this.shakeUntil - now) / 450, now);

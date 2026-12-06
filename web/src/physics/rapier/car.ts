@@ -102,7 +102,7 @@ export class RapierCar {
     this.rearAxle = Math.min(...zs);
     this.base = this.frontAxle - this.rearAxle;
     this.halfTrack = Math.max(...build.wheels.map((w) => Math.abs(w.x)));
-    this.driven = Math.max(1, build.wheels.filter((w) => !w.front).length);
+    this.driven = Math.max(1, build.wheels.filter((w) => build.awd || !w.front).length);
     this.shape = this.chassis.shape;
   }
 
@@ -162,7 +162,7 @@ export class RapierCar {
     for (let i = 0, n = c.numWheels(); i < n; i++) {
       const front = B.wheels[i].front;
       c.setWheelSteering(i, front ? this.steer : 0);
-      c.setWheelEngineForce(i, front ? 0 : engine);
+      c.setWheelEngineForce(i, front && !B.awd ? 0 : engine);
       if (!front && rearSide !== undefined) c.setWheelSideFrictionStiffness(i, rearSide);
       c.setWheelBrake(i, input.handbrake && !front ? BRAKE * 2 : brake);
     }

@@ -19,13 +19,14 @@ const LINES: Record<VehicleId | CraftType, string> = {
   car: 'the everyday one', city: 'small, nippy', coupe: 'fast, low, grippy', classic: 'rear drive, slides',
   police: 'blue lights, siren', electric: 'the fastest on the road', fireEngine: 'big, blue lights', tractor: 'slow, big wheels',
   ape: 'tiny, slow', van: 'heavy, slow, soft', camper: 'a house on wheels', pickup: 'a load bed behind', offroad: 'off-road',
-  bus: 'long and heavy', moto: 'quick, leans into turns', bicycle: 'pedalled, footways and park paths', armouredCar: 'a turret MG, shrugs off bullets',
-  boat: 'a speedboat', jetski: 'quick, nimble', fireBoat: 'a water cannon for fires', zille: 'slow and steady, room for nine',
+  bus: 'long and heavy', moto: 'quick, leans into turns', bicycle: 'pedalled, footways and park paths', quad: 'forest and field tracks, steep climbs', armouredCar: 'a turret MG, shrugs off bullets',
+  boat: 'a speedboat', jetski: 'quick, nimble', fireBoat: 'a water cannon for fires', zille: 'slow and steady, room for nine', kayak: 'paddled, slow: close under the banks, carried over weirs',
   floatplane: 'a light plane', gyroplane: 'slow, open rotor', jet: 'very fast', fighter: 'armed, a machine gun',
   bomberPlane: 'four seats: one flies, one drops bombs, two ride',
   drone: 'acro, quick to crash', hovercraft: 'over land and water', helicopter: 'hovers anywhere', fireHelicopter: 'a water bucket for fires', gunship: 'armed, hovers',
   airship: 'slow and high', paraglider: 'glides down', jetpack: 'worn: hops onto roofs, recharges on your feet',
   wingsuit: 'worn: jump off a height, fly fast and low over the roofs, open the paraglider in the air',
+  skateboard: 'push, ollie, grind kerbs and rails',
   aaGun: 'stands where put, fires at the sky',
 };
 

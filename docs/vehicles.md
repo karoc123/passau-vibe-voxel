@@ -72,6 +72,12 @@ Choose **Zille** for the long wooden river boat with an outboard, up to 31 km/h:
 passengers (C goes round the seats; more players stand on its floorboards and ride along). It keeps its line, turns
 wide, slides sideways when drifted and turns on the spot at rest. Zillen stand at the landing stages and on the banks.
 
+Choose **Kayak** for a paddled boat for one: W/S paddle forward and back, A/D steer (it turns on the spot too),
+up to about 12 km/h. It is short, narrow and low, so it slips through gaps, under low footbridges and close along
+the banks where the speedboat cannot. Keep paddling into a weir or a strip of land up to 16 m across with water up
+to 4 m higher or lower beyond, and after a second you are carried over to that water (the Ilz dam above its mouth).
+Kayaks stand close under the banks, on the Ilz too.
+
 ## Plane
 
 Choose **Plane** among the menu's **Vehicles** (from the map view) to fly a small floatplane from where the camera is, or **Plane on

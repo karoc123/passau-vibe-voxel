@@ -40,15 +40,18 @@ const REACH = 3;
 const REVIVE_REACH = HEALTH.revive.reach - 0.5, START_TRANSMITTER = START_REACH - 0.5, HOSE_REACH = HOSE.reach - 0.5;
 // (one is got into only where the host placed it, before its flight)
 const NOT_BOARDED = 'paraglider';
-// what is worn, not sat in (put on and taken off; a suit in the air opens the paraglider), by its type
+// what is worn or stood on, not sat in (a suit in the air opens the paraglider), by its type; what getting on and
+// off it is called, by what is worn
 const worn = (type: string | undefined) => (CRAFT_TYPES as readonly string[]).includes(type ?? '') ? craftOf(type as CraftType).worn : undefined;
+const WORN = { pack: ['put on', 'take off'], suit: ['put on', 'take off'], board: ['step on', 'step off'] } as const;
+const cap = (s: string, up: boolean) => up ? s[0].toUpperCase() + s.slice(1) : s;
 /** what a craft is called on the buttons and in the status line, the same for every type: its shown name */
 export const craftLabel = (type: CraftType) => craftShow(type).name.toLowerCase();
 /** the keys: E for what is within reach, X the paraglider opened */
 export type BoardKey = 'KeyE' | 'KeyX';
 
 /** what is within reach: its entity, the seat's role, what to call it, how far (m), and what its shell takes over from */
-/** astride: sat on rather than in (a motorbike, a bicycle) */
+/** astride: sat on rather than in (the catalog's astride: a motorbike, a bicycle, a quad) */
 export interface Target { ref: EntityRef; role: Role; label: string; dist: number; picked?: Picked; craft?: CraftView; astride?: boolean }
 
 export class Boarding {
@@ -90,14 +93,15 @@ export class Boarding {
       const h = this.hoseHere();
       if (h) return `${E}${key ? h.held ? 'put' : 'pull' : h.held ? 'Put' : 'Pull'} the hose${h.held ? ' back' : ''}`;
       if (this.transmitterHere()) return `${E}${key ? 'start' : 'Start'} the transmitter`;
-      if (t && worn(t.craft?.type) && !along) return `${E}${key ? 'put' : 'Put'} on ${t.label}`;
+      const on = worn(t?.craft?.type);
+      if (on && !along) return `${E}${cap(WORN[on][0], !key)} ${t!.label}`;
       if (!t && this.holdsHose()) return `${E}${key ? 'let' : 'Let'} go of the hose`;
       return t ? `${E}${gun ? (key ? 'take' : 'Take') + ' the' : along ? (key ? 'ride' : 'Ride') + ' along in' : (key ? 'get' : 'Get') + (t.astride ? ' on' : ' in')} ${t.label}` : this.pending ? 'Getting in…'
         : nav.canOpen ? (key ? 'X: open paraglider' : 'Open paraglider') : this.sending();
     }
     if (nav.craft && nav.craft === nav.wing) return `${E}${key ? 'fold' : 'Fold'} paraglider`;
-    const wearing = nav.craft?.boards?.find((k) => worn(k));
-    if (wearing && this.canGetOut()) return this.suitAloft() ? (key ? 'X: open paraglider' : 'Open paraglider') : `${E}${key ? 'take' : 'Take'} off ${wearing}`;
+    const wearing = nav.craft?.boards?.find((k) => worn(k)), off = worn(wearing);
+    if (wearing && off && this.canGetOut()) return this.suitAloft() ? (key ? 'X: open paraglider' : 'Open paraglider') : `${E}${cap(WORN[off][1], !key)} ${craftLabel(wearing)}`;
     return this.canGetOut() ? `${E}${key ? 'get' : 'Get'} out` : null;
   }
 
@@ -311,7 +315,7 @@ export class Boarding {
       // (a car another player drives: beside them)
       if (by === sim.player || (by && !free('car', id, SEATS.car[vehicleOf(agent).id]))) continue;
       const shape = carShape(agent);
-      consider({ ...pose, r: shape.hx, l: shape.hz }, { ref: { kind: 'car', id }, role: by ? 'passenger' : 'driver', label: picked.label, picked, astride: !!vehicleOf(agent).build.bike });
+      consider({ ...pose, r: shape.hx, l: shape.hz }, { ref: { kind: 'car', id }, role: by ? 'passenger' : 'driver', label: picked.label, picked, astride: !!vehicleOf(agent).astride });
     }
     for (const c of sim.crafts()) {
       const p = c.core.pose, seats = SEATS.craft[c.type], along = (c.pilot !== null && c.pilot !== sim.player) || seats[0].role === 'passenger';

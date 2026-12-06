@@ -78,6 +78,8 @@ export class VoxelCollision {
   readonly ceiling: number;
   /** the map's height (meta.H) */
   readonly height: number;
+  /** the map's palette (meta.palette): what groundPal's ids are */
+  readonly palette: Meta['palette'];
   readonly radius: number;
   private readonly horizon: number;
   private readonly tileSide: number;
@@ -101,7 +103,7 @@ export class VoxelCollision {
   private nextPrefetch = 0;
   private detach: (() => void) | undefined;
 
-  constructor(meta: Meta, model: WorldModel, private readonly now: () => number, { radius = RADIUS, horizon = HORIZON }: CollisionOptions = {}) {
+  constructor(readonly meta: Meta, model: WorldModel, private readonly now: () => number, { radius = RADIUS, horizon = HORIZON }: CollisionOptions = {}) {
     this.radius = radius;
     this.horizon = horizon;
     this.width = meta.W;
@@ -113,6 +115,7 @@ export class VoxelCollision {
     this.nx = Math.ceil(meta.W / this.tileSide);
     this.nz = Math.ceil(meta.D / this.tileSide);
     this.built = new Built(meta);
+    this.palette = meta.palette;
     ({ passable: this.passable, wet: this.wet } = masksOf(meta.palette));
     this.model = model;
   }
@@ -204,6 +207,38 @@ export class VoxelCollision {
       }
     }
     return top;
+  }
+
+  /** what a board rolls on: the highest surface in the column at or below y (a run's cap where it has one, as
+   * drawn), the ground's at least; null: not loaded */
+  rideTop(x: number, z: number, y: number) {
+    const ix = Math.floor(x), iz = Math.floor(z);
+    const tile = this.built.at(ix, iz) ? this.tileAt(ix, iz) : undefined;
+    if (!tile) return null;
+    const i = this.column(ix, iz), fx = x - ix, fz = z - iz, caps = tile.caps;
+    const at = (t: number) => caps ? surfaceAt(caps, i, t, fx, fz) : t;
+    const ground = tile.ground[i];
+    let top = at(ground);
+    for (const { offsets, data } of [tile.base, tile.foliage]) {
+      for (let j = offsets[i]; j < offsets[i + 1]; j += 3) {
+        const t = data[j] + data[j + 1];
+        if (t <= ground || this.passable[data[j + 2]]) continue;
+        const s = at(t);
+        if (s > top && s <= y) top = s;
+      }
+    }
+    return top;
+  }
+
+  /** the palette id of the voxel the ground's top is at (x, z), -1 none; null: not loaded (what the ground is laid
+   * with: a track's dirt or gravel, a field, a street) */
+  groundPal(x: number, z: number) {
+    const ix = Math.floor(x), iz = Math.floor(z);
+    const tile = this.built.at(ix, iz) ? this.tileAt(ix, iz) : undefined;
+    if (!tile) return null;
+    const i = this.column(ix, iz), g = tile.ground[i], { offsets, data } = tile.base;
+    for (let j = offsets[i + 1] - 3; j >= offsets[i]; j -= 3) if (data[j] + data[j + 1] <= g) return data[j + 2];
+    return -1;
   }
 
   surface(x: number, z: number) {

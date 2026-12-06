@@ -31,12 +31,17 @@ const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'A
 const DOWN = 10;
 // ms the touch Jump holds Space down for (one step on the feet is enough for the jump)
 const JUMP_MS = 150;
+// the skateboard's tricks as its motion numbers them, as the status names them
+const TRICKS = ['', 'Grind', 'Slide', 'Manual'];
+
 class SpecialCraft implements PlayerCraft {
   readonly view = 'own';
   readonly boards: readonly CraftKind[];
   private readonly panel: ModePanel;
   private readonly action: TileButton;
   private readonly telemetry: HTMLDivElement;
+  // the skateboard's trick under way and since when (ms): its seconds counted up beside the speed
+  private trick = { kind: 0, since: 0 };
   private readonly model;
   private readonly rig: ChaseRig;
   private readonly touch: TouchSticks;
@@ -74,7 +79,7 @@ class SpecialCraft implements PlayerCraft {
     this.touch = new TouchSticks(canvas, liftControl(id) ? {} : lookTouch(nav));
     this.panel = new ModePanel(host, id, cfg.name, ctx.offer);
     this.panel.el.classList.add('special-craft');
-    this.action = this.panel.button({ group: 'Air', name: cfg.name, id }, () => {
+    this.action = this.panel.button({ group: cfg.group ?? 'Air', name: cfg.name, id }, () => {
       if (this.phase === 'off') this.enter();
       else nav.flyUp();
     });
@@ -315,10 +320,13 @@ class SpecialCraft implements PlayerCraft {
       on && craftOf(this.id).worn === 'suit' && core?.motion.grounded && !this.panel.saying ? 'On your feet: jump off an edge to fly' : this.panel.saying);
     if (!on || !core) return;
     const { p, speed, velocity, heading } = core.motion, b = (core as { bucket?: Bucket | null }).bucket;
-    const height = this.id === 'hovercraft' ? null : this.link.col?.surface(p.x, p.z)?.top;
+    const board = this.id === 'skateboard', height = this.id === 'hovercraft' || board ? null : this.link.col?.surface(p.x, p.z)?.top;
+    const kind = board ? core.motion.trick : 0, now = performance.now();
+    if (kind !== this.trick.kind) this.trick = { kind, since: now };
     const at = { x: 0, y: 0, z: 0 }, dipped = !!b && (b.where(p, velocity, heading, at), b.dipped(at));
     ModePanel.text(this.telemetry, `${Math.round(speed * 3.6)} km/h` +
       (height == null ? '' : ` · ${Math.max(0, Math.round(p.y - height))} m above surface`) +
+      (!kind ? '' : ` · ${TRICKS[kind]} ${((now - this.trick.since) / 1000).toFixed(1)} s`) +
       (!b ? '' : dipped && b.load < 1 ? ` · Filling the bucket… ${Math.round(b.load * 100)} %` : ` · Bucket ${Math.round(b.load * 100)} %`));
   }
 }

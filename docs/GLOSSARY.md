@@ -20,6 +20,11 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Fire boat**: the speedboat's hull in red with blue lights, its gun post carrying a **water cannon** that lobs its
   water in an arc onto a bank: a pilot and its gunner. `fireBoat` in code, its cannon `monitor`. Not "fireboat" or
   "fire tug".
+- **Kayak**: a boat its one rider paddles: about 12 km/h, turning on the spot, low and narrow enough for gaps and
+  low bridges the speedboat does not pass; its rider is drawn with a paddle stroking. Stands of them close under the
+  rivers' banks. `kayak` in code. Not "canoe" (an open boat, knelt in).
+- **Carried over**: the kayak lifted over a weir or a narrow strip of land to the water beyond, up or down, when its
+  rider keeps paddling into the bank there; not "portage" in the game's words.
 - **Zille**: the long flat-bottomed wooden river boat with an outboard, the boat for a group: a pilot at the tiller,
   eight passengers on its thwarts, anyone else standing on its floorboards. `zille` in code (plural Zillen). Not
   "barge", "punt" or "longboat".
@@ -37,12 +42,21 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Bicycle**: a car its one rider pedals: about 23 km/h on the flat, slower uphill, freewheeling faster downhill; it
   leans into turns and fits footways and park paths. Stands of them by the rivers; a hard crash throws the rider off.
   The street life's cyclists are passers-by, not bicycles. Not "bike" (that is the motorbike's short name in code).
+- **Quad**: a car its one rider sits astride, a passenger behind, for forest and field tracks: all four wheels
+  driven, about 60 km/h, light and bouncy, up raw slopes the off-roader gives up on. One stand at most a block, on a
+  track out among fields or trees away from the roads; never in the traffic. Not "ATV" or "quad bike".
 - **Jetpack**: a craft worn on the back: on its feet its wearer walks, Space lifts them off, and in the air it holds
   the height until let down; out of charge or walked off a roof unlit, it falls as a body does. **Put on** and **take
   off** (E), not "board" or "get in". Not "rocket pack" or "jet suit".
 - **Wingsuit**: a craft worn, with wings between arms and legs: on its feet its wearer walks, off an edge it glides
   fast and low (about 6 to 1), W dives, S flares into a swoop up; X or E in the air opens the paraglider in its
   place. Put on and taken off as the jetpack is. Not "flying suit" or "squirrel suit".
+- **Skateboard**: a craft its rider stands on across the deck: pushed (W), braked (S), carved (A/D), it rolls on and
+  coasts to a stop. **Step on** and **step off** (E). An **ollie** (Space) pops it about 1.2 m up; in the air A/D spin
+  it. A **manual** (Shift held) rolls on the back wheels, losing no speed to them. Landed on a **rail** from above it
+  **grinds** along it (the board along) or **slides** (across), until the rail ends, it stalls or Space hops it off.
+- **Rail**: what a skateboard grinds: a street's **kerb** where it has a sidewalk (not round a crossing), a handrail,
+  a guard rail or a low wall, at the height they are drawn. Not a fence, and no voxel: a voxel's edge is a ledge.
 - **Passenger**: riding along in a car or craft another player drives or flies; steers nothing.
 - **Opened car**: a car drawn with someone in it: its windows see-through (**panes**), its cabin hollowed. Every other
   car keeps a solid cabin with dark glass in the same places.

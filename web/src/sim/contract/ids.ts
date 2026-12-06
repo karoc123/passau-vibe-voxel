@@ -31,13 +31,13 @@ export type Role = 'driver' | 'pilot' | 'walker' | 'passenger';
 export interface Seat { entity: EntityRef; role: Role; index: number }
 
 /** a road vehicle's type (sim/vehicles.ts VEHICLES: its build, its look) */
-export type VehicleId = 'car' | 'city' | 'coupe' | 'classic' | 'police' | 'electric' | 'fireEngine' | 'tractor' | 'ape' | 'van' | 'pickup' | 'offroad' | 'bus' | 'moto' | 'bicycle' | 'camper' | 'armouredCar';
+export type VehicleId = 'car' | 'city' | 'coupe' | 'classic' | 'police' | 'electric' | 'fireEngine' | 'tractor' | 'ape' | 'van' | 'pickup' | 'offroad' | 'bus' | 'moto' | 'bicycle' | 'quad' | 'camper' | 'armouredCar';
 
 /** each player craft's type (its package, sim/crafts/) and its family: the core it runs, so what it tells its pilot
  * and what of it crosses the wire (contract/crafts.ts) */
 export interface CraftFamilies {
-  boat: 'boat'; jetski: 'boat'; fireBoat: 'boat'; zille: 'boat';
-  hovercraft: 'special'; helicopter: 'special'; fireHelicopter: 'special'; paraglider: 'special'; gunship: 'special'; airship: 'special'; jetpack: 'special'; wingsuit: 'special';
+  boat: 'boat'; jetski: 'boat'; fireBoat: 'boat'; kayak: 'boat'; zille: 'boat';
+  hovercraft: 'special'; helicopter: 'special'; fireHelicopter: 'special'; paraglider: 'special'; gunship: 'special'; airship: 'special'; jetpack: 'special'; wingsuit: 'special'; skateboard: 'special';
   drone: 'drone';
   floatplane: 'plane'; gyroplane: 'plane'; jet: 'plane'; fighter: 'plane'; bomberPlane: 'plane';
   aaGun: 'stand';

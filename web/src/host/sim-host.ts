@@ -28,6 +28,7 @@ import type { VoxelRay } from '../sim/weapons/weapon';
 import type { TrafficData } from '../sim/types';
 import { WorldSim } from '../sim/world-sim';
 import { Ways } from '../sim/ways';
+import { railsFrom, setRails } from '../sim/rails';
 import type { RailWorld } from '../sim/train-traffic';
 import type { Meta } from '../core/meta';
 import type { PhysicsOptions } from '../sim/contract/worker';
@@ -42,7 +43,11 @@ export interface HostData {
   boats?: BoatData | Promise<BoatData> | null;
   /** the stands the data build found (stands.json; none, or of another build: found as players come near) */
   stands?: StandsFile | null;
+  /** streets.json and lines.json: what the skateboards grind (as boats: at once or as they come; none: no rails) */
+  rails?: RailData | Promise<RailData> | null;
 }
+
+interface RailData { streets: { ways: number[][] }; lines: { lines: number[][] } }
 
 /** the road physics' code (physics/rapier/life-phys.ts: Rapier; the page's own chunk, loaded when first wanted) */
 type LifePhysicsModule = typeof import('../physics/rapier/life-phys');
@@ -125,6 +130,9 @@ export function hostSim(data: HostData, ports: HostPorts, opts: HostOptions) {
     scratch: () => sim.npcs.grids(scratchWorld(meta, model)),
   })];
   if (opts.eager) sim.loadPhysics().catch(() => {});
+  const rails = data.rails;
+  if (rails instanceof Promise) rails.then((r) => setRails(meta, railsFrom(r.streets, r.lines))).catch((e) => ports.log('rails', e));
+  else if (rails) setRails(meta, railsFrom(rails.streets, rails.lines));
   const boats = data.boats;
   if (boats instanceof Promise) boats.then((bd) => sim.setBoats(bd)).catch((e) => ports.log('boats', e));
   else if (boats) sim.setBoats(boats);

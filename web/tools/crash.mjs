@@ -222,7 +222,7 @@ const whole = (P) => sim.lives.hp(`craft:${P.craft.id}`) === undefined && hp(P.n
   for (const [kind, types] of [['car', HEALTH.car], ['craft', HEALTH.craft]]) for (const [type, t] of Object.entries(types)) {
     // (a type that takes no crash, the gun that stands, passes none on)
     const most = t.take.crash > 0 ? t.max * t.through * P.take.crash : 0;
-    // (what is worn, not sat in, the jetpack and the wingsuit: its crash passes whole to its wearer, as a fall on foot
+    // (what is worn or stood on, not sat in, the jetpack, the wingsuit and the skateboard: its crash passes whole to its wearer, as a fall on foot
     // is theirs, and a long one kills as that does)
     if (kind === 'craft' && craftOf(type).worn ? t.through !== 1 : !(most < P.max)) bad.push(`${kind} ${type}: ${most}`);
   }

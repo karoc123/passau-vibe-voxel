@@ -59,6 +59,9 @@ export const BOAT = frozen({
   coastDrag: 0.5, // m/s² more with the throttle let go (it settles and stops)
   restitution: 0.3, // of the speed into a shore
   wallFriction: 0.8, // of the speed along it kept in a bump
+  // paddled into a weir, a dam or a spit of land and kept paddling for carryWait s, it is carried over: to water beyond
+  // across at most carry m of ground, up to carryRise m higher or lower (0: never; a motorboat is too heavy to lift)
+  carry: 0, carryRise: 4, carryWait: 1,
 });
 export type BoatTuning = typeof BOAT;
 
@@ -73,6 +76,7 @@ export class BoatMotion {
   waiting = false; // a column under it not loaded: the step held
   private accel = 0;
   private bumpT = -1;
+  private push = 0; // s paddled against what it cannot pass (carry)
   // recent poses on open water (every SAFE_EVERY s of steps, the first at 0.5 s), for unstick()
   private readonly safe = new SafeTrail<BoatPose>(SAFE_EVERY, SAFE_KEEP);
   private readonly outline: [number, number][];
@@ -90,7 +94,7 @@ export class BoatMotion {
 
   // standing still at p
   private place(p: BoatPose) {
-    Object.assign(this, { x: p.x, y: p.y, z: p.z, h: p.h, vx: 0, vz: 0, yaw: 0, pitch: 0, roll: 0, accel: 0, waiting: false });
+    Object.assign(this, { x: p.x, y: p.y, z: p.z, h: p.h, vx: 0, vz: 0, yaw: 0, pitch: 0, roll: 0, accel: 0, push: 0, waiting: false });
   }
 
   /** its state on the wire (contract/crafts.ts); not: accel, bumpT (the steps'), the safe trail (unstick) */
@@ -153,6 +157,27 @@ export class BoatMotion {
     const fit = this.fits(world, this.x + this.vx * dt, this.z + this.vz * dt, h1);
     if (fit === null) { this.waiting = true; return 'loading'; }
     this.waiting = false;
+    // pushing: paddling on with the bow against what it cannot float past (bounced off it again and again, so the
+    // bow's column says so, not the steps the move was refused)
+    if (B.carry > 0 && thr > 0.5) {
+      const bow = world.waterColumn(this.x + sh * (B.length / 2 + 0.4), this.z + ch * (B.length / 2 + 0.4), this.y - B.draft, this.y + B.freeboard);
+      if (bow === null) { this.waiting = true; return 'loading'; }
+      const shut = bow.blocked || bow.water < 0 || Math.abs(bow.water - this.y) > B.step;
+      this.push = shut ? this.push + dt : 0;
+    } else this.push = 0;
+    if (this.push >= B.carryWait) {
+      const to = this.carryTo(world);
+      if (to === null) { this.waiting = true; return 'loading'; }
+      if (to) {
+        events.push({ kind: 'carried', rise: to.y - this.y });
+        this.place(to);
+        // set down moving off, as if pushed out from the bank
+        this.vx = Math.sin(to.h); this.vz = Math.cos(to.h);
+        this.t += dt;
+        return events;
+      }
+      this.push = 0;
+    }
     if (fit) { this.x += this.vx * dt; this.z += this.vz * dt; this.h = h1; }
     else {
       // bounced off the shore along its normal (where the water is round the points that met it), then slid on
@@ -248,6 +273,45 @@ export class BoatMotion {
     if (l > 1e-6) return [nx / l, nz / l];
     const v = Math.hypot(this.vx, this.vz);
     return v > 1e-6 ? [-this.vx / v, -this.vz / v] : [-Math.sin(h), -Math.cos(h)];
+  }
+
+  // Where it is carried to: the nearest spot straight ahead (or a little to either side) where it fits on water within
+  // carryRise of its own, with at most carry m of ground on the way that can be walked: its ground no more than a metre
+  // over the highest water it could go to (a wall, a house is not; a footbridge over the weir's crest is no matter).
+  // false: nowhere; null: a column not loaded
+  private carryTo(world: BoatWorld): BoatPose | false | null {
+    const B = this.cfg, half = B.length / 2, low = this.y - B.carryRise - 1, high = this.y + B.carryRise + 1;
+    // the lowest metre free from low up (a crouching carrier's room), Infinity: none to high
+    const ground = (x: number, z: number) => {
+      for (let g = low; g <= high; g += 0.5) {
+        const q = world.waterColumn(x, z, g, g + 1);
+        if (!q) return null;
+        if (!q.blocked) return g;
+      }
+      return Infinity;
+    };
+    for (const dh of [0, 0.3, -0.3]) {
+      const h = this.h + dh, sh = Math.sin(h), ch = Math.cos(h);
+      let dry = 0;
+      for (let d = 0.5; d <= half * 2 + B.carry && dry <= B.carry; d += 0.5) {
+        const px = this.x + sh * (half + d), pz = this.z + ch * (half + d);
+        const c = world.waterColumn(px, pz, -1e9, -1e9);
+        if (!c) return null;
+        const wet = c.water >= 0 && Math.abs(c.water - this.y) <= B.carryRise;
+        if (!wet) {
+          const g = ground(px, pz);
+          if (g === null) return null;
+          if (g > high) break;
+          dry += 0.5;
+          continue;
+        }
+        if (dry === 0 && Math.abs(c.water - this.y) <= B.step) continue;
+        const cx = px + sh * half, cz = pz + ch * half, f = this.fits(world, cx, cz, h, c.water);
+        if (f === null) return null;
+        if (f) return { x: cx, y: c.water, z: cz, h: wrap(h) };
+      }
+    }
+    return false;
   }
 
   private open(world: BoatWorld, x: number, z: number) {

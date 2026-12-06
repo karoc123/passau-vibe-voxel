@@ -12,7 +12,7 @@ export type ImpactKind = 'terrain' | 'structure' | 'foliage' | 'city edge' | 'ce
 // ---------------------------------------------------------------- events
 
 /** the boat's (sim/craft/boat-motion.ts): it met the bank or a wall at speed */
-export type BoatEvent = { kind: 'bump'; speed: number };
+export type BoatEvent = { kind: 'bump'; speed: number } | { kind: 'carried'; rise: number };
 /** the hovercraft's, the helicopters', the paraglider's (sim/craft/special-core.ts): landed on foot or on the water */
 export type SpecialEvent = 'landed' | 'splash';
 /** the drone's (sim/craft/drone-core.ts): a hit at speed (m/s into what it met) */
@@ -61,6 +61,9 @@ export interface CraftMotionState {
   heading: number; yaw: number; bank: number; pitch: number;
   grounded: boolean;
   throttle: number;
+  /** the skateboard's trick under way (0: none, 1: a grind along a rail, 2: a slide with the board across it, 3: a
+   * manual) and whether a new press of its jump pops it (let go since the last); the others' 0, false */
+  trick: number; armed: boolean;
 }
 /** their core (sim/craft/special-core.ts): the motion, what its last step did, as drawn at the world tick's start */
 export interface SpecialCoreState extends PowerState {

@@ -1,4 +1,4 @@
-# 0049 The Zille
+# 0052 The Zille
 
 Status: accepted (2026-12-06). Builds on [ADR 0035](0035-a-craft-is-a-package.md) and [ADR 0047](0047-the-fire-boat.md).
 
