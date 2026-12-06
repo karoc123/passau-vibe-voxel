@@ -137,7 +137,7 @@ const volley = async (p, gun) => {
       fly(0)();
       if (!tAvatar(p)) return;
       const a = aim(p, gun), before = arms.wait;
-      arms.update(STEP, p.c, a.h, a.pitch, null, true, { weapon: 'mg', to: () => aimPoint(p.c, ground, a.from, aimDir(a.h, a.pitch)) });
+      arms.update(STEP, p.c, a.h, a.pitch, null, true, { weapon: gun.weapon, to: () => aimPoint(p.c, ground, a.from, aimDir(a.h, a.pitch)) });
       if (arms.wait > before) sent++;
     });
   }
@@ -149,7 +149,8 @@ await tick(10, fly(0));
 check(!!tAvatar(L) && !!tAvatar(R), 'the gunners\' pages have T standing off the left side');
 for (const lag of [0, 2]) {
   L.lag.up = L.lag.down = lag;
-  await tick(10, fly(0));
+  // (the door gun cooled from the volley before: 30 more on a warm one would run it hot)
+  await tick(lag ? 150 : 10, fly(0));
   const v = await volley(L, LEFT);
   check(v.sent === 30 && v.s.length === 30 && v.hits >= 10 && v.self === 0,
     `from the hover, ${lag ? 'over a ~150 ms link' : 'with no delay'}, the left gunner lands ${v.hits} of ${v.s.length} shots on T ~80 m off (at least 10 of 30), none on the helicopter (${v.self})`);

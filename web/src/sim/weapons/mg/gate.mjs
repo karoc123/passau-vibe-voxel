@@ -7,7 +7,7 @@
 // player on foot loaded; a node read only when a ray first meets it let that shot through).
 // usage (in web/): node src/sim/weapons/mg/gate.mjs; prints PASS lines, or FAIL and exit 1
 import { imp, sessionLink, synthData, wallTick } from '../../../../tools/lib.mjs';
-console.log('PLAN 17');
+console.log('PLAN 18');
 
 const { WorldSim } = await imp('src/sim/world-sim.ts');
 const { SimServer } = await imp('src/sim/server/sim-server.ts');
@@ -137,7 +137,19 @@ check(during > before && shown() === before, `the view draws a shot of another p
   const { SEATS, mountPoint } = await imp('src/sim/seats.ts');
   const { aimDir } = await imp('src/sim/weapons/weapon.ts');
   const { Arms } = await imp('src/nav/arms.ts');
-  const mounts = Object.values(SEATS.craft).flat().map((seat) => seat.mount).filter((mount) => mount?.weapon === 'mg');
+  const { weaponById } = await imp('src/sim/weapons/index.ts');
+  const allMounts = [...Object.values(SEATS.craft), ...Object.values(SEATS.car)].flat().map((seat) => seat.mount).filter(Boolean);
+  const mounts = Object.values(SEATS.craft).flat().map((seat) => seat.mount).filter((mount) => mount && weaponById(mount.weapon)?.damage?.kind === 'bullet');
+  // every gun bolted to a vehicle (a launcher, a bomb sight, a water cannon are not guns) is worth climbing in for: harder per hit than the carried MG, the AA gun's hardest,
+  // and it runs hot instead of dry
+  {
+    const mg = weaponById('mg'), guns = allMounts.map((m) => weaponById(m.weapon)).filter((w) => w.damage?.kind === 'bullet'), cannon = weaponById('autocannon');
+    const per = guns.map((w) => `${w.id}:${w.damage.points}`);
+    check(guns.length >= 5 && guns.every((w) => w.damage.points > mg.damage.points && w.heat && !w.magazine) &&
+      guns.some((w) => w.id === 'autocannon') && guns.every((w) => w.damage.points <= cannon.damage.points) &&
+      guns.filter((w) => w.id !== 'autocannon').every((w) => w.damage.points < cannon.damage.points) && !mg.heat,
+    `each mounted gun hits harder than the carried MG's ${mg.damage.points}, the AA gun hardest, all heat, none a magazine (${per.join(' ')})`);
+  }
   const effects = (scene) => {
     const meshes = [];
     scene.traverse((o) => { if (o.isMesh && o.visible) meshes.push(o); });
@@ -160,7 +172,7 @@ check(during > before && shown() === before, `the view draws a shot of another p
   const runs = [];
   for (const mount of mounts) {
     const ownScene = new THREE.Scene(), otherScene = new THREE.Scene(), events = [], sent = [];
-    const cli = (player) => ({ player, tick: 0, eventsSince: (since) => events.filter((e) => e.tick > since), send: (c) => sent.push(c) });
+    const cli = (player) => ({ player, tick: 0, gunHeat: () => null, eventsSince: (since) => events.filter((e) => e.tick > since), send: (c) => sent.push(c) });
     const own = cli('pilot'), other = cli('observer');
     const local = new WeaponsView(ownScene, own), remote = new WeaponsView(otherScene, other);
     const camera = new THREE.PerspectiveCamera();
@@ -176,12 +188,12 @@ check(during > before && shown() === before, `the view draws a shot of another p
     const dir = new THREE.Vector3().copy(aimDir(h, pitch)), to = from.clone().addScaledVector(dir, 100);
     const arms = new Arms();
     arms.view = local;
-    arms.update(STEP, own, h, pitch, camera, true, { weapon: 'mg', from, to: () => to });
+    arms.update(STEP, own, h, pitch, camera, true, { weapon: mount.weapon, from, to: () => to });
     const flash = effects(ownScene)[0];
     const actual = flash && extent(flash, from, dir);
 
     const hostAt = from.clone().addScaledVector(dir, 0.8), hostTo = to.clone().addScaledVector(dir, 0.8);
-    events.push({ tick: 1, kind: 'shot', weapon: 'mg', player: own.player, mounted: true, at: hostAt, to: hostTo, hit: null });
+    events.push({ tick: 1, kind: 'shot', weapon: mount.weapon, player: own.player, mounted: true, at: hostAt, to: hostTo, hit: null });
     own.tick = other.tick = 1;
     const closeEye = camera.position.clone().lerp(from, 0.8);
     local.update(0.01, [], closeEye, false);

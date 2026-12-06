@@ -123,7 +123,7 @@ async function run(ping, off = 0) {
     w.link.input(input);
     if (dist < 290) {
       const before = arms.wait;
-      arms.update(FRAME, w.A, h, pitch, null, true, { weapon: 'mg', to: () => aimPoint(w.A, null, from, { x: f.x, y: f.y, z: f.z }) });
+      arms.update(FRAME, w.A, h, pitch, null, true, { weapon: GUN.weapon, to: () => aimPoint(w.A, null, from, { x: f.x, y: f.y, z: f.z }) });
       if (arms.wait > before) { sent++; first ??= { dist, eh: eh / DEG, ep: ep / DEG }; last = { dist, eh: eh / DEG, ep: ep / DEG }; }
     }
     w.frame();

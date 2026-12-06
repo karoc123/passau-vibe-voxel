@@ -14,14 +14,15 @@ const ICONS = {
   plane: '<path d="M8 1c.6 0 1 .6 1 1.4V6l5.5 3v1.4L9 9.2v3.2l1.6 1.2v1L8 14l-2.6.6v-1L7 12.4V9.2l-5.5 1.2V9L7 6V2.4C7 1.6 7.4 1 8 1z"/>',
   helicopter: '<path d="M1.5 3h11.5v1H7.8v1.5h.9c1.6 0 2.9.9 3.4 2.2H15v1h-2.8c-.2 1.5-1.6 2.8-3.5 2.8H6c-1.7 0-3-1.3-3-3 0-1.6 1.2-2.8 2.8-3h.9V4H1.5zM4 13h7.5v1H4z"/>',
   gun: '<path d="M2 13.5h8v1.5H2zM5 13.5l1.2-4h2.4l1.2 4zM6.3 9.5l7.4-6.3.8.9-6.6 6.5z"/><path d="M7.2 9.5l7.3-4.4.5 1-6.9 4.3z"/>',
+  heat: '<path d="M6.5 2.2a1.5 1.5 0 0 1 3 0v6.6a3.2 3.2 0 1 1-3 0zm1 1V9.4l-.4.2a2.2 2.2 0 1 0 1.8 0l-.4-.2V3.2z"/><circle cx="8" cy="11.6" r="1.4"/><path d="M11 3h3v1h-3zM11 5.5h2v1h-2z"/>',
   fuel: '<path d="M3 2h5.2c.6 0 1 .4 1 1v3h1c.8 0 1.4.6 1.4 1.4v3.8a.7.7 0 0 0 1.4 0V6.3l-1.6-1.6.8-.8 1.9 1.9v5.4a1.8 1.8 0 0 1-3.6 0V7.4c0-.2-.1-.3-.3-.3h-1V14H2V3c0-.6.4-1 1-1zm.6 1.6v3h4v-3z"/>',
 } as const;
 type Icon = keyof typeof ICONS;
 // the vehicle's bar: the icon of what kind it is (a craft's says, a car's is the car)
 const vehicleIcon = (type: string): Icon => (CRAFT_TYPES as readonly string[]).includes(type) ? craftShow(type as CraftType).icon : 'car';
 
-/** the player's own health and the vehicle's they are in, small, over the weapon slots; a hit to either flashes the
- * crash tint (hit() is how hard, 0..1, for the camera's shake) */
+/** the player's own health and the vehicle's they are in, small, over the weapon slots, at a gun that runs hot its
+ * heat; a hit to either flashes the crash tint (hit() is how hard, 0..1, for the camera's shake) */
 export function makeHealthHud() {
   const box = el('div', '');
   box.id = 'health';
@@ -35,10 +36,12 @@ export function makeHealthHud() {
     R.r.setAttribute('role', 'img');
     R.r.setAttribute('aria-label', said);
   };
-  const me = row(), it = row(), fuel = row();
+  const me = row(), it = row(), fuel = row(), heat = row();
   mark(me, 'you', 'You');
   mark(fuel, 'fuel', 'Fuel');
   fuel.r.classList.add('fuel');
+  mark(heat, 'heat', 'Gun heat');
+  heat.r.classList.add('heat');
   const tint = el('div', '');
   tint.id = 'health-tint';
   let last: [number, number] = [1, 1], lastKey = '', hitAt = -1e9, hard = 0;
@@ -54,12 +57,16 @@ export function makeHealthHud() {
   };
   return {
     /** own: the player's health; vehicle: the one of what they are in (key: which, type: its kind; null: on foot);
-     * tank: its fuel left (0..1; null: it has no tank, or they do not drive it); now: ms */
-    set(own: Shown, vehicle: { key: string; type: string; h: Shown } | null, tank: number | null, now: number) {
+     * tank: its fuel left (0..1; null: it has no tank, or they do not drive it); gun: the heat of the gun at their seat
+     * (0..1) and whether it is stopped till it cools (null: no gun there that heats); now: ms */
+    set(own: Shown, vehicle: { key: string; type: string; h: Shown } | null, tank: number | null, now: number,
+      gun: { heat: number; hot: boolean } | null = null) {
       const a = show(me, own), b = vehicle ? show(it, vehicle.h) : 1;
       fuel.r.hidden = tank === null;
       // (no warning when low: the owner's call)
       if (tank !== null) show(fuel, { hp: tank, max: 1 }, false);
+      heat.r.hidden = !gun;
+      if (gun) { show(heat, { hp: gun.heat, max: 1 }, false); heat.r.classList.toggle('hot', gun.hot); }
       if ((vehicle?.key ?? '') !== lastKey) {
         lastKey = vehicle?.key ?? '';
         last[1] = b;

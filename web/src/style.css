@@ -345,6 +345,11 @@ body[data-nav=orbit] #health, body.noui #health { display: none; }
 #health .bar i { display: block; height: 100%; width: 100%; background: #e8ece9; }
 #health .row.low .bar i { background: #e0533f; }
 #health .row.fuel .bar i { background: #d9b45a; }
+/* a gun's heat: orange warming, red and pulsing while it is stopped to cool */
+#health .row.heat .bar i { background: #f08a3c; }
+#health .row.heat.hot .name, #health .row.heat.hot .n { color: #ff5a3c; }
+#health .row.heat.hot .bar i { background: #ff3b2a; animation: heat-hot .5s ease-in-out infinite alternate; }
+@keyframes heat-hot { to { opacity: .45; } }
 #health.down .row:first-child .name { color: #e0533f; }
 #health.down .row:first-child .n::after { content: ' · down'; color: #e0533f; }
 /* on a touch screen three short bars side by side, each behind its icon, no numbers: over Get in/out, under the
@@ -361,6 +366,8 @@ body[data-nav=orbit] #health, body.noui #health { display: none; }
 @media not (pointer: coarse) {
   #health { left: calc(14px + var(--sl)); bottom: calc(14px + var(--sb)); transform: none; }
   body:not([data-nav=orbit]) #help { bottom: calc(76px + var(--sb)); }
+  /* (a fourth row, a gun's heat over a plane's fuel: the strip a row higher) */
+  body:not([data-nav=orbit]):has(#health .row.heat:not([hidden])) #help { bottom: calc(94px + var(--sb)); }
 }
 /* where fire comes from (ui/incoming.ts): arcs at the screen's edge towards their shooters, over the HUD (under the
    full map and the menu) so no bar or button hides one */

@@ -7,7 +7,7 @@ import { craft } from '../craft';
 
 // The MG beside its wheel: it covers the bow and both beams, not astern (a boat chased has to turn); from the gunner's
 // eyes, so the shot leaves where they look from
-const GUN: Mount = Object.freeze({ weapon: 'mg', at: Object.freeze({ x: 0.45, y: 1.8, z: -0.04 }), yaw: 0, arc: 100 * DEG, pitch: Object.freeze([-10 * DEG, 35 * DEG]) as readonly [number, number] });
+const GUN: Mount = Object.freeze({ weapon: 'hmg', at: Object.freeze({ x: 0.45, y: 1.8, z: -0.04 }), yaw: 0, arc: 100 * DEG, pitch: Object.freeze([-10 * DEG, 35 * DEG]) as readonly [number, number] });
 
 export const boat = craft({
   type: 'boat',

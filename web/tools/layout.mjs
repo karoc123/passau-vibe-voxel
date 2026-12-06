@@ -8,8 +8,8 @@
 //   - a real tap (a click with the mouse) on ☰ opens the menu, whose own controls are checked the same way in each
 //     of its tabs, none of which runs on for screens, and one on Resume closes it;
 //   - on foot a hit from ahead, behind, the right or the left shows its arc at that edge's middle, seen over the HUD;
-//   - in play the player's own health is a bar to be seen, at a tank its fuel too; the menu offers Back to a safe
-//     spot at the controls of what has one, and nowhere else;
+//   - in play the player's own health is a bar to be seen, at a tank its fuel too, at a gun its heat; the menu offers
+//     Back to a safe spot at the controls of what has one, and nowhere else;
 //   - on the touch page every control of play is at least 44 px either way; a tap on the weapon's name takes the
 //     next weapon, a tap on the minimap and the menu's Map open the full map, the menu's entry hides the labels and
 //     shows them, a thumb held still at a gun fires on (as on foot), the menu's Back to a safe spot puts the boat
@@ -421,8 +421,8 @@ const viewSwaps = async (P) => {
 };
 
 // name; into it (false: not reached); thumb: a check of what a thumb does there (above); touch: the touch buttons it shows; help: what its help says (on the desktop,
-// on touch); menu: its menu checked too; reset: it can be put back to a safe spot; fuel: it has a tank; health:
-// false where there is none to show (the map)
+// on touch); menu: its menu checked too; reset: it can be put back to a safe spot; fuel: it has a tank; heat: a gun
+// that runs hot is at the seat; health: false where there is none to show (the map)
 const FOOT_HELP = [/walk.*jump/i, /thumb/i];
 const SITUATIONS = [
   { name: 'the map', into: async (P) => { await toMap(P); return true; }, thumb: labelsToggle, touch: [], menu: true, health: false, help: ['map', /drag|move/i, /drag|finger/i] },
@@ -456,14 +456,14 @@ const SITUATIONS = [
   { name: 'on foot beside the helicopter', into: async (P) => { await P.keyboard.press('KeyE'); return (await afoot(P)) && T(P, () => document.querySelector('#board-button:not([hidden])'), null, 20000); }, thumb: weaponSwaps,
     touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button', '#board-button'], help: ['walk', ...FOOT_HELP] },
   { name: 'the military helicopter', into: fromMenu('Military helicopter', 'gunship'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['gunship', /climb/i, /stick/i] },
-  { name: 'at the military helicopter\'s gun', into: nextSeat, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
+  { name: 'at the military helicopter\'s gun', into: nextSeat, heat: true, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'on the military helicopter\'s bench', into: async (P) => (await nextSeat(P)) && nextSeat(P), thumb: viewSwaps, touch: ['#board-button', '#seat-button', '#view-button'], help: ['passenger', /look/i, /look/i] },
   { name: 'the airship', into: fromMenu('Airship', 'airship', 'airship', { x: 773, z: 688 }),
     touch: ['#board-button', '#seat-button'], fuel: true, help: ['airship', /climb/i, /stick/i] },
   { name: 'at the airship launcher', into: nextSeat, thumb: (P) => holdFires(P, 'launch'),
     touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'at the boat\'s wheel', into: enter('boat', 'boat', BOAT), thumb: resetPuts, touch: ['#boat-drift-button', '#board-button', '#seat-button'], reset: true, fuel: true, help: ['boat', /steer.*drift/i, /stick|thumb/i] },
-  { name: 'at the boat\'s gun', into: nextSeat, thumb: holdFires, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
+  { name: 'at the boat\'s gun', into: nextSeat, heat: true, thumb: holdFires, touch: ['#board-button', '#seat-button'], help: ['gunner', /aim.*fire/i, /aim.*fire/i] },
   { name: 'the jet ski', into: fromMenu('Jet ski', 'boat', 'jetski'), touch: ['#boat-drift-button', '#board-button'],
     reset: true, fuel: true, help: ['jetski', /steer.*drift/i, /stick|thumb/i] },
   { name: 'the gyroplane on a meadow', into: async (P, touch) =>
@@ -477,7 +477,7 @@ const SITUATIONS = [
     help: ['passenger', /look/i, /look/i] },
   { name: 'the floatplane', into: plane('floatplane', 0), touch: ['#plane-throttle', '#board-button'], reset: true, fuel: true, help: ['floatplane', /throttle/i, /throttle/i] },
   { name: 'the jet', into: plane('jet', 1), touch: ['#plane-throttle', '#board-button'], reset: true, fuel: true, help: ['jet', /throttle/i, /throttle/i] },
-  { name: 'the combat plane', into: plane('fighter', 2), thumb: fighterFires, touch: ['#plane-throttle', '.plane-fire', '#board-button'], reset: true, fuel: true, help: ['fighter', /fire/i, /fire/i] },
+  { name: 'the combat plane', into: plane('fighter', 2), heat: true, thumb: fighterFires, touch: ['#plane-throttle', '.plane-fire', '#board-button'], reset: true, fuel: true, help: ['fighter', /fire/i, /fire/i] },
   // (E high up: beside the plane falling, then the paraglider open over the player)
   { name: 'under the paraglider', into: async (P) => {
     await P.keyboard.press('KeyE');
@@ -557,7 +557,7 @@ async function play(kind, P, group, last) {
       // behind the icon of what it is of
       if (!S.scope) {
         const rows = m.health.filter((r) => r.w >= 30 && r.h >= 4 && r.icon >= 10).map((r) => r.name);
-        const want = S.health === false ? [] : ['You', ...(S.fuel ? ['Fuel'] : [])];
+        const want = S.health === false ? [] : ['You', ...(S.fuel ? ['Fuel'] : []), ...(S.heat ? ['Gun heat'] : [])];
         if (S.health === false ? m.health.some((r) => r.w) : rows.length < m.health.length || want.some((n) => !rows.includes(n)))
           bad.push(`${size}: the health's bars to be seen are ${JSON.stringify(m.health)}, not ${want.join(', ') || 'none'}`);
       }

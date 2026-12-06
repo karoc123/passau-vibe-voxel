@@ -97,6 +97,9 @@ export interface Weapon {
   /** what a carried weapon that fires holds: rounds in its magazine, the time a reload takes (s), the rounds carried
    * besides at most (0: one of its own, gone from its slot once used: a grenade). A mount's or an NPC's has no end */
   magazine?: { size: number; reload: number; carry: number };
+  /** a mount's gun that runs hot instead of dry (sim/weapons/mounted/): the share of full heat each shot adds, the
+   * share it cools a second (firing or not), the share it must be down to to fire again once it reached full */
+  heat?: { readonly shot: number; readonly cool: number; readonly resume: number };
   /** a close weapon's fans (sim/weapons/melee.ts); the windup (s from the pull until the blow lands: drawn back, to see
    * coming), how far a body on foot it hits is knocked back (m), how far its blow is heard (m: a few, not a shot's) */
   swing?: { readonly sweep: Fan; readonly dash: Fan; readonly windup: number; readonly knock: number; readonly noise: number };
@@ -187,3 +190,29 @@ export class Trigger {
 }
 // (the MG's 10 a second: two in hand; a slow weapon's command taken up to this early)
 const SLACK = 0.1;
+
+/** a gun's heat (its Weapon.heat rule): one per gun, not per shooter, so a gun left hot is hot for whoever takes it */
+export class Heat {
+  private share = 0;
+  private at = 0;
+  private stopped = false;
+  /** the share of full heat at clock now (s), and whether it is stopped (it reached full and is not yet down to its
+   * resume share) */
+  now(w: Weapon, now: number): { share: number; hot: boolean } {
+    const h = w.heat;
+    if (!h) return { share: 0, hot: false };
+    this.share = Math.max(0, this.share - Math.max(0, now - this.at) * h.cool);
+    this.at = Math.max(this.at, now);
+    if (this.stopped && this.share <= h.resume + 1e-9) this.stopped = false;
+    return { share: this.share, hot: this.stopped };
+  }
+  /** whether w may fire at clock now; if so, the shot's heat is added (at full, it stops) */
+  fire(w: Weapon, now: number) {
+    const h = w.heat;
+    if (!h) return true;
+    if (this.now(w, now).hot) return false;
+    this.share = Math.min(1, this.share + h.shot);
+    if (this.share >= 1 - 1e-9) this.stopped = true;
+    return true;
+  }
+}

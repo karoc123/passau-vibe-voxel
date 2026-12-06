@@ -9,7 +9,7 @@ import { craft } from '../craft';
 // The door guns, one in each open door: each covers its own side wide and far down (a target is circled or passed
 // alongside, the pilot giving it to one side), neither the nose, the tail nor the other side. The eyes just outside
 // the hull's side, so a steep shot down clears its floor and skids
-const doorGun = (side: 1 | -1): Mount => Object.freeze({ weapon: 'mg', at: Object.freeze({ x: 1.2 * side, y: 0.55, z: -0.3 }), yaw: 90 * DEG * side,
+const doorGun = (side: 1 | -1): Mount => Object.freeze({ weapon: 'hmg', at: Object.freeze({ x: 1.2 * side, y: 0.55, z: -0.3 }), yaw: 90 * DEG * side,
   arc: 60 * DEG, pitch: Object.freeze([-70 * DEG, 10 * DEG]) as readonly [number, number] });
 
 // A medium twin, 15 m rotor, written in metres: heavier than the helicopter, so slower to gather speed and to turn, a

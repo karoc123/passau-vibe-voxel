@@ -30,7 +30,7 @@ import type { CraftEventOf } from '../sim/contract/crafts';
 import type { CraftId, CraftType, PlayerId, Role, Seat } from '../sim/contract/ids';
 import type { FrameTime } from '../sim/contract/inputs';
 import { EVENT_TICKS, type DriveNote, type SimEvent } from '../sim/contract/events';
-import { SENT_KEYS, SENT_WHEN_CHANGED, type Ack, type AvatarState, type DriverSnapshot, type KitWire, type PickupWire, type PlayerReads, type SeenHook, type SentKey,
+import { SENT_KEYS, SENT_WHEN_CHANGED, type Ack, type AvatarState, type DriverSnapshot, type GunHeat, type KitWire, type PickupWire, type PlayerReads, type SeenHook, type SentKey,
   type MountAim, type Passenger, type RailBreak, type SentWhenChanged, type Snapshot, type TimeOfDay } from '../sim/contract/snapshot';
 import type { Pose, RoadPose } from '../sim/contract/pose';
 import type { BodyDraw, BoatView, CarState, Person, PersonState } from '../sim/contract/agents';
@@ -91,6 +91,8 @@ export interface SimClient {
   seat(): Seat | null;
   /** what the player carries on foot, or null: nothing yet */
   kit(): KitWire | null;
+  /** the heat of the gun at the player's seat as last told, or null: no gun there that heats */
+  gunHeat(): GunHeat | null;
   /** what lies about near the player (cm) */
   pickups(): readonly PickupWire[];
   /** the ids of the stands (stands.json) the host has nothing at: used and not yet refilled */
@@ -534,6 +536,7 @@ export class MirrorSimClient implements SimClient {
   seat() { return this.last?.player.seat ?? null; }
   /** the player's kit as last sent (null: they carry nothing) */
   kit() { return this.last?.player.kit ?? null; }
+  gunHeat() { return this.last?.player.gun ?? null; }
   pickups() { return this.lying; }
   emptyStands() { return this.emptied; }
   held<K extends SentKey>(k: K) { return this.sent[k]; }
