@@ -43,6 +43,8 @@ export const SEATS: {
     moto: seats('driver', Object.freeze({ x: 0, y: 0.88, z: -0.15, legs: 0.6 }), [Object.freeze({ x: 0, y: 0.88, z: -0.6, legs: 0.45 })]),
     // (the hips on its saddle, the feet on the pedals: legs down, swung by the pedalling, view/avatars.ts)
     bicycle: seats('driver', Object.freeze({ x: 0, y: 1.02, z: -0.18, legs: 0.35 })),
+    // (the hips on its seat over the engine, the feet on the footboards either side; a passenger behind on the seat's end)
+    quad: seats('driver', Object.freeze({ x: 0, y: 0.9, z: -0.2, legs: 0.5 }), [Object.freeze({ x: 0, y: 0.92, z: -0.58, legs: 0.45 })]),
     armouredCar: seats('driver', at(0.5, 1.15, 0.45), [{ mount: TURRET, legs: 1.2 }, at(-0.5, 1.15, 0.45), at(0.5, 1.15, -1.75)]),
     camper: seats('driver', at(0.45, 1.05, 2.35), [at(-0.45, 1.05, 2.35), at(0.45, 1.2, -1.4), at(-0.45, 1.2, -1.4)]),
   },

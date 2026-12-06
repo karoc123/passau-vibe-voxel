@@ -78,6 +78,8 @@ export class VoxelCollision {
   readonly ceiling: number;
   /** the map's height (meta.H) */
   readonly height: number;
+  /** the map's palette (meta.palette): what groundPal's ids are */
+  readonly palette: Meta['palette'];
   readonly radius: number;
   private readonly horizon: number;
   private readonly tileSide: number;
@@ -113,6 +115,7 @@ export class VoxelCollision {
     this.nx = Math.ceil(meta.W / this.tileSide);
     this.nz = Math.ceil(meta.D / this.tileSide);
     this.built = new Built(meta);
+    this.palette = meta.palette;
     ({ passable: this.passable, wet: this.wet } = masksOf(meta.palette));
     this.model = model;
   }
@@ -204,6 +207,17 @@ export class VoxelCollision {
       }
     }
     return top;
+  }
+
+  /** the palette id of the voxel the ground's top is at (x, z), -1 none; null: not loaded (what the ground is laid
+   * with: a track's dirt or gravel, a field, a street) */
+  groundPal(x: number, z: number) {
+    const ix = Math.floor(x), iz = Math.floor(z);
+    const tile = this.built.at(ix, iz) ? this.tileAt(ix, iz) : undefined;
+    if (!tile) return null;
+    const i = this.column(ix, iz), g = tile.ground[i], { offsets, data } = tile.base;
+    for (let j = offsets[i + 1] - 3; j >= offsets[i]; j -= 3) if (data[j] + data[j + 1] <= g) return data[j + 2];
+    return -1;
   }
 
   surface(x: number, z: number) {

@@ -452,12 +452,12 @@ const spawn = async (p, type, x, z, h, y = G + SPAWN_HEIGHT[type], extra = {}) =
 }
 
 // These cabins must keep their occupants visible at each level they are drawn at, including when a player uses the
-// menu to change the type: every type whose seats are all seats in its cabin (not a gun's mount, not a bike's saddle)
+// menu to change the type: every type whose seats are all seats in its cabin (not a gun's mount, not a saddle sat astride)
 // has a place here.
 const CABIN_AT = { van: [340], camper: [380], offroad: [420, 'car'], city: [455, 'car'], classic: [484, 'car'], police: [483, 'car', 162],
   electric: [445, 'car', 162], tractor: [406, 'car', 162], ape: [369, 'car', 162], coupe: [330, 'car', 162], pickup: [296, 'car', 162],
   bus: [240, 'bus', 230] };
-const cabins = VEHICLE_IDS.filter((id) => id !== 'car' && !VEHICLES[id].build.bike && !SEATS.car[id].some((s) => s.mount));
+const cabins = VEHICLE_IDS.filter((id) => id !== 'car' && !VEHICLES[id].astride && !SEATS.car[id].some((s) => s.mount));
 check(cabins.every((id) => CABIN_AT[id]), `every type with a cabin is checked for its occupants seen (${cabins.filter((id) => !CABIN_AT[id]).join(', ') || 'all'})`);
 for (const [id, vt, X, type = vt, Z = 200] of cabins.filter((vt) => CABIN_AT[vt]).map((vt, i) => [9040 + i, vt, ...CABIN_AT[vt]])) {
   const H = Math.PI / 2, choice = type !== vt ? vt : undefined;

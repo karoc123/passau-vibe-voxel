@@ -46,7 +46,7 @@ const worn = (type: string | undefined) => (CRAFT_TYPES as readonly string[]).in
 export type BoardKey = 'KeyE' | 'KeyX';
 
 /** what is within reach: its entity, the seat's role, what to call it, how far (m), and what its shell takes over from */
-/** astride: sat on rather than in (a motorbike, a bicycle) */
+/** astride: sat on rather than in (the catalog's astride: a motorbike, a bicycle, a quad) */
 export interface Target { ref: EntityRef; role: Role; label: string; dist: number; picked?: Picked; craft?: CraftView; astride?: boolean }
 
 export class Boarding {
@@ -309,7 +309,7 @@ export class Boarding {
       // (a car another player drives: beside them)
       if (by === sim.player || (by && !free('car', id, SEATS.car[vehicleOf(agent).id]))) continue;
       const shape = carShape(agent);
-      consider({ ...pose, r: shape.hx, l: shape.hz }, { ref: { kind: 'car', id }, role: by ? 'passenger' : 'driver', label: picked.label, picked, astride: !!vehicleOf(agent).build.bike });
+      consider({ ...pose, r: shape.hx, l: shape.hz }, { ref: { kind: 'car', id }, role: by ? 'passenger' : 'driver', label: picked.label, picked, astride: !!vehicleOf(agent).astride });
     }
     for (const c of sim.crafts()) {
       const p = c.core.pose, seats = SEATS.craft[c.type], along = (c.pilot !== null && c.pilot !== sim.player) || seats[0].role === 'passenger';

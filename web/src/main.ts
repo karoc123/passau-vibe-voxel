@@ -29,6 +29,7 @@ import type { PassengerMode } from './nav/passenger';
 import { viewerModel } from './viewer-tiles';
 import type { Kind, TrafficData } from './sim/types';
 import { unpackTraffic } from './sim/traffic-pack';
+import { VEHICLES } from './sim/vehicles';
 import { TileStreamer } from './stream';
 import { checkBuild, CLIENT_FILES, dataUrl, HOST_FILES } from './core/data-contract';
 import type { Meta, View } from './core/meta';
@@ -162,7 +163,7 @@ const help = makeHelp(menu.section('Help', 'play').box, () => {
   }
   if (nav.mode !== 'ride') return nav.mode === 'walk' ? WALK_HELP : MAP_HELP;
   const ride = nav.ride, agent = ride && life?.agent(ride.ref);
-  return rideHelp(agent?.kind === 'car' && (agent.vt === 'moto' || agent.vt === 'bicycle') ? agent.vt : ride?.label ?? '');
+  return rideHelp(agent?.kind === 'car' && agent.vt && VEHICLES[agent.vt].astride ? agent.vt : ride?.label ?? '');
 });
 // the maps from the menu (a phone has no M and no comma)
 menu.entry('Map', () => fullmap?.open());
