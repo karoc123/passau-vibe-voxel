@@ -1,4 +1,4 @@
-// The ways as the world's voxels leave them (docs/plans/one-world.md, step 5): every metre of every lane, footway and
+// The ways as the world's voxels leave them: every metre of every lane, footway and
 // track carried, over a gap, or blocked. The paths' heights are baked (scripts/traffic.py) and the base files carry them
 // (tools/road-headroom.mjs checks every lane metre by wayAt at build time), so a metre is asked again only inside the
 // boxes the edits changed: there the walk's own rule decides, from the edited columns. Kept up from the world model's

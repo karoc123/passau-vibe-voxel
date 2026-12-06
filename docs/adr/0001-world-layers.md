@@ -1,6 +1,6 @@
 # 0001 World layers
 
-Status: accepted.
+Status: accepted. Amended by [ADR 0043](0043-one-world.md): the distance levels show the edits.
 
 ## Context
 
@@ -24,7 +24,7 @@ Three layers, composed per node when it is loaded:
 - **Ground.** Edits lower the ground where they dig below it and never raise it above the build's.
 - **Edits are the world's.** One function applies an op; the physics and the viewer read the result. The renderer
   freeing a node never drops an edit: the world sim keeps it by presence (ADR 0008).
-- **Distance levels never show L2.** They show L0.
+- **Distance levels show the edits**, as their file patched where the 1 m result differs (ADR 0043).
 - **The core has no three.js and no DOM**, so the viewer, the tools and the host share one implementation. A gate
   enforces it.
 

@@ -26,7 +26,7 @@
 //      (function or arrow) but a type guard's (its return type `x is T`); its constants are data.
 //   R6 touch is read in touch/ only: no pointerType compared with 'touch' or 'pen', no maxTouchPoints, TouchEvent,
 //      .touches or touch* event names elsewhere, so a mode takes the fingers as touch/ hands them (sticks' axes, intents).
-//   R7 the voxels are read through the world model (docs/plans/one-world.md): outside src/world/ no module calls
+//   R7 the voxels are read through the world model: outside src/world/ no module calls
 //      decodeTile, imports world/tile-cache.ts or makes a tile file's URL (core/tile-data.ts and data-contract.ts, the
 //      format and the files' names, aside)
 //      (HOST_FILES.tiles, a 'tiles/' string), so every reader hears of an edit from the one model.

@@ -1,6 +1,7 @@
 # 0041 Cost follows players, not the city
 
-Status: accepted (owner). Amends [ADR 0008](0008-server-vision.md): its player numbers and its persistence point.
+Status: accepted (owner), amended by [ADR 0043](0043-one-world.md). Amends [ADR 0008](0008-server-vision.md): its player
+numbers and its persistence point.
 
 ## Context
 
@@ -13,9 +14,8 @@ a wish. A host that simulates the whole city cannot grow with the map.
 - **Cost depends on players and what they see.** Street life runs in rings round each player and whatever a player
   acts on from afar. Each player gets a count budget. Each client is sent only what is near it. The city's size does
   not appear in the tick.
-- **Far traffic is a picture.** Beyond the ring, road traffic follows from static data, a seed and the world time.
-  The page draws it itself; the host sends none and spends nothing on it. Trains run on a pure timetable with no
-  dynamic spacing, worked out by every page.
+- **Far traffic is cheap, not absent.** Beyond the rings the host keeps every car as a coarsely stepped leg, sent
+  within a pixel at its distance. Trains are a timetable every page works out, plus the host's track breaks.
 - **Overload order.** Over its tick the host first thins the ambient people, then the cars, then lowers the send rate
   of other players' agents. It never touches the player's own vehicle, and the clock never goes into slow motion.
 - **Solo play always runs in a Web Worker.** The page talks to its own worker the way it talks to a remote host.
@@ -35,5 +35,5 @@ bought nothing the game needs.
 
 - The wire is compacted (typed arrays, deltas) or a hot part moved to Rust only after a measurement on a small host
   shows the need.
-- A pilot sees far traffic that is a picture until its cell is promoted to agents; what was seen from afar is roughly
-  what is met.
+- A car seen from afar is the car met: the same id, made an agent at the ring. Legs cost the host per car, which is
+  city-wide state; it grows with the map, not with the tick's work near players.

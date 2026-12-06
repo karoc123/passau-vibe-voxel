@@ -82,6 +82,9 @@ const TURN_CLEAR = 2.1;
 // look, place) is an agent. Cars come and go only to keep the hour's count (the flow's: sim/flow.ts): born BIRTH_R m
 // from every viewer where they can (else CAR_POP_R: a small map), gone at a road's end out of sight; one held up
 // GIVE_UP s (a lane on full, rubble ahead) is gone once out of sight too. BIRTHS tries a tick.
+// A promoted car meets the full sim's spacing at the ring and may brake once there (3 px tall at 350 m); if that shows,
+// legs get the signals' phases (a pure function of time). The roster is city-wide state, about 13 events a tick; if
+// its cost ever shows, only the cells near players stay live and the rest is refilled from the hour's counts.
 const LEG_GAP = 3, BIRTH_R = 1500, BIRTHS = 6, COUNT_SLACK = 8;
 /** how far (m) a car goes on along its road before it is placed again for what is sent (placeOf): HOLD's slack
  * there (sim/server/interest.ts), and the exact place of thousands of legs a tick cost the host most of its snapshots */

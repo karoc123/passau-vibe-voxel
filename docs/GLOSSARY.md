@@ -60,6 +60,10 @@ The words the owner and the code use for the same thing. One name per thing; use
 - **Tick**: one step of the host's simulation (30 a second); the budget is its 33 ms.
 - **Snapshot**: what a host sends a session each tick about what lies near that player.
 - **Presence**: a place the host keeps living (street life, traffic) because a player is there.
+- **Log**: the host's ordered list of the world's edits (voxel ops and resets); every page mirrors it and derives its
+  views (columns, meshes, collision) from the files and the log. Not "deltas".
+- **Roster**: every car of the city, the host's. A **leg** is one of them outside every player's ring, kept coarsely
+  on its road; inside a ring the same car (same id) is in the full traffic. Not "far car", not "flow".
 - **Overload**: the host over its tick; it gives way in a fixed order (people, cars, send rate).
 - **PROTOCOL**: the number page and host must share; bumped when the wire or the shared code changes.
 

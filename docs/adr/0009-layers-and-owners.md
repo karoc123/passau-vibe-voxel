@@ -1,6 +1,6 @@
 # 0009 Layers and owners
 
-Status: accepted. Builds on [ADR 0006](0006-world-sim-seam.md) and [ADR 0008](0008-server-vision.md).
+Status: accepted. Builds on ADRs [0006](0006-world-sim-seam.md), [0008](0008-server-vision.md); amended by [0043](0043-one-world.md).
 
 ## Context
 
@@ -34,6 +34,6 @@ One owner per piece of state:
 
 Every client checks the host's hello (protocol, data build) before it sends or draws anything; its tuning is the
 host's. The host owns the time of day, the same for everyone. The page draws from snapshots in every mode. Edits
-cross as columns, not ops, so the client needs no determinism.
+cross as one log of ops, which host and page apply with the same integer code over the same build.
 
 A new transport is a new link and a new host entry; nothing below them changes.

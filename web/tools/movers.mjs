@@ -1,5 +1,5 @@
-// The movers check (docs/plans/one-world.md step 6): the host owns every car of the city (sim/traffic.ts, the roster:
-// a leg out of every player's circle, an agent in one) and a page holds what it is sent of them, each within a pixel.
+// The movers check: the host owns every car of the city (sim/traffic.ts, the roster: a leg out of every player's
+// circle, an agent in one) and a page holds what it is sent of them, each within a pixel.
 // On a synthetic world (flat ground, a loop of two-way roads 1200 by 200 m, circles of ACTIVE m) through a real host
 // in Node with two players roaming the loop's south side (one gliding, one jumping) and craters blown into its north
 // side, far from both, at random places and times; each session's client is the page's own (MirrorSimClient):
@@ -9,20 +9,24 @@
 // - no car is on a metre over a gap (the walk's rule: sim/ways.ts wayAt) for OVER_S s: the legs drive in and fall;
 // - a car made an agent or a leg keeps its id and its place (within KEEP m of where its move that tick takes it);
 // - a session joining late holds the same cars as one there from the start;
+// - within POP_R m of a session's player no car it holds appears, vanishes or jumps (more than POP_JUMP m beyond its
+//   move) from one tick to the next, while the other players' circles take cars in and let them go: a car made an
+//   agent or a leg for someone else is no pop-in for whoever sees it (the gliding player's and the late joiner's every
+//   tick, the jumping one's once a second has passed since it landed, as its page's corrections then are its own);
 // and a railway north of the loop over a valley on a deck, a train every 30 s, the deck blown through (step 7):
 // - every session's coaches at a tick are the host's (the timetable and the track breaks it was sent), coaches
 //   falling and lying in the gap among them;
 // - the coaches fall into the gap (none on the rails' level over it for OVER_S s), and over an hour of timetable on
 //   no coach's middle is in a solid voxel and only the newest wreck lies there.
 // On the real data, one host and two pages (by the cathedral and the station, ~1 km apart):
-// - both pages hold the same cars on the streets about 1 km from both;
+// - both pages hold the same cars on the streets about 1 km from both, and near each no car pops (as above);
 // - trains: every page's coaches at a tick are the host's, no coach in a snapshot and the track breaks once (none),
 //   and a page reckoning AHEAD ticks with no snapshot draws them where the host has them then.
 // usage (in web/): node tools/movers.mjs [-v]; prints PASS lines, or FAIL and exit 1
 import fs from 'node:fs';
 import { imp, sessionLink, synthData } from './lib.mjs';
 import { DATA } from './real-city.mjs';
-console.log('PLAN 9');
+console.log('PLAN 11');
 
 const verbose = process.argv.includes('-v');
 const { nodeHost } = await imp('src/host/node.ts');
@@ -46,6 +50,8 @@ const G = 5, X0 = 40, X1 = 1240, Z0 = 60, Z1 = 260, ACTIVE = 120, SECONDS = 60, 
 // the railway north of the loop: a track at RZ, over a valley (ground VG) on a deck from DX0 to DX1 m, a train every
 // 30 s (60 services, none stopping), its span blown at SPAN_S s; the timetable then looked at every second for an hour
 const RZ = 300, VG = 1, DX0 = 600, DX1 = 660, SPAN_S = 8, SERVICES = 60, HOUR_S = 3600;
+// the pop-in rule (as the street's: tools/popin-check.mjs): how near a player, how far beyond its move a car may go
+const POP_R = 200, POP_JUMP = 1.5;
 const { dir, data } = await synthData({
   size: [1280, 320], ground: (x, z) => (x >= DX0 && x < DX1 && z >= RZ - 20 ? VG : G), surface: () => 'earth',
   boxes: [{ x0: DX0, z0: RZ - 4, x1: DX1, z1: RZ + 4, y0: G - 1, y1: G, mat: 'deck' }],
@@ -92,6 +98,34 @@ let p3 = null;
 sim.setTime(8, 180);
 await sim.loadPhysics({ x: 640, z: 160 });
 
+// what a session holds near its player, tick to tick: p.pop the last tick's cars (id -> [x, z, speed]); left out:
+// the cars out of the traffic (fallen, wrecked: the bodies' own business)
+const pops = { checked: 0, appear: 0, vanish: 0, jump: 0, first: '' };
+function popCheck(p, M, gone, skip) {
+  const tick = M.tick, last = p.pop, now = new Map();
+  if (!tick || last?.tick === tick) return;
+  for (const c of M.cars) {
+    const r = M.sampled.get(c.id);
+    if (!r || gone.has(c.id)) continue;
+    M.carPose(c, reckon(r.st.s, r.st.v, r.st.at, tick), r.st.off, Q);
+    now.set(c.id, [Q.x, Q.z, Math.abs(r.st.v)]);
+  }
+  p.pop = { tick, now };
+  if (!last || skip) return;
+  const near = (x, z) => Math.hypot(x - p.at.x, z - p.at.z) < POP_R, n = tick - last.tick;
+  const flag = (what, id, x, z, extra = '') => { pops[what]++; pops.first ||= `${p.name} tick ${tick}: car ${id} ${what} ${Math.hypot(x - p.at.x, z - p.at.z).toFixed(0)} m off${extra}`; };
+  for (const [id, [x, z, v]] of now) {
+    const w = last.now.get(id);
+    if (!w) { if (near(x, z)) flag('appear', id, x, z); continue; }
+    if (!near(x, z) && !near(w[0], w[1])) continue;
+    pops.checked++;
+    const d = Math.hypot(x - w[0], z - w[1]);
+    if (d > POP_JUMP + Math.max(v, w[2]) * STEP * n) flag('jump', id, x, z, ` (by ${d.toFixed(2)} m in ${n} tick(s))`);
+  }
+  for (const [id, [x, z]] of last.now) if (!now.has(id) && !gone.has(id) && near(x, z)) flag('vanish', id, x, z);
+}
+const popLine = () => `${pops.checked} car ticks within ${POP_R} m: ${pops.appear} appeared, ${pops.vanish} vanished, ${pops.jump} jumped${pops.first ? ` (first: ${pops.first})` : ''}`;
+
 // the host's cars (agents and legs) at each recent tick: id -> [x, y, z]
 const hostAt = new Map(), P = { x: 0, y: 0, z: 0, h: 0, pitch: 0 }, Q = { x: 0, y: 0, z: 0, h: 0, pitch: 0 };
 const roster = () => [...T.cars, ...T.legs];
@@ -110,14 +144,14 @@ const trainsAt = new Map(), overRail = new Map(), under = new Set();
 let trainsCompared = 0, trainsOff = 0, trainsUnlike = '', comparedFallen = 0, railOverWorst = 0, railOverWho = '';
 
 const ticks = SECONDS / STEP;
-let p2x = 300;
+let p2x = 300, p2landed = 0;
 for (let f = 0; f < ticks; f++) {
   const t = f * STEP;
   sim.setTime(8, 180);
   // (p1 glides along the south side and back at 15 m/s; p2 jumps to a random place on it every 5 s)
   const u = (t * 15 / (X1 - X0 - 200)) % 2;
   view(p1, X0 + 100 + (u < 1 ? u : 2 - u) * (X1 - X0 - 200), Z0);
-  if (f % Math.round(5 / STEP) === 0) p2x = X0 + 60 + rand() * (X1 - X0 - 120);
+  if (f % Math.round(5 / STEP) === 0) { p2x = X0 + 60 + rand() * (X1 - X0 - 120); p2landed = f; }
   view(p2, p2x, Z0 + rand() * 20);
   if (p3) view(p3, p1.at.x, p1.at.z);
   else if (t >= JOIN_S) { p3 = join('p3'); view(p3, p1.at.x, p1.at.z); }
@@ -168,6 +202,13 @@ for (let f = 0; f < ticks; f++) {
     } else overRail.delete(c.id);
   }
 
+  if (t >= 2) {
+    const gone = new Set(T.detachedCars.map((c) => c.id));
+    for (const p of sessions) {
+      for (const c of p.mirror.traffic.detachedCars) gone.add(c.id);
+      popCheck(p, p.mirror.traffic, gone, p === p2 && f - p2landed < 1 / STEP);
+    }
+  }
   if (f % EVERY || t < 2) continue;
   for (const p of sessions) {
     const M = p.mirror.traffic, tick = M.tick, want = hostAt.get(tick);
@@ -208,6 +249,7 @@ check(compared > 1000 && worstPx <= 1 && !missing && !ghosts,
   `every car a session holds where the host has it within a pixel at its distance (${compared} compared, worst ${(worstPx * 100).toFixed(0)}% of its allowance${worstErr ? `: ${worstErr}` : ''}), ${missing} the host has not held, ${ghosts} held the host has not`);
 check(fell > 0 && overWorst < OVER_S, `no car over a gap ${OVER_S} s (longest ${overWorst.toFixed(2)} s${overWho ? `, ${overWho}` : ''}); ${fell} fell into the craters, ${landed} lie in them`);
 check(promoted > 20 && demoted > 20 && !jumped, `${promoted} cars made agents and ${demoted} legs, each with its id where its move took it (${jumped} more than ${KEEP} m off${jump ? `: ${jump}` : ''})`);
+check(pops.checked > 2000 && !pops.appear && !pops.vanish && !pops.jump, `no car pops near a session's player: ${popLine()}`);
 check(lateSame > 50 && !lateDiff, `a session joining at ${JOIN_S} s holds the same cars as one there from the start (${lateSame} ticks compared${lateDiff ? `; ${lateDiff}` : ''})`);
 // (the host's timetable an hour on from the end, every second: every coach's middle, 2 m over its bottom, in a voxel
 // of air; the wrecks under the deck then)
@@ -247,6 +289,8 @@ server.dispose?.();
     return { link, mirror: new MirrorSimClient(new CloneLink(link), traffic(), null, me), at: { x: at.x, z: at.y } };
   };
   const pages = [page('a', dom), page('b', station)];
+  pages.forEach((p, i) => { p.name = 'ab'[i]; });
+  for (const k of Object.keys(pops)) pops[k] = k === 'first' ? '' : 0;
   const H = b.sim.traffic, roads = H.net.roads;
   // the streets about 1 km from both pages (their middle 850 to 1150 m from each)
   const mid = (e) => e.p[e.p.length >> 1], from = (e, q) => Math.hypot(mid(e)[0] - q.x, mid(e)[1] - q.y);
@@ -274,6 +318,10 @@ server.dispose?.();
       if (got !== want && fail.length < 20) fail.push(`tick ${tick}: a page's coaches are not the host's`);
     }
     if (ahead && b.sim.tick === ahead.tick) aheadOk = coachesAt.get(ahead.tick) === ahead.coaches;
+    if (f > 5 * FPS) {
+      const gone = new Set(H.detachedCars.map((c) => c.id));
+      for (const p of pages) popCheck(p, p.mirror.traffic, gone, false);
+    }
     // (the two pages at the same tick: the cars each holds on the far streets)
     if (f > 5 * FPS && f % 10 === 0 && A.tick && A.tick === B.tick) {
       const on = (M) => M.cars.filter((c) => far.has(c.e)).map((c) => c.id).sort().join();
@@ -284,6 +332,7 @@ server.dispose?.();
   const n = Math.round(Math.hypot(dom.x - station.x, dom.y - station.y));
   check(alike > 50 && onFar / Math.max(alike, 1) > 5 && !unlike,
     `two pages ${n} m apart hold the same cars on the ${far.size} streets about 1 km from both (${alike} ticks, ${(onFar / Math.max(alike, 1)).toFixed(0)} cars on them a tick${unlike ? `; ${unlike}` : ''}; the host's roster ${H.cars.length + H.legs.length})`);
+  check(pops.checked > 10000 && !pops.appear && !pops.vanish && !pops.jump, `no car pops near either page: ${popLine()}`);
   check(compared > 0 && coachesSeen > 0 && aheadOk && !sentTrains && sentRails === pages.length,
     `coaches alike on 2 pages and the host over ${compared} page ticks (${coachesSeen} coaches), ${AHEAD} ticks ahead ${aheadOk ? 'alike' : 'not alike'}, ${sentTrains} snapshots with trains, ${sentRails} with the track breaks (once a page: none broken)`);
   check(!fail.some((s) => s.startsWith('tick ')), `no page's coaches off the host's (${fail.filter((s) => s.startsWith('tick ')).length})`);

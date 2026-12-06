@@ -87,6 +87,7 @@ expensive.
 ## Small defects
 
 - The presence radius and delay that keep edits and left vehicles are guesses.
+- Edits have no memory cap yet: at one, the longest-untouched group of nodes goes back, never one in view (owner).
 - Temporary damage needs the tile cache to expose a node's raw files.
 - Kept things: crafts and cars left go once the presence delay runs out (only craters last, until the host
   restarts); wrecks are kept as cars.
