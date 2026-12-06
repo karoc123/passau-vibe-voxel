@@ -71,6 +71,8 @@ class Figure {
   /** the right hand's grip, at the end of the right arm, kept level ahead whatever the arm does: a gun added here is
    * held, its barrel along +z */
   readonly hand = new THREE.Group();
+  /** a double-bladed paddle held across in front of the chest (seated in a paddled craft only) */
+  private readonly paddle = paddle();
   private readonly mats: THREE.MeshStandardMaterial[];
 
   constructor(readonly look: Look) {
@@ -87,6 +89,7 @@ class Figure {
     this.arms[1].add(this.hand);
     this.body.add(mesh(GEO.torso, shirt), mesh(GEO.head, skin), cap ? mesh(GEO.cap, cap) : mesh(GEO.hair, hair));
     if (cap) this.body.add(mesh(GEO.peak, cap));
+    this.body.add(this.paddle);
     this.body.scale.setScalar(S);
     this.label.position.y = FIGURE_TOP + LABEL_UP;
     this.group.add(this.body, this.label);
@@ -144,6 +147,15 @@ class Figure {
     l.rotation.z = WING_LEGS * w; r.rotation.z = -WING_LEGS * w;
     al.rotation.x = ar.rotation.x = -0.6 * (1 - w);
     al.rotation.z = WING_ARMS * w; ar.rotation.z = -WING_ARMS * w;
+    this.paddle.visible = s.paddle !== undefined;
+    if (s.paddle !== undefined) {
+      // a stroke a side in turn: the shaft rolled so the one blade dips to the water, swept from ahead to aft as it
+      // does, the arms reaching after it (the near-side hand forward and low on the catch)
+      const roll = Math.sin(s.paddle), sweep = Math.cos(s.paddle);
+      this.paddle.rotation.set(0, PADDLE_SWEEP * sweep, PADDLE_ROLL * roll, 'YXZ');
+      al.rotation.x = -PADDLE_REACH - PADDLE_ARM * roll; ar.rotation.x = -PADDLE_REACH + PADDLE_ARM * roll;
+      al.rotation.z = 0.25; ar.rotation.z = -0.25;
+    }
     this.hand.rotation.x = -ar.rotation.x;
   }
 
@@ -152,10 +164,38 @@ class Figure {
 
 /** a player drawn sitting in a vehicle (sim/seats.ts): their feet's point as if standing (the hips HIP over it), the
  * vehicle's turn, the legs' reach forward (rad); pedal: the cranks' angle (rad) of one pedalling (a bicycle's rider);
- * spread: how far the limbs are spread to a wingsuit's wings (0..1) */
-export interface Seated { player: string; at: THREE.Vector3; q: THREE.Quaternion; legs: number; pedal?: number; spread?: number }
+ * spread: how far the limbs are spread to a wingsuit's wings (0..1); paddle: the stroke's phase (rad) of one
+ * paddling (a kayak's) */
+export interface Seated { player: string; at: THREE.Vector3; q: THREE.Quaternion; legs: number; pedal?: number; spread?: number; paddle?: number }
 // rad: how far a pedalling leg swings either side of its seat's reach
 const PEDAL_SWING = 0.45;
+// the paddle: how far its shaft rolls (rad: a blade at the water from the figure's chest), sweeps round, the arms'
+// reach forward and their swing with the stroke
+const PADDLE_ROLL = 0.5, PADDLE_SWEEP = 0.45, PADDLE_REACH = 1.15, PADDLE_ARM = 0.3;
+// (world metres, not the figure's: a paddle is a paddle's size whoever holds it)
+let paddleGeo: ReturnType<typeof makePaddleGeo> | undefined;
+const makePaddleGeo = () => ({
+  shaft: new THREE.CylinderGeometry(0.016, 0.016, 2.2, 6).rotateZ(Math.PI / 2),
+  blade: new THREE.BoxGeometry(0.42, 0.012, 0.16),
+  shaftMat: new THREE.MeshStandardMaterial({ color: '#30363c', roughness: 0.6 }),
+  bladeMat: new THREE.MeshStandardMaterial({ color: '#f2c230', roughness: 0.7 }),
+});
+function paddle() {
+  const g = (paddleGeo ??= makePaddleGeo()), p = new THREE.Group(), shaft = new THREE.Mesh(g.shaft, g.shaftMat);
+  shaft.castShadow = true;
+  p.add(shaft);
+  for (const sx of [-1, 1]) {
+    // (the blades feathered a little against each other, as a real paddle's)
+    const b = new THREE.Mesh(g.blade, g.bladeMat);
+    b.position.x = sx * 1.12; b.rotation.x = sx * 0.4; b.castShadow = true;
+    p.add(b);
+  }
+  // in front of the chest, a little under the shoulders (the figure's units, the paddle's own metres)
+  p.position.set(0, SHOULDER - 0.22, 0.42);
+  p.scale.setScalar(1 / S);
+  p.visible = false;
+  return p;
+}
 /** the hips' height over a figure's feet */
 export const HIPS = HIP * S;
 const SWIM_TILT = 1.3, SW = { e: new THREE.Euler(), v: new THREE.Vector3(), hit: { k: 0, x: 0, z: 0 } };

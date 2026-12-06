@@ -68,6 +68,12 @@ Choose **Fire boat** for the speedboat in fire service red, up to 54 km/h. C mov
 second player takes that seat): aim at a fire on a bank and fire; the water goes up in an arc and comes down where
 you aim, out to about 80 m, and three seconds of it put a fire out. It knocks enemies on foot back, unharmed.
 
+Choose **Kayak** for a paddled boat for one: W/S paddle forward and back, A/D steer (it turns on the spot too),
+up to about 12 km/h. It is short, narrow and low, so it slips through gaps, under low footbridges and close along
+the banks where the speedboat cannot. Keep paddling into a weir or a strip of land up to 16 m across with water up
+to 4 m higher or lower beyond, and after a second you are carried over to that water (the Ilz dam above its mouth).
+Kayaks stand close under the banks, on the Ilz too.
+
 ## Plane
 
 Choose **Plane** among the menu's **Vehicles** (from the map view) to fly a small floatplane from where the camera is, or **Plane on

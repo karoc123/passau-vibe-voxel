@@ -24,7 +24,7 @@
 // usage (in web/): node tools/passengers.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink, synthData } from './lib.mjs';
-console.log('PLAN 75');
+console.log('PLAN 76');
 
 // (Boarding listens for its key on the window: none here)
 globalThis.addEventListener ??= () => {};
@@ -610,6 +610,23 @@ for (const [id, vt, X, type = vt, Z = 200] of cabins.filter((vt) => CABIN_AT[vt]
   check(remote?.type === 'jetski' && seatOf(P)?.role === 'pilot' && stayed && SEATS.craft.jetski.length === 1 &&
     roll > 0.27 && gap < 0.03 && bankGap < 0.01 && !rider?.onFoot && seesHead(W, P.name, [1, 0.3, 0]) === null,
   `the jet ski's single rider stays visible on its saddle as it banks (roll ${roll.toFixed(2)}, hips ${gap.toFixed(3)} m off, hull angle differs by ${bankGap.toFixed(3)} rad)`);
+  if (c) host.sim.removeCraft(c.id);
+}
+
+// A kayak's paddler holds a paddle, at rest too, that strokes as the kayak goes, on their own page and on another's.
+{
+  const P = add('Paddler'), V = add('Paddle observer'), W = watch(V), O = watch(P);
+  const c = await spawn(P, 'kayak', 470, 30, Math.PI / 2, G - 1);
+  V.c.send({ kind: 'view', view: { focus: { x: 475, z: 30 } } });
+  await tick(10);
+  const blade = (W) => { const f = W.life.avatars.figure(P.name); return f?.paddle?.visible ? f.paddle.rotation.z : null; };
+  const still = [blade(W), blade(O)];
+  const sweep = [[], []];
+  P.c.send({ kind: 'seatInput', role: 'pilot', input: { throttle: 1, steer: 0, drift: false } });
+  for (let i = 0; i < 90; i++) { await tick(1); sweep[0].push(blade(W)); sweep[1].push(blade(O)); }
+  const span = (a) => a.some((v) => v === null) ? 0 : Math.max(...a) - Math.min(...a);
+  check(c?.type === 'kayak' && still.every((v) => v !== null) && span(sweep[0]) > 0.6 && span(sweep[1]) > 0.6,
+    `a kayak's paddler holds a paddle (${still.map((v) => v === null ? 'none' : 'held').join(', ')}) that strokes as it goes, on another page (rolls ${span(sweep[0]).toFixed(2)} rad) and their own (${span(sweep[1]).toFixed(2)} rad)`);
   if (c) host.sim.removeCraft(c.id);
 }
 

@@ -16,7 +16,7 @@ import { typeMeshes, vehicleMats, type VehicleMats } from './meshes';
 const RED = new THREE.Color('#9b2a24'), BLUE = new THREE.Color('#24467a'), TAIL = new THREE.Color(0.55, 0.06, 0.05);
 const COLS = 4, CELL = 13, GAP = 4;
 const AIRCRAFT: readonly CraftType[] = ['helicopter', 'fireHelicopter', 'gyroplane', 'paraglider', 'drone', 'floatplane', 'jet', 'fighter', 'bomberPlane', 'gunship', 'airship', 'jetpack', 'wingsuit', 'skateboard'];
-const BOATS: readonly CraftType[] = ['jetski', 'boat', 'fireBoat', 'hovercraft'];
+const BOATS: readonly CraftType[] = ['kayak', 'jetski', 'boat', 'fireBoat', 'hovercraft'];
 /** a road vehicle's look alone, facing +z: its finer look (opened, as one a player sits in) or its far one, in its own
  * paint or else red (blue opened); mats: vehicleMats, shared between the looks of one scene */
 export function vehicleLook(id: VehicleId, level: 'near' | 'far', open: boolean, mats: VehicleMats) {

@@ -1,6 +1,6 @@
 // Placed vehicles (sim/stands.ts), through the real host (host/node.ts nodeHost, a client per player over a CloneLink).
 // On a synthetic world (a flat field, a river with banks, a cliff over it, a rough far end with no room for anything),
-// its stands found by the host itself (no stands.json): a player on foot finds a helicopter, speedboat, fire boat, hovercraft, floatplane, combat plane, paraglider and wingsuit stocked near them, each sent
+// its stands found by the host itself (no stands.json): a player on foot finds a helicopter, speedboat, fire boat, kayak, hovercraft, floatplane, combat plane, paraglider and wingsuit stocked near them, each sent
 // once and then not again while it stands; a player 1.35 km off is sent none, and none is stocked near them. The
 // helicopter is boarded, flown off and left: it stays, and its stand refills out of the player's sight; a second
 // player rides along in the speedboat beside its pilot, a third finds its seat taken; the paraglider's pilot is
@@ -78,10 +78,10 @@ const drawnAt = (view) => view.group.children.flatMap((m) => Array.from({ length
   return new THREE.Vector3().setFromMatrixPosition(t);
 }));
 // the craft types a stand stocks, and each one's input to be off (full ahead, climbing)
-const STAND_CRAFTS = ['helicopter', 'fireHelicopter', 'boat', 'fireBoat', 'hovercraft', 'floatplane', 'fighter', 'paraglider', 'wingsuit'];
+const STAND_CRAFTS = ['helicopter', 'fireHelicopter', 'boat', 'fireBoat', 'kayak', 'hovercraft', 'floatplane', 'fighter', 'paraglider', 'wingsuit'];
 const GO = { helicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, fireHelicopter: { turn: 0, drive: 0, lift: 1, side: 0 }, hovercraft: { turn: 0, drive: 1, lift: 0, side: 0 }, paraglider: { turn: 0, drive: 0, lift: 0, side: 0 },
   wingsuit: { turn: 0, drive: 1, lift: 0, side: 0 },
-  boat: { throttle: 1, steer: 0, drift: false }, fireBoat: { throttle: 1, steer: 0, drift: false }, floatplane: { turn: 0, pitch: 0, throttle: 1 }, fighter: { turn: 0, pitch: 0, throttle: 1 }, skateboard: { turn: 0, drive: 1, lift: 0, side: 0 } };
+  boat: { throttle: 1, steer: 0, drift: false }, fireBoat: { throttle: 1, steer: 0, drift: false }, kayak: { throttle: 1, steer: 0, drift: false }, floatplane: { turn: 0, pitch: 0, throttle: 1 }, fighter: { turn: 0, pitch: 0, throttle: 1 }, skateboard: { turn: 0, drive: 1, lift: 0, side: 0 } };
 // (beside a quiet street's road: none on the synthetic map, which has no roads)
 const STREET_CRAFTS = ['skateboard'];
 
@@ -305,8 +305,9 @@ else {
     A.c.send({ kind: 'enterSeat', entity: { kind: 'craft', id }, role: 'pilot' });
     await P.tick(3);
     for (let i = 0; i < 90; i++) { A.c.send({ kind: 'seatInput', role: 'pilot', input: GO[type] }); await P.tick(1); }
-    const p1 = sim.crafts.get(id)?.core.pose, d = p1 ? Math.hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z) : 0;
-    moved.push(`${type} ${A.c.seat()?.entity.id === id && d > 8 ? '' : 'NOT '}off, ${d.toFixed(0)} m`); if (verbose) console.log(type, JSON.stringify(s.spot), JSON.stringify(p1), JSON.stringify(A.c.seat()), JSON.stringify(sim.crafts.get(id)?.core.save?.()).slice(0, 600));
+    // (the kayak, paddled, makes 12 km/h after a few strokes: half the others' way in the time)
+    const p1 = sim.crafts.get(id)?.core.pose, d = p1 ? Math.hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z) : 0, off = type === 'kayak' ? 4 : 8;
+    moved.push(`${type} ${A.c.seat()?.entity.id === id && d > off ? '' : 'NOT '}off, ${d.toFixed(0)} m`); if (verbose) console.log(type, JSON.stringify(s.spot), JSON.stringify(p1), JSON.stringify(A.c.seat()), JSON.stringify(sim.crafts.get(id)?.core.save?.()).slice(0, 600));
   }
   check(moved.every((m) => !m.includes('NOT') && !m.includes('none')), `every craft type taken from its stand moves off it in 3 s (${moved.join(', ')})`);
 
