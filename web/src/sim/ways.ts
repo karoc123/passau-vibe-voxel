@@ -1,14 +1,16 @@
-// The ways as the world's voxels leave them (docs/plans/one-world.md, step 5): every metre of every lane and footway
-// carried, over a gap, or blocked. The paths' heights are baked (scripts/traffic.py) and the base files carry them
+// The ways as the world's voxels leave them (docs/plans/one-world.md, step 5): every metre of every lane, footway and
+// track carried, over a gap, or blocked. The paths' heights are baked (scripts/traffic.py) and the base files carry them
 // (tools/road-headroom.mjs checks every lane metre by wayAt at build time), so a metre is asked again only inside the
 // boxes the edits changed: there the walk's own rule decides, from the edited columns. Kept up from the world model's
-// changes (a view: tools/world-oracle.mjs builds it anew and compares); the traffic reads it (sim/traffic.ts).
+// changes (a view: tools/world-oracle.mjs builds it anew and compares); the traffic reads it (sim/traffic.ts), and a
+// train's track breaks where it is not carried (sim/train-traffic.ts).
 import { opRegion } from '../world/node-edit';
 import { digestOf, type Change, type WorldModel } from '../world/model';
 import type { Frame } from '../core/layers';
 import { at, pt } from './path';
 import { laneOffset } from './road-net';
 import type { PedEdge, Road } from './types';
+import type { Path } from './path';
 
 export const CARRIED = 0, GAP = 1, BLOCKED = 2;
 export type Verdict = typeof CARRIED | typeof GAP | typeof BLOCKED;
@@ -40,9 +42,10 @@ const nodeKey = (tx: number, ty: number) => (ty + 1) * 65536 + tx + 1;
 interface Samples { x: Float64Array; z: Float64Array; y: Float32Array; line: Int32Array; byNode: Map<number, Int32Array> }
 
 export class Ways {
-  /** the first line of road i (its lanes in order), of footway i (PED_OFFS in order) */
+  /** the first line of road i (its lanes in order), of footway i (PED_OFFS in order); track i's line */
   readonly roadLine: Int32Array;
   readonly pedLine: Int32Array;
+  readonly trackLine: Int32Array;
   private readonly start: Int32Array;
   private samples: Samples | null = null;
   private verdict: Uint8Array | null = null;
@@ -51,15 +54,17 @@ export class Ways {
   private readonly cover = new Map<number, { m: Uint8Array; ops: number }>();
   private broken = 0;
 
-  constructor(private readonly roads: readonly Road[], private readonly peds: readonly PedEdge[], private readonly frame: Frame,
-    private readonly world: () => WayWorld | null) {
+  constructor(private readonly roads: readonly Road[], private readonly peds: readonly PedEdge[], private readonly tracks: readonly Path[],
+    private readonly frame: Frame, private readonly world: () => WayWorld | null) {
     this.roadLine = new Int32Array(roads.length);
     this.pedLine = new Int32Array(peds.length);
+    this.trackLine = new Int32Array(tracks.length);
     const starts: number[] = [];
     let n = 0;
     const line = (L: number) => { starts.push(n); n += Math.floor(L) + 1; };
     roads.forEach((e, i) => { this.roadLine[i] = starts.length; for (let k = 0; k < e.lanes; k++) line(e.L); });
     peds.forEach((e, i) => { this.pedLine[i] = starts.length; for (const _ of PED_OFFS) line(e.L); });
+    tracks.forEach((e, i) => { this.trackLine[i] = starts.length; line(e.L); });
     starts.push(n);
     this.start = Int32Array.from(starts);
     this.brokenIn = new Int32Array(starts.length - 1);
@@ -88,6 +93,20 @@ export class Ways {
     const a = Math.min(n - 1, Math.max(0, Math.round(s0))), b = Math.min(n - 1, Math.max(0, Math.round(s1)));
     for (let k = a; d > 0 ? k <= b : k >= b; k += d) if (v[o + k] === kind) return k;
     return NaN;
+  }
+
+  /** the runs of metres not carried on line l, [first, last] each, in order */
+  runs(l: number): [number, number][] {
+    const v = this.verdict, out: [number, number][] = [];
+    if (!v || !this.brokenIn[l]) return out;
+    const o = this.start[l], n = this.start[l + 1] - o;
+    for (let k = 0; k < n; k++) {
+      if (!v[o + k]) continue;
+      const a = k;
+      while (k + 1 < n && v[o + k + 1]) k++;
+      out.push([a, k]);
+    }
+    return out;
   }
 
   /** whether any metre of road e (any lane), footway e (any line) is not carried: nothing comes into being there */
@@ -183,7 +202,7 @@ export class Ways {
     if (this.samples) return this.samples;
     const total = this.start[this.start.length - 1], N = this.frame.N, P = pt();
     const x = new Float64Array(total), z = new Float64Array(total), y = new Float32Array(total), line = new Int32Array(total);
-    const lay = (e: Road | PedEdge, l: number, off: number) => {
+    const lay = (e: Path, l: number, off: number) => {
       for (let s = 0, i = this.start[l], n = this.start[l + 1] - i; s < n; s++, i++) {
         at(e, s, off, P);
         x[i] = P.x; z[i] = P.y; y[i] = P.z; line[i] = l;
@@ -191,6 +210,7 @@ export class Ways {
     };
     this.roads.forEach((e, i) => { for (let k = 0; k < e.lanes; k++) lay(e, this.roadLine[i] + k, laneOffset(e, k)); });
     this.peds.forEach((e, i) => PED_OFFS.forEach((o, k) => lay(e, this.pedLine[i] + k, o)));
+    this.tracks.forEach((e, i) => lay(e, this.trackLine[i], 0));
     const counts = new Map<number, number[]>();
     for (let i = 0; i < total; i++) {
       const k = nodeKey(Math.floor(x[i] / N), Math.floor(z[i] / N));

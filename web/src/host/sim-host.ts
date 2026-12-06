@@ -27,7 +27,8 @@ import type { Tuning } from '../sim/tuning';
 import type { VoxelRay } from '../sim/weapons/weapon';
 import type { TrafficData } from '../sim/types';
 import { WorldSim } from '../sim/world-sim';
-import { Ways, type WayWorld } from '../sim/ways';
+import { Ways } from '../sim/ways';
+import type { RailWorld } from '../sim/train-traffic';
 import type { Meta } from '../core/meta';
 import type { PhysicsOptions } from '../sim/contract/worker';
 import type { TimeOfDay } from '../sim/contract/snapshot';
@@ -105,7 +106,9 @@ export function hostSim(data: HostData, ports: HostPorts, opts: HostOptions) {
   // NPCs' ways over them searched again; a node freed is its file again)
   const frame = frameOf(meta), T = sim.traffic, world = opts.world;
   initWorldEdits({ model, frame, nx: level.nx, ny: level.ny, water: paletteMask(semanticTable(meta.palette), RULES.water) });
-  const ways = T.ways = new Ways(T.roads, T.peds, frame, () => (world && 'blocked' in world ? world as WayWorld : null));
+  const walls = world && 'blocked' in world ? world as RailWorld : null;
+  const ways = T.ways = T.trains.ways = new Ways(T.roads, T.peds, T.trains.tracks, frame, () => walls);
+  T.trains.world = walls;
   const detach = [model.attach({
     name: 'ways',
     update: (c) => {

@@ -122,7 +122,7 @@ async function setup(at) {
   const sim = new WorldSim(td, { seed: SEED, loadPhysics: (tuning) => LP.LifePhysics.load(meta, {}, { model }, tuning.ride) });
   sim.setWorld(W);
   const phys = await sim.loadPhysics(), T = sim.traffic;
-  T.ways = new WAYS.Ways(T.roads, T.peds, frame, () => W);
+  T.ways = new WAYS.Ways(T.roads, T.peds, T.trains.tracks, frame, () => W);
   // (the tiles round the bridge decoded up front, as the page's streaming has them: no load lands mid-run)
   const want = 400;
   for (let tz = Math.floor((at.y - want) / N); tz <= Math.floor((at.y + want) / N); tz++)
@@ -565,7 +565,7 @@ async function players() {
     sim2.setWorld(hole);
     sim2.edited([Q.x - 40, Q.y - 40, Q.x + 40, Q.y + 40]);
     // (its ways view told of an edit there: a sphere of 40 m round the person, in each node it meets)
-    const W2 = T2.ways = new WAYS.Ways(T2.roads, T2.peds, frame, () => hole), op = worldOp({ kind: 'sphere', x: Math.floor(Q.x), y: Math.floor(Q.y), z: Q.z, r: 40, id: 0 }), nodes = [];
+    const W2 = T2.ways = new WAYS.Ways(T2.roads, T2.peds, T2.trains.tracks, frame, () => hole), op = worldOp({ kind: 'sphere', x: Math.floor(Q.x), y: Math.floor(Q.y), z: Q.z, r: 40, id: 0 }), nodes = [];
     for (let ty = Math.floor((Q.y - 40) / N); ty <= Math.floor((Q.y + 40) / N); ty++)
       for (let tx = Math.floor((Q.x - 40) / N); tx <= Math.floor((Q.x + 40) / N); tx++) nodes.push([tx, ty, { base: null, foliage: null, ops: [op] }]);
     W2.update({ seq: 0, box: null, nodes });
