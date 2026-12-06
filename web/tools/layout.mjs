@@ -463,6 +463,7 @@ const SITUATIONS = [
   { name: 'the hovercraft', into: fromMenu('Hovercraft', 'hovercraft'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['hovercraft', /thrust/i, /stick/i] },
   { name: 'the jetpack', into: fromMenu('Jetpack', 'jetpack'), touch: ['#board-button'], charge: true, help: ['jetpack', /thrust/i, /stick/i] },
   { name: 'the wingsuit', into: fromMenu('Wingsuit', 'wingsuit'), thumb: suitJumps, touch: ['#board-button', '#jump-button'], help: ['wingsuit', /jump.*paraglider/i, /jump.*paraglider/i] },
+  { name: 'the skateboard', into: fromMenu('Skateboard', 'skateboard'), touch: ['#board-button'], help: ['skateboard', /push.*ollie.*grind/i, /stick.*ollie/i] },
   { name: 'the helicopter', into: enter('helicopter'), touch: ['#board-button', '#seat-button'], fuel: true, help: ['helicopter', /climb/i, /stick/i] },
   { name: 'on foot beside the helicopter', into: async (P) => { await P.keyboard.press('KeyE'); return (await afoot(P)) && T(P, () => document.querySelector('#board-button:not([hidden])'), null, 20000); }, thumb: weaponSwaps,
     touch: ['#jump-button', '#hook-button', '#hook-button-left', '#crouch-button', '#board-button'], help: ['walk', ...FOOT_HELP] },

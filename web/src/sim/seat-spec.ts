@@ -13,7 +13,9 @@ export interface Mount { readonly weapon: WeaponId; readonly at: Readonly<Vec3>;
 /** where the one in a seat sits in the vehicle's look: the hips' point in its frame (x to its left, y up from its
  * origin, z ahead, metres as drawn: a scaled look's numbers times its scale) and how far forward the legs reach from
  * hanging (rad) */
-export interface SeatPlace { readonly x: number; readonly y: number; readonly z: number; readonly legs: number }
+export interface SeatPlace { readonly x: number; readonly y: number; readonly z: number; readonly legs: number;
+  /** the one in it turned this far from the vehicle's nose (rad, + to the left): standing on a board across it */
+  readonly turn?: number }
 
 /** a seat of an entity's model: its role and which of that role's seats (0: the first); its place (none: nobody is
  * drawn in it, the vehicle flown from afar); it may have a mount (a passenger's with one is a gunner's) */

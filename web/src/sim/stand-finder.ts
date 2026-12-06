@@ -9,7 +9,7 @@ import type { CraftType, VehicleId } from './contract/ids';
 import type { Berth } from './boat-traffic';
 import { findSpawn, type BoatPose, type BoatTuning } from './craft/boat-motion';
 import { craftWorld, SPAWN_HEIGHT } from './craft/craft-collision';
-import type { CraftKind } from './craft/craft-motion';
+import { SKATE_HEIGHT, type CraftKind } from './craft/craft-motion';
 import { CRAFT_TYPES, craftOf } from './crafts';
 import type { VoxelCollision } from './craft/voxel-collision';
 import { CAR_COLOURS } from './flow';
@@ -116,10 +116,10 @@ const SEAPLANES = CRAFT_TYPES.filter(seaplane).map((t) => {
 
 // What a block holds at most, and how far apart (m, between spots) two stands are kept. One craft of a class a block
 // is a few in sight of a player; a squad of four finds a second speedboat in the next block along the river.
-const CAP: Record<string, number> = { boat: 1, fireBoat: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, fireHelicopter: 1, paraglider: 1, jetpack: 1, wingsuit: 1, car: 3, bicycle: 2 };
+const CAP: Record<string, number> = { boat: 1, fireBoat: 1, floatplane: 1, fighter: 1, hovercraft: 1, helicopter: 1, fireHelicopter: 1, paraglider: 1, jetpack: 1, wingsuit: 1, skateboard: 1, car: 3, bicycle: 2 };
 // (the planes an airfield puts on their wheels: their wings' half span and a margin; the wingsuit a craft's reach, the
 // room a stand is stocked only with no other craft in: a roof's jump right beside the canopy's would leave that empty)
-const ROOM: Record<string, number> = { boat: 6, fireBoat: 6, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, wingsuit: 8, car: 4, bicycle: 1.5,
+const ROOM: Record<string, number> = { boat: 6, fireBoat: 6, floatplane: 16, fighter: 16, hovercraft: 8, helicopter: 9, fireHelicopter: 9, paraglider: 4, jetpack: 3, wingsuit: 8, skateboard: 3, car: 4, bicycle: 1.5,
   gyroplane: 5, jet: 5, bomberPlane: 10 };
 // Each class's finder: the probes' spacing (m), and its numbers. The helicopter's room is the rotor's reach and a
 // margin; a hovercraft's its skirt's half length and a margin, with water within SHORE m; a speedboat within BANK m
@@ -142,6 +142,9 @@ const STRIP_SIDE = 25, STRIP_ENDS = 150;
 const TALL = 30, BUILT = 25, FOOT_NEAR = 3, FOOT_FAR = 14, RIVER_NEAR = 60, FIRE_BOAT_EVERY = 3;
 const RIVER = 80, BIKE_EVERY = 8, BIKE_SHORE = 6, CLEAR = 24;
 const SUIT_EDGE = 8, SUIT_BACK = 2, SUIT_RUN = 60, SUIT_SETTLED = 8;
+// a skateboard's: on the pavement BOARD_OUT m past a parked car's verge, beside a road no faster than BOARD_ROAD m/s
+// (a quiet street's kerbs to grind, not an arterial's), the slowest first
+const BOARD_OUT = 1.5, BOARD_ROAD = 10;
 
 /** what the finder reads besides the voxels: the traffic's roads, the river boats' landing stages (boats.json: a
  * speedboat beside one first), the speedboat's tuning (where its hull fits), the airfields (meta.json: their planes'
@@ -414,6 +417,29 @@ export class StandFinder {
       if (water > BIKE_SHORE && water <= RIVER && h !== null) bikes.push({ spot: { x, y: top, z, h }, score: water + 6 * hash(x * 13 + z) });
     }
     pick('car', 'bicycle', bikes, CAP.bicycle, (c) => ({ col: CAR_COLOURS[Math.floor(hash(c.spot.x * 7 + c.spot.z) * 1e6) % CAR_COLOURS.length] }));
+
+    // the skateboard: on the pavement of a quiet street, along it
+    const boards: Cand[] = [];
+    for (let i = 0; i < W.roads.length; i++) {
+      const e = W.roads[i];
+      if (e.v > BOARD_ROAD) continue;
+      const off = laneOffset(e, e.lanes - 1) + CAR_VERGE + BOARD_OUT, reach = MITRE * Math.abs(off);
+      if (B[4 * i] > x1 + reach || B[4 * i + 1] > z1 + reach || B[4 * i + 2] < x0 - reach || B[4 * i + 3] < z0 - reach) continue;
+      for (let s = CAR_EVERY / 2; s < e.L - CAR_EVERY / 2; s += CAR_EVERY) {
+        if (late()) yield;
+        at(e, s, off, pt);
+        if (pt.x < x0 || pt.y < z0 || pt.x >= x1 || pt.y >= z1) continue;
+        at(e, s + 1, off, ahead);
+        const h = Math.atan2(ahead.x - pt.x, ahead.y - pt.y), top = offRoad(pt.x, pt.y, 1) ? landingRoom(C, pt.x, pt.y, 1) : null;
+        // (on its wheels, as it rides: its probes stand a metre over them, and a sweep down would sink it to there)
+        if (top === null || Math.abs(top - pt.z) > LEVEL || Math.min(pt.x - x0, pt.y - z0, x1 - pt.x, z1 - pt.y) < CRAFT_REACH) continue;
+        const ride = col.rideTop(pt.x, pt.y, top + 0.5);
+        if (ride === null) throw NOT_IN;
+        const y = ride + SKATE_HEIGHT + GAP;
+        boards.push({ spot: { x: pt.x, y, z: pt.y, h }, score: e.v + hash(e.i * 173 + s) });
+      }
+    }
+    pick('craft', 'skateboard', boards);
     return out;
   }
 

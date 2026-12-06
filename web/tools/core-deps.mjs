@@ -183,6 +183,7 @@ const LAYERS = [
   ['sim/road-net.ts', 'shared'], ['sim/coaches.ts', 'shared'], // (where the traffic and the trains are drawn: the sim's and a mirror's)
   ['sim/far-fall.ts', 'shared'], // (a coach's fall off a break: stepped alike on the host and the page; a far car's on the host)
   ['sim/solids.ts', 'shared'], // (the shapes the walk meets)
+  ['sim/rails.ts', 'shared'], // (what a skateboard grinds: its core runs on the host and ahead on the page)
   ['sim/walk.ts', 'shared'], ['sim/swim.ts', 'shared'], ['sim/walker.ts', 'shared'], // (the walk: the page's player's and the host's NPCs')
   ['sim/hook.ts', 'shared'], // (the grappling hook's reel: in the page's walk and in the paraglider's motion, both ends')
   ['sim/figure.ts', 'shared'], // (the figure's size: drawn by the page, walked and shot at on the host)

@@ -26,6 +26,7 @@ const LINES: Record<VehicleId | CraftType, string> = {
   drone: 'acro, quick to crash', hovercraft: 'over land and water', helicopter: 'hovers anywhere', fireHelicopter: 'a water bucket for fires', gunship: 'armed, hovers',
   airship: 'slow and high', paraglider: 'glides down', jetpack: 'worn: hops onto roofs, recharges on your feet',
   wingsuit: 'worn: jump off a height, fly fast and low over the roofs, open the paraglider in the air',
+  skateboard: 'push, ollie, grind kerbs and rails',
   aaGun: 'stands where put, fires at the sky',
 };
 

@@ -37,7 +37,7 @@ export type VehicleId = 'car' | 'city' | 'coupe' | 'classic' | 'police' | 'elect
  * and what of it crosses the wire (contract/crafts.ts) */
 export interface CraftFamilies {
   boat: 'boat'; jetski: 'boat'; fireBoat: 'boat';
-  hovercraft: 'special'; helicopter: 'special'; fireHelicopter: 'special'; paraglider: 'special'; gunship: 'special'; airship: 'special'; jetpack: 'special'; wingsuit: 'special';
+  hovercraft: 'special'; helicopter: 'special'; fireHelicopter: 'special'; paraglider: 'special'; gunship: 'special'; airship: 'special'; jetpack: 'special'; wingsuit: 'special'; skateboard: 'special';
   drone: 'drone';
   floatplane: 'plane'; gyroplane: 'plane'; jet: 'plane'; fighter: 'plane'; bomberPlane: 'plane';
   aaGun: 'stand';

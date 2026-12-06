@@ -61,6 +61,7 @@ const BOB = 0.05 * S;
 // m a bicycle goes for a turn of its cranks (~80 a minute at 23 km/h)
 const CRANK_M = 4.8;
 const SEAT_EULER = new THREE.Euler(0, 0, 0, 'YXZ'), SEAT_BASIS = new THREE.Matrix4(), SEAT_LEFT = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 
 // a person (and their bike) fallen: where they are (their feet; thrown: their middle), which way they were shoved (unit
 // dx, dz) how fast, for how long (vy: vertical speed, thrown or falling into an edited hole; land: when it met the ground)
@@ -461,7 +462,8 @@ export class StreetLife {
       if (!this.drawnSeated(player)) return;
       const v = this.vehicleDrawn(kind, id), p = v && place(v.type);
       if (!v || !p) return;
-      out.push({ player, q: v.q, legs: p.legs, at: new THREE.Vector3(p.x, p.y - HIPS, p.z * v.along).applyQuaternion(v.q).add(v.pos),
+      const q = p.turn ? new THREE.Quaternion().setFromAxisAngle(UP, p.turn).premultiply(v.q) : v.q;
+      out.push({ player, q, legs: p.legs, at: new THREE.Vector3(p.x, p.y - HIPS, p.z * v.along).applyQuaternion(v.q).add(v.pos),
         pedal: kind === 'car' && VEHICLES[v.type as VehicleId]?.build.pedal ? this.cranks(id, v.pos) : undefined, spread });
     };
     for (const [kind, id, player, index] of C.passengers()) sit(kind, id, player, (type) => placeOf(vehicleSeats(kind, type), { role: 'passenger', index }));
