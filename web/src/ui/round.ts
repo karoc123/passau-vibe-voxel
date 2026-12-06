@@ -1,6 +1,5 @@
 import type { SimClient } from '../client/sim-client';
 import { DIFFICULTIES, type Goal, MISSIONS, type RoundState } from '../sim/contract/round';
-import { ENGINE_SPOTS, STREET, TOWER_FIRES } from '../sim/mission';
 import { STEP } from '../sim/road-net';
 import { el } from '../util';
 import type { Rect } from './help';
@@ -95,8 +94,10 @@ export function makeRound(box: HTMLElement, mark: HTMLElement, sim: () => SimCli
     pin(phase: RoundState['phase'] | '') {
       const S = sim();
       if (!phase || !S) { pinned = null; return; }
-      const goals: Goal[] = [{ text: 'Take a fire engine to the Kapfinger-Turm', at: [STREET] }, { text: 'Fires out', n: 2, of: TOWER_FIRES.length },
-        { text: 'Fire engines whole', n: 2, of: 2, at: ENGINE_SPOTS }];
+      // (the page may not reach into the sim's mission: these places only need to be near the player's)
+      const p = at(), me = { x: p.x + 70, z: p.z }, far = { x: p.x - 790, z: p.z };
+      const goals: Goal[] = [{ text: 'Take a fire engine to the Kapfinger-Turm', at: [me] }, { text: 'Fires out', n: 2, of: 7 },
+        { text: 'Fire engines whole', n: 2, of: 2, at: [far] }];
       pinned = { phase, mission: 'fire', difficulty: 'normal', ready: [], team: [S.player ?? 'p'], step: 1, goals: phase === 'live' ? goals : [],
         ends: S.tick + Math.round((phase === 'live' ? 1400 : 8) / STEP), won: false, why: 'engines' };
     },
