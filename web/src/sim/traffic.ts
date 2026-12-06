@@ -404,8 +404,10 @@ export class Traffic {
       off: laneOffset(e, lane), brake: 0, wait: 0, ghost: 0, ds: 0, dOff: 0, why: 'free', by: null,
       boxNode: -1, boxFrom: -1, boxTo: -1, boxLane: 0, boxT: 0, boxTurn: 0, block: null,
       geo: { px: 0, py: 0, cx: 0, cy: 0, z: 0, fx: 0, fy: 0 },
+      // every optional field set from birth: one shape for thousands of cars, else each read of one is slow (megamorphic)
+      vt: k.vt && k.vt !== 'car' ? k.vt : undefined, prev2: undefined, prev2Off: undefined, next2: undefined, lcTo: undefined,
+      stand: null, pass: undefined, ignore: undefined, ignoreT: undefined, shift: undefined, turn: undefined, placed: undefined,
     };
-    if (k.vt && k.vt !== 'car') car.vt = k.vt;
     this.setNext(car, this.chooseNext(e));
     e.lists[lane].push(car);
     return car;
@@ -466,11 +468,11 @@ export class Traffic {
   // The legs on by dt: each at its road's pace, short of the one ahead and of what blocks its lane (sim/ways.ts); past
   // its road's end onto the next (legOn), an agent there if that road is in a circle
   private stepLegs(dt: number) {
-    const W = this.ways?.any ? this.ways : null, gone = new Set<Car>(), into = new Set<Car>();
+    const W = this.ways?.any ? this.ways : null, gone = new Set<Car>(), into = new Set<Car>(), step = PACE * dt;
     for (const c of this.legs) {
-      const e = this.roads[c.e], s0 = c.s, e0 = c.e;
-      let s = s0 + e.v * PACE * dt;
-      for (const o of e.lists[c.lane]) if (o !== c && (o.s > s0 || (o.s === s0 && o.id < c.id))) s = Math.min(s, o.s - o.len - LEG_GAP);
+      const e = this.roads[c.e], s0 = c.s, e0 = c.e, lane = e.lists[c.lane];
+      let s = s0 + e.v * step;
+      for (let i = 0; i < lane.length; i++) { const o = lane[i]; if (o !== c && (o.s > s0 || (o.s === s0 && o.id < c.id))) s = Math.min(s, o.s - o.len - LEG_GAP); }
       if (W) { const k = W.ahead(W.laneLine(c.e, c.lane), s0, s + 1, WAY_BLOCKED); if (!Number.isNaN(k)) s = Math.min(s, k - 0.5); }
       c.s = Math.max(s, s0);
       if (c.s > e.L) {
