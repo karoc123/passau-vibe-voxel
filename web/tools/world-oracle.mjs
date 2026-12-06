@@ -1,4 +1,4 @@
-// The world model's oracle (docs/plans/one-world.md): a host in Node over a synthetic world (checks/world.ts: varied
+// The world model's oracle: a host in Node over a synthetic world (checks/world.ts: varied
 // ground, a wall, a deck, water, trees; 2 x 2 nodes), with the views a player's world is built into attached to its
 // model: the host's own (its ground and water: world/query.ts; its NPCs' walk grids), the road physics' terrain (Rapier
 // chunks round three points), a craft's collision tiles and the page's 1, 2, 4 and 8 m meshes. Seeded batches of
@@ -431,11 +431,9 @@ const sent = clients.reduce((n, c) => n + c.bytes, 0), firsts = clients[1].first
 
 check([...unbroken.values()].every(Boolean) && unbroken.size === wayMetres.length, `the ways as built: all ${unbroken.size} lines carried every metre`);
 check(wayCounts[1] > 0 && wayCounts[2] > 0, `the edits broke the ways: ${wayCounts[1]} metres over a gap, ${wayCounts[2]} blocked over the states`);
-const deaf = ['the trains', 'far cars (core/world.ts heights off the files)'];
 terrain.dispose(); craft.release(); server.dispose();
 const ms = performance.now() - t0;
 if (verbose || bad.length) console.log(`  log ${model.log.length} entries; views ${[...views].join(', ')}`);
-console.log(`  ${deaf.join('; ')}: do not hear of the edits`);
 if (!check(views.size >= 10, `the views attached: ${[...views].join(', ')}`) || bad.length) {
   console.log(`FAIL world-oracle: ${bad.length} failures`);
   process.exit(1);

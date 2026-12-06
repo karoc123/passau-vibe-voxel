@@ -7,9 +7,6 @@
 // gives a node its files again. Who keeps an edit and for how long is not decided here (sim/edit-keeper.ts).
 // One world per process (ADR 0008): the model given to initWorldEdits (the host's; a tool: its own over the files on
 // disk). A client's model is its own (client/sim-client.ts SimClient.model: the host's log, through editNodeOps).
-// Later (not built): an edit that expires (damage for a while) or lasts (a built house, ADR 0001 L1) is an op kept
-// apart from the others; a node is then made again from its files and the ops left (core/layers.ts effectiveColumns),
-// instead of op upon op as here.
 // Pure data: no three.js, no DOM.
 import { opBounds, touchedNodes } from '../core/columns';
 import { absToCellZ, cellToAbsZ, gridToMap, mapToGrid, toCellOp, type Frame, type WorldOp } from '../core/layers';

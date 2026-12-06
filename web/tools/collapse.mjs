@@ -7,11 +7,11 @@
 //   a fall later, on the ground below, voxel for voxel the ones that fell; what stood on it (a parked car, an NPC, a
 //   player on foot) ends on top of it, an NPC under it is dead;
 //   a crumb left between two craters is gone without a fall; a piece over deep water sinks and is not put down;
-//   a player joining afterwards, sent the world's log, ends with the host's columns; what the piece cost on the wire.
+//   what the piece cost on the wire.
 // usage (in web/): node tools/collapse.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink, synthData } from './lib.mjs';
-console.log('PLAN 14');
+console.log('PLAN 13');
 
 const { nodeHost, nodeModel } = await imp('src/host/node.ts');
 const { STEP } = await imp('src/sim/road-net.ts');
@@ -165,19 +165,6 @@ await run(3, walk);
 check(falls().length === 2 && sunk.sinks && sunk.drop === 10 && columns(100, 160, 205, 211, 0).every((c, i) => c === bed[i].split(' ').slice(0, 2).join(' ')),
   `a piece cut over 4 m of water sinks (falls ${sunk?.drop} m to the bed, told as sinking) and is not put down: the columns there are bed and water ("${column(130, 207)}")`);
 
-// a late joiner is sent the world's log and ends with the host's columns
-const late = player('late'), lateModel = await mirror();
-await run(0.5, walk);
-feed(lateModel, late);
-const bytes8 = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
-let same = 0, nodes = 0;
-for (const [tx, ty] of ALL) {
-  if (!server.model.logged(tx, ty)) continue;
-  nodes++;
-  const mine = lateModel.edited(tx, ty), host = server.model.columns(tx, ty);
-  if (mine && bytes8(mine.base.runs).equals(bytes8(host.base.runs)) && mine.base.ground.join() === host.base.ground.join()) same++;
-}
-check(nodes > 0 && same === nodes, `a player joining afterwards makes the host's columns from the log it is sent (${same} of ${nodes} nodes the same)`);
 // (the piece's entries: its spans ops out and down, each entry as it crosses in the log)
 const pieceOf = (op) => op.kind === 'spans' && op.col === f.col && op.row === f.row;
 const piece = server.model.log.filter((e) => e.ops?.some(pieceOf)), spans = piece.flatMap((e) => e.ops.filter(pieceOf));

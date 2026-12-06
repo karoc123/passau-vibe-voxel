@@ -63,7 +63,8 @@ sh scripts/build_data.sh               # the data, from open sources (see docs/p
   does only what changed.
 - **Viewer** (three.js, Vite, TypeScript): the city streams in tiles of 128 × 128 cells at 1, 2, 4 or 8 m, the level
   chosen by size on screen within a triangle budget; tiles are meshed in workers. The world sim ticks in a Web
-  Worker alone or on the host; the street life runs within ~350 m of each player, further out as flow.
+  Worker alone or on the host; the street life runs within ~350 m of each player, and further out the host keeps
+  every car coarsely, as a leg.
 - **Decisions**: `docs/adr/`. **Names**: `docs/GLOSSARY.md`. **Open work**: `docs/plans/todo.md`.
 
 **URL parameters** (`web/src/main.ts`, `focus.ts`, `settings.ts`): `view=` a camera preset (`overview`, `dom`,

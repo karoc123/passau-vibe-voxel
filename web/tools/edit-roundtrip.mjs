@@ -5,16 +5,21 @@
 // of scripts/tiles.py column_runs) and ground (min of the base's and the stack from z = 0), re-encoding the encoded node
 // changes nothing, and the two nodes' shared margin columns agree; blocks placed in its trees take their foliage. The
 // edits are synthetic; nothing is written. A bunch of a node's ops in one pass (editNodeOps) ends as each in turn.
+// The random edits go in as the log holds them (project grid, metres a.s.l.) through toCellOp, and the log's binary
+// form gives them back unchanged; a cut-off stream throws instead of decoding short; a build with another map corner
+// and floor puts every op on the same place.
 // usage: node tools/edit-roundtrip.mjs [SEED] [OPS]; exit code 1 on a mismatch
 import { imp } from './lib.mjs';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import zlib from 'node:zlib';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const TD = await imp('src/core/tile-data.ts'), CO = await imp('src/core/columns.ts');
+const TD = await imp('src/core/tile-data.ts'), CO = await imp('src/core/columns.ts'), LA = await imp('src/core/layers.ts');
 const D = `${root}public/data/`;
 const meta = JSON.parse(fs.readFileSync(`${D}meta.json`, 'utf8')), N = meta.tiles.N, S = N + 2;
+const frame = LA.frameOf(meta);
 let seed = Number(process.argv[2] ?? 1) >>> 0 || 1;
 const NOPS = Number(process.argv[3] ?? 4000);
 const rnd = () => { seed ^= seed << 13; seed >>>= 0; seed ^= seed >>> 17; seed ^= seed << 5; seed >>>= 0; return seed / 4294967296; };
@@ -89,17 +94,24 @@ function refApply(op) {
 // 2. random edits round the node's east edge (some outside both nodes' windows: they must change nothing)
 const ids = [0, ...new Set(Array.from({ length: A.runs.length / 3 }, (_, k) => A.runs[3 * k + 2]))];
 const na = new CO.EditableNode(N, A, TX, TY), nb = new CO.EditableNode(N, B, TX + 1, TY);
-const counts = { set: 0, box: 0, sphere: 0, spans: 0, a: 0, b: 0 };
+const counts = { set: 0, box: 0, sphere: 0, spans: 0, a: 0, b: 0 }, log = [];
+// the op as the log holds it: the map cell's project grid cell, the cell's height a.s.l.
+const toWorld = ({ x, y, z, id, ...rest }) => {
+  const [col, row] = LA.mapToGrid(frame, x, y);
+  return { ...rest, col, row, z: LA.cellToAbsZ(frame, z), colour: id };
+};
 const rows = () => Array.from({ length: ri(1, 5) }, () => [ri(-4, 4), ri(-4, 4), ri(-3, 3), ri(1, 6), ri(1, 4), ids[ri(1, ids.length - 1)]]).flat();
 for (let n = 0; n < NOPS; n++) {
   const x = TX * N + ri(-8, N + 8), y = TY * N + ri(-8, N + 8), z = ri(-3, 70);
   const id = rnd() < 0.3 ? 0 : ids[ri(0, ids.length - 1)], replace = ri(0, 2), u = rnd();
-  const op = u < 0.7 ? { kind: 'set', x, y, z, id }
+  const want = u < 0.7 ? { kind: 'set', x, y, z, id }
     : u < 0.82 ? { kind: 'box', x, y, z, w: ri(1, 6), d: ri(1, 6), h: ri(1, 8), id, replace }
     : u < 0.88 ? { kind: 'spans', x, y, z, id, rows: rows() }
     : { kind: 'sphere', x, y, z, r: ri(0, 24) / 4, id, replace };
+  const wop = toWorld(want), op = LA.toCellOp(frame, wop);
+  log.push(wop);
   counts[op.kind]++;
-  refApply(op);
+  refApply(want);
   for (const [tx, ty] of CO.touchedNodes(op, N, meta.tiles.levels[0].nx, meta.tiles.levels[0].ny)) {
     if (tx === TX && ty === TY) { na.apply(op); counts.a++; }
     if (tx === TX + 1 && ty === TY) { nb.apply(op); counts.b++; }
@@ -119,6 +131,20 @@ for (let c = 0; c < 64; c++) again.set(ri(-1, N), ri(-1, N), 200, 0); // air to 
 const e2 = again.encode();
 eqArr('re-encoded counts', e2.counts, e.counts); eqArr('re-encoded runs', e2.runs, e.runs); eqArr('re-encoded ground', e2.ground, e.ground);
 
+// the log's binary form: every op back as it went in; a stream cut short throws
+{
+  const enc = LA.encodeOps(log), dec = LA.decodeOps(enc);
+  if (!isDeepStrictEqual(dec, log)) fail(`the log's ${log.length} ops changed in encode/decode`);
+  let threw = false;
+  try { LA.decodeOps(enc.subarray(0, enc.length - 1)); } catch { threw = true; }
+  if (!threw) fail('a truncated op stream decoded');
+  // a later build whose map reaches 3 m further west and 5 m further north and whose floor is 4 m lower: every op of
+  // the log lands on the same place, its cells moved by exactly that
+  const f2 = { ...frame, origin: [frame.origin[0] - 3, frame.origin[1] - 5], base: frame.base - 4 };
+  const moved = log.filter((w) => { const a = LA.toCellOp(frame, w), b = LA.toCellOp(f2, w); return b.x !== a.x + 3 || b.y !== a.y + 5 || b.z !== a.z + 4; });
+  if (moved.length) fail(`${moved.length} ops of the log not in the same place in a build with another corner and floor`);
+}
+
 // 3. the shared margin: A's column x = N is B's x = 0, A's x = N - 1 is B's x = -1
 const eb = nb.encode();
 const colRuns = (t, c) => { let k = 0; for (let i = 0; i < c; i++) k += t.counts[i]; return Array.from(t.runs.subarray(3 * k, 3 * (k + t.counts[c]))).join(); };
@@ -132,8 +158,7 @@ for (let y = -1; y <= N; y++) {
 // 4. a block placed in a tree (world/edits.ts editNode, the one code of host and client): the tree's foliage
 // (tiles/1f: leaves, trunk, grass) in the cells the block fills is gone, outside it as it was; a box painting only
 // what is solid leaves the foliage in the air be. Each box of BW x BW x BH cells round a tree's foliage, from its ground up.
-const WE = await imp('src/world/edits.ts'), LA = await imp('src/core/layers.ts');
-const frame = LA.frameOf(meta);
+const WE = await imp('src/world/edits.ts');
 const loadF = (tx, ty) => {
   const b = zlib.gunzipSync(fs.readFileSync(`${D}tiles/1f/${tx}_${ty}.bin`));
   const t = TD.decodeTile(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), N);
