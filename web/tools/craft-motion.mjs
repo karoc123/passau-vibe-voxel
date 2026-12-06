@@ -3,10 +3,12 @@
 // value of its own, a client's copy loaded from save() (structured-cloned) holds the same but for what core-state.ts
 // lists as not on the wire, draws and stands where the core does, and save() shares no object with the core.
 // The jetpack's core worn: up onto a roof, its charge's seconds of thrust and on its feet back, empty or unlit falling.
+// The wingsuit worn: off the tower into a glide, about 6:1 at about 30 m/s hands off, faster diving, a flare's climb,
+// a skid down onto the ground no crash and a wall met at speed one (the host's rule: the speed a tick loses).
 // Run from web/ with node tools/craft-motion.mjs.
 import { load } from './real-city.mjs';
 import { imp } from './lib.mjs';
-console.log('PLAN 77');
+console.log('PLAN 87');
 
 const { makeWorld, fetchedCollision } = await imp('checks/world.ts');
 const { craftWorld, CRAFT_RADIUS, SPAWN_HEIGHT } = await load('sim/craft/craft-collision.ts');
@@ -246,6 +248,89 @@ check('paraglider reports a water landing', run(glider, 4, { drive: -1 }) === 's
   let topY = 0;
   wear(2, { drive: 1 }, () => (topY = Math.max(topY, m.p.y), false));
   check(`jetpack walks up a kerb a voxel high (over it to z ${m.p.z.toFixed(1)}, up to y ${topY.toFixed(2)})`, m.p.z > 56 && topY > FOOT + 0.9);
+}
+
+// the wingsuit as the host steps it, worn
+{
+  const { makeCore } = await load('sim/crafts/index.ts'), { DEFAULT_TUNING } = await load('sim/tuning.ts');
+  const col = fetchedCollision(meta, { radius: CRAFT_RADIUS.wingsuit });
+  for (const [x, z] of [[100, 60], [64, 64], [16, 64], [64, 100]]) {
+    for (let i = 0; i < 1000 && !col.surface(x, z); i++) {
+      col.prefetch({ x, y: 0, z }, { x: 0, y: 0, z: 0 });
+      await new Promise((done) => setTimeout(done, 5));
+    }
+  }
+  const core = makeCore('wingsuit', DEFAULT_TUNING.crafts), m = core.motion, safe = craftOf('wingsuit').health.safe;
+  const FOOT = 6 + SPAWN_HEIGHT.wingsuit, ROOF = 20 + SPAWN_HEIGHT.wingsuit, TICK = 3;
+  const speed = () => Math.hypot(m.velocity.x, m.velocity.y, m.velocity.z);
+  // steps while until() is false, at most `seconds`: the most velocity a host's tick (TICK steps) lost or turned
+  // (and the steps of the tick it stopped in, its tick taken to its end)
+  const wear = (seconds, input = {}, until = () => false) => {
+    let most = 0, was = { ...m.velocity }, n = 0;
+    const tick = () => {
+      most = Math.max(most, Math.hypot(m.velocity.x - was.x, m.velocity.y - was.y, m.velocity.z - was.z));
+      was = { ...m.velocity };
+    };
+    for (; n < Math.round(seconds / dt) && !until(); n++) {
+      core.step({ ...neutral, ...input }, dt, col);
+      if (n % TICK === TICK - 1) tick();
+    }
+    for (; n % TICK; n++) core.step({ ...neutral, ...input }, dt, col);
+    tick();
+    return most;
+  };
+  // walked off the tower's west edge (x 100), hands off once in the air, down onto the road
+  core.reset({ x: 104, y: ROOF, z: 60, h: -Math.PI / 2 });
+  wear(0.5);
+  check(`wingsuit stands on the roof, its wings folded (y ${m.p.y.toFixed(2)}, wings ${m.throttle.toFixed(2)})`,
+    m.grounded && Math.abs(m.p.y - ROOF) < 0.05 && m.throttle < 0.05);
+  wear(2, { drive: 1 }, () => !m.grounded);
+  let fastest = 0;
+  const landing = wear(8, {}, () => (fastest = Math.max(fastest, speed()), m.grounded));
+  const out = 100 - m.p.x;
+  check(`wingsuit walked off a roof 14 m up glides out and touches down unhurt (${out.toFixed(0)} m out, at most ${(fastest * 3.6).toFixed(0)} km/h, a tick's loss ${landing.toFixed(1)} m/s, safe ${safe})`,
+    m.grounded && out > 25 && landing < safe && Math.abs(m.p.y - FOOT) < 0.1);
+  wear(3);
+  check(`wingsuit skids out on its feet and stands (at ${speed().toFixed(2)} m/s, wings ${m.throttle.toFixed(2)})`, speed() < 0.5 && m.throttle < 0.1);
+  // Space for a moment (the touch Jump's 150 ms): off its feet, up and ahead, and down again
+  let high = 0, off = false;
+  const z0 = m.p.z, x0 = m.p.x;
+  wear(0.15, { lift: 1 }, () => (off ||= !m.grounded, false));
+  wear(3, {}, () => (high = Math.max(high, m.p.y - FOOT), off ||= !m.grounded, off && m.grounded));
+  check(`wingsuit jumps on Space held a moment (off its feet ${off}, ${high.toFixed(2)} m up, ${Math.hypot(m.p.x - x0, m.p.z - z0).toFixed(1)} m on, down again ${m.grounded})`,
+    off && high > 0.8 && m.grounded);
+  // hands off high up: the glide settles
+  const glide = (input, from = 30) => {
+    core.reset({ x: 4, y: 110, z: 64, h: Math.PI / 2, speed: from });
+    m.velocity.y = -from / 6;
+    wear(1, input);
+    const x0 = m.p.x, y0 = m.p.y;
+    wear(2, input);
+    return { ratio: (m.p.x - x0) / (y0 - m.p.y), kmh: speed() * 3.6, sink: (y0 - m.p.y) / 2 };
+  };
+  const flat = glide({}), dive = glide({ drive: 1 });
+  check(`wingsuit glides about 6:1 at about 108 km/h hands off (${flat.ratio.toFixed(1)}:1 at ${flat.kmh.toFixed(0)} km/h)`,
+    flat.ratio > 5 && flat.ratio < 7 && flat.kmh > 95 && flat.kmh < 120);
+  check(`wingsuit dives faster and steeper on W (${dive.ratio.toFixed(1)}:1 at ${dive.kmh.toFixed(0)} km/h, sinking ${dive.sink.toFixed(1)} m/s against ${flat.sink.toFixed(1)})`,
+    dive.kmh > flat.kmh + 15 && dive.ratio < 4);
+  // out of a dive's speed S flares: a climb, the speed paid for it, never over the top
+  core.reset({ x: 4, y: 100, z: 64, h: Math.PI / 2, speed: 45 });
+  m.velocity.y = -12;
+  let top = 0, steepest = -Infinity;
+  wear(2.5, { drive: -1 }, () => (top = Math.max(top, m.p.y), steepest = Math.max(steepest, Math.atan2(m.velocity.y, Math.hypot(m.velocity.x, m.velocity.z))), false));
+  check(`wingsuit flares into a climb on S, not a loop (up to ${(top - 100).toFixed(1)} m over where it started, climbing at most ${steepest.toFixed(2)} rad, ${(speed() * 3.6).toFixed(0)} km/h left)`,
+    top > 101 && steepest < Math.PI / 3 && m.velocity.x > 0);
+  // the turn: the way turns with it
+  core.reset({ x: 30, y: 100, z: 64, h: Math.PI / 2, speed: 30 });
+  wear(1.5, { turn: 1 });
+  check(`wingsuit turns on D in the air (heading ${m.heading.toFixed(2)}, its way along it)`,
+    m.heading < Math.PI / 2 - 1 && Math.abs(Math.atan2(m.velocity.x, m.velocity.z) - m.heading) < 0.1);
+  // a wall at speed: stopped there, the tick's loss a crash
+  core.reset({ x: 64, y: 14, z: 60, h: 0, speed: 30 });
+  m.velocity.y = -5;
+  const wall = wear(2, {}, () => m.grounded);
+  check(`wingsuit flown into a wall at 108 km/h stops at it and crashes (a tick's loss ${wall.toFixed(0)} m/s, at z ${m.p.z.toFixed(1)})`,
+    wall > safe + 10 && m.p.z < 90);
 }
 
 // the wire state: each craft type

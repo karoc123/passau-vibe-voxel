@@ -56,6 +56,8 @@ export interface PlayerCraft {
   board?(craft: CraftView, from?: PlayerCraft): boolean;
   /** its help now (ui/help.ts): every craft says, so none is flown without */
   readonly help: Help;
+  /** the touch Jump pressed in it (on foot it is the walker's): what has a jump of its own (the wingsuit's) */
+  jump?(): void;
   /** back to a safe spot nearby (T, the menu's entry); only what can get stuck or lost has it */
   reset?(): void;
   /** it has been left (Nav calls this once, from whatever left it): let go of everything, hide what it showed */

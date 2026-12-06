@@ -6,7 +6,7 @@ import type { Sweep } from './sweep';
 import { HOOK, reelTo } from '../hook';
 
 type HoverAircraft = 'helicopter' | 'fireHelicopter' | 'gunship' | 'airship';
-export type CraftKind = 'hovercraft' | HoverAircraft | 'paraglider' | 'jetpack';
+export type CraftKind = 'hovercraft' | HoverAircraft | 'paraglider' | 'jetpack' | 'wingsuit';
 /** Whether the craft has powered steering and height control from a standstill. */
 export const hoverAircraft = (kind: CraftKind): kind is HoverAircraft => kind === 'helicopter' || kind === 'fireHelicopter' || kind === 'gunship' ||
   kind === 'airship';
@@ -32,7 +32,7 @@ export const CRAFT_SCALE = frozen({ helicopter: 1.2, paraglider: 1 });
 // stopped at every block not dead ahead).
 export const HOVER_HEIGHT = 2.0;
 export const GLIDER_HEIGHT = 0.48;
-/** the jetpack's: the motion's point over its wearer's soles (the middle of a figure, sim/figure.ts) */
+/** the jetpack's and the wingsuit's: the motion's point over its wearer's soles (the middle of a figure, sim/figure.ts) */
 export const JET_HEIGHT = 0.7;
 export const AIRSHIP_SIZE = frozen({
   gondolaHalfWidth: 1.24, gondolaHalfLength: 2.75, gondolaBottom: -1.05, gondolaTop: 1.12,
@@ -46,6 +46,9 @@ const JET_WADE = 0.9;
 // the jetpack's flame (throttle) over which it is lit: lit by thrust up, it stays lit in the air until the feet are
 // down or the charge is out (walked off a roof unlit, its wearer falls and is not held there)
 const JET_LIT = 0.1;
+// the wingsuit's climb (rad over the level) past which its lift falls away, gone STALL_SPAN further on: a flare's swoop
+// ends in a fall that gathers speed again, never a loop
+const STALL = 0.45, STALL_SPAN = 0.4;
 const G = 9.81;
 
 // Arcade laws, not simulators: each craft has momentum, and what it does when the controls are let go is the calm
@@ -82,10 +85,25 @@ export interface JetpackLaw {
   readonly accel: number; readonly drag: number; readonly climb: number; readonly sink: number; readonly liftResponse: number;
   readonly gravity: number; readonly terminal: number;
 }
-interface Laws { helicopter: HoverLaw; fireHelicopter: HoverLaw; gunship: HoverLaw; airship: HoverLaw; hovercraft: HovercraftLaw; paraglider: GliderLaw; jetpack: JetpackLaw }
+/** the wingsuit's: yaw, yawResponse, walk, walkResponse, step on its feet as the jetpack's; jump m/s up and leap m/s
+ * on ahead off them (Space); in the air: airYaw rad/s, lift and drag the share of V² (/m) across the way flown and
+ * against it (trim speed sqrt(g / hypot(lift, drag)), glide lift / drag); diving (W) takes dive of the lift and
+ * diveDrag of the drag off, flaring (S) adds flare and flareDrag, a turn turnDrag; skid m/s² a landing's speed is lost
+ * at on its feet; terminal m/s */
+export interface WingsuitLaw {
+  readonly yaw: number; readonly yawResponse: number; readonly walk: number; readonly walkResponse: number; readonly step: number;
+  readonly jump: number; readonly leap: number; readonly airYaw: number; readonly lift: number; readonly drag: number;
+  readonly dive: number; readonly diveDrag: number; readonly flare: number; readonly flareDrag: number; readonly turnDrag: number;
+  readonly skid: number; readonly terminal: number;
+  /** the pull out of a fall: the way turned up at least `pull` rad/s while steeper than `path` (rad down), unless
+   * diving, from `pullFrom` m/s */
+  readonly pull: number; readonly path: number; readonly pullFrom: number;
+}
+interface Laws { helicopter: HoverLaw; fireHelicopter: HoverLaw; gunship: HoverLaw; airship: HoverLaw; hovercraft: HovercraftLaw; paraglider: GliderLaw; jetpack: JetpackLaw; wingsuit: WingsuitLaw }
 /** one kind's numbers */
 export type SpecialLaw<K extends CraftKind = CraftKind> = Laws[K];
 
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const follow = (current: number, target: number, rate: number, dt: number) =>
   current + (target - current) * (1 - Math.exp(-rate * dt));
 const AXIS = ['x', 'y', 'z'] as const;
@@ -133,6 +151,7 @@ export class CraftMotion {
     if (hoverAircraft(this.kind)) return this.hoverFlight(this.cfg as HoverLaw, input, dt, world, flown);
     if (this.kind === 'hovercraft') return this.hovercraft(input, dt, world);
     if (this.kind === 'jetpack') return this.jetpack(input, dt, world, flown);
+    if (this.kind === 'wingsuit') return this.wingsuit(input, dt, world, flown);
     return this.paraglider(input, dt, world);
   }
 
@@ -321,16 +340,31 @@ export class CraftMotion {
     else if (standing) v.y = -1;
     else if (lit) v.y = follow(v.y, input.lift * (input.lift > 0 ? J.climb : J.sink), J.liftResponse, dt);
     else v.y = Math.max(-J.terminal, v.y - J.gravity * dt);
+    const met = this.stride(world, dt, standing && !wet, J.step);
+    if (met === 'loading') return met;
+    this.grounded = met.includes(2) || wet;
+    if (met.includes(2)) v.y = Math.max(0, v.y);
+    // drawn: the flame follows the thrust it works at (full climbing, less holding, least letting down); the wearer
+    // leans into the stick in the air
+    const work = !lit || standing ? 0 : input.lift > 0 ? 0.4 + 0.6 * input.lift : input.lift < 0 ? 0.3 : 0.55;
+    this.throttle = follow(this.throttle, work, 8, dt);
+    this.pitch = follow(this.pitch, standing ? 0 : -0.25 * input.drive, 4, dt);
+    this.bank = follow(this.bank, standing ? 0 : 0.2 * input.side + 0.15 * input.turn, 4, dt);
+    return met.some((a) => Math.abs(a) !== 2) ? 'blocked' : 'moving';
+  }
+
+  // Moved on its feet or in the air (slide). A kerb or a block in its way on its feet (feet): stepped up onto, step m
+  // at most, if the stride goes further from up there and ends on something (else the stride along the floor stands)
+  private stride(world: CraftMotionWorld, dt: number, feet: boolean, step: number): number[] | 'loading' {
+    const v = this.velocity, p = this.p;
     const x0 = p.x, y0 = p.y, z0 = p.z, vx = v.x, vz = v.z;
     let met = this.slide(world, dt);
     if (met === 'loading') return met;
-    // a kerb or a block in its way on its feet: stepped up onto, if the stride goes further from up there and ends
-    // on something (else the stride along the floor stands)
-    if (standing && !wet && met.some((a) => Math.abs(a) !== 2)) {
+    if (feet && met.some((a) => Math.abs(a) !== 2)) {
       const fx = p.x, fy = p.y, fz = p.z, fvx = v.x, fvy = v.y, fvz = v.z, flat = met;
-      const up = world.sweep(set(this.raised, x0, y0, z0), set(this.delta, 0, J.step, 0), this.heading, this.heading);
+      const up = world.sweep(set(this.raised, x0, y0, z0), set(this.delta, 0, step, 0), this.heading, this.heading);
       if (up === 'loading') return up;
-      const rise = J.step * (up.hit ? Math.max(0, up.fraction - 0.01) : 1);
+      const rise = step * (up.hit ? Math.max(0, up.fraction - 0.01) : 1);
       set(v, vx, 0, vz);
       const high = this.slide(world, dt, set(this.raised, x0, y0 + rise, z0));
       if (high === 'loading') return high;
@@ -340,14 +374,65 @@ export class CraftMotion {
       if (down.hit && Math.hypot(p.x - x0, p.z - z0) > Math.hypot(fx - x0, fz - z0) + 1e-4) met = [...high.filter((a) => Math.abs(a) !== 2), 2];
       else { set(p, fx, fy, fz); set(v, fvx, fvy, fvz); met = flat; }
     }
+    return met;
+  }
+
+  // Worn as the jetpack is, with no thrust: on its feet it walks, and Space jumps (a step off an edge with a run-up);
+  // in the air its wings carry it at a lift and a drag that grow with the square of the speed, so a fall turns into
+  // speed ahead and the speed into a glide, flying where it points (the speed across turned with the heading, as the
+  // paraglider's). W dives (faster, steeper), S flares (a swoop up out of the speed, then the fall again). Down on its
+  // feet the speed flown in is lost at a skid's pace over the roof or the street; what meets a wall loses it at once,
+  // as a crash (the host's). On the water it floats its wearer.
+  private wingsuit(input: CraftInput, dt: number, world: CraftMotionWorld, worn: boolean): CraftStep {
+    const W = this.cfg as WingsuitLaw, v = this.velocity, p = this.p;
+    const under = world.surface(p.x, p.z);
+    if (!under) return 'loading';
+    const float = under.height - JET_WADE + JET_HEIGHT, wet = under.water && p.y <= float + 0.05;
+    const jump = worn && this.grounded && !wet && input.lift > 0, standing = (this.grounded || wet) && !jump;
+    // (a hair over where it stood: the jetpack's)
+    if (this.grounded && !wet) p.y += 0.01;
+    if (this.turn(input.turn * (standing ? W.yaw : W.airYaw), W.yawResponse, dt, world) === 'loading') return 'loading';
+    const s = Math.sin(this.heading), c = Math.cos(this.heading);
+    let vf = v.x * s + v.z * c, vr = -v.x * c + v.z * s;
+    const pace = Math.hypot(vf, vr), dive = Math.max(0, input.drive), flare = Math.max(0, -input.drive);
+    if (standing) {
+      // (a landing's speed skids out down to the walk's, then the legs have it)
+      if (pace > W.walk + 0.5) { const k = Math.max(0, 1 - W.skid * dt / pace); vf *= k; vr *= k; }
+      else { vf = follow(vf, input.drive * W.walk, W.walkResponse, dt); vr = follow(vr, input.side * W.walk, W.walkResponse, dt); }
+      v.y = wet ? follow(v.y, Math.max(0, (float - p.y) * 4), 8, dt) : -1;
+    } else if (jump) {
+      vf = Math.max(vf, 0) + W.leap;
+      v.y = W.jump;
+    } else {
+      // the flight in the upright plane along the heading: u ahead, w up
+      const u = vf >= 0 ? pace : vf, w = v.y, V = Math.hypot(u, w), climb = Math.atan2(w, Math.max(u, 1e-3));
+      const lift = W.lift * (1 - W.dive * dive + W.flare * flare) * clamp01(1 - (climb - STALL) / STALL_SPAN);
+      const drag = W.drag * (1 - W.diveDrag * dive + W.flareDrag * flare + W.turnDrag * Math.abs(input.turn));
+      let u1 = Math.max(0, u + (-lift * V * w - drag * V * u) * dt), w1 = w + (lift * V * u - drag * V * w - G) * dt;
+      // (a fall turned into flight within a few metres, its speed kept, where the lift alone would take a tower's
+      // height: a roof's is enough to fly from)
+      const V1 = Math.hypot(u1, w1), along = Math.atan2(w1, u1);
+      if (!dive && V1 > W.pullFrom && along < -W.path) {
+        const to = Math.min(-W.path, along + W.pull * dt);
+        u1 = V1 * Math.cos(to); w1 = V1 * Math.sin(to);
+      }
+      vf = u1;
+      vr = 0;
+      v.y = Math.max(-W.terminal, w1);
+      // (into the water: braked as the jetpack's)
+      if (wet && v.y < 0) v.y = follow(v.y, (float - p.y) * 4, 8, dt);
+    }
+    set(v, vf * s - vr * c, v.y, vf * c + vr * s);
+    const met = this.stride(world, dt, standing && !wet, W.step);
+    if (met === 'loading') return met;
     this.grounded = met.includes(2) || wet;
     if (met.includes(2)) v.y = Math.max(0, v.y);
-    // drawn: the flame follows the thrust it works at (full climbing, less holding, least letting down); the wearer
-    // leans into the stick in the air
-    const work = !lit || standing ? 0 : input.lift > 0 ? 0.4 + 0.6 * input.lift : input.lift < 0 ? 0.3 : 0.55;
-    this.throttle = follow(this.throttle, work, 8, dt);
-    this.pitch = follow(this.pitch, standing ? 0 : -0.25 * input.drive, 4, dt);
-    this.bank = follow(this.bank, standing ? 0 : 0.2 * input.side + 0.15 * input.turn, 4, dt);
+    // drawn: in the air the wearer lies on the wings (a quarter turn nose down, give or take the way flown), the wings
+    // spread (throttle), banked into the turn; on the feet upright, the wings folded
+    const flying = !this.grounded, way = Math.atan2(v.y, Math.max(1, Math.hypot(v.x, v.z)));
+    this.throttle = follow(this.throttle, flying ? 1 : 0, 6, dt);
+    this.pitch = follow(this.pitch, flying ? -Math.PI / 2 + Math.max(-0.6, Math.min(0.6, way + 0.25)) : 0, 6, dt);
+    this.bank = follow(this.bank, flying ? 0.6 * input.turn : 0, 4, dt);
     return met.some((a) => Math.abs(a) !== 2) ? 'blocked' : 'moving';
   }
 }

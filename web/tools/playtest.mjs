@@ -7,7 +7,7 @@
 //   node tools/playtest.mjs <player> <action> [args]                                 one move, its answer on stdout
 //   node tools/playtest.mjs stop
 // Actions: look | key <Code[+Code]> [ms] | press <Code> | type <text> | click [x y] [right] | fire [ms] | mouse <dx> [dy]
-//   | wheel <dy> | button <text> | goto <label | x,z> | wait <ms> | eval <js> | log
+//   | wheel <dy> | button <text> | goto <label | x,z[,y]> | wait <ms> | eval <js> | log
 //   | blast <x,z> <y> <r> (a sphere of air, centre at that height, with --edits) | join <cam> (the page joins again,
 //   at ?cam=: a player who comes later, or one who looks on from afar)
 // Key codes are KeyboardEvent.code (KeyW, Space, ShiftLeft, Escape, KeyX ...). Positions are the viewer's map cells.
@@ -75,8 +75,9 @@ for (let i = 0; !(await fetch(`http://127.0.0.1:${vitePort}/`).then((r) => r.ok,
 const meta = JSON.parse(fs.readFileSync(path.join(dataDir, 'meta.json'), 'utf8')), [ox, oz] = meta.origin ?? [0, 0];
 const dom = meta.labels.find((l) => l.kind === 'cathedral') ?? meta.labels[0];
 const place = (arg) => {
-  const m = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(arg);
-  if (m) return { x: +m[1], z: +m[2], y: null, name: arg };
+  // (with a height: set down from just over it, onto a roof or a tower's top)
+  const m = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:,(-?\d+(?:\.\d+)?))?$/.exec(arg);
+  if (m) return { x: +m[1], z: +m[2], y: m[3] === undefined ? null : +m[3], exact: m[3] !== undefined, name: arg };
   const l = meta.labels.find((l) => [l.name, l.en, l.alt].some((n) => n?.toLowerCase().includes(arg.toLowerCase())));
   return l && { x: l.x, z: l.y, y: l.z, name: l.name };
 };
@@ -111,7 +112,8 @@ async function goto(p, arg) {
   await p.page.evaluate((to) => {
     const T = window.__three;
     // (from above: the walk comes down on whatever is under it)
-    void T.nav.setWalk({ at: T.camera.position.clone().set(to.x, (to.y ?? T.camera.position.y) + 3, to.z) });
+    // (exact: there, not the open street nearest)
+    void T.nav.setWalk({ at: T.camera.position.clone().set(to.x, (to.y ?? T.camera.position.y) + (to.exact ? 0.5 : 3), to.z), exact: to.exact });
   }, to);
   await p.page.waitForFunction(() => window.__three.nav.onFoot, null, { timeout: 20000 }).catch(() => {});
   return `on foot at ${to.name}`;

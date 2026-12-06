@@ -27,7 +27,7 @@ export interface CraftLook<K extends CraftType = CraftType> {
 }
 
 /** the icon of the health bar of the vehicle the player is in */
-type CraftIcon = 'boat' | 'plane' | 'helicopter' | 'gun' | 'pack';
+type CraftIcon = 'boat' | 'plane' | 'helicopter' | 'gun' | 'pack' | 'wing';
 /** a shell's help: its keys ('key what · key what'), what the thumbs do */
 export type CraftHelp = readonly [keys: string, touch: string];
 /** a plane's chase camera: back and up from it, how far ahead it looks (m), how fast it follows its path and its roll

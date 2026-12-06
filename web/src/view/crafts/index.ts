@@ -16,12 +16,13 @@ import { show as helicopter } from './helicopter/helicopter-look';
 import { show as hovercraft } from './hovercraft/hovercraft-look';
 import { show as jet } from './jet/jet-look';
 import { show as jetpack } from './jetpack/jetpack-look';
+import { show as wingsuit } from './wingsuit/wingsuit-look';
 import { show as jetski } from './jetski/jetski-look';
 import { show as paraglider } from './paraglider/paraglider-look';
 import { wrecked } from './wreck';
 
 const SHOWS: { readonly [K in CraftType]: CraftShow<K> } = {
-  boat, jetski, fireBoat, hovercraft, helicopter, fireHelicopter, paraglider, jetpack, drone, floatplane, gyroplane, jet, fighter, bomberPlane, gunship, airship, aaGun,
+  boat, jetski, fireBoat, hovercraft, helicopter, fireHelicopter, paraglider, jetpack, wingsuit, drone, floatplane, gyroplane, jet, fighter, bomberPlane, gunship, airship, aaGun,
 };
 
 /** every craft type with a look */

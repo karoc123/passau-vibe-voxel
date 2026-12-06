@@ -6,8 +6,8 @@ import type { VoxelCollision } from './voxel-collision';
 // (the helicopter's measures below are its model's before its CRAFT_SCALE, and scaled by it; the military
 // helicopter's are in metres)
 const S = CRAFT_SCALE;
-export const CRAFT_RADIUS = { hovercraft: 0.8, helicopter: 0.59 * S.helicopter, fireHelicopter: 0.59 * S.helicopter, gunship: 0.75, airship: 0.64, paraglider: 0.45, jetpack: 0.24 };
-export const SPAWN_HEIGHT = { hovercraft: HOVER_HEIGHT, helicopter: 1.1 * S.helicopter, fireHelicopter: 1.1 * S.helicopter, gunship: 1.32, airship: -AIRSHIP_SIZE.gondolaBottom + 0.02, paraglider: GLIDER_HEIGHT, jetpack: JET_HEIGHT };
+export const CRAFT_RADIUS = { hovercraft: 0.8, helicopter: 0.59 * S.helicopter, fireHelicopter: 0.59 * S.helicopter, gunship: 0.75, airship: 0.64, paraglider: 0.45, jetpack: 0.24, wingsuit: 0.24 };
+export const SPAWN_HEIGHT = { hovercraft: HOVER_HEIGHT, helicopter: 1.1 * S.helicopter, fireHelicopter: 1.1 * S.helicopter, gunship: 1.32, airship: -AIRSHIP_SIZE.gondolaBottom + 0.02, paraglider: GLIDER_HEIGHT, jetpack: JET_HEIGHT, wingsuit: JET_HEIGHT };
 
 // Cubes (CRAFT_RADIUS half-size) over each model, rotated with the heading. The hovercraft's skirt: rows close enough
 // that no metre of wall slips between two cubes, and a middle column for what it is lowered onto; its cabin and its
@@ -48,6 +48,9 @@ const PROBES: Record<CraftKind, readonly Probe[]> = {
   // its wearer from the soles to the top of the head (a figure's, sim/figure.ts: through a door, under a 1.5 m lintel)
   // and the pack on the back (the soles' probe 2 cm up: put down at JET_HEIGHT it stands clear of the floor, not in it)
   jetpack: [[0, 0.26 - JET_HEIGHT, 0], [0, 0, 0], [0, 0.42, 0], [0, 0.1, -0.2, 0.18]],
+  // its wearer as the jetpack's, upright whether it lies on its wings or not: in the air the head and the feet reach
+  // out ahead and behind into a wall a moment before it is met, never short of a gap a figure walks through
+  wingsuit: [[0, 0.26 - JET_HEIGHT, 0], [0, 0, 0], [0, 0.42, 0]],
 };
 
 /** how far each kind's probes reach from its origin across the ground, whichever way it is turned (a helicopter's: its

@@ -743,7 +743,7 @@ for (const [id, vt, X, type = vt, Z = 200] of cabins.filter((vt) => CABIN_AT[vt]
 {
   const keys = (id) => {
     let outs = 0;
-    const b = new Boarding({ sim: null, onFoot: false, craft: { id }, craftView: true, mode: 'craft', getOut: () => ++outs > 0 }, () => [], () => {}, () => null);
+    const b = new Boarding({ sim: null, onFoot: false, craft: { id }, seatCraft: () => null, craftView: true, mode: 'craft', getOut: () => ++outs > 0 }, () => [], () => {}, () => null);
     return { label: b.label(true), e: b.press('KeyE'), outs };
   };
   const shown = ['helicopter', 'hovercraft', 'fpv', 'drive'].map((id) => ({ id, ...keys(id) }));

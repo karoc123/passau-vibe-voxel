@@ -12,7 +12,7 @@
 // usage (in web/): node tools/fall.mjs; prints PASS lines, or FAIL and exit 1
 import * as THREE from 'three';
 import { imp, sessionLink, synthData } from './lib.mjs';
-console.log('PLAN 36');
+console.log('PLAN 38');
 
 const { nodeHost } = await imp('src/host/node.ts');
 const { STEP } = await imp('src/sim/road-net.ts');

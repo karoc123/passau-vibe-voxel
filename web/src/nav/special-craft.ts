@@ -4,7 +4,7 @@ import { clamp } from '../core/num';
 import { el } from '../util';
 import type { Mount } from '../sim/seat-spec';
 import { ChaseRig, clearShare, followAngle } from './chase-rig';
-import { CraftLink, lookTouch, type CraftContext, type CraftSpot, type PlayerCraft } from './craft';
+import { aloft, CraftLink, lookTouch, type CraftContext, type CraftSpot, type PlayerCraft } from './craft';
 import type { CraftView } from '../client/sim-client';
 import { canopyFits, craftWorld, SPAWN_HEIGHT } from '../sim/craft/craft-collision';
 import { GLIDER_HEIGHT, hoverAircraft, liftControl, type CraftKind } from '../sim/craft/craft-motion';
@@ -29,6 +29,8 @@ import { HOOK, hookAim, holdAt, type HookHold } from '../sim/hook';
 
 const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyZ', 'KeyV', 'KeyG']);
 const DOWN = 10;
+// ms the touch Jump holds Space down for (one step on the feet is enough for the jump)
+const JUMP_MS = 150;
 class SpecialCraft implements PlayerCraft {
   readonly view = 'own';
   readonly boards: readonly CraftKind[];
@@ -52,6 +54,10 @@ class SpecialCraft implements PlayerCraft {
   private phase: 'off' | 'finding' | 'on' | 'landing' = 'off';
   private start: (CraftSpot & { deadline: number }) | null = null;
   private camYaw = 0;
+  // until when (performance.now) the touch Jump holds the lift up, and in how many more inputs sent at the least (a
+  // slow frame let a moment's press fall between two)
+  private jumpUntil = 0;
+  private jumpSends = 0;
   /** the point the grappling hook holds (the paraglider's), sent with the input while the wing is reeled there */
   protected hook: { x: number; y: number; z: number } | null = null;
   /** the vehicle that point is on and where (null: the voxels): the point follows it */
@@ -122,6 +128,8 @@ class SpecialCraft implements PlayerCraft {
   }
 
   leave() {
+    // (a suit worn out of the air is stowed as the paraglider opens: Nav.getOut)
+    const stow = this.id === 'paraglider' || (craftOf(this.id).worn === 'suit' && !!this.craft && aloft(this.craft));
     this.phase = 'off';
     this.hook = null;
     this.ctx.nav.hookLine.show(null);
@@ -131,7 +139,7 @@ class SpecialCraft implements PlayerCraft {
     this.touch.setActive(false);
     this.keys.clear();
     this.rig.end();
-    this.link.close(this.id === 'paraglider');
+    this.link.close(stow);
   }
 
   // into one left in the world, or from a seat of its own (from: that seat's shell)
@@ -152,6 +160,9 @@ class SpecialCraft implements PlayerCraft {
     this.panel.say('Falling: X opens the paraglider again.', 3000);
     return true;
   }
+
+  /** the touch Jump: Space for a moment (a suit's jump off its feet; nothing else here jumps) */
+  jump() { if (this.on) { this.jumpUntil = performance.now() + JUMP_MS; this.jumpSends = 2; } }
 
   private get craft() { return this.phase === 'on' || this.phase === 'landing' ? this.link.craft : null; }
 
@@ -195,7 +206,7 @@ class SpecialCraft implements PlayerCraft {
         if (x < 5 || z < 5 || x >= collision.width - 5 || z >= collision.depth - 5) continue;
         const surface = world.surface(x, z);
         if (!surface) { waiting = true; continue; }
-        if (liftControl(this.id) && surface.water) continue;
+        if ((liftControl(this.id) || craftOf(this.id).worn) && surface.water) continue;
         const y = surface.height + SPAWN_HEIGHT[this.id];
         const clear = world.sweep({ x, y, z }, { x: 0, y: 1, z: 0 }, s.h, s.h);
         if (clear === 'loading') { waiting = true; continue; }
@@ -237,7 +248,8 @@ class SpecialCraft implements PlayerCraft {
   }
 
   private input(): CraftInput {
-    const { keys, touch } = this, pad = gamepad();
+    const { keys, touch } = this, pad = gamepad(), jumping = performance.now() < this.jumpUntil || this.jumpSends > 0;
+    this.jumpSends = Math.max(0, this.jumpSends - 1);
     const left = touch.axes('left'), right = touch.axes('right');
     const line = this.id === 'paraglider' && this.ctx.nav.hookLine.sample(this.model.group.position, this.hook, this.hold);
     return {
@@ -245,7 +257,7 @@ class SpecialCraft implements PlayerCraft {
         (left?.y ?? 0), -1, 1),
       turn: clamp(keys.any('KeyD', 'ArrowRight') - keys.any('KeyA', 'ArrowLeft') + padAxis(pad?.axes[0]) +
         (left?.x ?? 0), -1, 1),
-      lift: clamp(keys.any('Space') - keys.any('ShiftLeft', 'ShiftRight') + (pad?.buttons[7]?.value ?? 0) -
+      lift: clamp(keys.any('Space') + (jumping ? 1 : 0) - keys.any('ShiftLeft', 'ShiftRight') + (pad?.buttons[7]?.value ?? 0) -
         (pad?.buttons[6]?.value ?? 0) - padAxis(pad?.axes[3]) + (right?.y ?? 0), -1, 1),
       side: clamp(keys.any('KeyV') - keys.any('KeyZ') + padAxis(pad?.axes[2]) +
         (right?.x ?? 0), -1, 1),
@@ -299,7 +311,8 @@ class SpecialCraft implements PlayerCraft {
       this.phase === 'landing' ? 'Landing…' : on && !inFocus() ? PAUSED :
       on && result === 'loading' ? 'Loading collision tiles…' :
       on && result === 'blocked' ? 'Obstacle ahead' :
-      on && hoverAircraft(this.id) && core?.motion.grounded ? (this.id === 'airship' ? 'On the ground: Space to take off' : 'On the skids: Space to take off') : this.panel.saying);
+      on && hoverAircraft(this.id) && core?.motion.grounded ? (this.id === 'airship' ? 'On the ground: Space to take off' : 'On the skids: Space to take off') :
+      on && craftOf(this.id).worn === 'suit' && core?.motion.grounded && !this.panel.saying ? 'On your feet: jump off an edge to fly' : this.panel.saying);
     if (!on || !core) return;
     const { p, speed, velocity, heading } = core.motion, b = (core as { bucket?: Bucket | null }).bucket;
     const height = this.id === 'hovercraft' ? null : this.link.col?.surface(p.x, p.z)?.top;
