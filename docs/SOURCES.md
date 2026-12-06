@@ -52,6 +52,8 @@ Wikimedia Commons photographs, each module naming the titles it used (none of th
   (CC BY 4.0), Mattana (CC BY-SA 3.0), Thomas Ledl (CC BY-SA 4.0).
 - St. Paul (`scripts/stpaul.py`): High Contrast (CC BY 3.0 de), Andreas Praefcke (CC BY 3.0), Rosa-Maria Rinkl
   (CC BY-SA 4.0), Aconcagua (CC BY-SA 3.0), Flocci Nivis (CC BY 4.0).
+- St. Michael (`scripts/michael.py`): Liberaler Humanist (CC BY-SA 3.0), Flocci Nivis (CC BY 4.0), Dguendel
+  (CC BY 3.0), Aconcagua (CC BY-SA 3.0), Cmcmcm1 (CC BY-SA 4.0), Rosa-Maria Rinkl (CC BY-SA 4.0).
 - Veste Oberhaus and Niederhaus (`scripts/veste.py`): Carsten Steger (CC BY-SA 4.0), Dguendel (CC BY 3.0), Flocci
   Nivis (CC BY 4.0), Gras-Ober (CC BY-SA 3.0), H.Helmlechner (CC BY-SA 4.0), High Contrast (CC BY 3.0 de), Jojoo64
   (CC BY-SA 4.0), Radler59 (CC BY-SA 4.0), Rolf Kranz (CC BY-SA 4.0), Rosa-Maria Rinkl (CC BY-SA 4.0), Willi

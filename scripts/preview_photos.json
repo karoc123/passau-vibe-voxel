@@ -12,6 +12,17 @@
       {"file": "20230212 St. Paul Passau 01.jpg", "view": "e"}
     ]
   },
+  "michael": {
+    "views": {"top": {"az": 15, "el": 28}, "ped": [255, 200]},
+    "photos": [
+      {"file": "Kirche St. Michael samt Inn, Passau, 07.07.2018.jpg", "view": "s"},
+      {"file": "20230213 St. Michael Passau 01.jpg", "view": "s"},
+      {"file": "Passau, Veste Oberhaus, Blick zur Kirche St. Michael.jpg", "view": "top"},
+      {"file": "St. Michael Veste Oberhaus.jpg", "view": "top"},
+      {"file": "Passau, St. Michael (1).jpg", "view": "ped"},
+      {"file": "Glockenturm, St. Michael.jpg", "view": "ped2"}
+    ]
+  },
   "dom": {
     "views": {"top": {"az": 42, "el": 22}, "ped": [265]},
     "photos": [
