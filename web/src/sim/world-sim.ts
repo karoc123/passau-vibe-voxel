@@ -411,7 +411,8 @@ export class WorldSim {
     const T = this.traffic, at = { x: 0, y: 0, z: 0, h: 0, pitch: 0 }, ahead = { x: 0, y: 0, z: 0 };
     T.inTheWay = (p, before) => this.inTheWay(p, before);
     T.walls = () => this.craftWalls();
-    const car = (id: number) => T.cars.find((c) => c.id === id) ?? T.detachedCars.find((c) => c.id === id);
+    // (a leg of the roster too: one followed or looked up far off)
+    const car = (id: number) => T.cars.find((c) => c.id === id) ?? T.legs.find((c) => c.id === id) ?? T.detachedCars.find((c) => c.id === id);
     const person = (id: number) => T.people.find((p) => p.id === id) ?? T.riders.find((p) => p.id === id);
     this.entities = new Entities({
       // (a car out of the traffic, parked, wrecked or driven, where it is; else on its path)
@@ -1367,7 +1368,7 @@ export class WorldSim {
     if (c?.signal) c.signal = false;
   }
 
-  private carById(id: number) { return this.traffic.cars.find((c) => c.id === id) ?? this.traffic.detachedCars.find((c) => c.id === id); }
+  private carById(id: number) { const T = this.traffic; return T.cars.find((c) => c.id === id) ?? T.legs.find((c) => c.id === id) ?? T.detachedCars.find((c) => c.id === id); }
 
   // entity's footprint as a shot meets it, or null: not in the world
   private boxOf(entity: EntityRef): Body | null {

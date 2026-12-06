@@ -4,7 +4,7 @@ import { NEAR_CARS } from './near-cars';
 import { fovOf, nearMetres } from './near-far';
 import { farFrom, pt } from '../sim/path';
 import { lerp, wrapAngle } from '../util';
-import { ACTIVE_CELL, activeKey, PED_POP_R, STEP, type CarPose } from '../sim/road-net';
+import { ACTIVE_CELL, ACTIVE_R, activeKey, PED_POP_R, STEP, type CarPose } from '../sim/road-net';
 import type { SimClient } from '../client/sim-client';
 import { Trains } from './trains';
 import { Boats, type Eye } from './boats';
@@ -33,14 +33,14 @@ import { AVATAR_SHAPE, carShape, COACH_SHAPE, craftSolids, solidAt, vesselShape,
 // thrown or dropped, no physics), picking an agent on screen. It only draws: nothing here feeds back into the sim,
 // and nothing is written into the sim's objects: where an agent is drawn is kept here, by id (Drawn).
 
-// the road traffic drawn as flow out to FAR_R beyond the agents' circle (further out a car is a pixel), and the traffic
-// signals as far (further out a pole is a fraction of a pixel wide), placed again once it is HEADS_MOVE m from where
-// they were placed
+// the traffic signals drawn out to FAR_R (further out a pole is a fraction of a pixel wide; the host sends cars as far,
+// sim/server/interest.ts), placed again once it is HEADS_MOVE m from where they were placed
 const FAR_R = 1500;
 const HEADS_MOVE = 120;
-// a far road's cars left out where the camera cannot see them, the view widened by VIEW_SLACK of the distance (~9°:
-// the camera is last frame's and turns on before this one is drawn; a car's shadow reaching in at a low sun): on a
-// phone the far traffic was most of the street life's time, and most of it behind or beside the view
+// the cars of a road beyond the agents' circle (ACTIVE_R) left out where the camera cannot see them, the view widened
+// by VIEW_SLACK of the distance (~9°: the camera is last frame's and turns on before this one is drawn; a car's shadow
+// reaching in at a low sun): on a phone the far traffic was most of the street life's time, and most of it behind or
+// beside the view
 const VIEW_SLACK = 0.15;
 // people knocked down by a driven car (WorldSim's events: struck) are thrown: off at THROW of the car's speed along it and
 // LIFT of it upwards, their middle (MID m up the body) on a ballistic arc, turning over backwards to lie flat (their
@@ -201,6 +201,19 @@ export class StreetLife {
   };
   private readonly viewPt = new THREE.Vector3();
 
+  // whether road i's cars may be seen this frame: it reaches into the agents' circle round the viewer, or into the view
+  private roadSeen(i: number) {
+    let v = this.seenRoads.get(i);
+    if (v === undefined) {
+      const e = this.traffic.roads[i], m = e.p[e.p.length >> 1];
+      // (the middle point need not be halfway along: every point is within L of it)
+      v = Math.hypot(m[0] - this.viewer.x, m[1] - this.viewer.z) - e.L <= ACTIVE_R || this.inView(m[0], m[2], m[1], e.L);
+      this.seenRoads.set(i, v);
+    }
+    return v;
+  }
+  private readonly seenRoads = new Map<number, boolean>();
+
   private far(x: number, y: number, z: number, r: number) { return farFrom(this.viewer, x, y, z, r); }
 
   private col(hex: string) {
@@ -333,7 +346,9 @@ export class StreetLife {
       V.body.setColorAt(i, this.col(c.col));
       V.tail.setColorAt(i, tail.copy(c.brake ? tailOn : tailOff).multiplyScalar(c.brake ? 1 : 0.4 + 1.2 * night));
     };
+    this.seenRoads.clear();
     for (const c of T.cars) {
+      if (this.viewOn && !this.roadSeen(c.e)) continue;
       // (where the mirror reckons it now)
       const s = c.s, off = c.off;
       T.carPose(c, s, off, pose);
@@ -356,16 +371,6 @@ export class StreetLife {
       draw(c, d);
       if (c.col === WRECK_COL) wreckSmoke.at(`car:${c.id}`, d.x, d.y + 1, d.z, 0.8);
     }
-    T.farCars(this.viewer.x, this.viewer.z, FAR_R, (p, f, len) => {
-      const t = vehicleOf(f), at = slot(t.id, false, p.x, p.y, p.z);
-      if (!at) return;
-      const [V, i] = at;
-      m.compose(pos.set(p.x, p.y, p.z), q.setFromEuler(eu.set(-p.pitch, p.h, 0)), sc.set(1, 1, len / t.len));
-      armed(t.id, V, -1, p.x, p.y, p.z, len / t.len);
-      V.body.setMatrixAt(i, m);
-      V.body.setColorAt(i, this.col(f.col));
-      V.tail.setColorAt(i, tail.copy(tailOff).multiplyScalar(0.4 + 1.2 * night));
-    }, this.viewOn ? this.inView : undefined);
     // (the stands' cars the host has not stocked: drawn as it parks them)
     this.stands?.cars((p, vt, col) => {
       const at = slot(vt, false, p.x, p.y, p.z);

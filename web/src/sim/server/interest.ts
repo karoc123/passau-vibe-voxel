@@ -7,7 +7,6 @@ import { at } from '../path';
 import type { SimEvent } from '../contract/events';
 import type { EntityKind, EntityRef, PlayerId } from '../contract/ids';
 import type { WorldSim } from '../world-sim';
-import { byCraft } from '../crafts';
 
 /** how far (m) past the radius a thing already sent is still sent */
 const HOLD = 50;
@@ -15,37 +14,34 @@ const HOLD = 50;
  * its ends or its middle is in a circle, so its agents reach a little out */
 const SEND_MARGIN = 150;
 
-/** the radius (m) each kind is sent in: cars (air: while the player pilots an aircraft), people, the rest (bodies go
- * with their cars) */
-export interface Radii { car: number; air: number; person: number; other: number }
-// Cars and people are most of the bytes, so they get the least radius the page cannot tell from the sim's own: the
-// street life spawns and drops them no nearer than CAR_POP_R (300 m) and PED_POP_R (150 m) from the viewer anyway
-// (sim/road-net.ts), so one coming into sight at 400 m, 200 m is no new pop. Past the street life's circle (ACTIVE_R,
-// 350 m) the page draws the far traffic itself (sim/flow.ts); a long way's agents reach a little past it, so cars
-// are sent a little further. The rest (crafts, avatars, bodies, events) is seen from further off than any agent.
-const CAR_R = 400, AIR_CAR_R = 1000, PERSON_R = 200, OTHER_R = 1050;
-const AIRCRAFT = byCraft((c) => c.air);
+/** the radius (m) each kind is sent in: cars, people, the rest (bodies go with their cars) */
+export interface Radii { car: number; person: number; other: number }
+// Every car of the city is the host's (sim/traffic.ts, the roster) and the page draws only those it is sent, so cars
+// go out as far as a car is drawn (view/life.ts FAR_R), each only as exact as a pixel there (agent-wire.ts carSlack).
+// People are spawned and dropped no nearer than PED_POP_R (150 m) from the viewer (sim/road-net.ts), so one coming
+// into sight at 200 m is no new pop. The rest (crafts, avatars, bodies, events) is seen from further off than people.
+const CAR_R = 1500, PERSON_R = 200, OTHER_R = 1050;
 
 /** the radii of a host whose street life reaches activeR m; one number (a tool's, ?interest=): that for everything */
 export function radii(activeR: number, one?: number): Radii {
-  if (one) return { car: one, air: one, person: one, other: one };
-  return { car: CAR_R, air: Math.max(CAR_R, Math.min(AIR_CAR_R, activeR + SEND_MARGIN)), person: PERSON_R, other: Math.max(OTHER_R, activeR + SEND_MARGIN) };
+  if (one) return { car: one, person: one, other: one };
+  return { car: CAR_R, person: PERSON_R, other: Math.max(OTHER_R, activeR + SEND_MARGIN) };
 }
 
 interface Places { tick: number; n: number; cars: Float64Array; people: Float64Array }
-// the agents' places (x, z by index: the cars, then the detached; the people, then the riders) at a tick, shared by
-// the sessions of one sim
+// the agents' places (x, z by index: the cars, then the legs, then the detached; the people, then the riders) at a
+// tick, shared by the sessions of one sim
 const placed = new WeakMap<WorldSim, Places>();
 
 function places(sim: WorldSim): Places {
-  const T = sim.traffic, n = T.cars.length + T.detachedCars.length + T.people.length + T.riders.length;
+  const T = sim.traffic, n = T.cars.length + T.legs.length + T.detachedCars.length + T.people.length + T.riders.length;
   let P = placed.get(sim);
   if (P && P.tick === sim.tick && P.n === n) return P;
-  const cars = new Float64Array(2 * (T.cars.length + T.detachedCars.length));
+  const cars = new Float64Array(2 * (T.cars.length + T.legs.length + T.detachedCars.length));
   const people = new Float64Array(2 * (T.people.length + T.riders.length));
   const pt = { x: 0, y: 0, z: 0 }, { roads, peds } = T.net;
   let i = 0;
-  for (const c of T.cars) { at(roads[c.e], c.s, 0, pt); cars[i++] = pt.x; cars[i++] = pt.y; }
+  for (const list of [T.cars, T.legs]) for (const c of list) { at(roads[c.e], c.s, 0, pt); cars[i++] = pt.x; cars[i++] = pt.y; }
   for (const c of T.detachedCars) { const p = c.detachedPose; cars[i++] = p?.x ?? NaN; cars[i++] = p?.z ?? NaN; }
   i = 0;
   for (const list of [T.people, T.riders]) for (const p of list) { at(peds[p.e], p.s, 0, pt); people[i++] = pt.x; people[i++] = pt.y; }
@@ -65,8 +61,8 @@ export class Sight {
   private was = ids();
   private now = ids();
   private where: Places | null = null;
-  // the cars' radius now (the player's seat: in an aircraft or not)
-  private carR = 0;
+  /** how far (m) the last thing seen is from the nearest place of the player (0: their own) */
+  d = 0;
 
   constructor(readonly r: Radii) {}
 
@@ -75,8 +71,6 @@ export class Sight {
     const P = sim.players.get(player), xs = this.xs, zs = this.zs;
     xs.length = zs.length = 0;
     this.own = P?.seat?.entity ?? null;
-    const craft = this.own?.kind === 'craft' ? sim.crafts.get(this.own.id) : null;
-    this.carR = craft && AIRCRAFT[craft.type] ? this.r.air : this.r.car;
     if (P?.view) {
       xs.push(P.view.focus.x); zs.push(P.view.focus.z);
       if (P.view.viewer) { xs.push(P.view.viewer.x); zs.push(P.view.viewer.z); }
@@ -99,15 +93,24 @@ export class Sight {
     return false;
   }
 
+  // how far (x, z) is from the nearest place of the player
+  private far(x: number, z: number) {
+    const xs = this.xs, zs = this.zs;
+    let d2 = Infinity;
+    for (let i = 0; i < xs.length; i++) d2 = Math.min(d2, (x - xs[i]) ** 2 + (z - zs[i]) ** 2);
+    return Math.sqrt(d2);
+  }
+
   /** whether the thing of kind and id at (x, z) is sent (and noted as sent) */
   sees(kind: EntityKind, id: number, x: number, z: number) {
     const own = this.own?.kind === kind && this.own.id === id;
-    const r = kind === 'car' ? this.carR : kind === 'person' ? this.r.person : this.r.other;
-    if (!own && !this.near(x, z, this.was[kind].has(id) ? r + HOLD : r)) return false;
+    const r = kind === 'car' ? this.r.car : kind === 'person' ? this.r.person : this.r.other;
+    this.d = own ? 0 : this.far(x, z);
+    if (!own && !(this.d <= (this.was[kind].has(id) ? r + HOLD : r))) return false;
     this.now[kind].add(id);
     return true;
   }
-  /** sees for the i-th car of the traffic's cars then detached cars, person of its people then riders */
+  /** sees for the i-th car of the traffic's cars, legs, then detached cars, person of its people then riders */
   car(id: number, i: number) { const C = this.where!.cars; return this.sees('car', id, C[2 * i], C[2 * i + 1]); }
   person(id: number, i: number) { const C = this.where!.people; return this.sees('person', id, C[2 * i], C[2 * i + 1]); }
 

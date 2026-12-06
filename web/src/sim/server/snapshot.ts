@@ -12,7 +12,7 @@
 // No three.js, no DOM (tools/core-deps.mjs).
 import type { Car } from '../types';
 import type { BodyWire, CarState, CarWire, PersonWire } from '../contract/agents';
-import { AgentWire, npcSample, round, wireBody, wireCarBody, wireCore, wirePose } from '../agent-wire';
+import { AgentWire, carSlack, npcSample, round, wireBody, wireCarBody, wireCore, wirePose } from '../agent-wire';
 import type { CommandResult } from '../contract/commands';
 import type { PlayerId } from '../contract/ids';
 import type { Ack, AvatarWire, CraftState, DetachedWire, MountAim, NpcWire, Passenger, SeenHook, Snapshot } from '../contract/snapshot';
@@ -75,7 +75,11 @@ export function takeSnapshot(sim: WorldSim, player: PlayerId, since: number, res
   const cars: CarWire[] = [], detached: DetachedWire[] = [], people: PersonWire[] = [], riders: PersonWire[] = [];
   let i = 0;
   const tick = sim.tick;
-  for (const c of T.cars) if (!S || S.car(c.id, i++)) { const w = wire.car(c, tick); if (w) cars.push(w); }
+  // (the agents and the legs alike: the page cannot tell which the host steers a car by)
+  for (const list of [T.cars, T.legs]) for (const c of list) if (!S || S.car(c.id, i++)) {
+    const w = wire.car(c, tick, S ? carSlack(S.d) : 1);
+    if (w) cars.push(w);
+  }
   for (const c of T.detachedCars) if (!S || S.car(c.id, i++)) {
     const d = B?.drawState?.(c), p = d?.p1, q = d?.p0, moving = !!p && !!q && !d.fade && (p.x !== q.x || p.y !== q.y || p.z !== q.z);
     const w = wire.detachedCar(carState(c), tick, moving);

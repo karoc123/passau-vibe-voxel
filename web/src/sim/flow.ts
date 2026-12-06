@@ -1,7 +1,6 @@
-// Road traffic far off as flow: on every road cars at hashed places in its lanes, all moving on at the road's pace, a
-// pure function of the roads, the hour and the world clock. The page draws them beyond the agents' circle; the host
-// puts each car it spawns where a flow car is (its lane, place, look), so a road coming into a circle gets its agents
-// where the page drew its flow.
+// How many cars the streets hold: on every road cars at hashed places in its lanes, at the road's pace, a pure function
+// of the roads, the hour and the world clock. The traffic's roster (sim/traffic.ts) is filled from it once and keeps
+// its count, born on roads by its weights.
 import { hash } from '../core/num';
 import { trafficType } from './vehicles';
 import type { VehicleId } from './contract/ids';
@@ -25,12 +24,27 @@ export interface FlowCar { lane: number; s: number; vt?: VehicleId; bus: boolean
 export class Flow {
   // each road's flow cars at a density of 1 (busier classes more: the agents are spawned by L lanes c)
   private readonly k: Float64Array;
+  // the weights summed up to each road, for pick
+  private readonly cum: Float64Array;
+  /** all roads' flow cars at a density of 1 */
+  readonly total: number;
 
   constructor(private readonly roads: readonly Road[]) {
     let w = 0, lk = 0;
     for (const e of roads) { w += e.L * e.lanes * e.c; lk += e.L * e.lanes; }
     const mean = w / Math.max(lk, 1e-9);
     this.k = Float64Array.from(roads, (e) => e.L * e.lanes * CARS_PER_LANE_KM / 1000 * e.c / mean);
+    let sum = 0;
+    this.cum = Float64Array.from(this.k, (k) => (sum += k));
+    this.total = sum;
+  }
+
+  /** the road at u (0..1) of all the flow cars: each road as likely as its share of them */
+  pick(u: number) {
+    const C = this.cum, x = u * this.total;
+    let lo = 0, hi = C.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (C[m] > x) hi = m; else lo = m + 1; }
+    return lo;
   }
 
   /** how many flow cars road i has at density d */

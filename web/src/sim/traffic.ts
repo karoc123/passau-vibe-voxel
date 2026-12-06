@@ -4,7 +4,8 @@
 //
 // Live streets on the real OSM networks (scripts/traffic.py): fixed-time signals; cars with the Intelligent Driver
 // Model per lane, turn lanes, OSM turn restrictions and junction "box" locks; people on footpaths, waiting for green
-// at signalled crossings. Density follows the hour. Near player edits some cars are physical bodies (`bodies`:
+// at signalled crossings. Density follows the hour. Every car of the city is here: out of the players' circles as a leg
+// (the roster below), in them as an agent, the same car either way. Near player edits some cars are physical bodies (`bodies`:
 // physics/rapier/life-phys.ts, stepped in the tick); over a gap the edits left cars and people fall, before what
 // blocks the way they stop (`ways`: sim/ways.ts).
 import { clamp, pushTo, rng, type Rng } from '../core/num';
@@ -13,6 +14,7 @@ import type { WaterColumns } from './river';
 import { TrainTraffic } from './train-traffic';
 import { trafficType, VEHICLES } from './vehicles';
 import { BUS_COLOUR, CAR_COLOURS, carsAt, Flow, PACE, type FlowCar } from './flow';
+import { WRECK_COL } from './contract/agents';
 import { at, cellKey, farFrom, landingLane, pt, Turn, turnOf, type Pt, type Viewer } from './path';
 import { ACTIVE_CELL, ACTIVE_R, activeKey, BLEND, carAcc, IDM, SHIFT_MIN, shiftLen, stopShort, CAR_POP_R, laneOffset, PED_POP_R, PH_RIDE, PH_WALK, pedGreen, RoadNet, shiftOff, signalAt, STEP, turnRear, turnTime, type CarPose, type Ground } from './road-net';
 import { craftAhead, WALKER_R, type Solid } from './solids';
@@ -21,6 +23,7 @@ import type { Agent, Car, Controller, PedEdge, Road, TrafficData } from './types
 export { STEP, type CarPose, type Ground } from './road-net';
 import { MAX_BIKES, MAX_CARS, MAX_PEOPLE, type BodyDraw, type Person } from './contract/agents';
 import type { Fallen } from './contract/events';
+import type { VehicleId } from './contract/ids';
 import type { RoadPose } from './contract/pose';
 import { EditBoxes } from './edit-boxes';
 import { BLOCKED as WAY_BLOCKED, GAP, type Ways } from './ways';
@@ -72,6 +75,16 @@ const LC_S = 1.5;
 const TURN_EDGE = [3, 4.5], TURN_R = [6, 5, 4.5, 4, 3.5, 3];
 // how far across from its lane a car turned round clears those queued in it (two half widths and a little)
 const TURN_CLEAR = 2.1;
+// The roster: every car of the city is the traffic's, one author for what every player sees of it far and near. Out of
+// every circle a car is a leg: on at its road's pace (PACE), LEG_GAP m behind the one ahead in its lane, onto the next
+// road chosen as an agent's is, entering spaced behind the last one in on its lane there; in a circle the same car (id,
+// look, place) is an agent. Cars come and go only to keep the hour's count (the flow's: sim/flow.ts): born BIRTH_R m
+// from every viewer where they can (else CAR_POP_R: a small map), gone at a road's end out of sight; one held up
+// GIVE_UP s (a lane on full, rubble ahead) is gone once out of sight too. BIRTHS tries a tick.
+const LEG_GAP = 3, BIRTH_R = 1500, BIRTHS = 6, COUNT_SLACK = 8;
+// a leg over a gap falls without physics (owner): on along its heading at its speed and down at FALL_G m/s^2 onto the
+// first solid under it, where it lies a wreck
+const FALL_G = 9.81;
 const mm = (v: number) => Math.round(v * 1000) / 1000 + 0, cm = (v: number) => Math.round(v * 100) / 100 + 0;
 
 export const DEFAULT_SEED = 1;
@@ -113,7 +126,7 @@ export interface Focus { id: unknown; focus: { x: number; z: number }; viewer?: 
 // filled at once (new, or jumped)
 interface Region {
   x: number; z: number; viewer: Viewer; warm: boolean;
-  roadAct: number[]; roadW: number[]; sources: number[]; laneKm: number;
+  roadAct: number[]; laneKm: number;
   pedAct: number[]; pedW: number[]; pedKm: number; bikeAct: number[]; bikeW: number[]; bikeKm: number;
   cars: number; people: number; riders: number; targetCars: number;
 }
@@ -121,7 +134,8 @@ interface Region {
 export class Traffic {
   // the roads, footways and signals, and where on them the agents are drawn (shared with the client's mirror)
   readonly net: RoadNet;
-  // the far traffic (the page's to draw), where cars are spawned; its density: the hour's, before any overload cut
+  // the hour's cars on every road (the roster's count and its first places); its density: the hour's, before any
+  // overload cut
   private readonly flow: Flow;
   private flowDensity = 1;
   private readonly flowCar: FlowCar = { lane: 0, s: 0, bus: false, col: '' };
@@ -152,6 +166,12 @@ export class Traffic {
    * boxes on their foot */
   walls: () => Iterable<WallBox> = () => [];
   readonly cars: Car[] = [];
+  /** the roster's cars out of every circle (legs: in their roads' lane lists as the agents are, moved by stepLegs) */
+  readonly legs: Car[] = [];
+  // whether the roster has its first fill; how many cars the hour wants city-wide; the legs falling (their speed down)
+  private filled = false;
+  private want = 0;
+  private readonly falling = new Map<Car, number>();
   readonly detachedCars: Car[] = [];
   // those of them whose ground was edited and whose body has not fallen for it yet (a car at rest is a pose, or a fixed
   // body: neither looks under itself, so an edit is the one moment it is asked to; kept here until the road physics is
@@ -264,13 +284,14 @@ export class Traffic {
    * density (what the frame's ticks populate to); a circle new or jumped is filled at once. No views: no one looks
    * (the circles and the viewers kept where they were) */
   frame(hour: number, views: readonly Focus[]): Density {
+    if (!this.filled) this.fill(hour);
     if (views.length) {
       let place = views.length !== this.regions.length;
       const jump = (this.activeR * JUMP_F) ** 2;
       const next = views.map(({ id, focus: f, viewer }, i) => {
         let r = this.regionOf.get(id);
         const d2 = r ? (r.x - f.x) ** 2 + (r.z - f.z) ** 2 : Infinity, v: Viewer = viewer ?? f;
-        r ??= { x: f.x, z: f.z, viewer: v, warm: true, roadAct: [], roadW: [], sources: [], laneKm: 0, pedAct: [], pedW: [],
+        r ??= { x: f.x, z: f.z, viewer: v, warm: true, roadAct: [], laneKm: 0, pedAct: [], pedW: [],
           pedKm: 0, bikeAct: [], bikeW: [], bikeKm: 0, cars: 0, people: 0, riders: 0, targetCars: 0 };
         r.viewer = { x: v.x, z: v.z, y: v.y };
         if (d2 > jump) r.warm = true;
@@ -304,8 +325,8 @@ export class Traffic {
   signal(ctrl: number, axis: number) { return signalAt(this.ctrls[ctrl], this.t, axis); }
 
   // ------------------------------------------------------------------ the areas around the players
-  // Only circles round the foci are simulated: roads leaving them are exits, roads entering them are sources, and
-  // agents left outside are removed. A way in several circles is the first's: what overlaps is counted once.
+  // Only circles round the foci are simulated: a car on a road in one is an agent, out of all a leg (the roster); people
+  // left outside are removed. A way in several circles is the first's: what overlaps is counted once.
   // (the ways looked at are those with an end or the middle in the cells a circle touches, not all of the map's)
   private setActive(regions: Region[]) {
     const R = this.activeR, probes = (e: { p: number[][] }) => [e.p[0], e.p[e.p.length >> 1], e.p[e.p.length - 1]];
@@ -337,9 +358,7 @@ export class Traffic {
     this.roadOn = Array.from(this.roadOwner, (o) => o >= 0);
     this.pedOn = Array.from(this.pedOwner, (o) => o >= 0);
     for (const r of regions) {
-      r.roadW = r.roadAct.map((i) => { const e = this.roads[i]; return e.L * e.lanes * e.c; });
       r.laneKm = r.roadAct.reduce((a, i) => a + this.roads[i].L * this.roads[i].lanes, 0) / 1000;
-      r.sources = r.roadAct.filter((i) => { const e = this.roads[i]; return e.L > 15 && !(this.ins.get(e.a) ?? []).some((j) => this.roadOn[j]); });
       r.pedW = r.pedAct.map((i) => this.peds[i].L * this.peds[i].w);
       r.pedKm = r.pedAct.reduce((a, i) => a + this.peds[i].L, 0) / 1000;
       r.bikeAct = r.pedAct.filter((i) => this.peds[i].bk);
@@ -348,9 +367,15 @@ export class Traffic {
     }
     this.regions = regions;
     this.riders = this.riders.filter((p) => this.pedOn[p.e]);
-    const out = new Set(this.cars.filter((c) => !this.roadOn[c.e] && !this.held.car.has(c.id)));
-    for (const c of out) this.removeCar(c);
+    // (one turning round, out beside something or with a body in play is a leg at its next road)
+    const out = new Set(this.cars.filter((c) => !this.roadOn[c.e] && !this.held.car.has(c.id) && !c.turn && !c.pass && !this.bodies?.owns(c)));
+    for (const c of out) { this.toLeg(c); this.legs.push(c); }
     if (out.size) this.cars.splice(0, this.cars.length, ...this.cars.filter((c) => !out.has(c)));
+    const into = new Set(this.legs.filter((c) => this.roadOn[c.e]));
+    if (into.size) {
+      this.legs.splice(0, this.legs.length, ...this.legs.filter((c) => !into.has(c)));
+      for (const c of into) this.cars.push(c);
+    }
     this.people = this.people.filter((p) => this.pedOn[p.e] || this.held.person.has(p.id));
   }
 
@@ -368,35 +393,154 @@ export class Traffic {
     return this.far(x, y, z, R, r.warm ? this.settled : this.viewers);
   }
 
-  // a car where one of a road's flow cars is now (the same look), so it comes in where the page drew that one: on a
-  // road into the circle (fromSource) or anywhere in it; one with no flow car on it now, anywhere along it
-  private spawnCar(r: Region, fromSource: boolean) {
-    const ei = fromSource && r.sources.length ? this.anyOf(r.sources) : r.roadAct[this.pick(r.roadW)];
-    if (this.ways?.roadBroken(ei)) return false;
-    const e = this.roads[ei], n = this.flow.count(ei, this.flowDensity);
-    let f: FlowCar;
-    if (n > 0) f = this.flow.car(ei, (this.rand() * n) | 0, n, this.t, this.flowCar);
-    else {
-      const bus = e.c >= 2 && this.rand() < 0.06, vt = bus ? undefined : trafficType(this.idSeq);
-      f = { lane: (this.rand() * e.lanes) | 0, s: 10 + this.rand() * Math.max(0, e.L - 20 - BOX_IN - 12), bus, vt, col: bus ? BUS_COLOUR : this.anyOf(CAR_COLOURS) };
-    }
-    const { lane, s, bus, vt } = f;
-    if (s > e.L - BOX_IN - 12 || !this.laneGapOK(e, lane, s, null)) return false;
-    const P = at(e, s, 0, this.tmp);
-    if (!this.mayAppear(r, P.x, P.y, P.z, CAR_POP_R)) return false;
-    const id = this.idSeq++;
+  // ------------------------------------------------------------------ the roster
+  // a car of id on road ei in lane at s, at the road's pace, its look k's (in the road's lane list: whose it is, the
+  // agents' or the legs', is the caller's)
+  private newCar(id: number, ei: number, lane: number, s: number, k: { bus: boolean; vt?: VehicleId; col: string }): Car {
+    const e = this.roads[ei];
     const car: Car = {
-      kind: 'car', id, e: ei, lane, s, v: e.v * PACE, len: bus ? 12 : VEHICLES[vt ?? 'car'].len, bus, prev: -1, prevOff: 0, next: -1,
-      v0f: 0.85 + this.rand() * 0.25, col: f.col,
+      kind: 'car', id, e: ei, lane, s, v: e.v * PACE, len: k.bus ? 12 : VEHICLES[k.vt ?? 'car'].len, bus: k.bus, prev: -1, prevOff: 0, next: -1,
+      v0f: 0.85 + this.rand() * 0.25, col: k.col,
       off: laneOffset(e, lane), brake: 0, wait: 0, ghost: 0, ds: 0, dOff: 0, why: 'free', by: null,
       boxNode: -1, boxFrom: -1, boxTo: -1, boxLane: 0, boxT: 0, boxTurn: 0, block: null,
       geo: { px: 0, py: 0, cx: 0, cy: 0, z: 0, fx: 0, fy: 0 },
     };
-    if (vt && vt !== 'car') car.vt = vt;
+    if (k.vt && k.vt !== 'car') car.vt = k.vt;
     this.setNext(car, this.chooseNext(e));
     e.lists[lane].push(car);
-    this.cars.push(car);
-    return true;
+    return car;
+  }
+
+  // the roster's first fill: the hour's flow cars of every road at the overload's share (none on a way an edit broke),
+  // before any circle is placed (setActive makes those in one agents)
+  private fill(hour: number) {
+    this.filled = true;
+    const d = carsAt(hour) * this.carShare;
+    for (let i = 0; i < this.roads.length; i++) {
+      if (this.ways?.roadBroken(i)) continue;
+      const e = this.roads[i];
+      for (let j = 0, n = this.flow.count(i, d); j < n; j++) {
+        const f = this.flow.car(i, j, n, this.t, this.flowCar);
+        if (f.s < (f.bus ? 12 : VEHICLES[f.vt ?? 'car'].len) || !this.laneGapOK(e, f.lane, f.s, null)) continue;
+        this.legs.push(this.newCar(this.idSeq++, i, f.lane, f.s, f));
+      }
+    }
+  }
+
+  // as many cars as the hour wants: one born a try on a road picked by its flow weight, out of sight (BIRTH_R, the
+  // tick's last try CAR_POP_R), where its lane has room; an agent at once on a road in a circle
+  private keepCount() {
+    this.want = Math.round(this.flow.total * this.flowDensity * this.carShare);
+    let n = this.cars.length + this.legs.length;
+    for (let k = 0; k < BIRTHS && n < this.want; k++) {
+      const ei = this.flow.pick(this.rand()), e = this.roads[ei];
+      if (e.L < 20 || this.ways?.roadBroken(ei)) continue;
+      const lane = (this.rand() * e.lanes) | 0, s = 10 + this.rand() * (e.L - 20), P = at(e, s, 0, this.tmp);
+      if (!this.far(P.x, P.y, P.z, k < BIRTHS - 1 ? BIRTH_R : CAR_POP_R) || !this.laneGapOK(e, lane, s, null)) continue;
+      const id = this.idSeq++, bus = e.c >= 2 && this.rand() < 0.06, vt = bus ? undefined : trafficType(id);
+      const c = this.newCar(id, ei, lane, s, { bus, vt, col: bus ? BUS_COLOUR : this.anyOf(CAR_COLOURS) });
+      (this.roadOn[ei] ? this.cars : this.legs).push(c);
+      n++;
+    }
+  }
+
+  // an agent made a leg where it is (its lane the one it was moving into)
+  private toLeg(c: Car) {
+    this.boxLeave(c);
+    if (c.lcTo !== undefined) {
+      const l = this.roads[c.e].lists;
+      l[c.lane].splice(l[c.lane].indexOf(c), 1);
+      l[c.lcTo].push(c);
+      c.lane = c.lcTo;
+      c.lcTo = undefined;
+    }
+    Object.assign(c, { block: null, by: null, why: 'free', wait: 0, ghost: 0, stand: null, ignore: undefined });
+  }
+
+  // a leg out of its road's lane list
+  private dropLeg(c: Car) {
+    const l = this.roads[c.e].lists[c.lane];
+    l.splice(l.indexOf(c), 1);
+  }
+
+  // The legs on by dt: each at its road's pace, short of the one ahead and of what blocks its lane (sim/ways.ts); past
+  // its road's end onto the next (legOn), an agent there if that road is in a circle
+  private stepLegs(dt: number) {
+    const W = this.ways?.any ? this.ways : null, gone = new Set<Car>(), into = new Set<Car>();
+    for (const c of this.legs) {
+      const e = this.roads[c.e], s0 = c.s, e0 = c.e;
+      let s = s0 + e.v * PACE * dt;
+      for (const o of e.lists[c.lane]) if (o !== c && (o.s > s0 || (o.s === s0 && o.id < c.id))) s = Math.min(s, o.s - o.len - LEG_GAP);
+      if (W) { const k = W.ahead(W.laneLine(c.e, c.lane), s0, s + 1, WAY_BLOCKED); if (!Number.isNaN(k)) s = Math.min(s, k - 0.5); }
+      c.s = Math.max(s, s0);
+      if (c.s > e.L) {
+        const r = this.legOn(c, e, c.s - e.L);
+        if (r === 'gone') { gone.add(c); continue; }
+        if (r === 'on' && this.roadOn[c.e]) into.add(c);
+      }
+      c.ds = c.e === e0 ? c.s - s0 : c.s + e.L - s0;
+      c.v = c.ds / dt;
+      c.wait = c.ds < 0.01 ? c.wait + dt : 0;
+      if (c.wait > GIVE_UP && !this.held.car.has(c.id)) {
+        const P = at(this.roads[c.e], c.s, c.off, this.tmp);
+        if (this.far(P.x, P.y, P.z, CAR_POP_R)) { this.dropLeg(c); gone.add(c); into.delete(c); }
+      }
+    }
+    if (gone.size || into.size) this.legs.splice(0, this.legs.length, ...this.legs.filter((c) => !gone.has(c) && !into.has(c)));
+    for (const c of into) this.cars.push(c);
+  }
+
+  // A leg past the end of road e by over m: onto its next road, spaced behind the last one in on its lane there ('on'),
+  // gone at the end out of sight with no road on or more cars than the hour wants ('gone'), else held at the line
+  private legOn(c: Car, e: Road, over: number): 'on' | 'gone' | 'held' {
+    const P = at(e, e.L, c.off, this.tmp), out = this.far(P.x, P.y, P.z, CAR_POP_R) && !this.held.car.has(c.id);
+    if (out && (c.next < 0 || this.cars.length + this.legs.length > this.want + COUNT_SLACK)) { this.dropLeg(c); return 'gone'; }
+    if (c.next >= 0) {
+      const n = this.roads[c.next], lane = landingLane(turnOf(e, n), c.lane, n.lanes);
+      let s = over;
+      for (const o of n.lists[lane]) s = Math.min(s, o.s - o.len - LEG_GAP);
+      if (s >= 0) {
+        this.dropLeg(c);
+        const h = c.shift, n2 = c.next2 ?? -1;
+        Object.assign(c, { prev2: c.prev, prev2Off: c.prevOff, prev: e.i, prevOff: h ? mm(shiftOff(h, e.L)) : c.off, e: n.i, lane, s,
+          off: laneOffset(n, lane), shift: undefined });
+        n.lists[lane].push(c);
+        this.setNext(c, n2 >= 0 ? n2 : this.chooseNext(n));
+        return 'on';
+      }
+    }
+    c.s = e.L - 0.01;
+    return 'held';
+  }
+
+  // a leg over a gap: out of the roster where it is, falling (stepFalls)
+  private fall(c: Car) {
+    const q = this.carPose(c, c.s, c.off, this.gapPose);
+    this.dropLeg(c);
+    this.legs.splice(this.legs.indexOf(c), 1);
+    Object.assign(c, { detachedPose: { x: q.x, y: q.y, z: q.z, h: q.h, pitch: q.pitch, roll: 0 }, shift: undefined });
+    this.detachedCars.push(c);
+    this.falling.set(c, 0);
+  }
+
+  // the legs falling on by dt: along their heading at their speed, down onto the first solid under them, where they lie
+  // as wrecks (one given a body meanwhile, life-phys.ts, or taken out of the world: its own)
+  private stepFalls(dt: number) {
+    const G = this.ground;
+    for (const [c, vy] of this.falling) {
+      const p = c.detachedPose;
+      if (!p || this.bodies?.owns(c) || !this.detachedCars.includes(c)) { this.falling.delete(c); continue; }
+      // (on only where nothing solid stands higher than a step ahead: else it stops at the hole's far wall)
+      const nx = p.x + Math.sin(p.h) * c.v * dt, nz = p.z + Math.cos(p.h) * c.v * dt;
+      if (G && G.support(nx, nz, p.y + 2) > p.y + 0.5) c.v = 0;
+      else { p.x = nx; p.z = nz; }
+      const v = vy - FALL_G * dt, y = p.y + v * dt, floor = G ? G.support(p.x, p.z, p.y + 0.5) : p.y;
+      if (y > floor) { p.y = y; p.pitch = Math.atan2(v, Math.max(c.v, 1)); this.falling.set(c, v); continue; }
+      Object.assign(p, { y: floor, pitch: 0 });
+      Object.assign(c, { v: 0, brake: 1, col: WRECK_COL });
+      this.falling.delete(c);
+      this.trimParked();
+    }
   }
 
   private spawnPed(r: Region) {
@@ -423,7 +567,7 @@ export class Traffic {
   // ------------------------------------------------------------------ routing
 
   private chooseNext(e: Road) {
-    const all = (this.outs.get(e.b) ?? []).filter((j) => this.roadOn[j]);
+    const all = this.outs.get(e.b) ?? [];
     let outs = all.filter((j) => { const o = this.roads[j]; return turnOf(e, o) !== Turn.Back && !(o.b === e.a && o.w === e.w); });
     for (const r of this.restr.get(`${e.w}:${e.b}`) ?? []) {
       if (r.type.startsWith('only_')) outs = outs.filter((j) => this.roads[j].w === r.to);
@@ -599,8 +743,9 @@ export class Traffic {
     }
     const b = car.block;
     if (b && b.o.detachedPose) { // a car out of the traffic (parked, a wreck, driven): never pushed through
+      // (got past with room to spare: a car with a body follows its line a little off it, and grazed a wreck at 0.15 m)
       const o = b.o.geo, cosd = Math.abs(o.fx * g.fx + o.fy * g.fy), sind = Math.sqrt(Math.max(0, 1 - cosd * cosd));
-      standStop(b.gap, 'spatial', o.cx, o.cy, (b.o.len / 2) * cosd + 0.9 * sind, 0.95 + (b.o.len / 2) * sind + 0.9 * cosd, b.o);
+      standStop(b.gap, 'spatial', o.cx, o.cy, (b.o.len / 2) * cosd + 0.9 * sind, 1.25 + (b.o.len / 2) * sind + 0.9 * cosd, b.o);
     } else if (b && b.o !== ig) { // physical blocker; circular waits are broken after 6 s when the blocker is stuck too
       const align = b.o.geo.fx * car.geo.fx + b.o.geo.fy * car.geo.fy, sameDir = align > 0.7;
       if ((sameDir || !assertive) && !(car.wait > 6 && b.o.wait > 3 && !sameDir)) stop(b.gap, 'spatial', b.o, b.o.v * Math.max(0, align));
@@ -646,8 +791,11 @@ export class Traffic {
     if (this.half) this.breakDeadlocks();
     this.populate(density);
     this.snapshot();
+    this.keepCount();
     if (this.ways?.any) this.overGaps();
     this.stepCars(dt);
+    this.stepLegs(dt);
+    if (this.falling.size) this.stepFalls(dt);
     if (this.panic.size) this.calm();
     this.stepPeople(dt);
     this.stepRiders(dt);
@@ -691,11 +839,13 @@ export class Traffic {
       const q = this.carPose(c, c.s, c.off, this.gapPose);
       if (this.detachCar(c, { x: q.x, y: q.y, z: q.z, h: q.h, pitch: q.pitch, roll: 0 })) this.loose.add(c);
     }
+    for (const c of [...this.legs]) if (W.roadBroken(c.e) && W.at(W.laneLine(c.e, c.lane), c.s - c.len / 2) === GAP) this.fall(c);
   }
 
-  // As many as the hour wants in each player's circle, a few more a tick out of sight (all at once anywhere in a circle
-  // filled at once), and those over it out of sight gone. Each circle wants at most BUDGET; all of them together at
-  // most the caps, each cut alike (thinner streets for all, never more agents).
+  // As many people and riders as the hour wants in each player's circle, a few more a tick out of sight (all at once
+  // anywhere in a circle filled at once), and those over it out of sight gone; the cars a circle wants (the roster
+  // brings them: its cars over it leave at a road's end, enterNext). Each circle wants at most BUDGET; all of them
+  // together at most the caps, each cut alike (thinner streets for all, never more agents).
   private populate(density: Density) {
     this.trimParked();
     const R = this.regions;
@@ -714,10 +864,7 @@ export class Traffic {
     const tBikes = targets((r) => r.bikeKm * 5 * density.bikes, BUDGET.bikes, MAX_BIKES);
     const n = (r: Region, k: number, target: number) => (r.warm ? 4 * target + 50 : k);
     this.settled = R.filter((r) => !r.warm).map((r) => r.viewer);
-    R.forEach((r, f) => {
-      const t = r.targetCars = tCars[f];
-      for (let k = 0, K = n(r, 6, t); k < K && r.cars < t; k++) if (this.spawnCar(r, !r.warm && r.cars > t * 0.5)) r.cars++;
-    });
+    R.forEach((r, f) => { r.targetCars = tCars[f]; });
     R.forEach((r, f) => { for (let k = 0, K = n(r, 40, tPeds[f]); k < K && r.people < tPeds[f]; k++) if (this.spawnPed(r)) r.people++; });
     R.forEach((r, f) => { for (let k = 0, K = n(r, 10, tBikes[f]); k < K && r.riders < tBikes[f]; k++) if (this.spawnRider(r)) r.riders++; });
     for (const r of R) r.warm = false;
@@ -814,7 +961,11 @@ export class Traffic {
       }
       if (car.shift && car.s - (car.len - 1.2) > car.shift[1] && (!p || p.back)) { car.shift = undefined; car.pass = undefined; }
       if (car.next >= 0 && car.boxNode !== e.b && e.L - car.s < BOX_IN) { this.boxLeave(car); this.boxEnter(car, e, e.b); }
-      if (car.s > e.L && !this.enterNext(car, e, s0)) { removed.add(car); continue; }
+      if (car.s > e.L) {
+        const r = this.enterNext(car, e, s0);
+        if (r === 'leg') { this.legs.push(car); car.ds = car.s + e.L - s0; car.dOff = 0; }
+        if (r !== true) { removed.add(car); continue; }
+      }
       if (car.boxNode >= 0 && car.e !== car.boxFrom && car.s > BOX_OUT) this.boxLeave(car);
       car.ds = car.e === e0 ? car.s - s0 : car.s + e.L - s0;
       car.dOff = car.e === e0 ? car.off - off0 : 0;
@@ -1084,9 +1235,9 @@ export class Traffic {
   // may a car leave the street at the end of road e (out of sight: CAR_POP_R from the viewer)?
   private mayLeave(car: Car, e: Road) { const P = at(e, e.L, car.off, this.tmp); return this.far(P.x, P.y, P.z, CAR_POP_R); }
 
-  // past the end of its road: onto the next one (false: it leaves), or hold at the line if the lane there is full (or
+  // past the end of its road: onto the next one ('leg': out of every circle there), it leaves (false), or hold at the line if the lane there is full (or
   // there is no way on and it may not leave here)
-  private enterNext(car: Car, e: Road, s0: number) {
+  private enterNext(car: Car, e: Road, s0: number): boolean | 'leg' {
     const lst = e.lists[car.lane];
     lst.splice(lst.indexOf(car), 1);
     const r = this.regions[this.roadOwner[e.i]], over = !!r && r.cars > r.targetCars + 4 && !this.held.car.has(car.id) && !this.bodies?.owns(car);
@@ -1116,7 +1267,9 @@ export class Traffic {
     else car.pass = undefined;
     n.lists[lane].push(car);
     const n2 = car.next2 ?? -1;
-    this.setNext(car, n2 >= 0 && this.roadOn[n2] ? n2 : this.chooseNext(n));
+    this.setNext(car, n2 >= 0 ? n2 : this.chooseNext(n));
+    // (out of every circle: a leg from here, one followed or with a body in play kept an agent)
+    if (!this.roadOn[n.i] && !car.pass && !this.held.car.has(car.id) && !this.bodies?.owns(car)) { this.toLeg(car); return 'leg'; }
     if (n.L < 25 && car.next >= 0 && !car.shift) { // too short to change lanes later: take the next turn's lane now if it is free
       const wl = this.desiredLane(car, n);
       if (wl !== car.lane && this.laneGapOK(n, wl, car.s, car)) {
@@ -1303,7 +1456,7 @@ export class Traffic {
   private trimParked() {
     const S = this.standing, D = S.size ? this.detachedCars.filter((c) => !S.has(c)) : this.detachedCars;
     if (D.length <= PARKED) return;
-    const canTrim = (c: Car) => !this.held.car.has(c.id) && !this.bodies?.controlled?.(c);
+    const canTrim = (c: Car) => !this.held.car.has(c.id) && !this.bodies?.controlled?.(c) && !this.falling.has(c);
     // (oldest first: D is in the order they left the traffic)
     const cells = new Map<number, Car[]>();
     for (const c of D) {
