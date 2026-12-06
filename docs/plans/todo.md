@@ -21,8 +21,6 @@ Open:
   door gunners.
 - Placed vehicles: how and where, refined with the owner; the draw cost of many standing crafts on the phone.
 - Dogfights later, not ruled out. Wind and weather later.
-- Traffic gridlock: the double signalled junction at map 6400,2735 locks box-busy for minutes in the evening rush.
-  Owner Q68: fix it after the architecture, not urgent (traffic will change anyway).
 - Roofs: the rule buildings' `slopes` look is on, for the owner to look at in the viewer.
 
 Standing rules: desktop first, and the phone must keep running well (the owner tests on it); the traffic sim is
