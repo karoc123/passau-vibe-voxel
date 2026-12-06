@@ -460,7 +460,8 @@ export class WorldSim {
     });
     if (opts.stands && opts.crafts) this.stands = this.makeStands(opts.crafts, opts.standSpots ?? null);
     // (a ground not yet loaded answers 0: the floor waits for its column)
-    this.loot = new Loot({ peds: this.traffic.net.peds, known: (x, z) => this.columnIn?.(x, z) ?? true, floor: (x, z, top) => this.ground?.support(x, z, top) });
+    this.loot = new Loot({ peds: this.traffic.net.peds, known: (x, z) => this.columnIn?.(x, z) ?? true, floor: (x, z, top) => this.ground?.support(x, z, top),
+      fights: () => this.spawnerPlaces });
     this.loot.density = opts.loot ?? 0;
   }
 

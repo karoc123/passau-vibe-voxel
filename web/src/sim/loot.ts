@@ -1,5 +1,7 @@
 // Loot: what players find lying about. As the vehicle stands are, it is found from the map's own ways, so any map has
 // it without a list: spots along the footways, a block of the map looked at once when a player first comes near it.
+// Weapons and rounds are not scarce (owner): a gun lies with rounds for it beside it, and round the places players
+// fight (the spawners) nearly every spot holds something.
 // A spot lies on the floor under it, found once the ground there is in: till then it holds nothing (the ground not
 // yet loaded reads as height 0, under the town). How many spots hold something is the density, a control (0: none).
 // A spot emptied is filled again after a while, out of every player's sight; what a player drops lies until it is
@@ -21,17 +23,22 @@ export interface LootWorld {
   known?(x: number, z: number): boolean;
   /** the floor under height top at (x, z), or undefined: no ground (the footway's own height then) */
   floor(x: number, z: number, top: number): number | undefined;
+  /** the places players fight, round which more lies about (WorldSim's spawner places; without: none) */
+  fights?(): readonly { x: number; z: number }[];
 }
 
-// (y NaN: its floor not found yet; top: the height it is looked for under; kept: the rounds of a weapon a player put
-// down)
-interface Spot { id: number; x: number; y: number; z: number; top: number; item: Item; roll: number; due: number; kept?: Kept }
+// (y NaN: its floor not found yet; top: the height it is looked for under; share: of the rolls it holds its item at
+// density 1; kept: the rounds of a weapon a player put down)
+interface Spot { id: number; x: number; y: number; z: number; top: number; item: Item; roll: number; share: number; due: number; kept?: Kept }
 
-/** what a player walking along a footway passes lying on it, per 100 m at density 1: the one place the loot's rate
- * is set (gate loot walks it) */
-export const PER_100M = 1.6;
-// a block's side (m); a spot every SPACING m along a footway; the share of spots holding something at density 1
-const BLOCK = 96, SPACING = 22, SHARE = PER_100M * SPACING / 100;
+/** what a player walking along a footway away from the fights passes lying on it, per 100 m at density 1 (a gun's
+ * rounds beside it counted): the one place the loot's rate is set (gate loot walks it) */
+export const PER_100M = 4.5;
+/** m round a place players fight (LootWorld fights) within which FIGHT_K times as many spots hold something */
+export const FIGHT_R = 150;
+const FIGHT_K = 1.8;
+// a block's side (m); a spot every SPACING m along a footway; ROUNDS_AT m along it from a gun, the rounds for it
+const BLOCK = 96, SPACING = 14, ROUNDS_AT = 0.8;
 // a spot's player-side radii (m): looked at within WAKE of one, refilled only beyond UNSEEN of all; refill (s)
 const WAKE = 160, UNSEEN = 70, REFILL = 240;
 // m over a footway's line its floor is looked for under (a step up, not the deck over it)
@@ -39,15 +46,20 @@ const TOP = 1.5;
 /** s an item put down lies (a player's, a supply crate's) */
 export const DROPPED = 300;
 
-// What is found, by weight: bandages and rounds often, weapons seldom, the strongest rarest.
+// What is found, by weight: rounds and weapons often, the guns most, the strongest a little rarer, bandages less.
+// A gun found lies with rounds for it (ROUNDED: those with rounds of their own to find).
+const ROUNDED = new Set(CARRIED.filter((w) => w.kit === 'primary' || w.id === 'flare').map((w) => w.id));
 const WEIGHTS: readonly [Item, number][] = [
-  ['bandage', 30],
-  ...CARRIED.filter((w) => w.kit === 'primary' || w.id === 'flare').map((w): [Item, number] => [`ammo:${w.id}`, w.id === 'launcher' ? 3 : 8]),
-  ...CARRIED.map((w): [Item, number] => [w.id, ({ mg: 1.5, launcher: 1, pumpgun: 2, crossbow: 2, sniper: 1, katana: 1.5, axe: 2, flare: 2.5, fuel: 4 } as Record<string, number>)[w.id] ?? 3]),
+  ['bandage', 20],
+  ...[...ROUNDED].map((id): [Item, number] => [`ammo:${id}`, id === 'launcher' ? 4 : 8]),
+  ...CARRIED.map((w): [Item, number] => [w.id, ({ mg: 5, launcher: 2.5, revolver: 8, pumpgun: 6, crossbow: 5, sniper: 3, katana: 2.5, grenade: 5, fuel: 4 } as Record<string, number>)[w.id] ?? 3]),
 ];
 const TOTAL = WEIGHTS.reduce((s, [, n]) => s + n, 0);
+// the share of spots holding something at density 1, so that a footway holds PER_100M items per 100 m with the
+// rounds beside each gun
+const SHARE = PER_100M * SPACING / 100 / (1 + WEIGHTS.reduce((s, [item, n]) => s + (ROUNDED.has(item) ? n : 0), 0) / TOTAL);
 
-// A supply crate's strong weapons: those rarest found lying about that fire (sim/supply-drop.ts)
+// A supply crate's strong weapons: of those that fire, the ones that hit hardest (sim/supply-drop.ts)
 const STRONG: readonly Item[] = ['mg', 'launcher', 'pumpgun'];
 
 /** what a supply crate holds, by u (0..1): one of the strong weapons with rounds for it twice, and bandages */
@@ -131,11 +143,11 @@ export class Loot {
    * player's kit with the rounds it holds (sim/kit.ts take) */
   drop(what: Item | PutDown, x: number, y: number, z: number) {
     const [item, kept] = typeof what === 'string' ? [what, undefined] : [what.item, what.kept && { ...what.kept }];
-    this.dropped.push({ id: this.nextId++, x, y, z, top: y, item, roll: 0, due: this.clock + DROPPED, ...(kept && { kept }) });
+    this.dropped.push({ id: this.nextId++, x, y, z, top: y, item, roll: 0, share: 1, due: this.clock + DROPPED, ...(kept && { kept }) });
   }
 
   // a spot holds its item at the density, unless emptied or its floor not found yet
-  private holds(s: Spot) { return s.due === 0 && s.roll < this.density * SHARE && !Number.isNaN(s.y); }
+  private holds(s: Spot) { return s.due === 0 && s.roll < this.density * s.share && !Number.isNaN(s.y); }
 
   // s's floor found, if the ground there is in (true)
   private floor(s: Spot) {
@@ -145,9 +157,10 @@ export class Loot {
   }
 
   // block (bx, bz)'s spots: along the footways through it, every SPACING m, each with its item and roll (by place, so
-  // the same map gives the same loot)
+  // the same map gives the same loot); a gun's rounds a spot of their own beside it, holding with it
   private look(bx: number, bz: number): Spot[] {
     const x0 = bx * BLOCK, z0 = bz * BLOCK, x1 = x0 + BLOCK, z1 = z0 + BLOCK, peds = this.w.peds, out: Spot[] = [];
+    const fights = (this.w.fights?.() ?? []).filter((f) => f.x > x0 - FIGHT_R && f.x < x1 + FIGHT_R && f.z > z0 - FIGHT_R && f.z < z1 + FIGHT_R);
     const B = this.boxes ??= Float64Array.from(peds.flatMap((e) => {
       let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
       for (const q of e.p) { a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); }
@@ -160,11 +173,22 @@ export class Loot {
       for (let s = SPACING / 2; s < e.L; s += SPACING) {
         at(e, s, 0, pt);
         if (pt.x < x0 || pt.y < z0 || pt.x >= x1 || pt.y >= z1) continue;
-        const spot = { id: this.nextId++, x: pt.x, y: NaN, z: pt.y, top: pt.z + TOP, item: pick(hash(e.i * 7919 + s * 1.37)), roll: hash(e.i * 104729 + s * 3.1), due: 0 };
-        if (!this.floor(spot)) this.unfloored.push(spot);
-        out.push(spot);
+        const item = pick(hash(e.i * 7919 + s * 1.37)), roll = hash(e.i * 104729 + s * 3.1);
+        const share = fights.some((f) => (f.x - pt.x) ** 2 + (f.z - pt.y) ** 2 < FIGHT_R * FIGHT_R) ? SHARE * FIGHT_K : SHARE;
+        out.push(this.spot(pt.x, pt.y, pt.z, item, roll, share));
+        if (ROUNDED.has(item) && s + ROUNDS_AT < e.L) {
+          at(e, s + ROUNDS_AT, 0, pt);
+          out.push(this.spot(pt.x, pt.y, pt.z, `ammo:${item}`, roll, share));
+        }
       }
     }
     return out;
+  }
+
+  // a spot on a footway at (x, z), its line at height y
+  private spot(x: number, z: number, y: number, item: Item, roll: number, share: number): Spot {
+    const s = { id: this.nextId++, x, y: NaN, z, top: y + TOP, item, roll, share, due: 0 };
+    if (!this.floor(s)) this.unfloored.push(s);
+    return s;
   }
 }
